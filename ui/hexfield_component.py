@@ -1,9 +1,4 @@
-"""Streamlit component that shows the hexagon field „Energie gerade“ (``ui/cockpit_hexfield.py``).
-
-``st.html`` and ``st.markdown`` strip SVG elements, so the picture needs a component. It gets
-finished markup in which every name is escaped; an unchanged picture is left alone, so its
-animation runs on when the page reruns.
-"""
+"""Streamlit component that shows the hexagon field „Energie gerade“ (``ui/cockpit_hexfield.py``)."""
 from __future__ import annotations
 
 import streamlit as st

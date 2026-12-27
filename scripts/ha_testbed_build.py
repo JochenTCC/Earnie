@@ -1,13 +1,4 @@
-"""Build the HA testbed inputs from an Earnie configuration pack (HA Testbed P2).
-
-Writes into an HA config directory:
-
-* ``packages/earnie_ha_carrier.yaml`` — carrier YAML, every ``ENTITY_*`` filled
-* ``earnie_house_sim/archetypes/<name>/`` — generated HouseSim archetype
-* ``earnie_testbed_configuration.snippet.yaml`` — ``packages`` include for ``configuration.yaml``
-
-``configuration.yaml`` itself is never touched (P3 patches it idempotently).
-"""
+"""Build the HA testbed inputs (carrier YAML, HouseSim archetype, snippet) from an Earnie pack."""
 from __future__ import annotations
 
 import argparse
@@ -71,7 +62,7 @@ def build_testbed(
         earnie_port=earnie_port,
         token=token,
         repeat_s=repeat_s,
-        boolean_invert={},  # generated archetypes publish EHAL polarity
+        boolean_invert={},
     )
     filled = fill_yaml_placeholders(raw, archetype.placeholders)
     leftover = sorted(set(_LEFTOVER_RE.findall(filled)))

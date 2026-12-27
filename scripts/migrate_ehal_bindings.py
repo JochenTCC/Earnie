@@ -1,6 +1,6 @@
-"""Migrate house_profiles (+ optional config) to ehal_bindings-only Merker addresses.
+"""Legacy entry (ehal_bindings Merker addresses): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 """
 from __future__ import annotations
 

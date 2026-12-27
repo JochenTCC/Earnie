@@ -45,7 +45,7 @@ def _eauto_consumer() -> dict:
 
 
 def test_partial_power_when_target_below_max():
-    """Partial continuous setpoint (~2 kW) somewhere in the horizon (solver-agnostic)."""
+    """A target below maximum yields a partial power setpoint [kW] in the horizon."""
     consumers = [_eauto_consumer()]
     matrix = _matrix(6)
     schedule = milp_horizon_schedule(
@@ -63,7 +63,6 @@ def test_partial_power_when_target_below_max():
     from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw
 
     assert energy_kwh_from_kw(powers) == pytest.approx(2.0, abs=0.05)
-    # Partial setpoint somewhere: not only full nominal on every ON slot.
     assert any(0.0 < p < 3.5 - 0.05 for p in powers) or any(
         abs(p - 2.0) <= 0.05 for p in powers
     )

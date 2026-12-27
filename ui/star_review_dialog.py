@@ -98,17 +98,7 @@ def open_star_review_dialog(
     overall_question: str,
     star_questions: Sequence[str],
 ) -> None:
-    """Open the reusable star-review dialog (caller decides when).
-
-    Parameters
-    ----------
-    review_id:
-        Stable id (persisted in ``runtime/feature_reviews.json``).
-    overall_question:
-        Dialog headline / overall question text.
-    star_questions:
-        One to three criterion labels for 1–5 star sliders.
-    """
+    """Open the star-review dialog with one to three 1–5 star criteria; empty id or question raises."""
     if not isinstance(review_id, str) or not review_id.strip():
         raise ValueError("review_id must be a non-empty string")
     overall = str(overall_question or "").strip()
@@ -124,11 +114,7 @@ def arm_scenario_explorer_review_prompt() -> None:
 
 
 def maybe_prompt_scenario_explorer_review() -> None:
-    """Leave-SE hook: once per install after a simulation was started this session.
-
-    Must be called on every script run while the prompt is pending so the
-    ``@st.dialog`` stays open across widget interactions.
-    """
+    """Show the pending Szenario-Explorer review dialog once per install; call on every script run."""
     if not st.session_state.get(SESSION_SE_REVIEW_PENDING_KEY):
         return
     if not se_simulation_started() or is_review_done(REVIEW_ID_SCENARIO_EXPLORER):

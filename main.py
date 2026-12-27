@@ -1,4 +1,3 @@
-# main.py
 import os
 import sys
 import time
@@ -56,9 +55,7 @@ from live_cycle.writes import (
 )
 from live_cycle.persist import forecast_savings, persist_cycle
 
-# Facade for tests and the EarlyStart runner: they patch these modules through ``main``
-# (``main.run_state.save_run_state = …``) and call these helpers on ``main``. The cycle
-# phases in ``live_cycle/`` use the same module objects at call time.
+# Patch points for tests and the EarlyStart runner: these modules, reached through ``main``.
 from data import cons_data_store, consumer_targets, profile_manager  # noqa: F401
 from runtime_store import (  # noqa: F401
     cycle_recorder,
@@ -74,14 +71,10 @@ from runtime_store.planning_clock import planning_anchor
 
 logger = logging.getLogger("main")
 
-# Wait at a closed setup gate or a skipped shadow cycle.
 _SETUP_WAIT_SEC = 60
 
-# Closed interval finalized by the previous regular cycle. An early-started cycle
-# plans before its own interval [T-15, T) is closed, so its SoC plausibility
-# check uses [T-30, T-15) (spec early-start-scheduling.md §4).
 _last_closed_interval: dict | None = None
-# ``(slot start, closed interval)`` until a cycle has stored it (an aborted cycle does not).
+# ``(slot start, closed interval)`` not yet stored
 _unsaved_interval: tuple[datetime, dict] | None = None
 
 
@@ -94,16 +87,7 @@ def main(
     tick: datetime | None = None,
     lead_sec: float = 0.0,
 ):
-    """One optimization cycle.
-
-    ``tick``: early start (EarlyStart P1) — the cycle runs before this
-    quarter-hour boundary, plans for slot ``[tick, tick+15)`` and writes no
-    setpoint before ``tick``. ``None``: plan for the current slot, write when
-    ready (out-of-band runs, first run after start, ``EARNIE_EARLY_START=off``).
-
-    Returns ``False`` when the cycle aborted before planning (no SoC, no prices): the
-    caller must neither report success nor restart at once (L12).
-    """
+    """One optimization cycle; ``tick``: early start for that quarter hour. ``False``: aborted, no plan."""
     if tick is not None and is_out_of_band_trigger(run_trigger):
         raise ValueError("Out-of-band runs are never early-started (tick must be None).")
     with planning_anchor(tick), cycle_duration_stats.cycle_stats_session(
@@ -117,14 +101,12 @@ def main(
         timing = CycleTimer(slot_key=optimization_schedule.quarter_hour_slot_key())
         timing.activate()
         try:
-            # One Live store plan (readings + forecast) per cycle: ThermalHorizon P2.
             with live_cycle_scope():
                 return _main_cycle(run_trigger, timing, tick=tick)
         finally:
             timing.finish()
 
 def _finalize_previous_interval() -> dict | None:
-    """Close ``[slot-15, slot)`` of the current (planning) slot in the sampler."""
     global _last_closed_interval, _unsaved_interval
     previous_slot = shift_elapsed(
         optimization_schedule.quarter_hour_slot_start(),
@@ -136,24 +118,16 @@ def _finalize_previous_interval() -> dict | None:
         _record_month_peak(_last_closed_interval)
         heat_pump_runs.book_closed_interval(_last_closed_interval)
     elif _unsaved_interval is not None and _unsaved_interval[0] == previous_slot:
-        # Closed by a cycle that was aborted before it stored anything: this one stores it.
         _last_closed_interval = _unsaved_interval[1]
     return _last_closed_interval
 
 
 def _interval_stored() -> None:
-    """The history row of the cycle holds the closed interval: no later cycle stores it again."""
     global _unsaved_interval
     _unsaved_interval = None
 
 
 def _record_month_peak(closed: dict) -> None:
-    """Month peak for the capacity charge and the measured cap check (P6a).
-
-    In the cap's observe mode (P6d) the check runs on the hypothetical quarter hour, measured
-    import plus what the plan with the cap would have changed. A failure is logged and never
-    stops the cycle.
-    """
     from house_config.import_cap import MODE_OBSERVE, parse_import_cap_mode
     from runtime_store import capacity_peak_store, import_cap_report_store
 
@@ -205,19 +179,13 @@ def _record_month_peak(closed: dict) -> None:
 
 
 def _daemon_wait_poll() -> None:
-    """Main-thread tasks while the daemon waits: usage ping and EV assignment poll.
-
-    Heartbeat and sampler run in the signal thread (``_make_signal_thread``).
-    """
     from runtime_store.usage_ping import spawn_maybe_send_ping
 
     spawn_maybe_send_ping()
-    # Dynamic EV assignment: plug events and the test charge between cycles (multi-EV M3).
     ev_assignment_live.poll()
 
 
 def _sampler_tick() -> bool:
-    """Signal thread: one sample on its own clock (``force``: the thread keeps the interval)."""
     return power_interval_sampler.tick(force=True)
 
 
@@ -228,14 +196,12 @@ def _flush_shadow_feed_after_sample() -> None:
 
 
 def _refresh_openems_setpoints() -> None:
-    """Signal thread: repeat the OpenEMS setpoints before its REST timeout (60 s) drops them."""
     from integrations.ehal_live_adapters import refresh_openems_setpoints
 
     refresh_openems_setpoints()
 
 
 def _make_signal_thread():
-    """Signal thread of the daemon: heartbeat, setpoint repeat, sampler tick and its tasks."""
     from runtime_store.daemon_heartbeat import touch_daemon_heartbeat
     from runtime_store.signal_thread import SignalThread
 
@@ -250,14 +216,12 @@ def _make_signal_thread():
 
 
 def _release_setpoints_when_due() -> None:
-    """Release the published setpoints in Silent mode or without a completed cycle."""
     from integrations.ehal_live_release import RELEASE
 
     RELEASE.tick()
 
 
 def _observe_idle_drain() -> None:
-    """Feed the new sample to the idle-drain learner (Reserve P4; suggestion only)."""
     from integrations.ehal_live_ess_min_soc import held_device_min_soc_pct
     from runtime_store import idle_drain_learner
 
@@ -270,14 +234,12 @@ def _observe_idle_drain() -> None:
 
 
 def _reserve_release_wait_poll(*, wait_sec: float, run_estimate_sec: float):
-    """``on_poll`` for the wait between regular runs: sampler + reserve release (Reserve P1)."""
     from optimizer.powerstation_live import (
         WaitReadErrors,
         release_virtual_reserves_on_appliance_start,
     )
     from optimizer.run_trigger import reserve_release_poll
 
-    # One warning per failing read source and wait (no 30-s log flood, no silent outage).
     read_errors = WaitReadErrors()
     return reserve_release_poll(
         base_poll=_daemon_wait_poll,
@@ -287,11 +249,6 @@ def _reserve_release_wait_poll(*, wait_sec: float, run_estimate_sec: float):
 
 
 def _wait_after_aborted_cycle() -> str:
-    """Back off after a cycle that aborted before planning; returns the next trigger.
-
-    Without it the scheduler restarts at once inside the lead window (L12). An
-    ``Earnie_Request_Optimize`` wake ends the wait early.
-    """
     from runtime_store.shadow.hooks import resolve_next_trigger
 
     early = wait_until_next_run(
@@ -306,7 +263,6 @@ def _wait_after_aborted_cycle() -> str:
 
 
 def _closed_setup_gate() -> tuple[str, str] | None:
-    """Key and log text of the first setup gate that holds the daemon, or ``None``."""
     from runtime_store.dotenv_io import needs_loxone_setup
     from runtime_store.env_vars import is_planning_offline_gated
     from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
@@ -337,11 +293,6 @@ def _closed_setup_gate() -> tuple[str, str] | None:
 
 
 def _setup_gates_open(signal_thread, state: dict) -> bool:
-    """Whether a cycle may run now; ``False`` after one wait at a closed gate.
-
-    An error (e.g. a config file that is just being replaced) must not end the daemon: it is
-    logged and the gates are checked again after the wait.
-    """
     from runtime_store.dotenv_loader import load_app_dotenv
     from runtime_store.setup_gate_log import log_setup_gate_wait
 
@@ -375,12 +326,6 @@ def _hold_until_tick(
     clock_fn=time.monotonic,
     now_fn=datetime.now,
 ) -> None:
-    """Block until ``tick`` (real clock) so no setpoint is written before it.
-
-    A plan that is ready only after the tick is written at once (late, as
-    without early start). Later than ``LATE_WARN_SEC`` after the tick →
-    warning, otherwise info.
-    """
     from optimizer.start_scheduler import LATE_WARN_SEC
 
     remaining = elapsed_sec(tick, now_fn())
@@ -412,7 +357,6 @@ def _hold_until_tick(
 
 
 def _prefetch_for_next_cycle(tick: datetime, start_at: datetime) -> None:
-    """Warm slow input caches for the next cycle in the idle time (spec §8)."""
     from data.live_prefetch import MIN_IDLE_SEC, prefetch_live_inputs
 
     idle = elapsed_sec(start_at, datetime.now())
@@ -426,7 +370,6 @@ def _prefetch_for_next_cycle(tick: datetime, start_at: datetime) -> None:
 
 
 def _measure_solver_index(start_at: datetime) -> None:
-    """Once per device: its speed for the MILP time limits, in the idle time."""
     from optimizer.solver_index import measure_if_due
 
     try:
@@ -452,12 +395,6 @@ def _read_pv_delta(out_of_band: bool) -> float:
 
 
 def _closed_interval_for_run(run: CycleRun) -> tuple[dict | None, dict | None]:
-    """``(closed_interval, plausibility_interval)`` of the cycle start.
-
-    Regular run: closes ``[T-15, T)`` now. Early start: ``[T-15, T)`` is still open (closed
-    after the hold, right before the writes); the plausibility check uses the interval the
-    previous regular cycle closed. Out-of-band: neither.
-    """
     if run.early_start:
         return None, _last_closed_interval
     if not run.out_of_band:
@@ -467,7 +404,6 @@ def _closed_interval_for_run(run: CycleRun) -> tuple[dict | None, dict | None]:
 
 
 def _hold_and_close_interval(run: CycleRun) -> dict | None:
-    """P12 (early start only): wait for the tick, then close ``[T-15, T)``."""
     with run.timing.phase("hold"):
         _hold_until_tick(run.tick)
     return _finalize_previous_interval()
@@ -476,11 +412,6 @@ def _hold_and_close_interval(run: CycleRun) -> dict | None:
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
-    """One optimization cycle: inputs, plan, setpoint writes, persistence.
-
-    Phases P0–P16 (``docs/dev/done/main-cycle-split.md`` §2); each returns its result, the data
-    flow between them stays here. ``False``: aborted before planning (no SoC, no prices).
-    """
     run = begin_cycle_run(run_trigger, timing, tick)
     closed_interval, plausibility_interval = _closed_interval_for_run(run)
     log_cycle_banner(run)
@@ -489,7 +420,6 @@ def _main_cycle(
         return False
     current_soc = plausible_soc(inputs, plausibility_interval)
     consumers = resolve_consumers(inputs)
-    # Before the recorder's start state: a replay sees the same heat pump run state.
     heat_pump_runs.mark_cycle_start(
         consumers.live_consumers, inputs.flex_kw_for_matrix, run_planning_now()
     )
@@ -520,8 +450,6 @@ def _main_cycle(
         from optimizer.powerstation_live import update_reserve_fill_basis
         from optimizer.slot_duration import DEFAULT_DT_H
 
-        # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
-        # setpoint writes: a failure here must not leave the slot without control.
         update_reserve_fill_basis(
             prepared.battery_params,
             prepared.optimization_matrix,
@@ -601,12 +529,11 @@ if __name__ == "__main__":
 
     from runtime_store.clock_skew import install_requests_hook
 
-    # Clock-skew diagnostics from Date headers of responses the cycle receives anyway.
     install_requests_hook()
     run_tariff_plausibility_on_startup()
     run_pv_power_plausibility_on_startup()
     run_live_scenario_entity_check_on_startup()
-    # Off by default (EARNIE_WEB_UI_PORT, docs/dev/web-ui.md). Before the push inbox, which waits
+    # Off by default (EARNIE_WEB_UI_PORT, internal doc web-ui). Before the push inbox, which waits
     # up to 40 s for the smart home.
     from ui.web.server import start_configured_web_ui
 
@@ -615,7 +542,6 @@ if __name__ == "__main__":
         start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
     )
     run_loxone_verify_on_startup()
-    # Before the first write: no EV ↔ wallbox assignment survives a restart (D7).
     ev_assignment_live.start()
     ehal_live.push_safe_setpoints_on_startup()
 
@@ -623,13 +549,10 @@ if __name__ == "__main__":
     next_trigger = TRIGGER_QUARTER_HOUR
     cold_start = True
     woke_at: datetime | None = None
-    # Early start (EarlyStart P1): tick + lead of the next regular cycle; None for
-    # the first run after start and after an out-of-band wake.
     early_start_on = early_start_enabled()
     pending_tick: datetime | None = None
     pending_lead_sec = 0.0
     lead_was_capped = False
-    # Heartbeat now, samples once the setup gates pass (docs/dev/signal-thread.md).
     signal_thread = _make_signal_thread()
     signal_thread.start()
 
@@ -663,11 +586,8 @@ if __name__ == "__main__":
 
             cycle_woke_at, woke_at = woke_at, None
             cycle_cold_start, cold_start = cold_start, False
-            # ``pending_tick`` stays until a cycle completed: after an abort or an error the
-            # retry still plans for this tick, not for the slot that is about to end.
             cycle_tick = pending_tick
             if next_trigger != TRIGGER_QUARTER_HOUR or (
-                # Stale after a skipped/failed iteration: plan for the current slot.
                 cycle_tick is not None
                 and elapsed_sec(datetime.now(), cycle_tick)
                 >= optimization_schedule.QUARTER_HOUR_SECONDS
@@ -709,8 +629,6 @@ if __name__ == "__main__":
             now = datetime.now()
             missed = missed_slot_start(cycle_started_at, cycle_tick, now)
             if missed is not None:
-                # E.g. a reserve release run (P1) started shortly before the tick and ended
-                # after it: the current slot gets its own plan now, not a quarter hour late.
                 logger.warning(
                     "Lauf (%s, Start %s) endete nach dem Takt %s — regulärer Lauf für den "
                     "laufenden Slot startet sofort.",
@@ -743,8 +661,6 @@ if __name__ == "__main__":
                     start_at.strftime("%H:%M:%S"),
                     wait_sec,
                 )
-            # Reserve P1: no release wake when the regular run starts within its
-            # expected run time anyway (the lead; also measured with early start off).
             run_estimate_sec = (
                 decision.lead_sec
                 if early_start_on

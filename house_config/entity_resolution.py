@@ -1,4 +1,9 @@
-"""Auflösung von batteries[], pv_systems[] und inverters[] in runtime_settings."""
+"""Auflösung von batteries[], pv_systems[] und inverters[] in runtime_settings.
+
+Import facade of ``battery_normalize``. Patch points here inside the package: ``normalize_battery_ids``,
+``normalize_pv_system_ids``, ``batteries_by_id``, ``attach_ac_connection_from_inverters``;
+calls within a sibling: patch the sibling.
+"""
 from __future__ import annotations
 
 from house_config.battery_control import (
@@ -50,7 +55,7 @@ ZERO_PV_FLAT = {
 
 
 def strip_assets_for_reference(params: dict) -> dict:
-    """Referenz-Gegenfactual: gleiches Profil/Tarif, keine Batterie, keine PV."""
+    """Copy of ``params`` without battery, PV and import cap."""
     out = dict(params)
     out.update(ZERO_BATTERY_FLAT)
     out.update(ZERO_PV_FLAT)
@@ -249,7 +254,6 @@ def planning_battery_entry(bat: dict) -> dict:
 
 
 def _path_efficiency_from_planning(entry: dict) -> float:
-    """η_path = η_inv · η_batt for MILP/sim SoC (fail loud if η_inv missing)."""
     bat_id = entry.get("id", "?")
     eta_batt = float(entry["battery_efficiency"])
     if "inverter_efficiency" not in entry:
@@ -296,10 +300,8 @@ def battery_params_from_planning(entry: dict) -> dict:
         "ehal_bindings": dict(entry.get("ehal_bindings") or {}),
     }
     if "idle_drain_kw" in entry:
-        # DC self-drain (Reserve P4): optimizer.battery.idle_drain_kw.
         out["idle_drain_kw"] = float(entry["idle_drain_kw"])
     if entry.get("battery_wear") is not None:
-        # MILP wear per battery (optimizer.milp._wear_cent_per_kwh_by_ess).
         out["battery_wear"] = dict(entry["battery_wear"])
     inv_id = str(entry.get("inverter_id") or "").strip()
     if inv_id:
@@ -318,7 +320,6 @@ def battery_params_from_planning(entry: dict) -> dict:
 def _select_planning_batteries(
     bat_ids: list[str], batteries: dict[str, dict]
 ) -> list[dict]:
-    """Planning entries of the selected house batteries (powerstations soft-skipped)."""
     planning: list[dict] = []
     skipped_powerstations: list[str] = []
     for bat_id in bat_ids:
@@ -326,8 +327,6 @@ def _select_planning_batteries(
             raise ValueError(f"Unbekannte battery_id '{bat_id}'.")
         bat = batteries[bat_id]
         if is_powerstation(bat):
-            # Soft-skip: converting a house battery already listed in scenario
-            # battery_ids must not hard-fail config reload (HK auto-save).
             skipped_powerstations.append(bat_id)
             continue
         planning.append(planning_battery_entry(bat))
@@ -343,7 +342,6 @@ def _select_planning_batteries(
 
 
 def _flat_battery_fields(planning: list[dict]) -> dict:
-    """Flat singular battery fields from the first selected battery (+ summed standby)."""
     first = planning[0]
     return {
         "battery_capacity_kwh": first["battery_capacity_kwh"],
@@ -369,13 +367,7 @@ def resolve_battery_into_settings(
     settings: dict,
     batteries: dict[str, dict],
 ) -> dict:
-    """Resolve ``battery_ids`` into ``_planning_batteries`` + flat fields.
-
-    Flat fields use the first selected battery for singular callers; standby and
-    max discharge powers are also summed for house-level aggregates.
-    Inline flat battery fields (no ``battery_ids``) remain supported for
-    scenarios that embed capacity/power directly.
-    """
+    """Settings with the planning batteries and flat fields of the first one (``standby_power_kw``: sum of all)."""
     out = dict(settings)
     if "battery_id" in out:
         raise ValueError(
@@ -385,7 +377,6 @@ def resolve_battery_into_settings(
     bat_ids = normalize_battery_ids(out)
     out.pop("battery_ids", None)
 
-    # Powerstations are never selected via scenario battery_ids — attach via consumers.
     all_powerstations = [
         planning_battery_entry(bat)
         for bat in batteries.values()
@@ -409,7 +400,6 @@ def resolve_battery_into_settings(
     out["_planning_batteries"] = planning
     first = planning[0]
     out.update(_flat_battery_fields(planning))
-    # Aggregates used by export unconstrained / house load
     out["_battery_max_discharge_power_kw_sum"] = sum(
         float(b["battery_max_discharge_power_kw"]) for b in planning
     )
@@ -419,12 +409,7 @@ def resolve_battery_into_settings(
 
 
 def resolve_pv_into_settings(settings: dict, pv_systems: dict[str, dict]) -> dict:
-    """Resolve ``pv_system_ids`` into planning + flat fields.
-
-    Injects ``_planning_pv_systems`` (one entry per selected system). Sets ``pv_kwp``
-    to the sum of selected systems. When exactly one system is selected, also sets
-    ``pv_tilt`` / ``pv_azimuth`` for legacy single-surface callers.
-    """
+    """Settings with ``_planning_pv_systems`` and total ``pv_kwp`` [kWp]; tilt / azimuth only for a single system."""
     out = dict(settings)
     pv_ids = normalize_pv_system_ids(out)
     out.pop("pv_system_ids", None)
@@ -456,7 +441,7 @@ def attach_ac_connection_from_inverters(
     batteries: dict[str, dict],
     inverters: dict[str, dict],
 ) -> None:
-    """Mutate batteries in place: copy inverter ac_connection onto each battery."""
+    """Set ``ac_connection`` on every battery (in place)."""
     for bat in batteries.values():
         if is_virtual_powerstation(bat):
             bat["ac_connection"] = AC_GRID_TIED
@@ -475,7 +460,6 @@ def _eta_inv_for_planning_entry(
     inverters: dict[str, dict],
     batteries: dict[str, dict],
 ) -> float:
-    """Resolve η_inv for a planning battery / powerstation entry."""
     bat_id = entry.get("id", "?")
     if is_virtual_powerstation(entry):
         primary = primary_house_battery(list(batteries.values()))
@@ -509,7 +493,7 @@ def attach_inverter_efficiency_to_planning(
     inverters: dict[str, dict],
     batteries: dict[str, dict],
 ) -> None:
-    """Mutate planning entries: set inverter_efficiency (η_inv) for η_path."""
+    """Set ``inverter_efficiency`` on the planning entries (in place)."""
     for key in ("_planning_batteries", "_planning_powerstations"):
         for entry in settings.get(key) or []:
             if not isinstance(entry, dict):
@@ -520,7 +504,6 @@ def attach_inverter_efficiency_to_planning(
 
 
 def _collect_inverter_ids(entries: list, inv_ids: list[str]) -> None:
-    """Append each entry's ``inverter_id`` to ``inv_ids`` (first occurrence order)."""
     for entry in entries:
         inv_id = str(entry.get("inverter_id") or "").strip()
         if inv_id and inv_id not in inv_ids:
@@ -534,7 +517,7 @@ def resolve_inverters_into_settings(
     batteries: dict[str, dict],
     pv_systems: dict[str, dict],
 ) -> dict:
-    """Inject ``_planning_inverters`` for inverters referenced by selected assets."""
+    """Settings with ``_planning_inverters`` of the selected assets."""
     out = dict(settings)
     inv_ids: list[str] = []
     for key in ("_planning_batteries", "_planning_powerstations", "_planning_pv_systems"):
@@ -545,7 +528,6 @@ def resolve_inverters_into_settings(
             raise ValueError(f"Unbekannte inverter_id '{inv_id}'.")
         planning.append(planning_inverter_entry(inverters[inv_id]))
     out["_planning_inverters"] = planning
-    # Keep full catalogs available for topology validation callers.
     _ = batteries, pv_systems
     return out
 
@@ -554,7 +536,7 @@ def resolve_components_into_settings(
     settings: dict,
     components: dict,
 ) -> dict:
-    """Normalize components, validate topology, resolve batteries/PV/inverters."""
+    """Settings with the resolved batteries, PV systems and inverters."""
     from house_config.inverter import reject_if_needs_inverter_migration
     from house_config.migrate_topology import reject_if_needs_topology_migration
 

@@ -1,10 +1,4 @@
-"""Buy/sell and charge/discharge binaries only in slots whose prices need them.
-
-Splitting a signed power into two non-negative parts is exact in an LP while running both at once
-cannot pay. The binaries cost solver time (338 of 1056 in a live cycle), so the MILP creates
-``delta_import`` only where the sell price reaches the buy price and ``delta_charge`` only where a
-price is zero or below; battery control ``limits_only`` / ``read_only`` and vendor mode keep all.
-"""
+"""Buy/sell and charge/discharge binaries only in slots whose prices need them."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

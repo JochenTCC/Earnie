@@ -1,6 +1,6 @@
 ---
 name: docs-editor-en
-description: Edits exactly ONE English technical doc (docs/referenz/, DEVELOPER.md, docs/ui/ehal-com.md) for clarity and currency against the code. Never edits `docs/dev/` (excluded from reviews). Use for every English technical-doc edit; launch a separate, fresh subagent run for each document.
+description: Edits exactly ONE English technical doc (docs/referenz/, DEVELOPER.md, docs/ui/ehal-com.md) for clarity and currency against the code. Use for every English technical-doc edit; launch a separate, fresh subagent run for each document.
 model: sonnet
 ---
 

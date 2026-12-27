@@ -1,19 +1,4 @@
-"""Irradiance on a tilted surface from GHI, DNI and diffuse irradiance (pure, no network).
-
-One Open-Meteo request per site carries the three components; every PV system, collector and
-window surface is computed from them. Same model as Open-Meteo's ``global_tilted_irradiance``:
-
-    GTI = DNI × Σ(visible_i × max(0, cos AOI_i)) / n_up
-          + DHI × (1 + cos tilt) / 2                (isotropic sky)
-          + GHI × albedo × (1 − cos tilt) / 2       (ground reflection)
-
-Every hourly value is the mean of the hour **before** its stamp, so the sun position is sampled
-``SUB_SAMPLES`` times inside that hour. ``n_up`` counts the samples with the sun above 0°: the
-hourly DNI only exists while the sun is up. ``visible_i`` is 0 while the sun is behind the
-site's horizon line (SUSI P3a); diffuse and ground-reflected irradiance stay.
-
-Azimuth as in Open-Meteo: 0° = south, -90° = east, 90° = west.
-"""
+"""Irradiance on a tilted surface, same model as Open-Meteo GTI. Azimuth: 0° = south, -90° = east."""
 from __future__ import annotations
 
 import math
@@ -31,7 +16,6 @@ SUB_SAMPLES = 6
 def _sun_up_samples(
     lat: float, lon: float, stamp_utc: datetime
 ) -> tuple[tuple[float, float], ...]:
-    """(elevation, azimuth) at the sample moments with the sun up, hour ending at the stamp."""
     step = 60.0 / SUB_SAMPLES
     positions = (
         sun_position(lat, lon, stamp_utc - timedelta(minutes=step * (index + 0.5)))
@@ -77,7 +61,7 @@ def tilted_irradiance_wm2(
     azimuth_deg: float,
     horizon: HorizonProfile | None,
 ) -> list[float | None]:
-    """Hourly irradiance (W/m²) on one surface; an hour with a missing component is None."""
+    """Hourly irradiance [W/m²] on one surface; an hour with a missing component is None."""
     lengths = (len(stamps_utc), len(ghi_wm2), len(dni_wm2), len(diffuse_wm2))
     if len(set(lengths)) != 1:
         raise ValueError(

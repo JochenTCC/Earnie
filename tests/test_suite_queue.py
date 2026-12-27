@@ -92,7 +92,7 @@ def test_slot_waits_behind_older_live_ticket(
 
     def fake_sleep(seconds: float) -> None:
         sleeps.append(seconds)
-        older.unlink()  # the run ahead finishes
+        older.unlink()
 
     monkeypatch.setattr(tq.time, "sleep", fake_sleep)
     with tq.queued_slot("mine", out=out, poll_seconds=0.01):
@@ -120,12 +120,7 @@ _HOLDER = textwrap.dedent(
 
 
 def test_lock_excludes_second_process(qdir: Path, tmp_path: Path) -> None:
-    """A second run must not start while another process holds the slot.
-
-    The check is the holder's "leaving" marker, written inside the slot right before
-    the release. Whether the holder process has already exited is no criterion: the
-    slot is released before interpreter shutdown, which takes longer under load.
-    """
+    """A second process gets the test slot only once the holder is leaving it."""
     marker = tmp_path / "holder.marker"
     leaving = Path(str(marker) + ".leaving")
     env = {**os.environ, tq.QUEUE_DIR_ENV: str(qdir)}

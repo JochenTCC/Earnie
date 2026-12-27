@@ -1,4 +1,4 @@
-"""Unit tests for ConfigMigration P3 wizard helpers."""
+"""Unit tests for ConfigMigration wizard helpers."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock

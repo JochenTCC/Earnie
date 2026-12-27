@@ -1,15 +1,6 @@
-"""A/B SE backtesting: CBC vs HiGHS on the same window set.
+"""SE backtests comparing CBC and HiGHS on the same windows.
 
-Default period: last 12 *complete* calendar months in cons_data
-(`resolve_simulation_window`). Use --start-month/--end-month for a short month.
-
-SE defaults: sunrise_window + commit_hours=24. Does not mutate earnie_env —
-each run gets a temp scenarios JSON with milp_solver + commit_hours.
-
-Example:
-  python -m scripts.run_solver_ab_backtests --start-month 3 --end-month 3
-  python -m scripts.run_solver_ab_backtests --workers 2
-  python -m scripts.run_solver_ab_backtests --skip-runs
+python -m scripts.run_solver_ab_backtests
 """
 from __future__ import annotations
 
@@ -104,7 +95,6 @@ def _run_one(
     env["EARNIE_OFFLINE"] = "1"
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("PYTHONUTF8", "1")
-    # Prefer scenarios JSON over ambient env for this subprocess.
     env.pop("EARNIE_MILP_SOLVER", None)
     env.pop("EARNIE_MILP_SOLVER", None)
 

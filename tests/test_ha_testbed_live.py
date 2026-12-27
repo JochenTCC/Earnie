@@ -1,7 +1,7 @@
-r"""Live HA testbed check as pytest (HA Testbed P4); skipped unless a bench is running.
+"""Live HA testbed check as pytest; skipped unless a bench is running.
 
   $env:HA_TESTBED_TOKEN = '<HA long-lived token>'
-  .venv\Scripts\python.exe -m scripts.run_pytest tests/test_ha_testbed_live.py -m ha_container -n 0
+  .venv/Scripts/python.exe -m scripts.run_pytest tests/test_ha_testbed_live.py -m ha_container -n 0
 
 Optional env: HA_TESTBED_DIR, HA_TESTBED_NAME, HA_TESTBED_CONFIG_DIR, HA_TESTBED_HA_URL,
 HA_TESTBED_EARNIE_URL.
@@ -23,7 +23,6 @@ pytestmark = [
 
 
 def _unreachable(url: str) -> str | None:
-    """Return the failure text when ``url`` does not answer at all (HTTP errors count as reachable)."""
     try:
         urllib.request.urlopen(url, timeout=3)  # noqa: S310
     except urllib.error.HTTPError:

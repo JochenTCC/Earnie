@@ -1,4 +1,4 @@
-"""Earnie-TarEd P2: Netznutzung split (dm5.netznutzung_split) and tariff format (tf1.tariff_format)."""
+"""Netznutzung split (dm5.netznutzung_split) and tariff format (tf1.tariff_format)."""
 from __future__ import annotations
 
 import json
@@ -74,13 +74,11 @@ def test_plan_lists_both_steps_and_all_questions(tmp_path: Path) -> None:
     by_id = {q.id: q for q in plan.questions}
     assert set(by_id) == set(ANSWERS)
     assert all(q.required for q in by_id.values())
-    # profile_a has an own price > 0: no question, it becomes user_profile_a
     assert "dm5.netznutzung_split.area_id:profile_a" not in by_id
     assert by_id[Q_B].kind == "choice" and "AT-VBG" in by_id[Q_B].choices
     assert by_id[Q_B].choices[-1] == "user_profile_b"
     vat = by_id[Q_VAT_IMPORT]
     assert (vat.kind, vat.default) == ("number", 20.0)
-    # Diffs never show the in-memory hand-over
     assert all(d.filename != HANDOFF_USER_GRID_AREAS for d in plan.file_diffs)
 
 
@@ -148,7 +146,7 @@ def test_missing_answers_write_nothing(tmp_path: Path) -> None:
 
 
 def test_vat_suggestion_is_never_written_unasked(tmp_path: Path) -> None:
-    """The dry-run preview leaves user_tariffs.json alone while its VAT questions are open."""
+    """The dry-run migration plan has no diff for ``user_tariffs.json``."""
     plan = plan_migration(_copy(tmp_path))
     assert all(d.filename != "user_tariffs.json" for d in plan.file_diffs)
 
@@ -248,7 +246,6 @@ def test_own_grid_fee_writes_user_area(tmp_path: Path) -> None:
     catalog = load_grid_fees(str(tmp_path / "grid_fees.json"), str(tmp_path / "user_grid_fees.json"))
     fee = profile_grid_fee("home", {"netznutzung": out}, catalog)
     assert fee.base_cent_kwh == pytest.approx(4.2)
-    # Saving again replaces the same area
     persist_own_grid_fee(
         {**netznutzung, OWN_BASE_KEY: 0.0},
         profile_id="home",
@@ -333,7 +330,6 @@ def test_catalog_area_is_passed_through_unchanged(tmp_path: Path) -> None:
 
 
 def _migrated_with_monthly_fee(tmp_path: Path, area_ids: dict[str, str]) -> Path:
-    """Migrated golden config, one user tariff with the pre-v0.1.12 ``grid_monthly_fee_eur``."""
     config_dir = tmp_path / NAME
     shutil.copytree(FIXTURES / "goldens" / NAME, config_dir)
     house_path = config_dir / "house_profiles.json"
@@ -349,7 +345,7 @@ def _migrated_with_monthly_fee(tmp_path: Path, area_ids: dict[str, str]) -> Path
 
 
 def test_monthly_grid_fee_moves_into_the_shared_user_area(tmp_path: Path) -> None:
-    """Earnie-TarEd v0.1.12 pin: the fee becomes the fixed amount of the area all profiles use."""
+    """The monthly grid fee becomes a fixed amount of the user area the profiles share."""
     same = {"profile_a": "user_profile_a", "profile_b": "user_profile_a", "profile_c": "user_profile_a"}
     config_dir = _migrated_with_monthly_fee(tmp_path, same)
     plan = plan_migration(config_dir)
@@ -363,7 +359,7 @@ def test_monthly_grid_fee_moves_into_the_shared_user_area(tmp_path: Path) -> Non
 
 
 def test_monthly_grid_fee_without_one_shared_area_blocks(tmp_path: Path) -> None:
-    """Profiles on different areas: no target is guessed, the gate shows the blocker."""
+    """Profiles on different areas block the migration with a message."""
     mixed = {"profile_a": "user_profile_a", "profile_b": "AT-VBG", "profile_c": "user_profile_c"}
     config_dir = _migrated_with_monthly_fee(tmp_path, mixed)
     plan = plan_migration(config_dir)

@@ -19,7 +19,7 @@ def is_fully_flexible(start_shift_h: float) -> bool:
 
 
 def eligible_start_hours(start_hour: int, start_shift_h: float) -> frozenset[int]:
-    """Erlaubte Startstunden pro Tag (mod 24). shift >= 12 → alle 24 h."""
+    """Erlaubte Startstunden 0–23."""
     if is_fully_flexible(start_shift_h):
         return frozenset(range(24))
     center = int(start_hour) % 24
@@ -37,7 +37,7 @@ def reject_legacy_start_flexibility(schedule: dict) -> None:
 
 
 def derive_duration_h(consumer: dict) -> float | None:
-    """Rückrechnung duration_h aus annual_kwh wenn im Schedule fehlend."""
+    """Laufdauer [h] aus Schedule, sonst aus ``annual_kwh``; ``None`` wenn nicht ableitbar."""
     schedule = consumer.get("schedule") or {}
     duration = float(schedule.get("duration_h", 0.0) or 0.0)
     if duration > 0:
@@ -56,14 +56,7 @@ def derive_duration_h(consumer: dict) -> float | None:
 def validate_generic_schedule(
     schedule: dict, *, runs_per_week: int, may_cross_midnight: bool = False
 ) -> None:
-    """Range checks on the stored values (before any normalization, fail loud).
-
-    A run must end by midnight (``start_hour + duration_h <= 24``): the day profile, the day
-    target and the allowed hours all book one run inside its calendar day. A continuous load
-    (``duration_h >= 24``, see ``is_continuous_schedule``) is the exception, and so is the
-    pool filter (``may_cross_midnight``): it plans through its own window, which handles runs
-    past midnight (``optimizer/filter_context.py``; maintainer decision 2026-11-30).
-    """
+    """Raise ``ValueError`` for schedule values out of range."""
     if runs_per_week <= 0:
         return
     duration = _schedule_number(schedule, "duration_h", default=0.0)
@@ -116,7 +109,6 @@ def normalize_generic_schedule(
     if runs <= 0:
         return None
     reject_legacy_start_flexibility(raw)
-    # Validate the stored values first: clamping before would hide out-of-range input.
     validate_generic_schedule(raw, runs_per_week=runs, may_cross_midnight=may_cross_midnight)
     return {
         "runs_per_week": runs,
@@ -127,12 +119,7 @@ def normalize_generic_schedule(
 
 
 def is_continuous_schedule(consumer: dict) -> bool:
-    """Dauerlast: generic mit Lauf >= 24 h an jedem Wochentag (z. B. Server, Dev-PC).
-
-    Such a run never ends inside one book window, so it is no flex run: SE books it
-    as fixed load in every slot (``optimizer.fixed_load``), the reference model
-    already does (constant ``nominal_power_kw``).
-    """
+    """Dauerlast: Lauf ≥ 24 h an jedem Wochentag."""
     if consumer.get("type") != "generic":
         return False
     schedule = consumer.get("schedule")
@@ -145,7 +132,7 @@ def is_continuous_schedule(consumer: dict) -> bool:
 
 
 def continuous_window_kwh(consumer: dict, slot_datetimes: list[datetime]) -> float:
-    """Energie einer Dauerlast über die Slots (nominal × Slotdauer × Anzahl Slots)."""
+    """Energie [kWh] einer Dauerlast über die Slots."""
     from optimizer.slot_duration import DEFAULT_DT_H
 
     nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
@@ -171,7 +158,7 @@ def generic_annual_kwh(consumer: dict) -> float:
 
 
 def run_weekdays_for_day(day: date, runs_per_week: int) -> int:
-    """Wie viele Läufe an diesem Kalendertag (gleichmäßige Verteilung über die Woche)."""
+    """Anzahl Läufe an diesem Kalendertag."""
     if runs_per_week <= 0:
         return 0
     if runs_per_week >= 7:
@@ -185,12 +172,6 @@ def run_weekdays_for_day(day: date, runs_per_week: int) -> int:
 
 
 def _duration_hour_weights(duration_h: float) -> list[float]:
-    """
-    Anteil je Stundenslot für einen Lauf der Dauer ``duration_h``.
-
-    Beispiel: 0.25 → [0.25]; 1.5 → [1.0, 0.5]; 2.0 → [1.0, 1.0].
-    Summe der Gewichte = duration_h (Energie = nominal × Summe).
-    """
     if duration_h <= _EPS:
         return []
     full_hours = int(math.floor(duration_h + _EPS))
@@ -202,14 +183,13 @@ def _duration_hour_weights(duration_h: float) -> list[float]:
 
 
 def _apply_run_block(hourly: list[float], start_hour: int, duration_h: float, power_kw: float) -> None:
-    """Schreibt mittlere Leistung (kW) so dass Summe(kW) = power_kw × duration_h."""
     for offset, weight in enumerate(_duration_hour_weights(duration_h)):
         hour = (start_hour + offset) % 24
         hourly[hour] += power_kw * weight
 
 
 def generic_hourly_kw_for_day(consumer: dict, day: date) -> list[float]:
-    """Baseline-Tagesprofil: Läufe an Referenz-start_hour."""
+    """24 Stundenmittel [kW] mit Läufen ab start_hour."""
     hourly = [0.0] * 24
     schedule = consumer.get("schedule")
     if not schedule:
@@ -229,7 +209,7 @@ def generic_hourly_kw_for_day(consumer: dict, day: date) -> list[float]:
 
 
 def generic_daily_target_kwh_for_day(consumer: dict, day: date) -> float:
-    """Tagesenergie aus Anzahl Läufe an diesem Tag."""
+    """Energie [kWh] der Läufe dieses Tages."""
     schedule = consumer.get("schedule")
     if not schedule:
         return 0.0
@@ -254,10 +234,7 @@ def generic_daily_target_kwh_for_window_day(
     slot_datetimes: list[datetime],
     window_end: datetime,
 ) -> float:
-    """
-    Tagesenergie nur wenn der Referenz-Lauf vor window_end enden kann und
-    mindestens eine erlaubte Stunde im Fenster liegt (07:00-Anker).
-    """
+    """Im Fenster lieferbare Energie [kWh] dieses Tages, sonst 0."""
     day_kwh = generic_daily_target_kwh_for_day(consumer, day)
     if day_kwh <= 0.0:
         return 0.0
@@ -283,11 +260,7 @@ def generic_flex_target_kwh_for_window(
     slot_datetimes: list[datetime],
     window_end: datetime,
 ) -> float:
-    """Summiert lieferbare Generic-Flex-kWh über alle Kalendertage im Fenster.
-
-    A continuous load (``is_continuous_schedule``) is slot-aligned instead: its run
-    never ends before ``window_end``, the energy is nominal × hours in the window.
-    """
+    """Im Fenster lieferbare Energie [kWh] über alle Kalendertage."""
     if not slot_datetimes:
         return 0.0
     if is_continuous_schedule(consumer):
@@ -305,7 +278,7 @@ def generic_allowed_slot_hours(
     start_shift_h: float,
     duration_h: float,
 ) -> frozenset[int]:
-    """Stunden 0–23, in denen der Lauf liegen darf (Start im Fenster, Dauer im selben Tag)."""
+    """Stunden 0–23, in denen der Lauf liegen darf."""
     weights = _duration_hour_weights(duration_h)
     if not weights:
         return frozenset()
@@ -323,8 +296,6 @@ def format_start_window_caption(start_hour: int, start_shift_h: float) -> str:
         return "Startzeitpunkt vollständig frei (Verschiebung 12 h)."
     if is_fixed_start(start_shift_h):
         return f"Fixer Start um {start_hour:02d}:00 Uhr."
-    # Same hours as eligible_start_hours, named from first to last start so a window past midnight
-    # reads 22:00–02:00 and not as the sorted hours 00:00–23:00.
     center = int(start_hour) % 24
     shift = int(float(start_shift_h))
     if shift == 0:

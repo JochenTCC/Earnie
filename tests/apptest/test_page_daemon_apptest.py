@@ -1,9 +1,4 @@
-"""AppTest-Smoketest für Optimierer-Dienst / Daemon Control (echtes Rendering, headless).
-
-Zeigt nur den Status (kein main.py-Lock in der isolierten Fixture-Umgebung
-vorhanden) und die Start/Stop/Neustart-Buttons — keine Buttons werden
-geklickt, um keinen echten Subprozess zu starten.
-"""
+"""AppTest-Smoketest für Optimierer-Dienst / Daemon Control; es werden keine Buttons geklickt."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +21,7 @@ def test_title_and_status_present():
 
 
 def test_usage_ping_settings_section_present():
-    """P3: Nutzungsstatistik toggle + payload expander on Optimierer-Dienst."""
+    """Optimierer-Dienst shows the Nutzungsstatistik toggle and the payload expander."""
     at = AppTest.from_file(str(_SCRIPT)).run()
     assert not at.exception
     subheaders = [h.value for h in at.subheader]

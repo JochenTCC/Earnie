@@ -1,4 +1,4 @@
-"""Normalize raw power series to hourly kW: unit (W/kW), sign, digital 0/1 scaling, resampling."""
+"""Normalize raw power series to hourly kW."""
 from __future__ import annotations
 
 import logging
@@ -7,19 +7,14 @@ import pandas as pd
 
 from data.loxone_csv_timeseries import resample_to_hourly_zoh
 
-# Records keep the name they had before the split out of consumption_csv.
 logger = logging.getLogger("house_config.consumption_csv")
 
-# Soft floor for Hauskonfigurator import/normalize (short CSVs allowed for QC).
 MIN_HOURS_IMPORT = 1
-# Unit detection on the 99th percentile of |P|: above 100 it is W, up to 50 it is kW, in
-# between it is unclear (fails loud).
 _UNIT_QUANTILE = 0.99
 _WATT_HIGH_THRESHOLD = 100.0
 _KW_HIGH_LIMIT = 50.0
 _DIGITAL_MATCH_FRACTION = 0.95
 _DIGITAL_TOLERANCE = 1e-6
-# ``pd.Series.attrs`` key: the canonical CSV declared W (values already converted to kW).
 _DECLARED_KW_ATTR = "earnie_declared_kw"
 
 
@@ -32,11 +27,7 @@ def normalize_hourly_power_kw(
     preserve_sign: bool = False,
     timezone_name: str,
 ) -> list[tuple[str, float]]:
-    """Unit/sign/resample to 1h; require min_hours samples.
-
-    ``preserve_sign=True`` keeps bipolar series (battery/grid: + into system).
-    ``timezone_name``: zone of the naive wall clock; hours in its spring DST gap are dropped.
-    """
+    """(timestamp, kW) per hour; consumption positive (single negative values may remain) unless ``preserve_sign``."""
     if series.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine Datenzeilen.")
     declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
@@ -63,7 +54,7 @@ def normalize_hourly_power_kw(
 
 
 def is_digital_on_off_series(series: pd.Series) -> bool:
-    """True if ≥95% of finite samples are within tolerance of 0 or 1."""
+    """True when nearly all samples are 0 or 1."""
     if series.empty:
         return False
     values = series.dropna().astype(float)
@@ -103,16 +94,6 @@ def _maybe_scale_digital(
 def _normalize_power_unit(
     series: pd.Series, *, source: str, declared_kw: bool = False
 ) -> pd.Series:
-    """W or kW from the high end of |P|, not the median.
-
-    The median of a PV series (night), an idle battery or a heat pump with short runtime is
-    near 0 even in W, so it read W as kW (factor 1000). The 99th percentile sees the load
-    itself. Between the two bounds the unit is unclear and the import fails.
-
-    ``declared_kw``: the file named its unit (canonical header ``power_w``, already converted
-    to kW). No guessing then, so a small device in W (p99 40 W) is not read as 40 kW; values
-    still above the kW limit fail loud.
-    """
     p99_abs = float(series.abs().quantile(_UNIT_QUANTILE))
     if declared_kw:
         if p99_abs > _KW_HIGH_LIMIT:
@@ -139,7 +120,6 @@ def _normalize_power_unit(
 
 
 def _normalize_consumption_sign(series: pd.Series, *, source: str) -> pd.Series:
-    """Earnie convention: consumption is positive kW."""
     nonzero = series[series.ne(0.0)]
     if nonzero.empty:
         return series
@@ -154,5 +134,4 @@ def _normalize_consumption_sign(series: pd.Series, *, source: str) -> pd.Series:
 
 
 def _resample_to_hourly(series: pd.Series, *, timezone_name: str) -> pd.Series:
-    """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h)."""
     return resample_to_hourly_zoh(series, timezone_name=timezone_name)

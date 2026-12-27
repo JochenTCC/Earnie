@@ -1,5 +1,4 @@
-# tests/test_consumption_display.py
-"""Tests für Verbrauchs-UI-Kern (1.25.a)."""
+"""Tests für den Verbrauchs-UI-Kern."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -46,7 +45,7 @@ def _sample_profile() -> dict:
 
 
 def test_modeled_thermal_annual_prefers_open_meteo_collector(monkeypatch):
-    """Hausprofil monthly model must use archive + collector, not fixture-only."""
+    """The modeled thermal annual profile passes collector irradiance to the daily model."""
     from data import consumption_profiles as cp
 
     calls: dict[str, object] = {}
@@ -534,7 +533,6 @@ def test_annual_metrics_use_trailing_8760_hours_not_full_horizon():
     timestamps = [
         (start + timedelta(hours=i)).strftime("%Y-%m-%d %H:%M:%S") for i in range(hours)
     ]
-    # First 1000 h at 10 kW, last 8760 h at 1 kW → trailing year = 8760 kWh
     actual = [10.0] * 1000 + [1.0] * 8760
     baseload = list(actual)
     bundle = ConsumptionSeriesBundle(
@@ -618,7 +616,7 @@ def test_modeled_temperature_series_house_setpoint_without_climate():
 
 
 def test_modeled_temperature_series_passes_collector_irradiance(monkeypatch):
-    """HK temp chart must feed collector wm2 into house_year_result (solar → store)."""
+    """The modeled temperature series passes collector irradiance to the house year model."""
     import pandas as pd
 
     import config as cfg
@@ -840,7 +838,7 @@ def test_live_heat_content_chart_sim_and_meas():
         forecast_fan=fan,
     )
     assert fig is not None
-    assert len(fig.data) == 5  # Sim + Ist + 3 forecast lines
+    assert len(fig.data) == 5
     assert fig.layout.meta["has_measured"] is True
     assert fig.layout.meta["has_sim"] is True
     assert fig.layout.meta["forecast_fan_traces"] == 3
@@ -920,7 +918,6 @@ def test_live_heat_content_forecast_fan_latest_12_common_horizon(
 
     hist = tmp_path / "optimization_history.jsonl"
     lines: list[str] = []
-    # 14 hourly samples; horizons of length 30 and 20 → common ≤ 24 → 20
     for hour in range(14):
         completed = datetime(2023, 1, 2, hour, 15, 0)
         horizon_len = 30 if hour < 10 else 20
@@ -1010,7 +1007,7 @@ def test_indices_in_iso_week_window_match_hourly_parsing():
         timestamp_in_window,
     )
 
-    start = datetime(2025, 12, 22)  # ISO week 52/2025 → week 1/2026 boundary inside
+    start = datetime(2025, 12, 22)
     timestamps = [
         (start + timedelta(hours=i)).strftime("%Y-%m-%d %H:%M:%S") for i in range(24 * 21)
     ]
@@ -1027,15 +1024,13 @@ def test_indices_in_iso_week_window_match_hourly_parsing():
 
 
 def _profile_consumers(monkeypatch, ids: list[str]) -> None:
-    """The house profile's cons_data consumers; the test must not read the machine's profile."""
     monkeypatch.setattr(
         "ui.consumption_display.adapters.expected_cons_data_consumer_ids", lambda: list(ids)
     )
 
 
 def test_cons_data_columns_unknown_to_the_profile_fail_loud(monkeypatch):
-    """Review 2026-11-28 ui 27 (decision 2026-11-30): without a matching profile consumer the
-    display took every ``*_kw`` column and showed consumers the profile does not know."""
+    """A *_kw column without a matching profile consumer raises."""
     _profile_consumers(monkeypatch, ["wp"])
     idx = pd.date_range("2024-01-01", periods=2, freq="h", name="timestamp")
     df = pd.DataFrame(

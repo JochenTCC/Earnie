@@ -1,4 +1,4 @@
-"""Tests für kanonische (single-key) flex-kW-Lookups — Dual-Key-Bridge entfernt."""
+"""Tests für kanonische (single-key) flex-kW-Lookups."""
 from __future__ import annotations
 
 import pytest

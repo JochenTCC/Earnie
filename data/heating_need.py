@@ -1,4 +1,6 @@
-"""Thermischer Jahresbedarf (WP-Strom) — extrahiert aus config/prognosis-heating-need.py."""
+"""Thermischer Jahresbedarf der Wärmequelle.
+Import-Fassade für ``heating_need_pwm``.
+"""
 from __future__ import annotations
 
 import json
@@ -59,7 +61,6 @@ def _daily_hdd_values(
 
 
 def _require_full_year_of_daily_temps(daily_temps: list[float] | None) -> None:
-    """HDD factors spread the annual heat over the year: they need (almost) all its days."""
     count = len(daily_temps or [])
     if count < 364:
         raise ValueError(
@@ -122,7 +123,7 @@ def daily_solar_thermal_kwh(
     tilt: float,
     azimuth: float,
 ) -> float:
-    """Thermischer Solarertrag eines Tages (kWh_th) mit Tilt und Azimuth."""
+    """Thermischer Solarertrag eines Tages [kWh_th]; 0 ohne Strahlungsdaten oder Fläche."""
     if not radiation_mj_year or area_m2 <= 0.0:
         return 0.0
     day_of_year = day_idx + 1
@@ -141,7 +142,7 @@ def weekly_solar_thermal_kwh(
     tilt: float,
     azimuth: float,
 ) -> float:
-    """Thermischer Solarertrag einer Woche (kWh_th) mit Tilt und Azimuth."""
+    """Thermischer Solarertrag einer Woche [kWh_th]; 0 ohne Strahlungsdaten oder Fläche."""
     if not radiation_mj_year or area_m2 <= 0.0:
         return 0.0
     week_yield = 0.0
@@ -276,25 +277,19 @@ def _resolve_climate_series(
 
 
 def daily_electric_kwh(**kwargs) -> list[float]:
-    """Elektrischer Bedarf der Wärmequelle pro Kalendertag (kWh); 0 bei Brennstoffen."""
+    """Elektrischer Bedarf der Wärmequelle pro Kalendertag [kWh]; 0 bei Brennstoffen."""
     daily, fuel = _daily_input_kwh(**kwargs)
     return daily if not fuel else [0.0] * len(daily)
 
 
 def daily_fuel_kwh(**kwargs) -> list[float]:
-    """Brennstoffbedarf (Endenergie, kWh) pro Kalendertag; 0 bei elektrischer Wärmequelle."""
+    """Brennstoffbedarf [kWh Endenergie] pro Kalendertag; 0 bei elektrischer Wärmequelle."""
     daily, fuel = _daily_input_kwh(**kwargs)
     return daily if fuel else [0.0] * len(daily)
 
 
 def daily_heat_kwh(**kwargs) -> list[float]:
-    """Wärme der Wärmequelle pro Kalendertag (kWh_th).
-
-    Raumwärme und Warmwasser abzüglich Solarthermie, inklusive Speicherverlust; für jede
-    Wärmequelle (elektrisch oder Brennstoff). Mit Hausmodell (Wohnfläche > 0) die Wärme, die
-    das Modell je Stunde gebucht hat (bei der Wärmepumpe mit dem COP der Stunde, SUSI P7);
-    im HDD-Pfad ohne Wohnfläche Eingangsenergie × JAZ bzw. Nutzungsgrad.
-    """
+    """Wärme der Wärmequelle pro Kalendertag [kWh_th]."""
     if float(kwargs["living_area_m2"]) > 0.0:
         return list(house_year_for_params(**kwargs).daily_heat_kwh)
     daily, _fuel = _daily_input_kwh(**kwargs)
@@ -303,12 +298,7 @@ def daily_heat_kwh(**kwargs) -> list[float]:
 
 
 def hourly_heat_pump_cop(**kwargs) -> list[float] | None:
-    """The heat pump's COP per hour of the year model (SUSI P7), same keywords as ``daily_heat_kwh``.
-
-    None where the year has no COP by the hour: every heat source but a heat pump
-    (``heat_pump_cop`` not set) and the HDD path without living area, which only knows the
-    constant efficiency.
-    """
+    """Heat pump COP per hour of the year model; None without heat pump COP or living area."""
     if kwargs.get("heat_pump_cop") is None or float(kwargs["living_area_m2"]) <= 0.0:
         return None
     return list(house_year_for_params(**kwargs).hourly_cop)
@@ -346,10 +336,7 @@ def house_year_for_params(
     cooling: dict | None = None,
     heating_booked: bool = True,
 ) -> "HouseYearResult":
-    """House-RC year result for heating parameters (same defaults as ``daily_electric_kwh``).
-
-    One canonical keyword set, so every caller hits the same memo entry (``HOUSE_YEAR_CACHE``).
-    """
+    """House-RC year result for heating parameters; ``living_area_m2`` ≤ 0 raises ``ValueError``."""
     from optimizer.thermal_house import house_year_result
 
     if float(living_area_m2) <= 0.0:
@@ -417,7 +404,6 @@ def _daily_input_kwh(
     hourly_solar_gain_kw: pd.Series | None = None,
     heat_pump_cop: dict | None = None,
 ) -> tuple[list[float], bool]:
-    """Eingangsenergie der Wärmequelle pro Tag (Wärme / Nutzungsgrad) und ob sie Brennstoff ist."""
     if float(living_area_m2) > 0.0:
         result = house_year_for_params(
             living_area_m2=living_area_m2,
@@ -452,7 +438,6 @@ def _daily_input_kwh(
             return result.daily_electric_kwh, False
         return result.daily_fuel_kwh, True
 
-    # Fallback without Wohnfläche: legacy open-loop HDD path (no house RC).
     hdd = _daily_electric_kwh_hdd(
         living_area_m2=living_area_m2,
         building_class=building_class,
@@ -493,7 +478,6 @@ def _daily_electric_kwh_hdd(
     solar_thermal_tilt_deg: float,
     solar_thermal_azimuth_deg: float,
 ) -> list[float]:
-    """Legacy open-loop HDD path of ``_daily_input_kwh`` (no house RC)."""
     area_m2 = float(solar_thermal_area_m2)
     daily_temps, daily_radiation_mj, calendar_dates = _resolve_climate_series(
         latitude=latitude,
@@ -569,7 +553,7 @@ def weekly_electric_kwh(
     hourly_solar_gain_kw: pd.Series | None = None,
     heat_pump_cop: dict | None = None,
 ) -> list[float]:
-    """Elektrischer WP-Bedarf pro Kalenderwoche (kWh)."""
+    """Elektrischer Bedarf der Wärmequelle je Woche [kWh], 52 Werte; 0 bei Brennstoffen."""
     daily = daily_electric_kwh(
         living_area_m2=living_area_m2,
         building_class=building_class,
@@ -654,7 +638,6 @@ def heating_params_from_thermal(thermal: dict) -> dict:
         params["hp_electric_kw"] = float(hp_raw)
     from optimizer.heat_pump_default_cop import heat_pump_cop_spec
 
-    # SUSI P7: a heat pump's COP follows the outdoor and flow temperature hour by hour.
     cop_spec = heat_pump_cop_spec(thermal)
     if cop_spec is not None:
         params["heat_pump_cop"] = cop_spec

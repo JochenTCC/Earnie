@@ -1,4 +1,4 @@
-"""Kleine Hilfe-Icons per Popover (Streamlit ≥ 1.30)."""
+"""Small help icons with popover (Streamlit ≥ 1.30)."""
 from __future__ import annotations
 
 from ui.frontend import st
@@ -30,12 +30,10 @@ def _resolve_page_docs(
 
 
 def _append_doc_links_markdown(body: str, docs: PageDocs) -> str:
-    """Append secondary (and primary if only one) doc links under Dokumentation."""
     links = list(docs.secondaries)
     if not links:
         links = [docs.primary]
     else:
-        # Primary is the book icon; still list it first in the popover for context.
         links = [docs.primary, *links]
     lines = [body.rstrip(), "", "**Dokumentation**"]
     for link in links:

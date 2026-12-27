@@ -106,11 +106,7 @@ def maybe_rollover(
     backup_count: int = DEFAULT_BACKUP_COUNT,
     rollover_at: float,
 ) -> tuple[float, bool]:
-    """
-    If now >= rollover_at, archive non-empty *path* and prune.
-
-    Returns (next_rollover_at, did_rotate).
-    """
+    """(next rollover timestamp [s], did rotate): archive a non-empty *path* when due and prune."""
     now = time.time()
     if now < rollover_at:
         return rollover_at, False

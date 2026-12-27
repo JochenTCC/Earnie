@@ -1,4 +1,4 @@
-"""HA entity IDs on entity-scoped (2.6.g): migrate / aggregate / apply."""
+"""Entity-scoped HA bindings: migrate / aggregate / apply."""
 from __future__ import annotations
 
 import copy
@@ -6,7 +6,6 @@ import copy
 from ehal.field_catalog import HA_MAP_FIELDS
 from ehal.models import canonicalize_ha_entity_keys
 
-# EV-scoped §C keys (same consumer placement as Loxone entity-scoped).
 HA_EV_FIELDS: frozenset[str] = frozenset(
     {
         "sens_evcs_active_power",
@@ -76,7 +75,6 @@ def _binding_map(raw: object) -> dict[str, str]:
 
 
 def _activation_map(raw: object) -> dict[str, str]:
-    """Binding keys present in ``ehal_bindings``; entity_id may be empty (push-only)."""
     if not isinstance(raw, dict):
         return {}
     return {
@@ -108,7 +106,6 @@ def _activate_missing_keys(
     *,
     has_ev: bool,
 ) -> bool:
-    """Add each canonical key as an empty binding where missing (EV keys on the EV)."""
     changed = False
     for field in canonical:
         target = ev_bindings if field in HA_EV_FIELDS and has_ev else plant_bindings
@@ -122,14 +119,10 @@ def migrate_ha_entities_to_house(
     house_doc: dict | None,
     entities: dict | None,
 ) -> tuple[dict, bool]:
-    """Activate flat ``ehal.ha.entities`` keys as empty bindings (Binding P5e).
-
-    Entity_id values are discarded — Earnie stores no HA names (push-only).
-    """
+    """(house, changed) with the ``ehal.ha.entities`` keys as empty bindings."""
     house = copy.deepcopy(house_doc) if isinstance(house_doc, dict) else {}
     if not isinstance(entities, dict) or not entities:
         return house, False
-    # Keys only (ignore stored entity_id values).
     canonical = canonicalize_ha_entity_keys(
         {str(k): "" for k in entities if str(k or "").strip()},
         keep_empty=True,
@@ -166,7 +159,6 @@ def _merge_entity_ehal_bindings(
     push: bool,
     require_id: bool = False,
 ) -> None:
-    """Add entity-owned bindings (battery / inverter / PV) not yet in ``out``."""
     for entity in entities:
         if require_id and not str(entity.get("id") or "").strip():
             continue
@@ -180,10 +172,6 @@ def _merge_entity_ehal_bindings(
 def _merge_plant_ess_bindings(
     out: dict[str, str], plant_bindings: dict[str, str], *, push: bool
 ) -> None:
-    """Plant may still hold flat ESS entity ids (HA) until migrate_ess_bindings_once,
-    or entity-scoped ess.{id}.* left on plant by HA flat-map migrate.
-    Flat sens_ess_soc / plant Quellenwahl are never re-emitted.
-    """
     from ehal.ess_fields import is_ess_entity_scoped_field, is_plant_flat_ess_field
 
     for field, value in plant_bindings.items():
@@ -203,12 +191,8 @@ def aggregate_ha_entities(
     components_doc: dict | None = None,
     transport: str | None = None,
 ) -> dict[str, str]:
-    """Activated HA binding keys (push-only, Binding P5e).
-
-    Values are empty activation flags — Earnie stores no ``entity_id``.
-    ``transport`` is ignored (kept for call-site compatibility); pull was removed.
-    """
-    del transport  # Binding P5e: push-only; argument ignored
+    """Activated HA binding keys with empty values; ``transport`` is ignored."""
+    del transport
     from ehal.ess_fields import is_plant_flat_ess_field
 
     bind = _activation_map
@@ -221,12 +205,10 @@ def aggregate_ha_entities(
     for field in HA_ALL_FIELDS:
         if field in HA_EV_FIELDS:
             continue
-        # Battery-owned ESS (incl. Quellenwahl) come from components entity-scoped.
         if is_plant_flat_ess_field(field):
             continue
         if field in plant_bindings:
             out[field] = plant_bindings.get(field) or ""
-    # Charger keys per EV ↔ wallbox pair: ``evcs.<Kennung>.<kind>`` (multi-EV M2).
     out.update(_ev_charger_entities(house, bind))
 
     batteries = _batteries_for_aggregate(components_doc)
@@ -242,7 +224,6 @@ def aggregate_ha_entities(
 
 
 def _house_ev_consumers(house: dict) -> list[dict]:
-    """EV / wallbox consumers of every profile, in profile and consumer order."""
     return [
         consumer
         for profile in _profiles_iterable(house)
@@ -252,10 +233,6 @@ def _house_ev_consumers(house: dict) -> list[dict]:
 
 
 def _ev_charger_entities(house: dict, bind) -> dict[str, str]:
-    """Activated charger keys of every EV (pair view: the wallbox bindings merged in).
-
-    Wallboxes open to dynamic EVs are activated under their own Kennung (multi-EV M3).
-    """
     from ehal.qualified_ids import charger_id_of_ev, field_kind, qualified_charger_id
     from house_config.wallboxes import dynamic_charger_consumers, is_dynamic_ev
 
@@ -276,11 +253,6 @@ def _ev_charger_entities(house: dict, bind) -> dict[str, str]:
 
 
 def _components_doc_for_aggregate(components_doc: dict | None) -> dict | None:
-    """The given document, else components.json from disk; ``None`` only without a path.
-
-    Load errors (unreadable file, pending migration) propagate: an HA binding map without
-    the ESS / inverter / PV keys would silently switch those signals off.
-    """
     if isinstance(components_doc, dict):
         return components_doc
     from house_config.components_store import load_components_document
@@ -323,7 +295,6 @@ def _pv_systems_for_aggregate(components_doc: dict | None) -> list[dict]:
 
 
 def _set_or_drop(bindings: dict[str, str], fields, canonical: dict) -> None:
-    """Activate each of ``fields`` that is in ``canonical``; drop the others."""
     for field in fields:
         if field in canonical:
             bindings[field] = ""
@@ -335,10 +306,7 @@ def apply_ha_entities_to_house(
     house_doc: dict | None,
     entities: dict[str, str] | None,
 ) -> dict:
-    """Activate HA-scoped binding keys from a flat map (values always empty).
-
-    Binding P5e: no ``entity_id`` storage; HITL mapping UI removed.
-    """
+    """Copy of the house with the given HA keys as empty bindings."""
     house = copy.deepcopy(house_doc) if isinstance(house_doc, dict) else {}
     canonical = canonicalize_ha_entity_keys(
         {str(k): "" for k in (entities or {}) if str(k or "").strip()},
@@ -368,7 +336,7 @@ def apply_ha_entities_to_house(
 
 
 def strip_ha_entities_from_config(config_doc: dict | None) -> tuple[dict, bool]:
-    """Clear ``ehal.ha.entities`` (keep sign; URL/token migrate via 2.6.i)."""
+    """(config, changed) with ``ehal.ha.entities`` emptied; unchanged when it holds no address."""
     config = copy.deepcopy(config_doc) if isinstance(config_doc, dict) else {}
     ehal = config.get("ehal")
     if not isinstance(ehal, dict):
@@ -390,7 +358,7 @@ def strip_ha_entities_from_config(config_doc: dict | None) -> tuple[dict, bool]:
 
 
 def load_house_profiles_for_ha() -> dict | None:
-    """Best-effort load of house_profiles.json for live HA aggregation."""
+    """house_profiles.json; ``None`` when missing or unreadable."""
     import logging
     import os
 

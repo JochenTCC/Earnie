@@ -1,9 +1,6 @@
-"""DC losses of a PV system besides module temperature (SUSI P3b)."""
+"""DC loss fraction of PV systems."""
 from __future__ import annotations
 
-# Default of ``pv_systems[].dc_loss_fraction`` (soiling, mismatch, DC cabling, ageing);
-# written explicitly into every PV system by migration ``dm6.pv_dc_loss`` and offered as the
-# start value of a new PV system. Maintainer decision 2026-12-11 (SUSI P3b).
 DEFAULT_PV_DC_LOSS_FRACTION = 0.10
 
 
@@ -23,7 +20,7 @@ def validate_dc_loss_fraction(value: object, *, where: str) -> float:
 
 
 def pv_systems_missing_dc_loss(components: dict | None) -> list[str]:
-    """Ids of ``pv_systems[]`` entries without ``dc_loss_fraction`` (migration ``dm6.pv_dc_loss``)."""
+    """Ids of ``pv_systems[]`` entries without ``dc_loss_fraction``."""
     if not isinstance(components, dict):
         return []
     items = components.get("pv_systems")
@@ -37,8 +34,7 @@ def pv_systems_missing_dc_loss(components: dict | None) -> list[str]:
 
 
 def add_default_pv_dc_loss(components: dict) -> tuple[dict, list[str]]:
-    """Copy of ``components`` with :data:`DEFAULT_PV_DC_LOSS_FRACTION` on every PV system that
-    lacks ``dc_loss_fraction``; also returns the ids that got it."""
+    """(copy with the default DC loss where missing, ids that got it)."""
     import copy
 
     out = copy.deepcopy(components)

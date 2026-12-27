@@ -90,7 +90,6 @@ def _generate_swimspa_fixtures() -> None:
 
 
 def _generate_freezer_fixtures() -> None:
-    """Zweites thermal_rc-Referenzmodell (Gefrierschrank, RC-Simulation mit bekannter U)."""
     start = datetime(2025, 1, 15, 0, 0)
     ambient_c = 22.0
     capacity = capacity_kwh_per_k_from_volume(FREEZER_VOLUME_L)

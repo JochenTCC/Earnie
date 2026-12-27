@@ -1,4 +1,4 @@
-"""Thermisches Ziel (Phase 0: Observability) für flexible Verbraucher."""
+"""Thermisches Ziel für flexible Verbraucher."""
 from __future__ import annotations
 
 import logging
@@ -19,11 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def thermal_horizon_hours_from_slots(n_slots: int, *, dt_h: float | None = None) -> int:
-    """Hourly RC-model horizon from a QH (or other) planning-matrix length.
-
-    ``plan_minimum_heating`` steps one hour at a time. Passing slot count
-    (e.g. 162 QH) as ``horizon`` overstates cooling by ~1/dt_h.
-    """
+    """Hourly RC-model horizon from a QH (or other) planning-matrix length."""
     if n_slots <= 0:
         return 24
     return max(1, wall_hours_from_slots(n_slots, dt_h))
@@ -78,11 +74,6 @@ def _resolve_subtracted_filter_kw(consumer: dict) -> float:
 
 
 def _build_thermal_plan(consumer: dict, *, horizon: int = 24):
-    """Liefert ThermalPlanResult oder wirft bei fehlenden Live-Daten.
-
-    Built once per Live cycle (``optimizer.live_cycle_scope``): the horizon target and the
-    MILP store level of the same cycle share one set of readings and one forecast.
-    """
     from optimizer.live_cycle_scope import cycle_memo
     from optimizer.thermal_year_cache import fingerprint_json
 
@@ -126,7 +117,7 @@ def _compute_thermal_plan(consumer: dict, *, horizon: int):
 
 
 def resolve_thermal_daily_target_kwh(consumer: dict, *, horizon: int = 24) -> float:
-    """Mindest-Heizenergie (kWh) über den Horizont, damit das Band gehalten wird."""
+    """Mindest-Heizenergie (kWh) über den Horizont."""
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein.")
     thermal = consumer.get("thermal_control") or {}
@@ -145,7 +136,6 @@ def resolve_thermal_daily_target_kwh(consumer: dict, *, horizon: int = 24) -> fl
 
 
 def _slot_hours(matrix: list) -> list[int]:
-    """Hour of the RC forecast (0 = the plan's first hour) for each matrix slot."""
     from optimizer.charging_schedule import matrix_slot_datetime
 
     start = matrix_slot_datetime(matrix, 0)
@@ -156,26 +146,14 @@ def _slot_hours(matrix: list) -> list[int]:
 
 
 def thermal_rc_horizon_hours(matrix: list) -> int:
-    """RC forecast hours for a matrix: its slot count, and at least every hour a slot touches.
-
-    A Live matrix starting at :15 / :30 / :45 reaches one wall hour more than its slot count
-    says; the RC target and the Live store need the same hours (one memoized plan per cycle).
-    """
+    """Forecast hours for a matrix."""
     if not matrix:
         return thermal_horizon_hours_from_slots(0)
     return max(thermal_horizon_hours_from_slots(len(matrix)), _slot_hours(matrix)[-1] + 1)
 
 
 def thermal_rc_live_store(consumer: dict, matrix: list, dt_h: float):
-    """Live store level of a ``thermal_rc`` consumer (pool / SwimSpa) over the matrix.
-
-    Same RC model as ``plan_minimum_heating`` (same readings and forecast in a Live cycle),
-    written as the linear store level of ``optimizer.thermal_store_model``: the level is the
-    heat above the band minimum, ``x = C · (T − T_min)``, the band is ``[0, C · (T_max −
-    T_min)]``. The loss ``H · (T − T_amb)`` splits into the leak ``H · Δt / C`` of the level
-    and the drain ``H · Δt · (T_min − T_amb)`` per slot, so the plan may heat in any slot of
-    the horizon as long as the water stays in the band (no calendar-day window).
-    """
+    """Live store level of a ``thermal_rc`` consumer (pool / SwimSpa) over the matrix."""
     from optimizer.thermal_store_model import StoreLevelModel
 
     if not matrix:
@@ -232,10 +210,7 @@ def build_thermal_observability(
     baseline_target_kwh: float | None = None,
     horizon: int = 24,
 ) -> dict[str, Any]:
-    """
-    Berechnet thermisches Mindest-Ziel und Vergleich zum Referenz-Tagesziel.
-    mode=active: active_target_kwh = thermal_target; baseline optional (historical).
-    """
+    """Thermisches Ziel im Vergleich zum Referenz-Tagesziel."""
     plan, band, readings, ambient_forecast, ambient_source, capacity, heat_loss_kw_per_k = (
         _build_thermal_plan(consumer, horizon=horizon)
     )
@@ -291,7 +266,6 @@ def build_thermal_observability(
 def _attach_live_heating_readings(
     snapshot: dict[str, Any], consumer: dict, readings: dict
 ) -> None:
-    """Add ``heating_active`` and, when derivable, live total/heating kW."""
     snapshot["readings_c"]["heating_active"] = readings["heating_active"]
     total_kw = ehal_live.read_consumer_meter_kw(consumer)
     heating_kw = resolve_live_heating_power_kw(
@@ -309,7 +283,6 @@ def _attach_live_heating_readings(
 def _attach_heat_content(
     snapshot: dict[str, Any], plan, band, actual_c: float | None, capacity: float
 ) -> None:
-    """Add measured/simulated heat content and the simulated horizon profile."""
     from optimizer.thermal_model import heat_content_kwh
 
     q_meas = (

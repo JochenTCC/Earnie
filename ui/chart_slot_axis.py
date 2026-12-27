@@ -14,7 +14,6 @@ from data.planning_window import (
 
 
 def _coerce_slot_datetime_value(raw) -> datetime:
-    """Normalize chart slot values to planning-tz ``datetime`` (no mixed tz)."""
     if isinstance(raw, datetime):
         value = raw
     elif hasattr(raw, "to_pydatetime"):
@@ -41,7 +40,6 @@ def _safe_float(value, default: float = 0.0) -> float:
 
 
 def _optional_float(value) -> float | None:
-    """Wie _safe_float, aber None/NaN bleiben None (kein Default)."""
     if value is None:
         return None
     try:
@@ -54,7 +52,6 @@ def _optional_float(value) -> float | None:
 
 
 def _line_plot_float(value) -> float:
-    """Plotly-Linienwert: fehlende Messwerte als NaN (Lücken)."""
     parsed = _optional_float(value)
     return float("nan") if parsed is None else parsed
 
@@ -65,26 +62,7 @@ def _safe_int_flag(value) -> int:
 
 @dataclass(frozen=True)
 class ChartSlotAxis:
-    """
-    Zeitbasierte Plotly-X-Achse (type=date).
-
-    Jede Chart-Zeile hat ``slot_datetime`` = Slotbeginn (volle Stunde oder Viertelstunde).
-    Plotly erhält echte Zeitstempel — kein Index 0..n-1 mehr.
-
-    **Warum früher Index + Verschiebungen?**
-    Historisch lief die X-Achse als ``linear`` mit Tick-Labels aus ``Uhrzeit``, während
-    Traces intern mit Slot-Indizes 0..n-1 rechneten. Ein Slot i wurde als Mitte bei x=i
-    dargestellt (sichtbarer Bereich [-0.5, n-0.5]). Daraus folgten die Korrekturen:
-
-    | Trace / Element | Index-Offset | Bedeutung (jetzt: Anteil × ``step`` ab Slotbeginn) |
-    |-----------------|--------------|-----------------------------------------------------|
-    | HV-Linien (Preis, kum. Kosten) | −0.5 | Wert gilt ab Slotbeginn (Treppenfunktion) |
-    | Energiebilanz-Balken | +0.05 | Gleiche X-Position (gestapelt, ``barmode=overlay``) |
-    | ``add_vrect`` / Jetzt-Linie | Index ± 0.5 | Zonen- und Marker-Grenzen zwischen Sloträndern |
-
-    Konstanten unten (``_LINE_ANCHOR_*``, ``_BAR_CENTER_NUDGE``) sind die zeitliche
-    Entsprechung dieser Index-Brüche.
-    """
+    """Zeitbasierte Plotly-X-Achse (type=date); ``starts`` = Slotbeginn je Chart-Zeile."""
 
     starts: pd.Series
     step: timedelta
@@ -125,7 +103,7 @@ class ChartSlotAxis:
         return timedelta(seconds=float(positive.dt.total_seconds().median()))
 
     def slot_duration(self, index: int) -> timedelta:
-        """Dauer eines Slots (15 min oder 1 h — aus Nachbar-Slots abgeleitet)."""
+        """Dauer des Slots ``index`` (ohne Nachbar-Slot: ``step``)."""
         if index + 1 < len(self.starts):
             diff = self.starts.iloc[index + 1] - self.starts.iloc[index]
             if diff > timedelta(0):
@@ -141,7 +119,7 @@ class ChartSlotAxis:
         return pd.to_timedelta(seconds, unit="s")
 
     def at(self, index_slice, fraction: float) -> pd.Series:
-        """Zeitpunkt = Slotbeginn + ``fraction`` × Slotdauer (0=Beginn, 0.5=Mitte, 1=Ende)."""
+        """Zeitpunkte bei Anteil ``fraction`` der Slotdauer (0=Beginn, 0.5=Mitte, 1=Ende) als Series."""
         if isinstance(index_slice, int):
             return pd.Series([self.starts.iloc[index_slice] + self._offset_for(index_slice, fraction)])
         if isinstance(index_slice, slice):
@@ -155,12 +133,7 @@ class ChartSlotAxis:
         return pd.Series(times)
 
     def legacy_index_time(self, index: float) -> datetime:
-        """
-        Altes Index-X (Slot k zentriert bei x=k, Bereich ±0.5) → Zeitstempel.
-
-        Index −0.5 = ``starts[0]``; Index 0 = Slotmitte; Index k−0.5 = ``starts[k]``.
-        Nutzt die echte Slot-Dauer je Zeile (gemischte 15-min/1-h-Auflösung).
-        """
+        """Zeitstempel zu einem Index-X (Slot k zentriert bei x=k, Bereich ±0.5)."""
         if len(self.starts) == 0:
             raise ValueError("ChartSlotAxis.starts darf nicht leer sein.")
         slot_idx = int(math.floor(index + 0.5))
@@ -181,7 +154,7 @@ class ChartSlotAxis:
         return duration.total_seconds() * 1000.0 * width_fraction
 
     def x_range(self, *, range_start: datetime | None = None) -> list[datetime]:
-        """Sichtbarer X-Bereich; ``range_start`` = SA₀/SA₁-Fensteranfang (Spec §4)."""
+        """Sichtbarer X-Bereich [von, bis]; ``range_start`` begrenzt ihn links."""
         left = self.legacy_index_time(-0.5)
         if range_start is not None:
             anchor = pd.Timestamp(range_start)
@@ -193,7 +166,7 @@ class ChartSlotAxis:
         ]
 
     def slice(self, start: int, end: int) -> ChartSlotAxis:
-        """Teilfenster für Segment-Traces (behält ``step`` bei)."""
+        """Teilfenster [start, end) der Achse."""
         return ChartSlotAxis(
             starts=self.starts.iloc[start:end].reset_index(drop=True),
             step=self.step,
@@ -220,7 +193,6 @@ def _empty_chart_time_series() -> pd.Series:
 
 
 def _chart_time_series(times: list[datetime]) -> pd.Series:
-    """Plotly-X in Planungszeitzone — kein ``datetime64[ns, UTC]`` (sonst +2 h Versatz)."""
     if not times:
         return _empty_chart_time_series()
     return pd.Series(times)
@@ -244,7 +216,6 @@ def _slot_time_in_chart(
 
 
 def _slot_index_before(axis: ChartSlotAxis, moment: datetime) -> int:
-    """Letzter Index mit Slotbeginn strikt vor ``moment``."""
     for index in range(len(axis.starts) - 1, -1, -1):
         if axis.starts.iloc[index] < moment:
             return index
@@ -256,7 +227,6 @@ def _axis_x_bounds(
     *,
     range_start: datetime | None = None,
 ) -> tuple[datetime, datetime]:
-    """Linker/rechter X-Achsenrand (inkl. ``range_start`` = SA₀/SA₁)."""
     return tuple(axis.x_range(range_start=range_start))  # type: ignore[return-value]
 
 
@@ -276,7 +246,6 @@ def _slot_index_at_or_after(axis: ChartSlotAxis, moment: datetime) -> int | None
 
 
 def _zone_right_edge(axis: ChartSlotAxis, moment: datetime) -> datetime:
-    """Rechter Rand des letzten Slots mit Beginn strikt vor ``moment``."""
     history_end_idx = _slot_index_before(axis, moment)
     if history_end_idx < 0:
         return moment
@@ -290,7 +259,6 @@ def _history_zone_x1(
     x_right: datetime,
     fill_to_axis_end: bool,
 ) -> datetime:
-    """Rechter Grauzonen-Rand: bis History-Grenze oder voller Achsenrand."""
     if fill_to_axis_end:
         return x_right
     return _zone_right_edge(axis, history_end)
@@ -301,7 +269,6 @@ def _forecast_zone_x0(
     forecast_start: datetime,
     x_left: datetime,
 ) -> datetime:
-    """Linker Grünzonen-Rand: ab ``forecast_start``, mindestens ``x_left``."""
     for index, slot in enumerate(axis.starts):
         if slot == forecast_start:
             return max(_zone_slot_left(axis, index), x_left)
@@ -327,11 +294,9 @@ def _chart_xaxis_config(axis: ChartSlotAxis, *, range_start: datetime | None = N
 
 
 def _battery_bar_times(axis: ChartSlotAxis, index_slice) -> pd.Series:
-    """Batterie-Balken: leicht nach rechts versetzt (früher ``bar_offset`` +0.05)."""
     return axis.at(index_slice, _LINE_ANCHOR_SLOT_CENTER + _BAR_CENTER_NUDGE)
 
 
 def _hv_line_endpoint_time(axis: ChartSlotAxis) -> datetime:
-    """Zeitpunkt am Ende des letzten Slots (HV-Linien, früher Index n−0.5)."""
     return axis.legacy_index_time(len(axis.starts) - 0.5)
 

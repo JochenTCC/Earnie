@@ -1,27 +1,4 @@
-"""Learn the idle drain of the house battery from its SoC reading (Reserve P4).
-
-The plant reports the SoC in steps (whole percent on the maintainer's plant). The moment the
-reading drops by one step, the true SoC crosses the same level every time, so two drops in a
-row with no charge or discharge in between give the drain directly:
-
-    drain_kw = capacity_kwh * step / 100 / hours between the two drops
-
-The battery power sensor cannot measure this drain (it showed less than half of it), so only
-the battery power decides whether the battery was idle: every sample between the two drops
-must stay within ``hold_power_kw``. A rise of the reading, a gap in the samples or a change of
-the battery starts over. Only drops that end above the minimum SoC count (``floor_soc_pct``: the
-configured ``min_soc`` or the device minimum SoC Earnie writes, whichever is higher): at the
-device minimum the inverter holds the charge and takes its standby power from outside, so a
-reading there says nothing about the drain. Episodes stored before that rule (without
-``floor_pct``) are kept on disk but not counted.
-
-The learned value is a suggestion only (maintainer, 2026-11-22): the plan and the simulation
-use the configured ``idle_drain_kw`` of the battery (``optimizer.battery.idle_drain_kw``). The
-state file keeps the last episodes; ``learned_idle_drain`` gives their median.
-
-Only one house battery is learned: with several, the reading is that of the first battery or
-of the plant and the capacity is ambiguous, so the learner records the reason and stops.
-"""
+"""Learned idle drain of the house battery from its SoC reading (suggestion only)."""
 from __future__ import annotations
 
 import copy
@@ -39,12 +16,9 @@ from runtime_store.persist_paths_base import idle_drain_learner_state_file
 logger = logging.getLogger(__name__)
 
 _SCHEMA = 1
-# Samples further apart than this leave the battery unobserved: the episode starts over.
 MAX_SAMPLE_GAP_SEC = 10 * 60
-# A drop of one step in less time is no idle drain (on 15 kWh: > 600 W).
 MIN_EPISODE_HOURS = 0.25
 MAX_EPISODE_HOURS = 48.0
-# Largest drop of the reading that counts as one step (a 0.1 % reading drops by 0.1).
 MAX_STEP_PCT = 1.0
 MAX_EPISODES = 20
 MIN_EPISODES_FOR_VALUE = 3
@@ -111,12 +85,7 @@ def observe_sample(
     floor_soc_pct: float,
     state_path: str | None = None,
 ) -> dict[str, Any] | None:
-    """Feed one sampler sample (``ts``, ``soc_percent``, ``battery_kw``); returns a new episode.
-
-    ``hold_power_kw``: largest battery power (either sign) that still counts as idle.
-    ``floor_soc_pct``: minimum SoC; a drop whose new reading is not above it is no episode.
-    A sample without SoC is ignored.
-    """
+    """Feed one sample (``ts``, ``soc_percent``, ``battery_kw`` [kW]); returns a new episode or ``None``."""
     _check_limits(capacity_kwh, hold_power_kw)
     ts = _parse_ts(sample.get("ts"))
     if ts is None:
@@ -133,7 +102,7 @@ def observe_sample(
     last = state.get("last")
     last_ts = _parse_ts(last.get("ts")) if isinstance(last, dict) else None
     if last_ts is not None and ts == last_ts:
-        return None  # the same sample again
+        return None
     if last_ts is None or ts <= last_ts or (ts - last_ts).total_seconds() > MAX_SAMPLE_GAP_SEC:
         anchor = None
         last = None
@@ -148,7 +117,6 @@ def observe_sample(
     state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc}
     if episode is not None:
         _record_episode(state, episode, battery_id)
-    # Only the time of the last sample is new most of the time; that can wait.
     learned = {**state, "last": None} != {**stored, "last": None}
     _STATE.save(path, state, now=learned)
     return episode
@@ -163,7 +131,6 @@ def _check_limits(capacity_kwh: float, hold_power_kw: float) -> None:
 
 def _state_for_battery(state: dict[str, Any], battery_id: str, capacity_kwh: float) -> dict[str, Any]:
     if state.get("battery_id") != battery_id or state.get("capacity_kwh") != float(capacity_kwh):
-        # Another battery (or capacity): its episodes say nothing about this one.
         state = _empty_state()
         state["battery_id"] = battery_id
         state["capacity_kwh"] = float(capacity_kwh)
@@ -180,7 +147,6 @@ def _on_reading_change(
     capacity_kwh: float,
     floor_soc_pct: float,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """New anchor at a changed reading, and the episode when the step ends an idle drop."""
     step = float(last["soc"]) - soc
     episode = None
     if (
@@ -236,7 +202,6 @@ def _episode(
 
 
 def _counted(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Episodes measured above the minimum SoC (stored with ``floor_pct``)."""
     return [e for e in episodes if e.get("floor_pct") is not None]
 
 
@@ -261,14 +226,7 @@ def mark_unsupported(reason: str, *, state_path: str | None = None) -> None:
 
 
 def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
-    """Learned idle drain: median of the stored episodes.
-
-    ``drain_kw`` is ``None`` until ``MIN_EPISODES_FOR_VALUE`` episodes exist; ``episodes`` is
-    their count (only episodes above the minimum SoC), ``recent_kw`` the values of the last
-    ``RECENT_EPISODES`` (oldest first, to see whether the value settles), ``range_kw`` the lowest
-    and highest value, ``uncounted`` the stored episodes from before the minimum-SoC rule,
-    ``unsupported`` the reason when the learner does not run.
-    """
+    """Summary dict; ``drain_kw`` [kW] is the median of counted episodes, ``None`` while too few."""
     state = load_state(state_path)
     stored = list(state.get("episodes") or [])
     episodes = _counted(stored)
@@ -298,11 +256,7 @@ def observe_latest_live_sample(
     state_path: str | None = None,
     sampler_state_path: str | None = None,
 ) -> dict[str, Any] | None:
-    """Daemon hook: feed the sampler's newest sample for the single house battery.
-
-    ``device_min_soc_pct``: the minimum SoC Earnie holds on the device (``set_ess_min_soc``),
-    ``None`` without that channel; the floor is the higher of it and the configured ``min_soc``.
-    """
+    """Daemon hook: feed the newest sampler sample of the single house battery; new episode or ``None``."""
     from optimizer.sim_horizon_chart_soc import house_balance_batteries
     from runtime_store import power_interval_sampler
 

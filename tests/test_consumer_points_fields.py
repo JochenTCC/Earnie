@@ -1,4 +1,4 @@
-"""Optional Earnie-Points consumer key ``bidirectional`` (ev); ``appliance_kind`` is gone."""
+"""Optional Earnie-Points consumer key ``bidirectional`` (ev) and the key ``appliance_kind``."""
 from __future__ import annotations
 
 import pytest
@@ -7,7 +7,7 @@ from house_config.profiles_store import _normalize_consumer as _normalize_raw
 from house_config.profiles_store import _serialize_consumer
 from tests.fixtures.ev_wallbox import ev_fields, wallbox_catalog, wallbox_entry
 
-# 16 A × 230 V × 3 phases ≈ 11 kW
+# ≈ 11 kW
 _WALLBOXES = wallbox_catalog(wallbox_entry("wallbox", max_current_a=16.0))
 
 

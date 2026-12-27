@@ -1,9 +1,4 @@
-"""SUSI P3b: PV DC power with the SUSI temperature model and ``dc_loss_fraction``.
-
-Before P3b every irradiance path computed GTI / 1000 × kWp (STC, no losses): 1610 kWh/kWp·a
-for a 30° south roof at 47.24° N in 2025 versus 1100–1300 in practice (backlog item
-"SUSI P3b — PV temperature model").
-"""
+"""PV DC power with the SUSI temperature model and ``dc_loss_fraction``."""
 from __future__ import annotations
 
 import copy
@@ -32,7 +27,6 @@ _NOW = datetime(2026, 11, 21, 10, 0, 0)
 
 
 def test_temperature_factor_is_susi_model():
-    # Cell = air + 30 K; −0.47 %/K above 25 °C cell temperature.
     assert pv_temperature_factor(-5.0) == pytest.approx(1.0)
     assert pv_temperature_factor(15.0) == pytest.approx(1.0 - 0.0047 * 20.0)
     assert pv_temperature_factor(-15.0) == pytest.approx(1.0 + 0.0047 * 10.0)
@@ -41,7 +35,6 @@ def test_temperature_factor_is_susi_model():
 def test_pv_kw_applies_temperature_and_dc_loss():
     kw = irradiance_wm2_to_pv_kw(800.0, 10.0, air_temperature_c=15.0, dc_loss_fraction=0.1)
     assert kw == pytest.approx(round(8.0 * (1.0 - 0.094) * 0.9, 3))
-    # No losses only at −5 °C air and dc_loss 0: the former STC value.
     assert irradiance_wm2_to_pv_kw(
         800.0, 10.0, air_temperature_c=-5.0, dc_loss_fraction=0.0
     ) == pytest.approx(8.0)
@@ -71,12 +64,11 @@ def test_bundle_uses_gti_of_next_stamp_and_temperature_of_slot_hour():
         tilted_wm2={surface: pd.Series([0.0, 900.0, 100.0], index=index)},
     )
     kw = bundle.pv_kw_at(surface, 10.0, datetime(2025, 7, 1, 12), dc_loss_fraction=0.1)
-    # GTI stamped 13:00 (mean of 12–13 h), temperature stamped 12:00 (20 °C → cell 50 °C).
     assert kw == pytest.approx(round(9.0 * (1.0 - 0.0047 * 25.0) * 0.9, 3))
 
 
 def test_year_yield_of_30_degree_south_roof_is_in_practical_range():
-    """Done criterion: 30° south at 47.24° N, weather year 2025, default losses."""
+    """The yearly yield of a 30° south roof with default losses is in the practical range [kWh/kWp]."""
     from data.open_meteo_solar_archive import _load_bundle_from_cache
 
     surface = TiltedSurface(30.0, 0.0)
@@ -93,9 +85,8 @@ def test_year_yield_of_30_degree_south_roof_is_in_practical_range():
         )
         for hour in hours
     )
-    assert 1580.0 < stc_kwh < 1640.0  # the former STC result (≈ 1610 kWh/kWp)
-    assert 1250.0 < dc_kwh < 1350.0  # DC side, before η_inv (≈ 1307)
-    # After a typical inverter (η_inv 0.96): inside the practical range 1100–1300.
+    assert 1580.0 < stc_kwh < 1640.0
+    assert 1250.0 < dc_kwh < 1350.0
     assert 1100.0 <= dc_kwh * 0.96 <= 1300.0
 
 
@@ -145,7 +136,7 @@ def test_planning_dc_loss_fraction_is_kwp_weighted():
     assert planning_dc_loss_fraction([]) == pytest.approx(DEFAULT_PV_DC_LOSS_FRACTION)
 
 
-# --- migration dm6.pv_dc_loss ------------------------------------------------------------
+# --- migration dm6.pv_dc_loss
 
 
 def _components(*pv_systems: dict) -> dict:
@@ -163,7 +154,7 @@ def test_migration_writes_default_only_where_missing():
     before = copy.deepcopy(docs)
     assert step.detect(docs)
     result = step.apply(docs, {})
-    assert docs == before  # pure
+    assert docs == before
     assert result.changed_files == ("components.json",)
     systems = {s["id"]: s for s in result.docs["components.json"]["pv_systems"]}
     assert systems["a"]["dc_loss_fraction"] == pytest.approx(0.1)
@@ -193,7 +184,7 @@ def test_shipped_packs_carry_dc_loss():
             assert "dc_loss_fraction" in pv, rel
 
 
-# --- Live forecast: temperature of the same request, recorded for the replay -------------
+# --- Live forecast
 
 
 @pytest.fixture
@@ -236,7 +227,6 @@ def test_open_meteo_pv_vector_uses_temperature_model(monkeypatch, _clear_forecas
         lat=47.24, lon=9.6, tilt=30.0, azimuth=0.0, kwp=10.0, dc_loss_fraction=0.1,
         target_hours=[_NOW, _NOW + timedelta(hours=1)], shading=None,
     )
-    # Slot 10:00 takes GTI stamped 11:00 and the temperature stamped 10:00.
     assert vector[0] == pytest.approx(round(5.0 * pv_temperature_factor(10.0) * 0.9, 3))
     assert vector[1] == pytest.approx(round(5.0 * pv_temperature_factor(11.0) * 0.9, 3))
 

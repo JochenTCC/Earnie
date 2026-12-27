@@ -1,19 +1,4 @@
-"""Live driver of the dynamic EV ↔ wallbox assignment (multi-EV M3).
-
-Reads the plug sensor of every wallbox open to dynamic EVs and the cars' own plug and
-charge power sensors, runs :class:`optimizer.ev_assignment.AssignmentEngine`, writes the test
-charge setpoints and installs the assignments as overlay for the planner
-(``runtime_store.ev_assignments``).
-
-- :func:`start` at daemon start: the overlay is empty, every dynamic EV is unassigned (D7);
-  pick requests left from before the start are dropped.
-- :func:`tick` at the start of every cycle; :func:`poll` from the daemon's wait loop every
-  ``poll_sec`` (the test charge runs there and never delays a plan). An assignment that
-  changes in the wait loop wakes a new plan at once.
-- :func:`write_unassigned_wallboxes` after the planned EV writes: every wallbox without an
-  assigned car follows its ``unknown_vehicle`` policy (D6); a wallbox in a test charge is left
-  to the test.
-"""
+"""Live driver of the dynamic EV ↔ wallbox assignment."""
 from __future__ import annotations
 
 import logging
@@ -58,7 +43,7 @@ def engine() -> AssignmentEngine | None:
 
 
 def start() -> None:
-    """Daemon start: no assignment survives a restart (D7)."""
+    """Clear assignments and old picks at daemon start; ``SystemExit`` if a wallbox lacks its plug signal."""
     from runtime_store.ev_assignments import consume_picks, set_live_assignments
 
     global _engine, _spec_key
@@ -78,11 +63,10 @@ def start() -> None:
         logger.info("EV-Zuordnung: %s Auswahl(en) von vor dem Start verworfen.", len(stale))
 
 
-# --------------------------------------------------------------------------- setup
+# --- setup
 
 
 def _dynamic_setup() -> tuple[list[dict], dict[str, dict[str, Any]]]:
-    """(dynamic EVs in MILP shape without overlay, wallboxes open to them by id)."""
     import config
     from house_config.wallboxes import VIEW_DYNAMIC_KEY, is_dynamic_ev
 
@@ -154,7 +138,7 @@ def _specs(
     return wallbox_specs, ev_specs
 
 
-# --------------------------------------------------------------------------- reads
+# --- reads
 
 
 def _read_bool(address: str) -> bool | None:
@@ -200,11 +184,10 @@ def _picks() -> list[Pick]:
     return out
 
 
-# --------------------------------------------------------------------------- tick
+# --- tick
 
 
 def _clear_engine() -> None:
-    """No dynamic EV: drop the engine and install an empty overlay."""
     from runtime_store.ev_assignments import set_live_assignments
 
     global _engine, _spec_key, _wallboxes
@@ -215,7 +198,6 @@ def _clear_engine() -> None:
 
 
 def _ensure_engine(wallbox_specs: list[WallboxSpec], ev_specs: list[EvSpec]) -> AssignmentEngine:
-    """The running engine; a new one (assignments dropped) when the specs changed."""
     global _engine, _spec_key
     key = (tuple(wallbox_specs), tuple(ev_specs))
     if _engine is None or key != _spec_key:
@@ -232,7 +214,6 @@ def _ensure_engine(wallbox_specs: list[WallboxSpec], ev_specs: list[EvSpec]) -> 
 def _publish_changed_snapshot(
     engine_: AssignmentEngine, ev_obs: dict[str, EvObservation], stamp: datetime
 ) -> None:
-    """Persist and log the assignment snapshot after a change."""
     from runtime_store.ev_assignments import write_assignments_snapshot
 
     write_assignments_snapshot(engine_.snapshot(ev_obs), updated_at=stamp.isoformat())
@@ -253,10 +234,6 @@ def _charger_id(wallbox: dict[str, Any]) -> str:
 
 
 def _occupancy() -> dict[str, tuple[str, str | None, str]]:
-    """(status, EV, charger id) of every wallbox that charges an assigned car or a test.
-
-    Only for OpenEMS, whose held currents need it; empty for every other backend.
-    """
     from integrations import ehal_live
 
     if _engine is None or not ehal_live.is_openems_backend():
@@ -271,10 +248,6 @@ def _occupancy() -> dict[str, tuple[str, str | None, str]]:
 def _withdraw_ended_charges(
     before: dict[str, tuple[str, str | None, str]], writes: list[ProbeWrite]
 ) -> None:
-    """OpenEMS: stop repeating the current of a car or test that is no longer there.
-
-    Without it the next car at this wallbox would get that current until the next plan.
-    """
     from integrations import ehal_live
     from runtime_store.shadow.hooks import should_invoke_setpoint_writes
 
@@ -288,18 +261,17 @@ def _withdraw_ended_charges(
 
 
 def testing_charger_ids() -> set[str]:
-    """Charger ids of the wallboxes in a test charge (the cycle leaves them alone)."""
+    """Charger ids of the wallboxes in a test charge on OpenEMS; empty set on other backends."""
     return {cid for status, _ev, cid in _occupancy().values() if status == STATUS_TESTING}
 
 
 def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | None:
-    """One engine step; ``None`` when no EV is dynamic (the overlay is then empty)."""
+    """One assignment engine step; None when no EV is dynamic."""
     from house_config.wallboxes import require_plug_signals
     from runtime_store.ev_assignments import set_live_assignments
 
     global _wallboxes
     evs, wallboxes = _dynamic_setup()
-    # A binding removed while the daemon runs: the cycle fails loud (main loop logs it).
     require_plug_signals(wallboxes)
     before = _occupancy()
     if not evs:
@@ -331,7 +303,7 @@ def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | Non
 
 
 def poll(clock_fn=time.monotonic) -> None:
-    """Wait-loop tick, at most every ``poll_sec``; errors are logged, the daemon keeps waiting."""
+    """Run ``tick`` at most every ``poll_sec`` seconds; errors are only logged."""
     global _last_poll
     now = clock_fn()
     if _last_poll is not None and now - _last_poll < _settings.poll_sec:
@@ -343,7 +315,7 @@ def poll(clock_fn=time.monotonic) -> None:
         logger.exception("EV-Zuordnung: Schritt im Warte-Takt fehlgeschlagen.")
 
 
-# --------------------------------------------------------------------------- writes
+# --- writes
 
 
 def _charger_adapter():
@@ -426,16 +398,12 @@ def _policy_setpoint(wallbox: dict[str, Any]) -> tuple[float, str]:
     if policy == UNKNOWN_VEHICLE_IMMEDIATE:
         return float(wallbox["max_current_a"]), "now"
     if policy == UNKNOWN_VEHICLE_PV_ONLY:
-        # The vendor's PV mode regulates the current up to the wallbox's maximum.
         return float(wallbox["max_current_a"]), "pv"
     raise ValueError(f"wallboxes '{wallbox['id']}': unbekannte Richtlinie {policy!r}.")
 
 
 def write_unassigned_wallboxes() -> tuple[Any, list[dict[str, Any]]]:
-    """Policy write for every dynamic wallbox without an assigned car (D6).
-
-    Returns the first write error and the trace rows (``evcs.<Wallbox>.set_evcs_*``).
-    """
+    """Write the unknown vehicle policy to idle wallboxes; returns (first error or None, trace rows)."""
     if _engine is None:
         return None, []
     first_error = None

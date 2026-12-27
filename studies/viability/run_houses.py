@@ -50,17 +50,13 @@ def _run_logged(command: list[str], env: dict[str, str], log) -> None:
 
 
 def cons_data_range(year: int) -> tuple[date, date]:
-    """Days of the synthetic cons_data: the price year plus a margin on each side.
-
-    The SE reads before the period (L1's first sunrise step starts two days earlier) and after it
-    (the last sunrise chain), and fails loud on missing hours since 2026-11-21.
-    """
+    """(First, last) day of the synthetic cons_data: the price year with a margin on both sides."""
     margin = timedelta(days=CONS_DATA_MARGIN_DAYS)
     return date(year, 1, 1) - margin, date(year, 12, 31) + margin
 
 
 def needs_cons_data(path: Path, year: int) -> bool:
-    """True when cons_data is missing or does not reach the margin (a pack built before the margin)."""
+    """True when cons_data is missing or starts later than the required first day."""
     if not path.is_file():
         return True
     with path.open(encoding="utf-8") as handle:
@@ -70,8 +66,7 @@ def needs_cons_data(path: Path, year: int) -> bool:
 
 
 def ladder_command(args: argparse.Namespace, year: int, out_dir: Path) -> list[str]:
-    """``run_reference_ladder`` call of one house; months carry the year, because the SE reads a bare
-    month number in the latest year of cons_data, which the margin pushes into the next year."""
+    """The ``run_reference_ladder`` arguments of one house, months as ``YYYY-MM``."""
     command = [
         "-m", "scripts.run_reference_ladder", "--workers", str(args.workers), "--output-dir", str(out_dir),
         "--start-month", f"{year}-{args.start_month:02d}", "--end-month", f"{year}-{args.end_month:02d}",

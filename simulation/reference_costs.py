@@ -18,7 +18,7 @@ SCENARIO_REFERENCE_PREFIX = "ref:"
 LADDER_L1 = "l1"
 LADDER_L2 = "l2"
 LADDER_STEPS = (LADDER_L1, LADDER_L2)
-# ``frame.attrs`` key of a run's SoC after its last slot; ``sim_soc`` is start of slot.
+# frame.attrs key: SoC [%] after the run's last slot
 RUN_END_SOC_ATTR = "end_soc"
 
 
@@ -52,7 +52,7 @@ def resolve_reference_hourly_load(
     *,
     scenario_params: dict | None = None,
 ) -> list[float]:
-    """Referenz-Gesamtlast (kW) je Slot: Hausprofil-Default oder cons_data."""
+    """Referenz-Gesamtlast [kW] je Slot aus dem Hausprofil, sonst aus cons_data."""
     from house_config.planning_flex_bridge import (
         PROFILE_SPEC,
         profile_reference_hourly_load,
@@ -73,12 +73,7 @@ def resolve_reference_hourly_load(
 
 
 def reference_standby_power_kw(scenario_params: dict | None) -> float:
-    """Battery AC standby (kW) a reference carries on top of the house load.
-
-    A reference keeps the scenario's installation (storage included) and only
-    skips the optimization, so the storage standby is drawn like in the
-    optimized run. Historisch (assets stripped) and params-less references: 0.
-    """
+    """Battery AC standby [kW] a reference carries on top of the house load; 0 without params."""
     if scenario_params is None:
         return 0.0
     from simulation.engine_scenario import scenario_standby_power_kw
@@ -99,7 +94,6 @@ _REFERENCE_COST_COLUMNS = (
 
 
 def _empty_reference_series() -> dict[str, list[float]]:
-    """Leere Spaltenlisten der Referenzkosten-Zeitreihe."""
     return {name: [] for name in _REFERENCE_COST_COLUMNS}
 
 
@@ -107,7 +101,6 @@ def _reference_feed_in_settings(
     feed_in_settings: feed_in_prices.FeedInSettings,
     scenario_params: dict | None,
 ) -> feed_in_prices.FeedInSettings:
-    """Szenario-Einspeisetarife, sonst die übergebenen Settings."""
     if scenario_params is None:
         return feed_in_settings
     return config.get_backtesting_feed_in_settings(runtime_override=scenario_params)
@@ -118,12 +111,7 @@ def reference_slot_datetimes(
     scenario_params: dict | None,
     horizon_mode: str,
 ) -> list[datetime]:
-    """Slots a reference books for ``anchor`` — the same slots as the optimized run.
-
-    ``sunrise_window``: the scenario's book step [SA₁, SA₂); ``fixed_24h``: the
-    24 h before the anchor. Same-slot evaluation keeps Referenz and Optimierung
-    comparable (costs and Jahres Verbrauch over identical hours).
-    """
+    """Slots a reference books for ``anchor``: the sunrise book step, or the 24 h before it."""
     from simulation.engine import window_slot_datetimes
 
     if parse_horizon_mode(horizon_mode) != SUNRISE_WINDOW:
@@ -149,7 +137,6 @@ def _reference_window_inputs(
     scenario_params: dict | None,
     horizon_mode: str,
 ) -> tuple[list[datetime], list[float], list[float], list[float], list[float]]:
-    """Slots, Referenzlast, PV, Brutto- und EPEX-Preise eines Anker-Fensters."""
     from simulation.engine import _brutto_prices_for_slots
 
     slot_datetimes = reference_slot_datetimes(anchor, scenario_params, horizon_mode)
@@ -181,7 +168,6 @@ def _append_reference_slot(
     price: float,
     k_push: float,
 ) -> None:
-    """Eine Slot-Zeile an die Spaltenlisten anhängen."""
     import_eur, export_eur, net_eur, import_kwh, export_kwh = cost_parts
     series["sim_cost"].append(net_eur)
     series["import_cost_eur"].append(import_eur)
@@ -197,7 +183,6 @@ def _reference_costs_frame(
     series: dict[str, list[float]],
     timestamps: list[datetime],
 ) -> pd.DataFrame:
-    """Spaltenlisten als DataFrame mit ``ts``-Index."""
     df_res = pd.DataFrame(
         {name: series[name] for name in _REFERENCE_COST_COLUMNS},
         index=pd.DatetimeIndex(timestamps),
@@ -217,12 +202,7 @@ def compute_historical_reference_costs(
     horizon_mode: str,
     on_progress=None,
 ) -> pd.DataFrame:
-    """
-    Referenzkosten: Referenz-Verbrauch + Szenario-PV, verrechnet mit Szenario-Tarifen,
-    ohne Batterie- oder Flex-Optimierung (PV aus scenario_params, ggf. 0).
-
-    ``horizon_mode`` selects the slots per anchor (see ``reference_slot_datetimes``).
-    """
+    """Referenzkosten ohne Batterie- oder Flex-Optimierung mit Szenario-PV und -Tarifen, je Slot."""
     cache = cache or HistoricalDataCache()
     cache.load()
 
@@ -237,8 +217,6 @@ def compute_historical_reference_costs(
                 "Referenz im Modus sunrise_window benötigt Szenario-Parameter "
                 "(latitude/longitude für die Sonnenaufgangs-Fenster)."
             )
-        # Same sunrise chain as run_simulation (start … end+1), so references
-        # and optimized runs book identical slots.
         anchors = list_sunrise_step_anchors(start, end, cache, scenario_params)
     else:
         anchors = list_simulation_anchors(start, end, cache)
@@ -288,17 +266,7 @@ def plan_per_scenario_reference_tasks(
     live_scenario_id: str,
     scenario_labels: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], dict[str, str], list[tuple[str, dict, str]]]:
-    """
-    Plant die Referenz ohne Speicher (L0) je Szenario ohne Simulation.
-
-    A scenario whose tariff, PV and heating equal Live without PV and storage books
-    Historisch. Scenarios with the same ``reference_fingerprint`` share one series; Live
-    comes first, so its series is ``ref:<live>``.
-
-    Returns:
-        reference_by_scenario, extra_labels, extra_specs
-        extra_specs: [(ref_id, scenario_params, display_label), ...]
-    """
+    """(reference_by_scenario, extra_labels, extra_specs as (ref_id, params, label)) for L0."""
     from house_config.entity_resolution import strip_assets_for_reference
     from house_config.planning_flex_bridge import reference_fingerprint
 
@@ -346,14 +314,7 @@ def build_per_scenario_reference_costs(
     scenario_labels: dict[str, str] | None = None,
     horizon_mode: str,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, str], dict[str, str]]:
-    """
-    Referenzkosten je Szenario (Tarif + PV).
-
-    ``historical_reference`` = Live-Profil/Tarif ohne Batterie und ohne PV.
-    Szenarien mit PV erhalten eine eigene Referenz-Spalte.
-
-    Returns: (zusätzliche Referenz-DataFrames, Labels, scenario_id → reference_id)
-    """
+    """(zusätzliche Referenz-DataFrames, Labels, scenario_id → reference_id)."""
     reference_by_scenario, extra_labels, extra_specs = plan_per_scenario_reference_tasks(
         scenarios,
         live_scenario_id=live_scenario_id,

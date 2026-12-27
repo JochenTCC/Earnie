@@ -1,18 +1,4 @@
-"""Heat pump run state per heat pump (``heat_pump_runs.json``), HeatControl § 8.7.
-
-The logic is in ``optimizer.heat_pump_runs``; this module reads and writes the file and books
-the three events of a Live cycle:
-
-- ``book_closed_interval``: each closed quarter hour (``closed_interval.flex_kw``) counts
-  starts and run lengths; a slot of a new day closes the old one (logged, kept as
-  ``previous_day``).
-- ``mark_cycle_start``: the live power at the cycle start (is a run going, since when). Called
-  before the cycle recorder takes its start state, so a replay sees the same run state.
-- ``record_sent_targets``: the store target each heat pump was sent this cycle.
-
-The Live plan reads ``plan_run_inputs`` (pulse limit counts today's starts, a started run is
-held to its target).
-"""
+"""Heat pump run state per heat pump (``heat_pump_runs.json``)."""
 from __future__ import annotations
 
 import json
@@ -104,7 +90,6 @@ def book_closed_interval(
 
 
 def _log_closed_day(cid: str, closed_day: runs.DaySummary) -> dict[str, Any]:
-    """Day-close line of one heat pump; returns the day's summary."""
     summary = closed_day.as_dict()
     median_run = summary["median_run_min"]
     logger.info(
@@ -132,7 +117,7 @@ def mark_cycle_start(
     for cid, power_kw in live_kw_by_id.items():
         previous = entries.get(cid)
         if power_kw is None and previous is None:
-            continue  # never measured: no run state to keep
+            continue
         if power_kw is None and previous.get("running_now"):
             logger.warning(
                 "Wärmepumpe %s: keine Leistung beim Zyklusstart; der Lauf gilt als beendet "

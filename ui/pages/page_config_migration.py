@@ -1,4 +1,4 @@
-"""ConfigMigration P3: German Streamlit wizard (plan → migrate → report → continue)."""
+"""German Streamlit wizard for the config migration."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -80,29 +80,19 @@ def release_notes_url(version: str = __version__) -> str:
 
 
 def resolve_export_bytes(export_kind: str) -> tuple[bytes, str]:
-    """Return ``(data, filename)`` for a known ``export_kind``; fail loud otherwise."""
+    """Raises ``ValueError``: no ``export_kind`` is known."""
     raise ValueError(f"Unbekannter export_kind: {export_kind!r}")
 
 
 def continue_after_migration() -> None:
-    """Start ``main.py`` when ``EARNIE_AUTO_START_MAIN=1``; caller should ``st.rerun()``.
-
-    Raises ``DaemonError`` when the start fails; the caller still leaves the report
-    (the Optimierer-Dienst page, where the start can be retried, is only reachable
-    from the app) and carries the error there as a flash notice.
-    """
+    """Start ``main.py`` when ``EARNIE_AUTO_START_MAIN=1``; ``DaemonError`` when the start fails."""
     from runtime_store.main_daemon import maybe_auto_start
 
     maybe_auto_start()
 
 
 def _start_daemon_after_migration() -> dict[str, str]:
-    """Start ``main.py`` right after a successful run (``EARNIE_AUTO_START_MAIN=1``).
-
-    The Streamlit process stays in migration mode until "Weiter zur App", so nothing
-    else would start the daemon (issue #61). Result: ``state`` is ``started``,
-    ``running`` (already up), ``off`` (auto start disabled) or ``error``.
-    """
+    # issue #61
     from runtime_store.env_vars import is_truthy
     from runtime_store.main_daemon import DaemonError, maybe_auto_start
 
@@ -215,7 +205,6 @@ def question_label(question: Question) -> str:
 
 
 def _render_choice_question(question: Question, label: str, key: str) -> Any:
-    # Required choices start empty: no silent default (runner checks answers).
     return st.selectbox(
         label,
         options=list(question.choices),
@@ -262,7 +251,6 @@ def number_placeholder(question: Question) -> str:
 
 
 def _render_number_question(question: Question, label: str, key: str) -> float | None:
-    """Starts empty; a suggestion (``default``) is only taken on an explicit click."""
     value = st.number_input(
         label, min_value=0.0, value=None, step=0.1, placeholder=number_placeholder(question), key=key
     )
@@ -386,7 +374,6 @@ def _render_applied_steps(applied: list) -> None:
 
 
 def _continue_to_app() -> None:
-    """„Weiter zur App“: start main.py, leave the report and rerun into the app."""
     from runtime_store.main_daemon import DaemonError
 
     from ui.flash import flash
@@ -394,8 +381,6 @@ def _continue_to_app() -> None:
     try:
         continue_after_migration()
     except DaemonError as exc:
-        # Leave the report anyway: the Optimierer-Dienst page named here is only
-        # reachable from the app, so staying would trap the user on this page.
         flash(
             "error",
             f"main.py konnte nicht gestartet werden: {exc} — unter "

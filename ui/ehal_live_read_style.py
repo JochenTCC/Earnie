@@ -1,7 +1,4 @@
-"""Live-Lesen row colouring (EHAL-Com Phase B).
-
-Colour is additive; Status text remains the accessibility source of truth.
-"""
+"""Row colouring of the EHAL-Com live read table."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,7 +12,6 @@ from ehal.field_catalog import (
 if TYPE_CHECKING:
     import pandas as pd
 
-# CSS colours (light theme; Styler text color).
 _COLOR_DEFAULT = ""
 _COLOR_OPTIONAL = "#6b7280"  # gray
 _COLOR_CACHED = "#1d4ed8"  # blue
@@ -31,7 +27,6 @@ _CACHED_STATES = {
 _STALE_STATES = {
     "0 angenommen (verstummt)",
     "0 angenommen (nie gesendet)",
-    # UI-side label of integrations.loxone_connectivity_base._never_received_warning
     "nie empfangen",
     "Warnung",
 }
@@ -57,7 +52,6 @@ def is_optional_live_read(ehal_id: str) -> bool:
         return False
     if kind in _OPTIONAL_KINDS:
         return True
-    # Role-required false for get_* / sens_* not in the required plant set.
     try:
         from ehal.field_registry import loxone_spec
 

@@ -1,4 +1,4 @@
-"""Tests for 2.4.k plant/consumer ehal_bindings migration."""
+"""Tests for the plant/consumer ehal_bindings migration."""
 from __future__ import annotations
 
 import pytest

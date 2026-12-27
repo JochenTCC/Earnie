@@ -1,4 +1,4 @@
-"""Tests für natives SwimSpa-Filterfenster (filter_context, Phase 2)."""
+"""Tests für natives SwimSpa-Filterfenster (filter_context)."""
 from __future__ import annotations
 
 import os
@@ -92,7 +92,6 @@ class TestNativeBlockedIndices:
     def test_blocks_native_hours_only(self):
         matrix = _matrix_24h()
         blocked = fc.native_blocked_indices(matrix, list(range(len(matrix))), 10, 4.0)
-        # 10:00–13:45 = 16 QH slots
         assert blocked == list(range(10 * 4, 14 * 4))
 
     def test_resolve_filter_context_uses_config_fallback(self):
@@ -151,7 +150,6 @@ class TestCounterWithoutNativeRuns:
         assert ctx["pool_filter"]["blocked_indices"] == list(range(10 * 4, 14 * 4))
 
     def test_logged_day_still_credits_the_native_run(self):
-        # The logged daily energy contains the native runs, whatever the live counter holds.
         assert self._remaining(self._consumer(False), _matrix_24h()) == pytest.approx(0.0)
 
     def test_non_boolean_is_rejected(self):
@@ -216,7 +214,6 @@ class TestMilpFilterWindow:
         filter_ctx = fc.resolve_filter_context(consumer, matrix, logged_simulation=True)
         ernie_rem = fc.ernie_filter_remaining_kwh(consumer, 1.0, filter_ctx)
         powers_by_slot: dict[int, float] = {}
-        # Spot-check a few blocked + unblocked slots (full horizon loop is slow).
         sample_indices = sorted(set(filter_ctx["blocked_indices"][:2]) | {0, 8 * 4, 15 * 4})
         for index in sample_indices:
             slice_matrix = matrix[index:]

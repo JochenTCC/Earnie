@@ -48,13 +48,7 @@ def _max_deliverable_kwh(
 
 
 def generic_block_slots(eligible_indices: list[int], min_on_slots: int) -> list[int]:
-    """Slots of ``eligible_indices`` that lie in a contiguous run of at least ``min_on_slots``.
-
-    A generic flex consumer runs in whole blocks of ``min_on_quarterhours`` slots. Eligible
-    slots in a run shorter than one block cannot deliver anything, so they are no capacity:
-    a cycle that would start there has to end outside the eligible window (for example the
-    one hour of a 2.5 h run that is still inside a book ending at 08:00).
-    """
+    """Slots of ``eligible_indices`` that lie in a contiguous run of at least ``min_on_slots``."""
     min_slots = max(1, int(min_on_slots))
     ordered = sorted(set(int(index) for index in eligible_indices))
     blocks: list[int] = []
@@ -76,12 +70,7 @@ def deliverable_indices(
     book_indices: list[int] | None = None,
     free_indices: list[int] | None = None,
 ) -> list[int]:
-    """Eligible slots that can really deliver: inside the book, and for a generic flex
-    consumer only those in a run of at least one ``min_on`` block (``generic_block_slots``).
-
-    ``free_indices`` (consumer with a native time program): all slots outside that program. A
-    run may go on past the eligible ones, for example past midnight, but not into the program.
-    """
+    """Slots that can really deliver."""
     indices = list(eligible_indices)
     if book_indices is not None:
         book = set(book_indices)
@@ -97,7 +86,6 @@ def deliverable_indices(
 def _slots_outside_native_program(
     horizon: int, filter_ctx: dict | None, book_indices: list[int] | None
 ) -> list[int] | None:
-    """Horizon slots a pool filter may use; ``None`` without a native time program."""
     blocked = set((filter_ctx or {}).get("blocked_indices") or [])
     if not blocked:
         return None
@@ -108,11 +96,6 @@ def _slots_outside_native_program(
 def _keep_ev_inside_its_window(
     model: MilpHorizonModel, consumer: dict, eligible: list[int]
 ) -> None:
-    """No charging before the car is here and none after its deadline.
-
-    The delivery constraint is a lower bound only: with a negative import price or PV that has
-    to go somewhere, the plan otherwise charges a car that is away.
-    """
     last = max(eligible) + _min_on_hours(consumer) - 1
     apply_slot_availability_constraints(
         model.prob,
@@ -131,11 +114,6 @@ POOL_EV_SHORTFALL_CENT_PER_KWH = 1000.0
 def _add_delivery_target(
     model: MilpHorizonModel, consumer: dict, eligible: list[int], target_kwh: float
 ) -> None:
-    """At least ``target_kwh`` in the eligible slots.
-
-    Cars without a fixed wallbox share the free ones, so two of them may not fit together. Their
-    target can fall short at a price far above every tariff; a hard one would lose the whole plan.
-    """
     from house_config.wallboxes import VIEW_POOL_KEY
 
     delivered = _delivery_energy_expr(model, consumer, eligible)
@@ -170,7 +148,6 @@ def _diagnostics_planned_entry(
     target: float,
     base_entry: dict,
 ) -> dict:
-    """Fill delivery-diagnostics fields for a planned consumer with target > 0."""
     cid = consumer["id"]
     entry = dict(base_entry)
     ctx = charging_contexts.get(cid)
@@ -365,10 +342,8 @@ def _warn_unreachable_target(
     filters: dict[str, dict],
     cid: str,
 ) -> None:
-    """Best-effort warning for a target the horizon cannot deliver (consumer stays planned)."""
     from .thermal_flex_context import is_thermal_flex_consumer
 
-    # Thermal_annual uses day/forced constraints, not this remaining delivery path.
     if is_thermal_flex_consumer(consumer):
         return
     _log_infeasible_consumer_warning(
@@ -400,7 +375,6 @@ def _add_urgent_min_asap_constraint(
     *,
     max_kw: float,
 ) -> None:
-    """Hard ASAP delivery for SOC-Min-Immediate floor (independent of weekday window)."""
     urgent_min = float((ctx or {}).get("urgent_min_kwh") or 0.0)
     if urgent_min <= 1e-9 or max_kw <= 1e-9:
         return
@@ -430,11 +404,7 @@ def consumer_delivery_eligible_indices(
     ctx: dict | None,
     filter_ctx: dict | None,
 ) -> tuple[list[int], list[int]]:
-    """``(candidate, eligible)`` slots of one consumer's delivery in the horizon.
-
-    Charging window minus native filter slots, intersected with the generic flex window.
-    Also the window source of the SE reference ladder (same windows as the MILP).
-    """
+    """``(candidate, eligible)`` slots of one consumer's delivery in the horizon."""
     consumer_indices = schedule_indices_for_consumer(
         matrix, horizon, schedule_indices, consumer, ctx
     )
@@ -506,10 +476,6 @@ def _add_one_consumer_delivery_constraints(
             )
         return
     _, max_kw = power_limits_kw(consumer)
-    # Only slots inside the book count (``block_flex_outside_book`` forces the rest to 0),
-    # and a generic flex consumer needs room for a whole block. Otherwise the constraint
-    # would be infeasible and the whole step would fall back to the automatic mode; the
-    # undelivered energy stays in the remaining target of the next step.
     free = _slots_outside_native_program(model.horizon, filters.get(cid), book_indices)
     deliverable = deliverable_indices(consumer, eligible, book_indices, free)
     max_deliverable = _max_deliverable_kwh(
@@ -543,11 +509,7 @@ def block_flex_outside_book(
     model: MilpHorizonModel,
     book_indices: list[int] | None,
 ) -> None:
-    """Explicit book slice (SE sunrise [SA₁, SA₂)): no flex consumer runs outside it.
-
-    Delivery constraints only cover eligible slots; without this block the solver
-    may park flex energy in unbooked slots (gap tolerance), which is then lost.
-    """
+    """No flex consumer runs outside the book."""
     if book_indices is None:
         return
     horizon_indices = list(range(model.horizon))
@@ -576,10 +538,8 @@ def _add_consumer_delivery_constraints(
 ) -> None:
     filters = filter_contexts or {}
     for consumer in model.planned_consumers:
-        # Thermal day targets and the heating rod's caps live in thermal_flex_context.
         if is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer):
             continue
-        # Live pool: band over the whole horizon (thermal_rc_live), not a today-only delivery.
         if is_live_thermal_rc_store(consumer, matrix, book_indices):
             continue
         _add_one_consumer_delivery_constraints(
@@ -603,7 +563,6 @@ def _collect_urgent_rule_observability(
     charging_contexts: dict[str, dict],
     filter_contexts: dict[str, dict] | None = None,
 ) -> dict[str, dict]:
-    """Ermittelt pro Verbraucher, ob die urgent-Nebenbedingung den Plan beeinflusst."""
     filters = filter_contexts or {}
     observability: dict[str, dict] = {}
     for consumer in model.planned_consumers:

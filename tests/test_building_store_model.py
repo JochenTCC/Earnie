@@ -1,4 +1,4 @@
-"""HeatControl P6: the building as a second, leaky level beside the store (design § 8.8)."""
+"""The building as a second, leaky level beside the heat store."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -17,7 +17,6 @@ from optimizer.thermal_store_model import (
 
 def _solve(prices: list[float], store: StoreLevelModel, building: BuildingLevelModel | None,
            max_heat_kwh: float = 10.0, segments: bool = False):
-    """Buy heat per slot at ``prices`` into the store; the building takes heat from the store."""
     prob = pulp.LpProblem("toy", pulp.LpMinimize)
     buy = [pulp.LpVariable(f"buy_{t}", 0.0, max_heat_kwh) for t in range(len(prices))]
     prob += pulp.lpSum(p * h for p, h in zip(prices, buy))
@@ -62,14 +61,14 @@ def test_without_flows_the_building_stays_at_the_target():
 
 
 def test_cheap_heat_is_stored_in_the_building():
-    """The store alone holds 2 kWh above its start; the building takes the rest of the cheap slot."""
+    """Cheap heat beyond the room of the store goes into the building."""
     prices = [1.0, 10.0, 10.0, 10.0]
     alone, _level, _ = _solve(prices, _store(4, 2.0), None)
     with_house, level, house = _solve(prices, _store(4, 2.0), _building(4, 2.0))
-    assert alone[0] == pytest.approx(4.0)  # need of slot 0 plus the store's room
-    assert with_house[0] == pytest.approx(8.0)  # the whole need of the window, at once
+    assert alone[0] == pytest.approx(4.0)
+    assert with_house[0] == pytest.approx(8.0)
     assert house.level.level_kwh(0) == pytest.approx(14.0)
-    assert sum(with_house[1:]) == pytest.approx(0.0)  # loss-free: the same heat, cheaper
+    assert sum(with_house[1:]) == pytest.approx(0.0)
     assert level.slack_kwh() == pytest.approx(0.0)
     assert house.level.slack_kwh() == pytest.approx(0.0)
 
@@ -88,7 +87,7 @@ def test_the_charge_rate_caps_the_extra_heat():
     _buy, _level, house = _solve(
         prices, _store(4, 2.0), _building(4, 2.0, charge_max_kwh=[3.0] * 4)
     )
-    assert house.flow_kwh(0) == pytest.approx(1.0)  # 3 kWh into the house, 2 of them its need
+    assert house.flow_kwh(0) == pytest.approx(1.0)
     assert house.level.level_kwh(0) == pytest.approx(11.0)
 
 
@@ -99,11 +98,11 @@ def test_the_building_gives_heat_back_by_taking_less():
     assert buy[0] == pytest.approx(0.0)
     assert buy[1] == pytest.approx(0.0)
     assert house.level.level_kwh(1) == pytest.approx(6.0)
-    assert house.level.level_kwh(3) == pytest.approx(10.0)  # back at the target at the end
+    assert house.level.level_kwh(3) == pytest.approx(10.0)
 
 
 def test_losses_make_storing_in_the_building_cost():
-    """A leaky house gives back part of the extra heat to the outside; a small spread does not pay."""
+    """A small price spread does not pay for storing heat in a leaky building."""
     prices = [9.8] + [10.0] * 7
     _buy, _level, house = _solve(
         prices, _store(8, 2.0), _building(8, 2.0, leak_per_slot=0.05)
@@ -112,11 +111,7 @@ def test_losses_make_storing_in_the_building_cost():
 
 
 def test_the_flows_reach_the_sink_segments():
-    """With COP segments the building's extra heat leaves the store like any draw.
-
-    A slot drains before it charges, so heat bought in a slot reaches the house from the next
-    slot on; over two cheap slots the house takes what the store cannot hold.
-    """
+    """With COP segments the building's extra heat is drawn from the store."""
     n = 5
     store = _store(
         n, 2.0, capacity_kwh=4.0, start_kwh=2.0,
@@ -141,8 +136,7 @@ def test_invalid_building_fails_loud():
 
 
 def test_a_leaky_building_does_not_sit_below_its_target():
-    """Below the target the house would lose less heat: that is a lower room temperature, not a
-    shift, so the plan gains nothing by cooling it on flat prices."""
+    """A leaky building does not drop below its target on flat prices."""
     prices = [2.0] * 4
     buy, _level, house = _solve(prices, _store(4, 2.0), _building(4, 2.0, leak_per_slot=0.1))
     assert sum(buy) == pytest.approx(8.0)

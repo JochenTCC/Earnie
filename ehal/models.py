@@ -6,8 +6,7 @@ from typing import NotRequired, TypedDict
 
 EHAL_SCHEMA_VERSION = 4
 
-# Legacy M1 unprefixed telemetry names — rejected, no longer remapped to §C.
-# Flat plant SoC is also rejected: use ess.{id}.sens_ess_soc.
+# Removed legacy telemetry names (rejected).
 REMOVED_TELEMETRY_FIELD_NAMES: frozenset[str] = frozenset(
     {
         "grid_power_active",
@@ -94,7 +93,7 @@ def canonicalize_ha_entity_keys(
     *,
     keep_empty: bool = False,
 ) -> dict[str, str]:
-    """Validate HA entity keys: §C names only; legacy unprefixed names raise."""
+    """Stripped copy of the HA entity map, empty values dropped unless ``keep_empty``; removed names raise."""
     removed = sorted(
         str(key) for key in entities if str(key) in REMOVED_TELEMETRY_FIELD_NAMES
     )

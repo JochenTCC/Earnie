@@ -134,7 +134,6 @@ def test_milp_thermal_annual_not_added_to_live_grundlast_when_profile_has_only_t
             with patch.object(pm.config, "get_flexible_consumers", return_value=milp_flex):
                 result = pm._apply_house_profile_baseload_overlay(target_hours, base)
 
-    # 16–18: WP skipped → flat base; 19: known Kochen still overlaid
     assert result[0] == 0.5
     assert result[1] == 0.5
     assert result[2] == 0.5

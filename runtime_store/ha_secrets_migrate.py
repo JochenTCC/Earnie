@@ -1,4 +1,4 @@
-"""One-shot migrate ehal.ha base_url/token from config.json into .env (2.6.i)."""
+"""One-shot migration of ehal.ha base_url/token from config.json into .env."""
 from __future__ import annotations
 
 import copy
@@ -41,13 +41,7 @@ def migrate_ha_secrets_to_dotenv(
     *,
     write_dotenv: bool = True,
 ) -> tuple[dict, bool]:
-    """
-    Move non-empty ``ehal.ha`` URL/token into ``.env`` once, then strip JSON keys.
-
-    Existing ``.env`` values win — JSON secrets are not written over them.
-    Returns ``(stripped_config, changed)`` where ``changed`` means config was stripped
-    and/or dotenv was updated.
-    """
+    """Return ``(config without ehal.ha URL/token, changed)``; values go to ``.env``, existing ones win."""
     config = copy.deepcopy(config_doc) if isinstance(config_doc, dict) else {}
     ehal = config.get("ehal") if isinstance(config.get("ehal"), dict) else {}
     ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}
@@ -65,7 +59,6 @@ def migrate_ha_secrets_to_dotenv(
 
 
 def _read_dotenv_secrets() -> tuple[str, str]:
-    """``(url, token)`` of the ``.env``; empty when it is missing or unreadable."""
     path = resolve_dotenv_path()
     try:
         if path and os.path.isfile(path):
@@ -76,7 +69,6 @@ def _read_dotenv_secrets() -> tuple[str, str]:
 
 
 def _write_missing_dotenv_secrets(json_url: str, json_token: str) -> bool:
-    """Write the JSON secrets the ``.env`` lacks; ``True`` when the ``.env`` was updated."""
     env_url, env_token = _read_dotenv_secrets()
     updates: dict[str, str] = {}
     if json_url and not _nonempty(env_url):
@@ -101,12 +93,7 @@ def _write_missing_dotenv_secrets(json_url: str, json_token: str) -> bool:
 
 
 def apply_ha_secrets_migration_to_disk() -> bool:
-    """
-    Load config.json, migrate secrets to .env, persist stripped config if needed.
-
-    Safe to call at startup; no-op when keys already absent.
-    Skipped when Shadow shares Prod config (read-only); private Shadow config writes.
-    """
+    """Apply the migration to config.json and .env; True when written, False with read-only Shadow config."""
     from runtime_store.shadow.mode import is_shadow_config_readonly
 
     if is_shadow_config_readonly():

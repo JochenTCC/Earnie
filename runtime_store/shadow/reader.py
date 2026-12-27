@@ -1,4 +1,4 @@
-"""Shadow feed reader (latest.json / meta.json) with SMB-safe retry."""
+"""Shadow feed reader (``latest.json`` / ``meta.json``) with retry."""
 from __future__ import annotations
 
 import json

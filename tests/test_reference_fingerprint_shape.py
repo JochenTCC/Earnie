@@ -1,4 +1,4 @@
-"""Reference fingerprints keep one tuple shape per kind (SonarCloud S8495)."""
+"""Reference fingerprints keep one tuple shape per kind."""
 
 from __future__ import annotations
 

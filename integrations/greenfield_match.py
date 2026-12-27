@@ -1,4 +1,4 @@
-"""Control matching for Loxone greenfield house-profile import."""
+"""Control matching of the Loxone greenfield house profile import."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -6,7 +6,6 @@ from typing import Any
 
 from house_config.id_slug import slug_id
 
-# Mirrored from loxone_greenfield_import for match helpers (keep in sync).
 _HK_TYPE_BY_KIND = {
     "heatpump": "thermal_annual",
     "ev": "ev",
@@ -67,7 +66,6 @@ def _resolve_hk_type(entity_kind: str, marker_hk: str, prefix_meta: dict) -> str
 
 
 def _present_index(names: set[str]) -> dict[str, str]:
-    """casefold → first-seen original Miniserver spelling."""
     index: dict[str, str] = {}
     for name in names:
         key = name.casefold()
@@ -99,7 +97,6 @@ def _add_signal_tail(marker: Any, tails: dict[str, dict[str, str]]) -> None:
 def _signal_tails_by_prefix(
     device_map: dict[str, Any],
 ) -> dict[str, dict[str, str]]:
-    """prefix → {tail.casefold(): ehal_field} from exact group markers."""
     prefixes = _prefix_meta(device_map)
     tails: dict[str, dict[str, str]] = {p: {} for p in prefixes}
     for marker in device_map.get("markers") or []:
@@ -173,17 +170,15 @@ def _ensure_group_bucket(
 
 
 def _bind_field(bucket: dict[str, Any], field: str, io_name: str) -> None:
-    """Activate a binding key; Q8 stores empty value (no Merker name in bindings)."""
     bindings = bucket["bindings"]
     if field not in bindings:
         bindings[field] = ""
     if field == "sens_evcs_active_power":
         bindings.setdefault("flex.sens_power_act", "")
-    _ = io_name  # still used by callers for entity creation / matching
+    _ = io_name
 
 
 def _collapse_alias_groups(groups: dict[str, dict[str, Any]]) -> None:
-    """Merge legacy heatpump groups into the canonical Earnie_Waermepumpe_ bucket."""
     for alias_key, canonical_key in _GROUP_ALIASES.items():
         if alias_key not in groups:
             continue
@@ -226,7 +221,6 @@ def _match_one_exact_marker(
         report.skipped_markers.append(io_name)
         claimed.add(io_name.casefold())
         return
-    # Standby-backup Quellenwahl is opt-in — never auto-bind on plant.
     if field == "set_ess_source_select":
         report.skipped_markers.append(io_name)
         claimed.add(io_name.casefold())
@@ -304,7 +298,6 @@ def _parse_prefix_remainder(
     prefixes: dict[str, dict[str, str]],
     tails_by_prefix: dict[str, dict[str, str]],
 ) -> tuple[str, str, str, str] | None:
-    """Return (prefix, slug_token, ehal_field, group_key) or None."""
     low = name.casefold()
     for prefix in _sorted_prefixes(prefixes):
         if not low.startswith(prefix.casefold()):
@@ -400,7 +393,6 @@ def match_controls(
         from ehal.flex_fields import canonicalize_consumer_bindings
 
         label = str(bucket["label"])
-        # Expand role stubs using the same slug apply_typed_matches will use.
         proposed_id = slug_id(label)
         hk_type = str(bucket["hk_type"])
         matches.append(

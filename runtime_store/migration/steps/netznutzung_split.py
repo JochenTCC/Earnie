@@ -1,12 +1,4 @@
-"""Step dm5.netznutzung_split — data model 4 → 5, house-profile ``netznutzung`` split (Earnie-TarEd P2).
-
-After this step ``netznutzung`` keeps only the grid selection (``area_id``, required) and the
-house-side metering facts. An own base price (``area_id: null`` + ``base_cent_kwh`` > 0) becomes
-the user grid area ``user_<profile_id>``; the area is handed to ``tf1.tariff_format``, which writes
-it into ``user_grid_fees.json`` through Earnie-TarEd. A profile without a grid fee (no ``netznutzung``,
-or ``area_id: null`` with base missing / 0) gets a required question — never a silent default
-(decision 3, ``docs/dev/tared-integration.md`` § P2). Stamps every Earnie-track file to 5.
-"""
+"""Step dm5.netznutzung_split: split the house-profile ``netznutzung`` for Earnie-TarEd."""
 from __future__ import annotations
 
 import copy
@@ -35,7 +27,6 @@ HOUSE_FILE = "house_profiles.json"
 # Fields that stay in the house profile (Earnie-TarEd ``CONFIG_FIELDS``).
 KEPT_FIELDS = ("area_id", "power_metering", "quarter_hour_meter", "include_status")
 MOVED_FIELD = "base_cent_kwh"
-# Values Earnie's loader used for a profile without ``netznutzung`` (unchanged meaning).
 _DEFAULT_FACTS: dict[str, Any] = {
     "power_metering": "unmetered_power",
     "quarter_hour_meter": True,
@@ -80,7 +71,6 @@ def _needs_split(profile: dict[str, Any]) -> bool:
 
 
 def _needs_answer(profile: dict[str, Any]) -> bool:
-    """No catalog area and no own price > 0: the user must pick (decision 3)."""
     netznutzung = profile.get("netznutzung")
     return _area_id(netznutzung) is None and _own_base(netznutzung) <= 0.0
 
@@ -138,8 +128,6 @@ def questions_for(docs: Docs) -> tuple[Question, ...]:
     return tuple(questions)
 
 
-# The models this step lifts to data model 5 (and further: it stamps the current model; the
-# steps of later models run after it and keep that stamp).
 _BEFORE_DM5: frozenset[int] = frozenset({3, 4})
 
 
@@ -159,13 +147,12 @@ def _kept_facts(netznutzung: Any) -> dict[str, Any]:
     for key, value in _DEFAULT_FACTS.items():
         out.setdefault(key, copy.deepcopy(value))
     extra = sorted(set(source) - set(KEPT_FIELDS) - {MOVED_FIELD})
-    for key in extra:  # unknown keys stay; the loader rejects them loudly
+    for key in extra:
         out[key] = copy.deepcopy(source[key])
     return out
 
 
 def _user_area(profile_id: str, profile: dict[str, Any], base: float) -> dict[str, Any]:
-    """The user grid area ``user_<profile_id>`` with the flat price ``base``."""
     own = user_grid_area_id(profile_id)
     label = f"Eigener Arbeitspreis – {_profile_label(profile_id, profile)}"
     land = str(profile.get("land") or "").strip().upper() or None
@@ -179,16 +166,12 @@ def _area_without_catalog_id(
     answers: Answers,
     docs: Docs,
 ) -> tuple[str | None, dict[str, Any] | None, Blocker | None]:
-    """``(area_id, user area to create, blocker)`` of a profile without a catalog area.
-
-    ``area_id`` is ``None`` on a planner dry run (no answer yet) and with a blocker.
-    """
     base = _own_base(netznutzung)
     if base > 0.0:
         return user_grid_area_id(profile_id), _user_area(profile_id, profile, base), None
     answer = answers.get(question_id(profile_id))
     if answer in (None, ""):
-        return None, None, None  # planner dry run; the runner requires the answer
+        return None, None, None
     answer = str(answer).strip()
     choices = _choices(docs, profile_id)
     if answer not in choices:
@@ -211,7 +194,6 @@ def _split_profile(
     answers: Answers,
     docs: Docs,
 ) -> tuple[dict[str, Any] | None, Blocker | None]:
-    """Rewrite ``profile['netznutzung']`` in place; returns a user area to create, or a blocker."""
     netznutzung = profile.get("netznutzung")
     area_id = _area_id(netznutzung)
     facts = _kept_facts(netznutzung)
@@ -231,13 +213,12 @@ def _split_house_profiles(
     answers: Answers,
     docs: Docs,
 ) -> tuple[list[dict[str, Any]], Blocker | None]:
-    """Split every profile that needs it (in place); the user areas to create, or a blocker."""
     new_areas: list[dict[str, Any]] = []
     for profile_id, profile in _iter_profiles(house):
         if not _needs_split(profile):
             continue
         if _needs_answer(profile) and answers.get(question_id(profile_id)) in (None, ""):
-            continue  # planner dry run: leave this profile as it is
+            continue
         area, blocker = _split_profile(profile_id, profile, answers, docs)
         if blocker is not None:
             return new_areas, blocker
@@ -247,7 +228,6 @@ def _split_house_profiles(
 
 
 def _stamp_track_files(out: Docs, docs: Docs) -> list[str]:
-    """Stamp the Earnie-track files of ``out`` to the current model; the names that changed."""
     changed: list[str] = []
     for name in sorted(EARNIE_TRACK_FILES):
         doc = out.get(name)

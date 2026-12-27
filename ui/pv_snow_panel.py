@@ -1,12 +1,4 @@
-"""Monitor panel of the PV snow switch (``docs/dev/pv-snow-switch.md``).
-
-One checkbox per markable plane, side by side (``_COLUMNS_PER_ROW`` per row): tick =
-mark as snow-covered, untick = end. Without a marked plane the panel shows only when the
-forecast has frost today or tomorrow (:func:`data.pv_snow.frost_today_or_tomorrow`). The state
-file is the truth: each run sets the checkbox values from it before the widgets render,
-so an automatic release shows up unticked on the next rerun; writes run only in the
-``on_change`` callback (rule ``streamlit-ui-state.md``).
-"""
+"""Monitor panel of the PV snow switch. See internal doc pv-snow-switch."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -104,7 +96,6 @@ def _on_reset_broken_file() -> None:
 
 
 def _planned_ends(state: dict, now: datetime) -> dict[str, tuple[datetime, str]]:
-    """Ends stored by the daemon; computed here only for planes it has not seen yet."""
     active = pv_snow_state.active_factors(state, now=now)
     stored = {
         p: (datetime.fromisoformat(state["planes"][p]["planned_end"]),
@@ -118,11 +109,6 @@ def _planned_ends(state: dict, now: datetime) -> dict[str, tuple[datetime, str]]
 
 
 def _planes_without_own_measurement(planes: list[str]) -> list[str] | None:
-    """Marked planes without an activated ``pv.{id}.sens_pv_production_active``.
-
-    None when components.json cannot be read: then no hint at all (it would name every
-    plane). The daemon decides by the live value; this hint only reflects the activation.
-    """
     from ehal.pv_fields import pv_field
     from house_config.components_store import load_components_document
     from integrations.pv_attribution import binding_mapped
@@ -164,11 +150,6 @@ def _recent_text(state: dict, names: dict[str, str], now: datetime) -> str | Non
 
 
 def _visible_without_marked_plane(now: datetime) -> tuple[bool, str | None]:
-    """(show, hint) when no plane is marked: only with frost today or tomorrow.
-
-    A forecast that cannot be fetched shows the panel with a hint, so the switch stays
-    usable (decided 2026-12-10).
-    """
     try:
         return pv_snow.frost_today_or_tomorrow(now), None
     except Exception as exc:  # noqa: BLE001 — visibility only; the switch stays usable
@@ -252,7 +233,6 @@ def snow_view() -> SnowView | None:
     if not active:
         visible, hint = _visible_without_marked_plane(now)
         if not visible:
-            # The checkboxes are not needed, but today's end stays readable.
             return SnowView(notes=tuple(notes))
     ends = _planned_ends(state, now) if active else {}
     unmeasured = _planes_without_own_measurement(sorted(active))

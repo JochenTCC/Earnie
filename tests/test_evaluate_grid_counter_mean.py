@@ -15,7 +15,6 @@ START = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
 
 
 def _feed_rows(*, power_kw: float, counter_kw: float, minutes: int = 45) -> list[dict]:
-    """Power pushed every 5 s, import counter every 1 s, export every 10 s (as in Prod)."""
     rows: list[dict] = []
     for sec in range(0, minutes * 60 + 1):
         at = START + timedelta(seconds=sec)
@@ -63,9 +62,8 @@ def test_feed_builds_gapless_samples_and_a_matching_counter_passes(tmp_path: Pat
     folder = _write_feed(tmp_path / "feed", _feed_rows(power_kw=2.0, counter_kw=2.0))
     samples = ev.samples_from_feed(ev.read_feed_pushes(folder), interval_s=30)
     assert samples[0].at == START + timedelta(seconds=30)
-    assert {s.grid_kw for s in samples} == {2.0}  # the bare house-wide key is not the grid
+    assert {s.grid_kw for s in samples} == {2.0}
     results, skipped = ev.evaluate(samples)
-    # 10:00 lacks a knot before its start; 10:15 and 10:30 are complete; 10:45 has no end.
     assert [r.start for r in results] == [START + timedelta(minutes=15), START + timedelta(minutes=30)]
     assert skipped == {"few_samples": 1, "no_counter": 1}
     for r in results:

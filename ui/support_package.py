@@ -123,7 +123,6 @@ def save_full_support_package(
     bundle = st.session_state.get(SESSION_LIVE_DISPLAY_BUNDLE)
     chart_payload = None
     if bundle is not None:
-        # Same read as the Live Sankey, taken at capture time (+ push state per signal).
         live = capture_live_power()
         chart_payload = build_chart_section(
             bundle,
@@ -151,7 +150,6 @@ def _render_config_only_download(attachments: list[Any]) -> None:
 
     st.markdown("**Nur Konfiguration**")
     st.caption(CONFIG_ONLY_CAPTION)
-    # Built on request only: a pack per rerun of every page cost a full ZIP each time.
     if not st.button(
         "Konfiguration + Anhänge erstellen",
         key="support_package_config_only_build_btn",
@@ -239,7 +237,7 @@ def _render_full_package(attachments: list[Any]) -> None:
 
 
 def render_support_package_controls() -> None:
-    """Attachments + both variants; each ZIP is built only when its button is clicked."""
+    """Sidebar controls: attachments and the two support ZIP variants."""
     st.markdown("#### Support-Paket")
     st.caption(
         "Für Anfragen an den Support. Das ZIP bleibt lokal: an ein öffentliches "

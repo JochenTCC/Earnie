@@ -1,4 +1,4 @@
-"""Shadow write block + shadow_writes.jsonl (§6.3)."""
+"""Shadow write block and ``shadow_writes.jsonl``."""
 from __future__ import annotations
 
 import json
@@ -106,11 +106,7 @@ def block_write_if_shadow(
     value: Any,
     source: str = "",
 ) -> bool:
-    """
-    If Shadow: log would-write and return True (caller must not send).
-
-    Returns False when not in Shadow (proceed with real write).
-    """
+    """In Shadow log the write and return True (caller must not send), else False."""
     if not is_shadow_mode():
         return False
     log_would_write(backend=backend, target=target, value=value, source=source)

@@ -1,7 +1,4 @@
-"""Energy-Charts API of Fraunhofer ISE (https://energy-charts.info/, data CC BY 4.0).
-
-Requests whose last day is settled are served from the session's disk cache.
-"""
+"""Energy-Charts API of Fraunhofer ISE (https://energy-charts.info/, data CC BY 4.0)."""
 from __future__ import annotations
 
 from datetime import date
@@ -11,9 +8,7 @@ from opendata.http import Session
 
 BASE_URL = "https://api.energy-charts.info"
 HOST = "api.energy-charts.info"
-# Answers often take longer than a short default timeout, especially for whole months.
 TIMEOUT_FLOOR_S = 30.0
-# Energy-Charts revises load and generation of the most recent days.
 SETTLE_DAYS = 2
 
 
@@ -36,7 +31,7 @@ def public_power(session: Session, *, country: str, start: date, end: date) -> d
 
 
 def price(session: Session, *, bzn: str, start: date, end: date) -> dict[str, Any]:
-    """Day-Ahead ``price`` payload (EUR/MWh) of bidding zone ``bzn`` for ``start`` … ``end`` (inclusive)."""
+    """Day-Ahead ``price`` payload [EUR/MWh] of bidding zone ``bzn``, ``start`` … ``end`` inclusive."""
     payload = session.get_json_cached(
         f"{BASE_URL}/price",
         {"bzn": bzn, "start": start.isoformat(), "end": end.isoformat()},

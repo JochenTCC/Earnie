@@ -35,7 +35,7 @@ from ui.consumption_display.charts_color import (  # noqa: F401  (re-exported)
 _PV_COLOR = PV_YELLOW_PALETTE[0]
 _BASELOAD_KEY = "baseload"
 _SCENARIO_LINE_DASHES = ("solid", "dash", "dot", "dashdot", "longdash", "longdashdot")
-_SCENARIO_LINE_ALPHA = 0.5  # 50% transparency
+_SCENARIO_LINE_ALPHA = 0.5  # alpha [0–1]
 
 
 
@@ -87,7 +87,6 @@ def _monthly_pv_months(
     bundle: ConsumptionSeriesBundle,
     months: list[str],
 ) -> list[str]:
-    """PV-Config-Monate als Rückfall, wenn der Verbraucher-Stack leer ist."""
     if months or not bundle.pv_by_config:
         return months
     month_keys: set[str] = set()
@@ -144,7 +143,6 @@ def _add_imported_pv_monthly_scatter(
     coverage: dict[str, MonthlyCoverage],
     x_months: list[str],
 ) -> None:
-    """Monthly "PV importiert": gap for uncovered months, hollow marker for partial ones."""
     y_values: list[float | None] = []
     symbols: list[str] = []
     hover: list[str] = []
@@ -279,7 +277,6 @@ def _add_pv_timeseries(
     bundle: ConsumptionSeriesBundle,
     x_values: list,
 ) -> None:
-    """Per-Anlage/Config-Linien oder PV-Summe, plus importierte PV."""
     pv_color_index = 0
     if bundle.pv_by_system:
         for system_id, values in bundle.pv_by_system.items():

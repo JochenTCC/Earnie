@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Watchdog: Loxone-Steuerwerte gegen main.py-Vorgabe prüfen und bei Abweichung korrigieren.
+"""Watchdog: Loxone-Steuerwerte, die von der Vorgabe von main.py abweichen, korrigieren.
 
-Aufruf: python -m scripts.watch_loxone_states [--once] [--interval-sec 60]
+python -m scripts.watch_loxone_states [--once] [--interval-sec 60]
 """
 from __future__ import annotations
 

@@ -1,19 +1,4 @@
-"""Fuel demand, fuel cost and CO2 per SE result series (SUSI P1).
-
-A fuel heat source (gas, oil, pellets, district heat, wood) draws no power, so its energy
-is not in the booked electricity series. Per result: fuel kWh = modeled daily fuel of the
-house profile's ``thermal_annual`` consumer over the booked slots (each day weighted by the
-share of its slots that were booked) minus the heat the heating rod delivered (η = 1,
-rod kWh / efficiency of the fuel source). CO2 = grid import × electricity factor + fuel ×
-carrier factor (``share/config/heat_source_defaults.json``). Results without a house
-profile (no model) get only the electricity part.
-
-The block also names the result's heating systems (``heating_systems``: thermal_annual id →
-``heating_system_id``) and the electricity of its heating rods (``rod_kwh``), so the cost
-table can tell a heating variant or rod electricity from a simulation problem. ``daily`` holds
-fuel and rod per booked day for the study export. Its fuel is not floored per day: a rod can
-store more heat than its day needs, so such a day is negative and the days sum to the total.
-"""
+"""Fuel demand, fuel cost and CO2 per SE result series."""
 from __future__ import annotations
 
 from collections import Counter
@@ -91,7 +76,7 @@ def _heating_systems(profile: dict) -> dict[str, str]:
 
 
 def heat_fuel_for_result(df: pd.DataFrame, scenario_params: dict | None) -> dict:
-    """Fuel / CO2 block of one result series (clipped to the reporting period)."""
+    """Fuel / CO2 block of one result series, which is expected clipped to the reporting period."""
     from data.modeled_climate import ModeledClimateContext
     from house_config.heat_source import (
         electricity_co2_g_per_kwh,

@@ -1,4 +1,4 @@
-"""SE / backtesting market prices through Earnie-TarEd's archive (Earnie-TarEd P4b)."""
+"""SE / backtesting market prices through Earnie-TarEd's archive."""
 from __future__ import annotations
 
 import json
@@ -14,8 +14,6 @@ API_CFG = {"price_source": "api"}
 
 
 class _EnergyCharts:
-    """Fake Earnie-TarEd ``http_get`` for Energy-Charts: EUR/MWh = 100 × UTC hour of the slot."""
-
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
         self.calls: list[dict] = []
@@ -47,11 +45,9 @@ def test_api_prices_in_vienna_time_with_the_autumn_hour_averaged(archive):
     day = pd.Timestamp("2025-10-26")
     out = emr.load_market_prices(day, day, API_CFG, market_zone="AT")
 
-    assert len(out) == 24 * 4  # 25 hours, the repeated 02:00 hour folded into one
+    assert len(out) == 24 * 4
     assert out.index[0] == pd.Timestamp("2025-10-26 00:00")
-    # 00:00 local = 22:00 UTC the day before
     assert out.loc[pd.Timestamp("2025-10-26 00:00"), "price_cent_kwh"] == pytest.approx(220.0)
-    # 02:15 local exists twice (00:15 and 01:15 UTC): mean of 0 and 10 cent
     assert out.loc[pd.Timestamp("2025-10-26 02:15"), "price_cent_kwh"] == pytest.approx(5.0)
     assert archive["web"].calls[0]["bzn"] == "AT"
 

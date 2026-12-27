@@ -27,7 +27,6 @@ def _matrix_row(slot: datetime, *, pv: float = 0.0, load: float = 1.0) -> dict:
 
 
 def _matrix_qh(day: datetime, start_hour: int, end_hour: int) -> list[dict]:
-    """Build QH matrix rows for wall-clock hours ``[start_hour, end_hour)``."""
     start = day.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(
         hours=start_hour
     )
@@ -92,7 +91,6 @@ def test_min_on_force_continuation_at_horizon_start():
 
 def test_rolling_horizon_completes_two_hour_generic_block():
     day = datetime(2025, 1, 1)
-    # 4 wall-clock hours → 16 QH slots; 6 kWh @ 3 kW needs 8 slots.
     matrix = _matrix_qh(day, 20, 24)
     consumer = _generic_consumer()
     battery = {
@@ -116,7 +114,6 @@ def test_rolling_horizon_completes_two_hour_generic_block():
 
 def test_milp_continues_generic_block_when_continue_on_set():
     day = datetime(2025, 1, 1)
-    # Remaining 3 kWh @ 3 kW / 0.25 h → 4 QH slots.
     matrix = _matrix_qh(day, 21, 23)
     consumer = _generic_consumer()
     battery = {

@@ -1,23 +1,4 @@
-"""Shared monkeypatch harness for main.main() orchestration tests.
-
-Seams match current main.py call sites. When main.py adds required I/O or
-renames a stubbed entry point, update this module — not each test file.
-
-Patched (non-exhaustive of all main imports, but enough for a silent/full run):
-  config.reload_config / is_loxone_silent_mode / is_sunrise_planning_horizon /
-  get_battery_params
-  profile_manager (month check, planning window, matrix)
-  loxone_client (flex kw, resolve live power, snapshot, consumers)
-  ehal_live.read_ess_soc / read_live_power_kw
-  data.tared_live_market.fetch_live_day_ahead_prices
-  consumer_targets.resolve_consumer_daily_targets
-  optimizer.prepare_optimization_matrix / get_consumer_remaining_kwh /
-  milp_optimizer / battery_plan_kw_from_control / register_consumer_delivery /
-  calculate_optimization_savings
-  pv_tuner.get_pv_delta_and_update
-  cons_data_store / optimization_history
-  optimizer.thermal_targets.collect_thermal_observability
-"""
+"""Shared monkeypatch harness for main.main() orchestration tests."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -121,7 +102,6 @@ def patch_main_run(monkeypatch, *, silent: bool = True) -> None:
     monkeypatch.setattr(
         main_module.optimizer,
         "milp_optimizer",
-        # A solved cycle: the plan carries its horizon (one slot, like the matrix).
         lambda *a, **k: (0, 0.0, 99.0, {}, {}, {"horizon_schedule": [{}]}, {}),
     )
     monkeypatch.setattr(main_module.config, "get_battery_params", lambda: {"max_power_kw": 2.5})

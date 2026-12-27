@@ -1,4 +1,3 @@
-# tests/test_backtesting_plausibility_charts.py
 """Tests für Plausibilitäts-Fenster-Charts."""
 from __future__ import annotations
 

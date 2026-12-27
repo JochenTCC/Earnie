@@ -1,11 +1,4 @@
-"""Regression: HA live values with more house batteries in the catalogue than in the Live scenario.
-
-Commit 9a765e1 (HAOE-5) bound every ESS lookup to the battery of the Live scenario, also the
-explicit ``ess.<id>.sens_ess_power``. The plant sum asks every grid-tied house battery, so each
-telemetry read failed with "incomplete grid-tied house ESS power coverage".
-
-Decided 2026-12-25: only the batteries of the Live scenario count for the sum (HA and Loxone).
-"""
+"""HA and Loxone plant ESS power counts only the house batteries of the Live scenario."""
 from __future__ import annotations
 
 import pytest
@@ -133,7 +126,7 @@ def test_a_live_battery_missing_in_the_components_fails(scenario) -> None:
 
 @pytest.mark.parametrize(("live", "power"), [((SMALL,), 1200.0), ((SMALL, LARGE), None)])
 def test_loxone_asks_only_batteries_of_the_live_scenario(scenario, plant, monkeypatch, live, power) -> None:
-    """Loxone sends kW; the second battery sends nothing."""
+    """The Loxone ESS power sum asks only the batteries of the Live scenario."""
     own = ess_field(SMALL, "sens_ess_power")
     values = {own: 1.2}
     for bat in plant["batteries"]:

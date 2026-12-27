@@ -48,10 +48,7 @@ def _git_rev_exists(rev: str, *, repo: Path = _REPO_ROOT) -> bool:
 
 
 def git_show(rev: str, rel_path: str, *, repo: Path = _REPO_ROOT) -> str | None:
-    """Return file contents at ``rev``, or None if the path is absent at that rev.
-
-    Raises ValueError when ``rev`` itself is unknown or git fails for another reason.
-    """
+    """File contents at ``rev``, None if the path is absent there; ``ValueError`` if rev or git fails."""
     result = subprocess.run(
         ["git", "show", f"{rev}:{rel_path}"],
         cwd=repo,
@@ -75,11 +72,7 @@ def git_show(rev: str, rel_path: str, *, repo: Path = _REPO_ROOT) -> str | None:
 
 
 def previous_step_ids(since: str, *, repo: Path = _REPO_ROOT) -> frozenset[str]:
-    """Step ids known at ``since``.
-
-    If the migration package did not exist yet, returns an empty set (all current
-    steps are treated as new). Unknown ``since`` fails loud.
-    """
+    """Step ids known at ``since``; empty without migration package, ``ValueError`` if rev is unknown."""
     if not _git_rev_exists(since, repo=repo):
         raise ValueError(f"unknown git revision: {since}")
 
@@ -91,7 +84,6 @@ def previous_step_ids(since: str, *, repo: Path = _REPO_ROOT) -> frozenset[str]:
     if ids:
         return ids
 
-    # Registry only imports STEP objects; collect STEP_ID from step modules.
     listed = subprocess.run(
         ["git", "ls-tree", "-r", "--name-only", since, "runtime_store/migration/steps"],
         cwd=repo,

@@ -1,13 +1,6 @@
-"""SUSI P6: household-electricity reference values per household size (plausibility only).
+"""Household-electricity reference values per household size [kWh/a, without heat generator].
 
-SUSI reference values (tooltip of the SUSI planning calculator, Energieinstitut Vorarlberg):
-1 person 1,700, 2 persons 3,400, 3 persons 4,200, 4 or more persons 4,700 kWh/a, **without**
-the electricity of a heat generator. Earnie's ``annual_kwh`` holds the whole house, so the
-comparison takes ``annual_kwh`` minus the modeled large consumers that are not ordinary
-household electricity: heating (``thermal_annual``), EV and pool / RC store (``thermal_rc``,
-decided 2026-11-03). Appliance consumers (``generic``) are household electricity and stay in.
-The heating rod has no annual consumption of its own (it stays out of the demand).
-A deviation above ±40 % shows a warning; it never blocks saving.
+Source: SUSI planning calculator, Energieinstitut Vorarlberg.
 """
 from __future__ import annotations
 
@@ -20,7 +13,7 @@ NON_HOUSEHOLD_CONSUMER_TYPES: tuple[str, ...] = ("thermal_annual", "ev", "therma
 
 
 def household_reference_kwh(persons: int) -> float:
-    """SUSI reference value (kWh/a) for ``persons`` (4 or more share the 4-person value)."""
+    """SUSI reference value [kWh/a] for ``persons``."""
     count = int(persons)
     if count < 1:
         raise ValueError(f"persons muss >= 1 sein (ist {count}).")
@@ -30,14 +23,7 @@ def household_reference_kwh(persons: int) -> float:
 def household_comparison(
     annual_kwh: float, persons: int, consumers: list[dict], *, cooling_kwh: float = 0.0
 ) -> dict:
-    """Household electricity of the profile vs. the SUSI reference value.
-
-    ``consumers`` are the planned consumers of the profile (preview shape, as for the
-    baseload); ``cooling_kwh`` the air conditioning („Kühlung betrachten“), excluded like the
-    heating. Returns ``reference_kwh``, ``excluded_kwh`` (Σ heating, EV, pool, cooling),
-    ``excluded_labels``, ``household_kwh`` (``annual_kwh`` − excluded, may be negative when
-    the consumers over-allocate), ``deviation`` (fraction vs. the reference) and ``warn``.
-    """
+    """Household electricity [kWh/a] vs. the reference: ``deviation`` as a fraction, ``warn`` above the limit."""
     reference = household_reference_kwh(persons)
     excluded = [c for c in consumers if c.get("type") in NON_HOUSEHOLD_CONSUMER_TYPES]
     excluded_kwh = sum(float(consumer_annual_kwh(c)) for c in excluded) + float(cooling_kwh)

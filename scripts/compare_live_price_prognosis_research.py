@@ -1,11 +1,6 @@
-"""Compare live price-prognosis with/without live bias.
+"""Compare live price-prognosis with/without live bias (needs network).
 
-Example:
-
-  .venv\\Scripts\\python.exe -m scripts.compare_live_price_prognosis_research \\
-      --hours 12 --with-live-bias
-
-Requires network (Open-Meteo / Energy-Charts) when not fully mocked.
+Usage: ``python -m scripts.compare_live_price_prognosis_research --hours 12 --with-live-bias``
 """
 from __future__ import annotations
 
@@ -114,7 +109,6 @@ def main() -> int:
                 "mean_epex": round(sum(prices) / len(prices), 3),
                 "min_epex": round(min(prices), 3),
                 "max_epex": round(max(prices), 3),
-                # Offset of the first and last predicted slot: seam anchor, then the bias.
                 "live_offset_first": predicted[0].get("live_bias_cent_kwh"),
                 "live_offset_last": predicted[-1].get("live_bias_cent_kwh"),
             }

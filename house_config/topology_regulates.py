@@ -1,4 +1,4 @@
-"""Topology P1: regulates_on enum helpers (no silent defaults for house batteries)."""
+"""``regulates_on`` values."""
 from __future__ import annotations
 
 from typing import Literal

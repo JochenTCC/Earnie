@@ -1,11 +1,4 @@
-# tests/test_storage_roundtrip.py
-"""Ebene 0 der UI-Persistenztests: save() -> load() der Speicherschicht.
-
-Konzept: Earnie UI-Persistenztests (Ebene 0). Geprüft werden pro Store
-Werte und Typen nach dem Roundtrip, Unicode, Grenzwerte, Idempotenz
-(save -> load -> save ist byte-gleich) und Cache-Invalidierung nach save.
-Alle Dateien liegen unter ``tmp_path``.
-"""
+"""UI-Persistenz: save() -> load() der Speicherschicht, alle Dateien unter ``tmp_path``."""
 from __future__ import annotations
 
 import json
@@ -43,7 +36,6 @@ def _fresh_caches():
 
 
 def _assert_same_types(expected, actual, where: str = "") -> None:
-    """Rekursiv: gleiche Werte UND gleiche Typen (``5`` ist nicht ``5.0``, ``True`` nicht ``1``)."""
     assert type(expected) is type(actual), f"{where}: {expected!r} -> {actual!r}"
     if isinstance(expected, dict):
         assert expected.keys() == actual.keys(), where
@@ -57,9 +49,7 @@ def _assert_same_types(expected, actual, where: str = "") -> None:
         assert expected == actual, where
 
 
-# --------------------------------------------------------------------------
-# Components (components.json)
-# --------------------------------------------------------------------------
+# --- Components (components.json)
 
 def _components_doc(
     *,
@@ -132,7 +122,6 @@ def test_components_roundtrip_values_and_types(tmp_path: Path, overrides: dict) 
     save_components_document(str(path), _components_doc(**overrides))
     first = load_components_document(str(path))
 
-    # Zweiter Roundtrip: was geladen wird, muss unverändert wieder gespeichert werden.
     clear_components_doc_cache()
     path2 = tmp_path / "components2.json"
     save_components_document(str(path2), first)
@@ -169,7 +158,7 @@ def test_components_file_is_utf8_without_ascii_escapes(tmp_path: Path) -> None:
 
 
 def test_components_load_after_save_sees_new_value(tmp_path: Path) -> None:
-    """Cache-Invalidierung (Vorstufe T8): kein veralteter Wert nach save."""
+    """Nach save liefert load den neuen Wert."""
     path = tmp_path / "components.json"
     save_components_document(str(path), _components_doc(capacity=5.0))
     assert load_components_document(str(path))["batteries"][0]["battery_capacity_kwh"] == 5.0
@@ -179,13 +168,13 @@ def test_components_load_after_save_sees_new_value(tmp_path: Path) -> None:
 
 
 def test_components_invalid_document_leaves_file_unchanged(tmp_path: Path) -> None:
-    """T3-Vorstufe: abgelehnte Eingabe darf die gespeicherte Datei nicht verändern."""
+    """Eine abgelehnte Eingabe lässt die gespeicherte Datei unverändert."""
     path = tmp_path / "components.json"
     save_components_document(str(path), _components_doc())
     before = path.read_bytes()
 
     bad = _components_doc()
-    bad["batteries"].append(dict(bad["batteries"][0]))  # doppelte id
+    bad["batteries"].append(dict(bad["batteries"][0]))
     with pytest.raises(ValueError):
         save_components_document(str(path), bad)
 
@@ -193,9 +182,7 @@ def test_components_invalid_document_leaves_file_unchanged(tmp_path: Path) -> No
     assert not Path(str(path) + ".tmp").exists()
 
 
-# --------------------------------------------------------------------------
-# House profiles (house_profiles.json)
-# --------------------------------------------------------------------------
+# --- House profiles (house_profiles.json)
 
 def _profile(**overrides) -> dict:
     base = {
@@ -265,7 +252,7 @@ def test_profiles_save_is_idempotent_on_disk(tmp_path: Path, overrides: dict) ->
 
 
 def test_profiles_multiple_profiles_keep_order_and_all_values(tmp_path: Path) -> None:
-    """T5-Vorstufe: mehrere Änderungen in einem Save landen vollständig auf der Platte."""
+    """Mehrere Profile in einem Save behalten Reihenfolge und Werte."""
     path = tmp_path / "house_profiles.json"
     doc = {
         "profiles": [
@@ -298,7 +285,7 @@ def test_profiles_invalid_document_leaves_file_unchanged(tmp_path: Path) -> None
 
     with pytest.raises(ValueError):
         save_house_profiles_document(
-            str(path), {"profiles": [_profile(), _profile()]}  # doppelte id
+            str(path), {"profiles": [_profile(), _profile()]}
         )
     with pytest.raises(ValueError):
         save_house_profiles_document(str(path), {"profiles": [_profile(id="  ")]})
@@ -307,9 +294,7 @@ def test_profiles_invalid_document_leaves_file_unchanged(tmp_path: Path) -> None
     assert not Path(str(path) + ".tmp").exists()
 
 
-# --------------------------------------------------------------------------
-# Generische JSON-Hilfen (json_io) – Grundlage u.a. für tariffs.json
-# --------------------------------------------------------------------------
+# --- Generische JSON-Hilfen (json_io)
 
 JSON_VALUES = [
     pytest.param({"a": 5}, id="int"),
@@ -343,7 +328,7 @@ def test_json_io_write_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_json_io_reads_cp1252_and_bom_but_writes_utf8(tmp_path: Path) -> None:
-    """K4-Vorstufe: Altdateien werden gelesen, geschrieben wird UTF-8 ohne BOM."""
+    """Dateien in cp1252 oder mit BOM werden gelesen, geschrieben wird UTF-8 ohne BOM."""
     path = tmp_path / "doc.json"
     path.write_bytes(json.dumps({"a": "Wärme"}, ensure_ascii=False).encode("cp1252"))
     assert read_json_dict(str(path))["a"] == "Wärme"
@@ -358,9 +343,7 @@ def test_json_io_reads_cp1252_and_bom_but_writes_utf8(tmp_path: Path) -> None:
     assert "Wärme".encode("utf-8") in raw
 
 
-# --------------------------------------------------------------------------
-# local_settings.json (Silent-Schalter)
-# --------------------------------------------------------------------------
+# --- local_settings.json (Silent-Schalter)
 
 @pytest.mark.parametrize("silent", [True, False])
 def test_local_settings_silent_roundtrip(tmp_path: Path, silent: bool) -> None:
@@ -401,17 +384,14 @@ def test_local_settings_rejects_non_bool_and_keeps_file(tmp_path: Path, bad) -> 
     assert path.read_bytes() == before
 
 
-# --------------------------------------------------------------------------
-# Property-based (hypothesis): json_io und Zahlenfelder in Components
-# --------------------------------------------------------------------------
+# --- Property-based (hypothesis): json_io und Zahlenfelder in Components
 
 _PBT = settings(
     max_examples=60,
-    deadline=None,  # Dateizugriffe, Laufzeit schwankt
+    deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
 
-# Lone Surrogates lassen sich nicht als UTF-8 schreiben - kein Speicherformat-Fall.
 _text = st.text(alphabet=st.characters(blacklist_categories=("Cs",)), max_size=40)
 _json_scalar = st.one_of(
     st.none(),

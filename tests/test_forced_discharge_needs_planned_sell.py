@@ -1,4 +1,4 @@
-"""A SoC above plan is no reason to export: forced discharge needs a planned grid sale."""
+"""Forced discharge needs a planned grid sale; a SoC above plan is not enough."""
 from __future__ import annotations
 
 from optimizer import battery as bat

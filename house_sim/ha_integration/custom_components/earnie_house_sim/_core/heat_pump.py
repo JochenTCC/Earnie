@@ -1,26 +1,9 @@
 # GENERATED — edit house_sim/core/ (or fixtures), then run:
 #   python -m scripts.sync_house_sim_integration
 # Do not hand-edit this copy.
-"""Heat pump with a heat store and its own controller (HeatControl P2; no Earnie imports).
+"""Heat pump with a heat store and its own controller. internal doc heat-control-sg-ready
 
-The controller keeps the store between its normal setpoint and the band below it, like a
-plant controller does without Earnie. Earnie's request arrives either as level 0
-(``enable`` 0/1) or as level 1 (``sg_ready_state`` 1–4, docs/dev/heat-control-sg-ready.md
-§ 6); one source per step:
-
-- enable 0 / state 2: normal operation, target = setpoint.
-- enable 1 / state 3: target = setpoint + boost (the fixed boost of the heating system).
-- state 1: lock, the generator does not start (a running one stops).
-- state 4: forced charge up to ``max_c``, started at once without waiting for the band.
-
-Level 2 (HeatControl P3) adds ``store_target_c``: in a charge (enable 1 / state 3) the
-controller charges to that temperature instead of setpoint + boost; ``0`` = no target. A
-backend may use the target alone, without enable or state: target > 0 is a charge to it,
-0 is normal operation.
-
-The generator starts when the store is below target − tolerance (the switch-on
-difference) and runs until it reaches the target. Heat is put in at the generator's
-thermal power, capped at the target within a step.
+Inputs: ``enable`` 0/1 or ``sg_ready_state`` 1–4, optional ``store_target_c`` [°C], 0 = no target.
 """
 from __future__ import annotations
 
@@ -65,7 +48,6 @@ class HeatPumpStoreState:
 def _request_state(
     enable: int | None, sg_ready_state: int | None, store_target_c: float | None = None
 ) -> int:
-    """Earnie's request as an SG-Ready state; one of enable / state, or the target alone."""
     if enable is None and sg_ready_state is None and store_target_c is not None:
         return SG_READY_CHARGE if store_target_c > 0 else SG_READY_NORMAL
     if (enable is None) == (sg_ready_state is None):
@@ -82,7 +64,7 @@ def _request_state(
 def controller_target_c(
     params: HeatPumpStoreParams, state: int, store_target_c: float | None = None
 ) -> float | None:
-    """Store temperature the controller charges to in ``state``; None = locked."""
+    """Store temperature [°C] the controller charges to in ``state``; None = locked."""
     if state == SG_READY_LOCK:
         return None
     if state == SG_READY_NORMAL:

@@ -1,4 +1,4 @@
-"""Fixes from the code review of house_config/ and runtime_store/migration/ (2026-11-21)."""
+"""house_config and runtime_store migration behaviour."""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,6 @@ def _write(path: Path, doc: dict) -> None:
 
 
 def _clear_earnie_path_env(monkeypatch) -> None:
-    """No path override of the test session may leak in: the tests write pack files."""
     import os
 
     for key in list(os.environ):

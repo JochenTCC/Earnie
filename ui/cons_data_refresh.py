@@ -13,10 +13,8 @@ _STALE_REASONS = {
 }
 
 
-# Network time (requests and retry waits) the climate download of one regeneration may take;
-# past it the user gets a clear error instead of an endless spinner (rate limit, slow network).
+# [s]
 GENERATION_FETCH_BUDGET_S = 120.0
-# Share of the progress bar for the hourly synthesis; the profiles take the rest.
 _SYNTHESIS_SHARE = 0.9
 
 # (done share 0…1, German text for the user)
@@ -24,12 +22,7 @@ ProgressReport = Callable[[float, str], None]
 
 
 def regenerate_consumption_baseline(report: ProgressReport | None = None) -> None:
-    """Rewrite the synthetic cons_data rows (measured hours stay) and the profiles from it.
-
-    The profiles (base load, total, flex shape) feed the live planning; without this step
-    they would follow the new data only at the next month change. ``report`` gets the
-    progress; the climate download is capped at :data:`GENERATION_FETCH_BUDGET_S`.
-    """
+    """Rewrite the synthetic cons_data rows (measured hours stay) and the consumption profiles."""
     from data import profile_manager
     from opendata import fetch_budget
     from scripts.generate_cons_data import generate
@@ -71,11 +64,7 @@ def stale_baseline_reason() -> str | None:
 
 
 def baseload_floor_text() -> str | None:
-    """The synthetic hours carry almost no base load; nothing is blocked.
-
-    The generation stores the finding in the meta (deriving it here would need weather data).
-    After a changed house profile the stale notice stands instead.
-    """
+    """Warning when the synthetic hours carry almost no base load, else ``None``."""
     if not cons_data_store.is_cons_data_populated() or stale_baseline_reason() is not None:
         return None
     message = (cons_data_store.load_cons_data_meta() or {}).get("baseload_floor_message")

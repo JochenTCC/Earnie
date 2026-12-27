@@ -1,9 +1,6 @@
-# tests/apptest/fields.py
-"""Feldliste für die parametrisierten Persistenztests (Ebene 1, T1-T3).
+"""Feldliste für die parametrisierten Persistenztests (Ebene 1).
 
-Ein neues Feld braucht nur eine neue Zeile hier, keinen neuen Test.
-``suffix`` ist der Widget-Key ohne ``<profil-id>__``-Präfix (session_scope),
-``profile_key`` der Schlüssel im geladenen Profil-Dokument.
+``suffix``: Widget-Key ohne ``<profil-id>__``-Präfix; ``profile_key``: Schlüssel im Profil-Dokument.
 """
 from __future__ import annotations
 
@@ -18,16 +15,14 @@ class Field:
     profile_key: str
     valid: Any  # ein anderer als der Fixture-Wert
     boundaries: tuple = field(default_factory=tuple)
-    # Gültige Typen, die die Seite fachlich ablehnen muss (T3): Fehlermeldung, Datei unverändert.
+    # gültige Typen, die die Seite ablehnen muss
     rejected: tuple = field(default_factory=tuple)
-    # Nur Komponenten-Formulare: Tab im Hauskonfigurator, Entitäts-id (= Key-Präfix)
-    # und Sammlung in components.json. ``stored`` weicht ab, wenn die Datei einen
-    # anderen Wert als das Widget hält (z. B. Selectbox-Label vs. Code).
+    # nur Komponenten-Formulare: Tab, Entitäts-id, Sammlung in components.json, Dateiwert
     tab: str = ""
     entity: str = ""
     collection: str = ""
     stored: Any = None
-    # Widget-Wert -> erwarteter Dateiwert (z. B. Prozent im Widget, Anteil in der Datei).
+    # Widget-Wert -> erwarteter Dateiwert
     to_stored: Any = None
 
     def expected_stored(self, widget_value):
@@ -64,7 +59,6 @@ def _comp(tab, entity, collection, kind, suffix, key, valid, boundaries=(), reje
 _INV = ("Wechselrichter", "wr_main", "inverters")
 _PV = ("PV-Felder", "test_pv", "pv_systems")
 _BAT = ("Batterien", "test_battery", "batteries")
-# The components apptest adds this wallbox (tests/fixtures/ev_wallbox.wallbox_entry).
 WALLBOX_ID = "test_wallbox"
 _WB = ("Wallboxen", WALLBOX_ID, "wallboxes")
 
@@ -121,16 +115,13 @@ COMPONENT_FIELDS = [
 ]
 
 
-# --- Abschnitt „Gebäude / Wärmebedarf“ (Hausebene) ----------------------------
-# ``profile_key`` = Pfad im Rohprofil (Punkt-getrennt), Widget-Key ``test_home__<suffix>``.
-# Das Fixture-Haus hat „Heizung betrachten“ an.
+# --- Abschnitt „Gebäude / Wärmebedarf“ (Hausebene); profile_key punktgetrennt
 
 HOUSE_THERMAL_FIELDS = [
     Field("number_input", "house_thermal_area", "thermal.living_area_m2", 150.0,
           boundaries=(0.0, 400.0)),
     Field("selectbox", "house_thermal_class", "thermal.building_class", 2),
     Field("selectbox", "house_thermal_mass", "thermal.building_mass", "schwer"),
-    # Rendered next to the Jahresverbrauch since SUSI P6, stored at profile level as before.
     Field("number_input", "house_persons", "persons", 4, boundaries=(1, 2)),
     Field("number_input", "house_thermal_target_temp", "thermal.target_temp_c", 22.5),
     Field("number_input", "house_thermal_tolerance", "thermal.house_tolerance_c", 1.5),
@@ -142,10 +133,7 @@ HOUSE_THERMAL_FIELDS = [
 ]
 
 
-# --- Verbraucher-Gruppen im Hausprofil -------------------------------------
-# ``entity`` = Verbraucher-id, ``profile_key`` = Pfad im Verbraucher (Punkt-getrennt).
-# Widget-Keys: ``test_home__hc_g0_<suffix>`` (g0 = Widget-Generation, Index = Position
-# in der Verbraucherliste: wp=0, wasch=1, ev1=2, pool=3).
+# --- Verbraucher-Gruppen im Hausprofil
 
 def _cons(entity, kind, suffix, key, valid, boundaries=()):
     return Field(kind, suffix, key, valid, boundaries=boundaries, entity=entity)
@@ -163,13 +151,10 @@ CONSUMER_FIELDS = [
     _cons("wasch", "number_input", "nom_1", "nominal_power_kw", 3.0),
     _cons("wasch", "number_input", "runs_1", "schedule.runs_per_week", 4, boundaries=(1, 7)),
     _cons("wasch", "number_input", "duration_1", "schedule.duration_h", 3.0),
-    # Upper bound 22: the pack runs 2 h, a run must end by midnight (start 23 is refused,
-    # tests/apptest/test_persist_consumers_apptest.py::test_t2_run_past_midnight_is_refused).
     _cons("wasch", "selectbox", "start_1", "schedule.start_hour", 11, boundaries=(0, 22)),
     _cons("wasch", "number_input", "shift_1", "schedule.start_shift_h", 2.0),
     _cons("wasch", "checkbox", "absent_opt_in_1", "absent_mode_enabled", True),
     # E-Auto (ev)
-    # Data model 6: the car limits as current; voltage and wallbox limits on the Wallboxen tab.
     _cons("ev1", "number_input", "ev_phases_2", "phases", 1),
     _cons("ev1", "number_input", "ev_min_a_2", "min_current_a", 7.0),
     _cons("ev1", "number_input", "ev_max_a_2", "max_current_a", 15.0),
@@ -202,11 +187,7 @@ CONSUMER_FIELDS = [
 ]
 
 
-# --- Szenarienkonfigurator --------------------------------------------------
-# ``entity`` = Szenario-id (= Key-Präfix ``<id>__``), ``profile_key`` = Pfad im Szenario.
-# ``valid`` ist der Widget-Wert (Anzeige-Label bei Selectbox/Multiselect); ``stored`` der
-# erwartete Dateiwert, ``ABSENT`` wenn der Schlüssel danach fehlen muss.
-# Land- und Typ-Filter sind reine UI-Filter und werden nicht gespeichert.
+# --- Szenarienkonfigurator
 
 ABSENT = "<absent>"
 SCENARIO_ID = "entity_test"
@@ -220,7 +201,6 @@ def _scen(kind, suffix, key, valid, stored=None, boundaries=()):
 SCENARIO_FIELDS = [
     _scen("text_input", "scenario_label", "label", "Neu Ünï – 日本 🏠"),
     _scen("text_input", "scenario_label", "label", "S"),
-    # „Aktiv im Explorer“ is a row of the overview: tests/apptest/test_scenario_overview_apptest.py
     _scen("selectbox", "scenario_import", "settings.import_tariff_id",
           "aWATTar Österreich", stored="awattar_at"),
     _scen("selectbox", "scenario_profile", "settings.house_profile_id",

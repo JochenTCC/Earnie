@@ -81,10 +81,7 @@ def window_usage_vs_price_pv_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Stacked consumer kWh bars, export below zero, PV (kWh per slot) and price overlays.
-
-    Colors follow Monitor Chart 1 (history zone).
-    """
+    """Figure: stacked consumer energy [kWh per slot], export below zero, PV and price lines."""
     fig = go.Figure()
     if not slots:
         fig.update_layout(title="Keine Daten")
@@ -115,7 +112,6 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
-    # Export below zero, styled like the muted Chart-1 export segments.
     for name, values, color in (
         ("Einspeisung (PV)", [slot.export_from_pv_kwh for slot in slots], MUTED_EXPORT_PV),
         (
@@ -135,7 +131,6 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
-    # PV as kWh per slot: same unit as the consumer bars on the shared axis.
     fig.add_scatter(
         name="PV (kWh)",
         x=x_values,
@@ -221,7 +216,7 @@ def window_cost_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Per-consumer grid-attributed € for the window (option I)."""
+    """Figure: grid-attributed cost per consumer for the window [€]."""
     totals = aggregate_slots(slots)
     fig = go.Figure()
     consumer_ids = list(totals.by_consumer.keys())
@@ -297,7 +292,7 @@ def battery_flow_chart(
 
 
 def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
-    """German note: measured balance, SoC correction, η vs nominal, standby A vs B."""
+    """German note on measured battery energies, SoC correction, efficiency and standby."""
     charge = float(metrics.charge_kwh)
     discharge = float(metrics.discharge_kwh)
     delta = charge - discharge
@@ -354,13 +349,35 @@ def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
                 "Standby-Leistung im Hauskonfigurator prüfen "
                 f"(nominal {format_decimal(metrics.standby_nominal_kw, 3)} kW)."
             )
-    if _clipped_discharge_significant(metrics):
-        parts.append(
-            f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
-            "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
-            "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
-        )
+    parts.extend(_clipped_discharge_hint(metrics))
     return " ".join(parts)
+
+
+def several_batteries_caption(metrics: BatteryPeriodMetrics, battery_count: int) -> str:
+    """German note for several house batteries: measured sums, no recommended values."""
+    delta = float(metrics.charge_kwh) - float(metrics.discharge_kwh)
+    parts = [
+        f"Batterien gemessen (Summe aus {battery_count}): "
+        f"Laden {format_decimal(metrics.charge_kwh)} kWh · "
+        f"Entladen {format_decimal(metrics.discharge_kwh)} kWh · "
+        f"Δ {format_decimal(delta, signed=True)} kWh.",
+        f"Standby HK {format_decimal(metrics.standby_a_kwh)} kWh "
+        f"(Summe {format_decimal(metrics.standby_nominal_kw, 3)} kW × Fenster).",
+        "Keine Empfehlung für Wirkungsgrad und Standby: Die Messung gilt für alle Batterien "
+        "zusammen, eingetragen werden die Werte je Batterie.",
+        *_clipped_discharge_hint(metrics),
+    ]
+    return " ".join(parts)
+
+
+def _clipped_discharge_hint(metrics: BatteryPeriodMetrics) -> list[str]:
+    if not _clipped_discharge_significant(metrics):
+        return []
+    return [
+        f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
+        "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
+        "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
+    ]
 
 
 _CLIPPED_DISCHARGE_MIN_KWH = 0.1
@@ -424,7 +441,7 @@ def render_period_kpis(
     window: TimeWindow,
     now: datetime,
 ) -> None:
-    """Selected-window and trailing-365-day rough totals plus per-consumer table."""
+    """Draw cost totals of the window and the last 365 days plus a per-consumer table."""
     selected = aggregate_slots(window_slots)
     year_slots = filter_slots_trailing_days(series.slots, end=now, days=365)
     trailing_year = aggregate_slots(year_slots)
@@ -475,7 +492,7 @@ def render_window_analysis(
     window: TimeWindow,
     now: datetime,
 ) -> None:
-    """Window charts, KPIs, and battery panel for the selected rolling period."""
+    """Draw charts, KPIs and battery panel for the selected window."""
     window_slots = filter_slots_window(series.slots, window)
     if not window_slots:
         st.info(f"Keine Log-Slots für {format_window_label(window)}.")
@@ -507,11 +524,20 @@ def render_window_analysis(
         now=now,
     )
     window_totals = aggregate_slots(window_slots)
+    from optimizer.sim_horizon_chart_soc import house_balance_batteries
+
     battery_params = config.get_battery_params()
+    batteries = house_balance_batteries(config.get_battery_params_list())
+    several = len(batteries) > 1
+    standby_kw = (
+        sum(float(b.get("standby_power_kw") or 0.0) for b in batteries)
+        if several
+        else float(battery_params.get("standby_power_kw") or 0.0)
+    )
     metrics = build_battery_period_metrics(
         window_totals,
         eta_nominal=float(battery_params.get("efficiency") or 0.0),
-        standby_power_kw=float(battery_params.get("standby_power_kw") or 0.0),
+        standby_power_kw=standby_kw,
         capacity_kwh=battery_params.get("battery_capacity_kwh"),
     )
     st.plotly_chart(
@@ -522,7 +548,11 @@ def render_window_analysis(
         )),
         width="stretch",
     )
-    st.caption(battery_flow_balance_caption(metrics))
+    st.caption(
+        several_batteries_caption(metrics, len(batteries))
+        if several
+        else battery_flow_balance_caption(metrics)
+    )
     from optimizer.battery import idle_drain_kw
     from runtime_store.idle_drain_learner import learned_idle_drain
 

@@ -1,23 +1,4 @@
-"""„Energie gerade“ as a picture: a field of hexagons in the style of an old video game.
-
-The house stands on a honeycomb without gaps: PV on top, house and batteries in the middle,
-consumers below (a second row from the fourth on). The public grid does not belong to the
-house, so its tile stands apart. The PV fields share one bus to the house, the consumers
-another; it branches off to every device and each piece carries the sum of what lies behind
-it. Lines run from the source to the sink, thicker with more power, in the colour of the main
-source.
-``field_svg`` is pure: ``EnergyNow`` in, SVG markup out, no Streamlit;
-``ui/cockpit_energy_now.py`` collects the figures.
-
-A device without a reading keeps its tile with „kein Wert“ and a thin line; its power is part
-of the house then. No figure is estimated here.
-
-The figures shown add up to 0 (sources minus loads): the house has no meter of its own, so its
-figure is what remains of the others as they are shown, rounded to 0.1 kW.
-
-Tiles carry the user's names, shortened where needed (``ui/hexfield_names.py``); ``name_legend``
-gives the full names of the shortened ones.
-"""
+"""„Energie gerade“ as an SVG field of hexagons; pure, ``EnergyNow`` in, markup out."""
 from __future__ import annotations
 
 import math
@@ -36,6 +17,7 @@ from ui.chart_colors import (
     COCKPIT_PRICE_MID,
 )
 from ui.cockpit_cards import PRICE_HIGH, PRICE_LOW, PRICE_MID, GridPrices
+from ui.cockpit_status import POWER_EPS_KW
 from ui.hexfield_names import short_names
 
 ACTIVE_KW = 0.05
@@ -44,27 +26,25 @@ MAX_PV_FIELDS = 3
 BATTERY_BARS = 5
 
 KIND_EV = "ev"
-KIND_WALLBOX = "wallbox"  # no car plugged in
+KIND_WALLBOX = "wallbox"
 KIND_HEAT = "heat"
 KIND_POOL = "pool"
 KIND_DEVICE = "device"
 KIND_MORE = "more"
 
-_W, _H = 104, 140  # size of a tile; neighbours in a row share an edge
-_PITCH = _H * 3 // 4  # from row to row, each shifted by half a tile
-_GRID_GAP = 20  # the public grid stands apart
-_DEVICE_DY = -8  # devices stand in the upper part of the tile, the label below
+_W, _H = 104, 140
+_PITCH = _H * 3 // 4
+_GRID_GAP = 20
+_DEVICE_DY = -8
 _LABEL_DY = 9
-_LINE_DY = -12  # lines end behind the devices
-_BUS_PV, _BUS_LOAD = -62, 43  # height of the two buses, between the rows
-_LINE_H = 14  # height of a text line
+_LINE_DY = -12
+_BUS_PV, _BUS_LOAD = -62, 43
+_LINE_H = 14
 _LABEL_CHARS = 12
 _CHAR_W = 7.2
-# (column, row) of the fourth and fifth consumer: below the bus and at its left end.
 _MORE_PLACES = ((0.0, 2), (-1.5, 1))
-_SCALE = 1.18  # size of the drawings, from their foot upwards
+_SCALE = 1.18
 
-# Earnie colours (website); the shades of a block (top, left, right) derive from them.
 _SUN, _BATTERY, _GRID = BRAND_GOLD, BRAND_LIME, BRAND_WHITE
 _NIGHT, _INK = BRAND_SLATE, "#132222"
 _TILE, _TILE_EDGE, _TILE_SIDE = BRAND_GREEN, "#4FAE4F", "#145214"
@@ -94,30 +74,35 @@ Point = tuple[float, float]
 class Consumer:
     kind: str
     name: str
-    kw: float | None  # ``None``: not measured, its power is part of the house
-    soc: float | None = None  # charge level of a plugged-in EV
+    kw: float | None  # [kW]; ``None``: not measured
+    soc: float | None = None  # charge level of a plugged-in EV [%]
 
 
 @dataclass(frozen=True)
 class EnergyNow:
-    """Live figures in kW: grid > 0 buys, battery > 0 gives power."""
+    """Live figures [kW]: grid > 0 buys, battery > 0 gives power."""
 
-    pv_kw: tuple[float, ...]  # one figure per PV field drawn, at least one
+    pv_kw: tuple[float, ...]  # [kW], one figure per PV field drawn, at least one
     grid_kw: float
     battery_kw: float
-    battery_socs: tuple[float | None, ...]  # one per battery, empty without a battery
+    battery_socs: tuple[float | None, ...]  # [%], one per battery, empty without a battery
     consumers: tuple[Consumer, ...]
     dark: bool
-    cloud_pct: float | None = None  # cloud cover of the forecast; None: not known
-    prices: GridPrices | None = None  # None: no current plan, so no price is shown
+    cloud_pct: float | None = None  # forecast cloud cover [%]; None: not known
+    prices: GridPrices | None = None  # None: no price is shown
     pv_names: tuple[str, ...] = ()  # one per field in ``pv_kw``, empty for the total alone
     battery_names: tuple[str, ...] = ()  # one per battery, or empty when not known
-    grid_estimated: bool = False  # the grid meter is late, ``grid_kw`` is calculated
-    house_known: bool = True  # False: the readings do not fit together, the house has no figure
+    grid_estimated: bool = False  # True: ``grid_kw`` is calculated
+    house_known: bool = True  # False: the house has no figure
+
+    @property
+    def battery_flow_kw(self) -> float:
+        """Battery power as the picture shows it [kW, > 0 gives power]; 0 when idle."""
+        return self.battery_kw if abs(self.battery_kw) > POWER_EPS_KW else 0.0
 
     @property
     def grid_ct_per_hour(self) -> float | None:
-        """Money at the present power: < 0 costs, > 0 earns; ``None`` when idle or not known."""
+        """Money at the present grid power [ct/h]: < 0 costs, > 0 earns; ``None`` when idle or unknown."""
         if self.prices is None or abs(self.grid_kw) < ACTIVE_KW:
             return None
         price = self.prices.buy_ct if self.grid_kw > 0 else self.prices.sell_ct
@@ -125,19 +110,13 @@ class EnergyNow:
 
     @property
     def rest_kw(self) -> float:
-        """The house without the consumers that have a reading of their own.
-
-        Taken from the figures as shown, so that they add up. A house does not produce power: a
-        remainder below 0 is rounding or meter tolerance and shown as 0. Readings that do not
-        fit together are handled before, in ``ui/cockpit_balance.py``.
-        """
-        sources = [*self.pv_kw, self.grid_kw, self.battery_kw]
+        """House power without the consumers that have a reading of their own [kW, ≥ 0]."""
+        sources = [*self.pv_kw, self.grid_kw, self.battery_flow_kw]
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
         return max(0.0, _shown(sum(map(_shown, sources)) - sum(map(_shown, loads))))
 
 
 def _shown(kw: float) -> float:
-    """``kw`` as the picture shows it, see ``_kw``."""
     return round(kw, 1)
 
 
@@ -166,11 +145,11 @@ def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
 
 
 def main_source_color(now: EnergyNow) -> str:
-    sources = ((sum(now.pv_kw), _SUN), (now.grid_kw, _GRID), (now.battery_kw, _BATTERY))
+    sources = ((sum(now.pv_kw), _SUN), (now.grid_kw, _GRID), (now.battery_flow_kw, _BATTERY))
     return max(sources, key=lambda s: s[0])[1]
 
 
-# --- shapes ---------------------------------------------------------------------------------
+# --- shapes
 
 
 def _poly(points: list[Point], fill: str, stroke: str = "") -> str:
@@ -192,7 +171,6 @@ def _tile(x: float, y: float) -> str:
 
 
 def _box(x: float, y: float, a: float, h: float, colors: tuple[str, str, str]) -> str:
-    """Block with its front corner at (x, y): top, left and right face."""
     b = a / 2
     top, left, right = colors
     return (
@@ -227,7 +205,6 @@ def battery_bars(soc: float | None) -> int:
 
 
 def _battery_bar(x: float, y: float, index: int, css: str = "") -> str:
-    """Bar ``index`` (0 = lowest) around both visible faces."""
     low = y + 8 - 1.5 - 5.3 * index
     left = [(x - 14, low - 7), (x, low), (x, low - 4), (x - 14, low - 11)]
     right = [(x, low), (x + 14, low - 7), (x + 14, low - 11), (x, low - 4)]
@@ -236,11 +213,6 @@ def _battery_bar(x: float, y: float, index: int, css: str = "") -> str:
 
 
 def _draw_battery(x: float, y: float, soc: float | None, power_kw: float | None) -> str:
-    """Block with five bars for the charge level, none lit without a reading.
-
-    Charging: the next bar flashes; discharging: the top lit one. ``power_kw`` is ``None``
-    when the power of this single battery is not known, then nothing flashes.
-    """
     lit = battery_bars(soc)
     active = soc is not None and power_kw is not None and abs(power_kw) >= ACTIVE_KW
     flash = ""
@@ -254,13 +226,11 @@ def _draw_battery(x: float, y: float, soc: float | None, power_kw: float | None)
 
 
 def _mast_leg(x: float, y: float, corner: Point, t: float) -> Point:
-    """Point on a leg of the pylon, ``t`` = 0 at the foot, 1 at the top."""
     shrink = 1 - 0.85 * t
     return (x + corner[0] * shrink, y + 5 + corner[1] * shrink - 36 * t)
 
 
 def _mast_face(x: float, y: float, a: Point, b: Point, color: str) -> str:
-    """One side of the pylon: cross struts between two legs."""
     steps = (0, 0.36, 0.64, 0.84)
     d = ""
     for low, high in zip(steps, steps[1:]):
@@ -271,7 +241,6 @@ def _mast_face(x: float, y: float, a: Point, b: Point, color: str) -> str:
 
 
 def _mast_arm(x: float, y: float, reach: float) -> str:
-    """Crossbar in depth: top and front face, an insulator at each end."""
     ends = [(x - reach, y - reach / 2), (x + reach, y + reach / 2)]
     (x1, y1), (x2, y2) = ends
     top = _poly([(x1, y1), (x2, y2), (x2 + 3, y2 - 1.5), (x1 + 3, y1 - 1.5)], "#FFFFFF")
@@ -281,7 +250,6 @@ def _mast_arm(x: float, y: float, reach: float) -> str:
 
 
 def _draw_grid(x: float, y: float) -> str:
-    """High-voltage pylon: four legs, struts on both visible sides, two crossbars."""
     left, front, right, back = (-13, 0), (0, 6.5), (13, 0), (0, -6.5)
 
     def leg(corner: Point, color: str, width: float) -> str:
@@ -296,13 +264,12 @@ def _draw_grid(x: float, y: float) -> str:
     )
 
 
-# The car: its side view as (length, height), pulled into depth.
 _CAR_LENGTH, _CAR_WIDTH = 32, 16
 _CAR_SIDE = [(0, 3), (0, 11), (5, 12.5), (9, 21), (20, 21), (25, 12.5), (32, 10.5), (32, 3)]
-_CAR_TOPS = (  # surfaces seen from above and from the front, back to front
+_CAR_TOPS = (
     ((0, 11), (5, 12.5), _CAR[0]),
     ((9, 21), (20, 21), "#C6F7C6"),
-    ((20, 21), (25, 12.5), "#BFE9FF"),  # windscreen
+    ((20, 21), (25, 12.5), "#BFE9FF"),
     ((25, 12.5), (32, 10.5), _CAR[0]),
     ((32, 10.5), (32, 3), _CAR[2]),
 )
@@ -314,14 +281,11 @@ _FLASH = [(23, -32), (16, -22), (21, -22), (18, -14), (27, -25), (22, -25), (26,
 
 
 def _wheel(length: float, radius: float) -> list[Point]:
-    """Circle in the side view, as a polygon."""
     angles = [math.tau * i / 14 for i in range(14)]
     return [(length + radius * math.cos(a), 3 + radius * math.sin(a)) for a in angles]
 
 
 def _draw_ev(x: float, y: float) -> str:
-    """Car from the front left: bonnet, cabin with windows, wheels, a charging flash."""
-
     def at(point: Point, depth: float) -> Point:
         length, height = point
         return (x - 24 + length + depth, y - 6 + (length - depth) / 2 - height)
@@ -348,8 +312,6 @@ def _draw_ev(x: float, y: float) -> str:
 
 
 def _draw_wallbox(x: float, y: float) -> str:
-    """Charging point as a block on a post, display and cable on its left face."""
-
     def face(points: list[Point], fill: str) -> str:
         return _poly([(x - 11 + dx, y - 11.5 + dx / 2 - height) for dx, height in points], fill)
 
@@ -376,7 +338,6 @@ def _draw_pool(x: float, y: float) -> str:
 
 
 def _draw_device(x: float, y: float) -> str:
-    """Any other appliance: a block with a round door, like a washing machine."""
     door = (
         f'<ellipse cx="{x - 8}" cy="{y - 5}" rx="5.5" ry="6.5" fill="#39435C"/>'
         f'<ellipse cx="{x - 8}" cy="{y - 5}" rx="3" ry="4" fill="#7FA6D9"/>'
@@ -416,7 +377,6 @@ def _shape(x: float, y: float, scale: float, shape: str, color: str) -> str:
 
 
 def _rays(x: float, y: float) -> str:
-    """Eight pixel rays around (x, y)."""
     turns = [(math.cos(math.tau * i / 8), math.sin(math.tau * i / 8)) for i in range(8)]
     return "".join(
         f'<rect x="{x + 24 * dx - 2.5:.1f}" y="{y + 24 * dy - 2.5:.1f}" width="5" height="5" fill="{_SUN}"/>'
@@ -432,7 +392,6 @@ def _stars(x: float, y: float) -> str:
 
 
 def _sky(x: float, y: float, dark: bool, cloud_pct: float | None) -> str:
-    """Sun or moon, large in a clear sky, behind a cloud, or clouds alone; about 60 wide."""
     kind = sky_kind(cloud_pct)
     shape, color = (_MOON_SHAPE, BRAND_WHITE) if dark else (_SUN_SHAPE, _SUN)
     cloud = "#8FA3A3" if dark else "#E8EEF0"
@@ -449,11 +408,10 @@ def _sky(x: float, y: float, dark: bool, cloud_pct: float | None) -> str:
     return f"<g><title>Bewölkung {cloud_pct:.0f} %</title>{picture}</g>"
 
 
-# --- labels and lines -----------------------------------------------------------------------
+# --- labels and lines
 
 
 def _label(x: float, y: float, *lines: str) -> str:
-    """Text lines from ``y`` on, each on a dark ground of its own width."""
     out = []
     for i, line in enumerate(lines):
         width = len(line) * _CHAR_W + 4
@@ -466,7 +424,6 @@ def _label(x: float, y: float, *lines: str) -> str:
 
 
 def _line(start: Point, end: Point, kw: float, color: str) -> str:
-    """Line from ``start`` to ``end`` for kw > 0 and back for kw < 0; thin without power."""
     (x1, y1), (x2, y2) = (start, end) if kw >= 0 else (end, start)
     path = f'points="{x1:g},{y1:g} {x2:g},{y2:g}" fill="none"'
     if abs(kw) < ACTIVE_KW:
@@ -497,14 +454,14 @@ def consumer_places(count: int) -> list[tuple[float, int]]:
     return [(c, 1) for c in row_columns(first)] + list(_MORE_PLACES[: count - first])
 
 
-# --- the field ------------------------------------------------------------------------------
+# --- the field
 
 
 @dataclass
 class _Layers:
     tiles: list[tuple[float, str]]
     lines: list[tuple[float, str]]
-    buses: dict[tuple[Point, Point], tuple[float, str]]  # piece: kW away from the house, colour
+    buses: dict[tuple[Point, Point], tuple[float, str]]  # piece: (kW away from the house, colour)
     devices: list[tuple[float, str]]
     labels: list[str]
     centers: list[Point]
@@ -518,11 +475,9 @@ class _Layers:
         self.labels.append(_label(x, y + _LABEL_DY, *label))
 
     def line(self, x: float, y: float, kw: float, color: str) -> None:
-        """Straight line between the house and the device at (x, y); kw > 0 runs to the device."""
         self.lines.append((abs(kw), _line((0, _LINE_DY), (x, y + _LINE_DY), kw, color)))
 
     def branch(self, x: float, y: float, bus_y: float, kw: float, color: str) -> None:
-        """Way over the bus to the device at (x, y); shared pieces add up."""
         way = bus_way(x, y + _LINE_DY, bus_y)
         for piece in zip(way, way[1:]):
             before = self.buses.get(piece, (0.0, color))[0]
@@ -531,7 +486,7 @@ class _Layers:
     def _add_buses(self) -> None:
         for (start, end), (kw, color) in self.buses.items():
             self.lines.append((abs(kw), _line(start, end, kw, color)))
-            if abs(kw) >= ACTIVE_KW and start[0] == end[0]:  # a junction: up or down from the bus
+            if abs(kw) >= ACTIVE_KW and start[0] == end[0]:
                 x, y = end if end[1] in (_BUS_PV, _BUS_LOAD) else start
                 dot = f'<circle cx="{x:g}" cy="{y:g}" r="5" fill="{color}" stroke="{_INK}" stroke-width="1.5"/>'
                 self.lines.append((math.inf, dot))
@@ -562,7 +517,6 @@ def grid_x(consumers: int) -> float:
 
 
 def _money(ct: float) -> str:
-    """„71 ct“, small sums with a decimal, from one euro on „3,60 €“; without a sign."""
     from ui.number_format import format_decimal
 
     amount = abs(ct)
@@ -586,10 +540,6 @@ def _price_tag(x: float, y: float, text: str, band: str) -> str:
 
 
 def _price_tags(x: float, prices: GridPrices) -> list[str]:
-    """Above the pylon: → price for buying, ← for selling, coloured by its band.
-
-    The arrows point like the line below: the house stands to the right of the grid.
-    """
     left, y = x - _W / 2 - 2, -_H / 2 - 2 * _LINE_H - 10
     tags = [_price_tag(left, y, f"→ {_price(prices.buy_ct)}", prices.buy_band)]
     if prices.sell_ct is not None:
@@ -604,7 +554,7 @@ def money_text(now: EnergyNow) -> str | None:
         return None
     buying = now.grid_kw > 0
     price = now.prices.buy_ct if buying else now.prices.sell_ct
-    costs = money < 0 or (money == 0 and buying)  # selling for 0 ct earns 0 ct
+    costs = money < 0 or (money == 0 and buying)
     return (
         f"{'Bezug' if buying else 'Einspeisung'} {'kostet' if costs else 'bringt'} gerade "
         f"{'ca. ' if now.grid_estimated else ''}{_money(money)} pro Stunde ({_grid_value(now)} zu {_price(price)}/kWh)."
@@ -629,25 +579,25 @@ def _add_grid(out: _Layers, now: EnergyNow, source: str) -> None:
 
 
 def _battery_verb(kw: float) -> str:
-    if abs(kw) < ACTIVE_KW:
+    if kw == 0:
         return "wartet"
     return "gibt" if kw > 0 else "lädt"
 
 
 def _add_batteries(out: _Layers, now: EnergyNow, source: str) -> None:
-    count, verb = len(now.battery_socs), _battery_verb(now.battery_kw)
-    color = _BATTERY if now.battery_kw > 0 else source
-    single_kw = now.battery_kw if count == 1 else None
+    count, verb = len(now.battery_socs), _battery_verb(now.battery_flow_kw)
+    color = _BATTERY if now.battery_flow_kw > 0 else source
+    single_kw = now.battery_flow_kw if count == 1 else None
     if count:
-        out.line(count * _W, 0, -now.battery_kw, color)
+        out.line(count * _W, 0, -now.battery_flow_kw, color)
     for i, soc in enumerate(now.battery_socs, start=1):
         level = "?" if soc is None else f"{soc:.0f}%"
-        label = (f"{verb} {level}", _kw(now.battery_kw)) if count == 1 else (level,)
+        label = (f"{verb} {level}", _kw(now.battery_flow_kw)) if count == 1 else (level,)
         drawing = _draw_battery(i * _W, _DEVICE_DY, soc, single_kw)
         name = now.battery_names[i - 1] if now.battery_names else "Batterie"
         out.device(i * _W, 0, drawing, name, *label)
-    if count > 1:  # only the sum is measured: one label across all batteries
-        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_kw)}"))
+    if count > 1:
+        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_flow_kw)}"))
 
 
 def _consumer_value(consumer: Consumer) -> str:
@@ -663,7 +613,6 @@ def _level(consumer: Consumer) -> str:
 
 
 def _consumer_names(consumers: tuple[Consumer, ...]) -> tuple[str, ...]:
-    """Names as they fit the tiles; an EV needs room for its charge level."""
     return short_names([c.name for c in consumers], [_LABEL_CHARS - len(_level(c)) for c in consumers])
 
 
@@ -716,7 +665,7 @@ def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
     parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
     if now.battery_socs:
-        parts.append(f"Batterie {'gibt' if now.battery_kw > 0 else 'lädt'} {_kw(now.battery_kw)}")
+        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_kw(now.battery_flow_kw)}")
     parts.append(f"Haus {_house_value(now)}")
     parts += [_consumer_alt(c) for c in now.consumers]
     return "Energie gerade: " + ", ".join(parts) + (f". {money_text(now)}" if money_text(now) else "")

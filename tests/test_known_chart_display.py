@@ -67,7 +67,6 @@ def test_chart_rows_split_known_from_baseload():
     assert chart_rows[0]["Kochen (kW)"] == 2.0
     assert chart_rows[0]["Fernsehen (kW)"] == 0.2
     assert chart_rows[0]["Verbrauch-Prognose (kW)"] == 0.517
-    # Idempotent
     apply_known_generic_to_chart_rows(chart_rows, house_profile=_PROFILE)
     assert chart_rows[0]["Verbrauch-Prognose (kW)"] == 0.517
 
@@ -105,7 +104,7 @@ def test_chart_known_generics_allocate_colors():
 
 
 def test_manual_schedule_not_peeled_into_named_bars():
-    """Assumed weekly manuals must not invent Chart-1 bars (appliance_schedules only)."""
+    """Manual generics get no named Chart-1 bar from their weekly schedule."""
     profile = {
         "baseload_kwh": 4500.0,
         "consumers": [

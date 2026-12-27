@@ -1,4 +1,4 @@
-"""HouseSim heat pump controller (HeatControl P2): enable and SG-Ready state."""
+"""HouseSim heat pump controller: enable and SG-Ready state."""
 from __future__ import annotations
 
 import pytest
@@ -22,7 +22,7 @@ PARAMS = HeatPumpStoreParams(
     max_c=60.0,
 )
 
-# A day of Earnie's level-0 plan per quarter hour: cheap slots in the night and at noon.
+# 1/0 per quarter hour
 ENABLE_PLAN = [1 if (8 <= q < 20 or 44 <= q < 56) else 0 for q in range(96)]
 
 
@@ -41,7 +41,7 @@ def _run(*, enables=None, states=None, start=34.0, demand_kw=2.0):
 
 
 def test_state_driven_run_matches_enable_driven_run():
-    """P2 done criterion: the state derived from the plan gives the enable's trajectory."""
+    """A run driven by the SG-Ready state gives the same trajectory as one driven by enable."""
     by_enable = _run(enables=ENABLE_PLAN)
     by_state = _run(states=[sg_ready_state_for_plan(bool(e)) for e in ENABLE_PLAN])
     assert by_state == by_enable
@@ -55,7 +55,7 @@ def test_state_3_charges_to_setpoint_plus_boost():
 def test_state_2_keeps_the_normal_band():
     temps, energy = _run(states=[2] * 96, start=32.0)
     assert energy > 0.0
-    assert min(temps) >= 31.0 - 0.5  # one step of 2 kW demand below the band at most
+    assert min(temps) >= 31.0 - 0.5
     assert max(temps) <= 33.0 + 1e-9
 
 
@@ -66,7 +66,6 @@ def test_state_1_locks_the_generator():
 
 
 def test_state_4_starts_at_once_and_charges_to_max():
-    # At 54 °C state 3 waits (above 55 − 2), state 4 starts at once.
     state3 = step_heat_pump_store(
         PARAMS, HeatPumpStoreState(54.0), demand_kw=0.0, ambient_c=15.0, dt_h=0.25,
         sg_ready_state=3,

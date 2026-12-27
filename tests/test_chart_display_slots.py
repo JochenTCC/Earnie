@@ -1,4 +1,4 @@
-"""Tests für gemischte Chart-Display-Slots (S-2 Phase 2)."""
+"""Tests für gemischte Chart-Display-Slots."""
 from __future__ import annotations
 
 from datetime import datetime

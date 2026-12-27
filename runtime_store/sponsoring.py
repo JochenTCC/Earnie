@@ -1,7 +1,4 @@
-"""Local sponsoring UI state (opt-out of the "Earnie unterstützen" button).
-
-Nothing here is sent anywhere. Missing file means the user has not opted out.
-"""
+"""Local opt-out state of the „Earnie unterstützen“ button; nothing is sent."""
 from __future__ import annotations
 
 import json

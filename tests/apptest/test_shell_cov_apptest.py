@@ -1,9 +1,4 @@
-"""AppTest: app-shell widgets no other test rendered (coverage gap, 2026-11-22).
-
-Shadow banner, Banner der Wahrheit, Info / About sidebar, month-end tariff hint,
-star review dialog, usage-ping toggle, Loxone verify results, first-run EHAL page,
-global CSS, navigation map. One dispatch script, case chosen via ``cov_case``.
-"""
+"""AppTest: app-shell widgets (banners, sidebar, dialogs, first-run page, CSS, navigation)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,7 +30,7 @@ def _link_buttons(at: AppTest, *, sidebar: bool = False) -> dict[str, str]:
     return {e.proto.label: e.proto.url for e in root.get("link_button")}
 
 
-# --- shadow banner ------------------------------------------------------------------------
+# --- shadow banner
 
 
 @pytest.fixture
@@ -58,7 +53,7 @@ def test_shadow_banner_fresh_feed_is_info(shadow_on, monkeypatch):
     (info,) = at.info
     assert info.value.startswith("**Shadow-Modus** — Eingänge aus Prod-Feed (Stand ")
     assert "Alter 12 s" in info.value
-    assert "2026-11-22T10:00:00Z" not in info.value  # ISO heartbeat shown as local clock time
+    assert "2026-11-22T10:00:00Z" not in info.value
     assert info.value.endswith("Konfiguration schreibgeschützt (Prod-Config)")
     assert at.caption[0].value.endswith("· Prod v2.7.3")
 
@@ -115,7 +110,7 @@ def test_shadow_would_write_table_empty(shadow_on, monkeypatch):
     assert at.caption[0].value == "Noch keine blockierten Schreibvorgänge in dieser Runtime."
 
 
-# --- Banner der Wahrheit ------------------------------------------------------------------
+# --- Banner der Wahrheit
 
 
 def _patch_registry(monkeypatch, report: RegistryReport | Exception, *, origin: str | None = None):
@@ -205,7 +200,7 @@ def test_registry_caption_renders_nothing_when_status_fails(monkeypatch):
     assert not at.markdown and not at.code and not at.caption
 
 
-# --- Info / About sidebar -----------------------------------------------------------------
+# --- Info / About sidebar
 
 
 def test_info_sidebar_links_and_private_mail_follow_topic(monkeypatch):
@@ -296,7 +291,7 @@ def test_missing_next_month_tariff_silent_when_runtime_deferred_or_broken(month_
     assert month_end == []
 
 
-# --- star review dialog -------------------------------------------------------------------
+# --- star review dialog
 
 
 @pytest.fixture
@@ -352,7 +347,7 @@ def test_star_review_abort_marks_done_without_sending(review_spy):
     assert review_spy["done"] == [("cov_review", False)]
 
 
-# --- usage ping toggle --------------------------------------------------------------------
+# --- usage ping toggle
 
 
 def test_usage_ping_toggle_saves_consent(monkeypatch):
@@ -392,7 +387,7 @@ def test_usage_ping_toggle_save_failure_shows_error(monkeypatch):
     assert up.load_state().get("consent", "unset") == "unset"
 
 
-# --- Loxone verify results / first-run EHAL page ------------------------------------------
+# --- Loxone verify results / first-run EHAL page
 
 
 def test_loxone_verify_results_mixed(monkeypatch):
@@ -441,7 +436,7 @@ def test_ehal_setup_page_shows_version_and_sb_page(monkeypatch):
     assert [m.value for m in at.markdown] == ["SB-Seite"]
 
 
-# --- global CSS + chunk recovery ----------------------------------------------------------
+# --- global CSS + chunk recovery
 
 
 def test_styles_and_chunk_recovery_reach_the_page():
@@ -462,7 +457,7 @@ def test_styles_and_chunk_recovery_reach_the_page():
     assert "earnie_chunk_reloaded" in html[0]
 
 
-# --- navigation ---------------------------------------------------------------------------
+# --- navigation
 
 
 def test_build_navigation_registers_pages_by_url(monkeypatch):

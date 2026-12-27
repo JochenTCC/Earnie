@@ -1,4 +1,4 @@
-"""flex_book_hours / flex_book_start (compat; sunrise book steps in test_sunrise_book_steps)."""
+"""``flex_book_hours`` / ``flex_book_start`` options of the horizon run."""
 from __future__ import annotations
 
 import os

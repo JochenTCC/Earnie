@@ -1,11 +1,8 @@
-"""Extract + scrub Earnie-env-home pack snapshots for ConfigMigration P0.
+"""Extract and scrub Earnie-env-home pack snapshots into public migration fixtures.
 
-Usage:
-  python -m scripts.extract_migration_fixtures --env-home PATH
-  python -m scripts.extract_migration_fixtures --env-home PATH --out tests/fixtures/migration
+Usage: ``python -m scripts.extract_migration_fixtures --env-home PATH [--out DIR]``
 
-Never commit raw private content. This script scrubs labels, geo, Merker/entity
-values, and path refs before writing public fixtures.
+Never commit raw private content.
 """
 from __future__ import annotations
 
@@ -27,7 +24,7 @@ PACK_FILES = (
     "grid_fees.json",
 )
 
-# (fixture_folder, git_sha) — chronological “before” snapshots
+# (fixture_folder, git_sha)
 SNAPSHOTS: tuple[tuple[str, str], ...] = (
     ("v3_last", "7269b26"),
     ("v4_pre_quellenwahl", "760ab99"),
@@ -106,7 +103,6 @@ def _scrub_string(value: str, counter: list[int]) -> str:
         text = pattern.sub(repl, text)
     if text != value:
         return text
-    # Non-empty binding / path-like values become stable aliases.
     if not text.strip():
         return text
     counter[0] += 1
@@ -184,7 +180,6 @@ def _placeholder_profile_label(index: int) -> str:
 
 
 def _rename_profile_refs(node: Any, profile_ids: dict[str, str]) -> None:
-    """Rewrite ``house_profile_id`` references to the scrubbed profile ids."""
     if isinstance(node, dict):
         for key, val in node.items():
             if key == "house_profile_id" and isinstance(val, str):
@@ -211,7 +206,7 @@ def _write_pack(out_dir: Path, pack: dict[str, dict[str, Any]]) -> None:
 
 
 def slice_single_battery(pack: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Keep exactly one battery so plant-flat ESS migrate can auto-pick."""
+    """Copy of the pack with exactly one battery; ``SystemExit`` without a battery with id."""
     out = copy.deepcopy(pack)
     components = out.get("components.json")
     if not isinstance(components, dict):
@@ -224,7 +219,6 @@ def slice_single_battery(pack: dict[str, dict[str, Any]]) -> dict[str, dict[str,
     ]
     if not with_id:
         raise SystemExit("v3_single_battery: no batteries with id")
-    # Prefer the largest-looking house storage label/id, else first.
     preferred = None
     for bat in with_id:
         bid = str(bat.get("id") or "")
@@ -235,7 +229,6 @@ def slice_single_battery(pack: dict[str, dict[str, Any]]) -> dict[str, dict[str,
     keep = preferred or with_id[0]
     components["batteries"] = [keep]
     keep_id = str(keep["id"]).strip()
-    # Drop scenario battery refs that no longer exist.
     scenarios = out.get("backtesting_scenarios.json")
     if isinstance(scenarios, dict):
         _prune_scenario_battery_refs(scenarios, {keep_id})
@@ -269,7 +262,7 @@ def reconstruct_pre_ehal(
     dm3_pack: dict[str, dict[str, Any]],
     v1_pack: dict[str, dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
-    """Graft scrubbed v1 loxone nests onto a dm3 skeleton (decision 1C)."""
+    """Scrubbed copy of ``dm3_pack`` with the v1 Loxone blocks and nests added, without flat ESS keys."""
     out = copy.deepcopy(dm3_pack)
     v1_config = v1_pack.get("config.json") or {}
     v1_house = v1_pack.get("house_profiles.json") or {}
@@ -280,8 +273,6 @@ def reconstruct_pre_ehal(
     blocks = v1_config.get("loxone_blocks")
     if not isinstance(blocks, dict) or not blocks:
         raise SystemExit("v3_pre_ehal: v1 config.loxone_blocks missing or empty")
-    # Drop block keys that map onto plant-flat ESS fields so this fixture stays
-    # ehal-only (ESS migrate is covered by v3_last / v3_single_battery).
     from ehal.ess_fields import plant_flat_ess_keys
     from house_config.ehal_bindings import BLOCKS_TO_EHAL
 
@@ -332,8 +323,6 @@ def reconstruct_pre_ehal(
                 grafted += 1
     if grafted == 0 and not config.get("loxone_blocks"):
         raise SystemExit("v3_pre_ehal: nothing grafted from v1 nests")
-    # EHAL-only fixture: drop plant-flat ESS so ensure_migrated does not stop
-    # on the ESS one-shot (covered by v3_last / v3_single_battery).
     from ehal.ess_fields import plant_flat_ess_keys
 
     plant = house.get("plant")
@@ -345,7 +334,6 @@ def reconstruct_pre_ehal(
                 plant["ehal_bindings"] = {
                     k: v for k, v in bindings.items() if k not in flat
                 }
-    # Scrub again so grafted Merker values are aliased.
     return scrub_pack(out)
 
 

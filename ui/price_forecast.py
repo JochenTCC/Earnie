@@ -1,4 +1,4 @@
-"""UI: Preisprognose vs. Ist vs. Spiegelung (Dev, Phase 3)."""
+"""UI: Preisprognose vs. Ist vs. Spiegelung (Dev)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -39,7 +39,6 @@ def _load_dataset(path_str: str) -> pd.DataFrame:
 
 
 def _render_controls() -> tuple[Path, float, Path | None]:
-    """Dataset-/Modell-Steuerung im Seiten-Body (ersetzt die frühere Sidebar)."""
     datasets = list_training_datasets()
     if not datasets:
         st.warning(

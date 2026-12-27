@@ -1,4 +1,4 @@
-"""Cockpit inputs in the daemon and the resolvers (Cockpit P3): overlay, tick, absence."""
+"""Cockpit inputs in the daemon and the resolvers: overlay, tick, absence."""
 from __future__ import annotations
 
 import json
@@ -47,7 +47,7 @@ def smarthome(monkeypatch):
     return values
 
 
-# --- resolvers with the overlay --------------------------------------------------------------
+# --- resolvers with the overlay
 
 
 def test_limit_soc_override_wins_over_marker(smarthome):
@@ -58,7 +58,7 @@ def test_limit_soc_override_wins_over_marker(smarthome):
 
 def test_limit_soc_override_also_without_binding(monkeypatch):
     monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_limit_soc", lambda _c: "")
-    assert ehal_marker_resolve.resolve_get_evcs_limit_soc(EV) == 90.0  # house profile
+    assert ehal_marker_resolve.resolve_get_evcs_limit_soc(EV) == 90.0
     store.set_live_overlay({LIMIT: 70})
     assert ehal_marker_resolve.resolve_get_evcs_limit_soc(EV) == 70.0
 
@@ -68,7 +68,7 @@ def test_floor_override_on_off_and_clamped(smarthome):
     store.set_live_overlay({FLOOR: 50})
     assert ehal_marker_resolve.resolve_get_evcs_soc_min_immediate(EV) == 50.0
     store.set_live_overlay({FLOOR: 95})
-    assert ehal_marker_resolve.resolve_get_evcs_soc_min_immediate(EV) == 80.0  # limit
+    assert ehal_marker_resolve.resolve_get_evcs_soc_min_immediate(EV) == 80.0
     smarthome["floor"] = 40.0
     store.set_live_overlay({FLOOR: 0})
     assert ehal_marker_resolve.resolve_get_evcs_soc_min_immediate(EV) is None
@@ -86,7 +86,7 @@ def test_override_ignores_non_ev_consumers():
     assert store.ev_override({"id": "e_golf", "type": "generic"}, store.KIND_LIMIT_SOC) is None
 
 
-# --- daemon tick ------------------------------------------------------------------------------
+# --- daemon tick
 
 
 def test_tick_stores_readings_and_installs_overlay(runtime_file, smarthome):
@@ -105,7 +105,7 @@ def test_tick_with_broken_file_plans_without_cockpit_values(runtime_file, smarth
         assert cockpit_inputs_live.run_daemon_tick([EV], T0) == {}
     assert "Cockpit-Eingaben nicht lesbar" in caplog.text
     assert store.overlay_installed() and store.cockpit_override(LIMIT) is None
-    assert runtime_file.read_text(encoding="utf-8") == "{kaputt"  # left for the Cockpit
+    assert runtime_file.read_text(encoding="utf-8") == "{kaputt"
 
 
 def test_tick_read_error_is_a_failed_read(runtime_file, smarthome, monkeypatch, caplog):
@@ -136,7 +136,6 @@ def test_cockpit_write_between_two_ticks_changes_the_planned_deadline(runtime_fi
     cockpit_inputs_live.run_daemon_tick([EV], horizon)
     assert charging_schedule.resolve_charging_deadline(EV, horizon, horizon)[0] == DEADLINE_630
 
-    # The smarthome alarm is moved later: the smarthome wrote last, it wins again.
     smarthome["ready"] = (DEADLINE_7 + timedelta(minutes=30)).timestamp()
     cockpit_inputs_live.run_daemon_tick([EV], horizon + timedelta(minutes=15))
     assert charging_schedule.resolve_charging_deadline(EV, horizon, horizon)[0] == (
@@ -153,7 +152,7 @@ def test_exception_expires_at_its_deadline(runtime_file, smarthome):
     assert store.load_state()["signals"][LIMIT]["cockpit"] is None
 
 
-# --- absence ---------------------------------------------------------------------------------
+# --- absence
 
 
 @pytest.fixture
@@ -216,7 +215,7 @@ def test_broken_file_is_reported_outside_the_daemon(runtime_file, ehal_absent):
 def test_daemon_overlay_answers_absence(runtime_file, ehal_absent):
     from optimizer.absent_mode import resolve_absent_status
 
-    runtime_file.write_text("[]", encoding="utf-8")  # broken, but the overlay was installed
+    runtime_file.write_text("[]", encoding="utf-8")
     store.set_live_overlay({}, absence_until=_now_local() + timedelta(hours=2))
     status = resolve_absent_status()
     assert status["effective"] is True and status["cockpit_error"] is None
@@ -226,9 +225,7 @@ def test_daemon_overlay_answers_absence(runtime_file, ehal_absent):
 def test_tick_with_out_of_range_smarthome_value_keeps_cockpit_values(
     runtime_file, smarthome, caplog, floor, limit
 ):
-    """Review bug: one smarthome value outside 0–100 made the save fail and dropped every
-    Cockpit exception and the absence. E3 ≤ 0 means off; other values out of range are a
-    failed read."""
+    """An out-of-range smarthome value keeps the Cockpit exceptions and the absence."""
     state = store.set_cockpit(store.empty_state(), LIMIT, 60, now=T0, expires_at=T0 + timedelta(hours=1))
     state = store.set_cockpit(state, store.ABSENT_QID, True, now=T0, expires_at=T0 + timedelta(days=3))
     store.save_state(state)
@@ -245,9 +242,7 @@ def test_tick_with_out_of_range_smarthome_value_keeps_cockpit_values(
 
 
 def test_dst_switch_is_no_smarthome_write(runtime_file, smarthome, monkeypatch):
-    """Review risk: the daemon passed a fixed-offset ``now``; a text ready-by time read
-    before and after the switch to summer time parsed to two instants and counted as a
-    smarthome write, which dropped an evening Cockpit exception."""
+    """The switch to summer time does not turn a ready-by text into a smarthome write."""
     import config
 
     monkeypatch.setattr(config, "get_planning_timezone", lambda: "Europe/Vienna")
@@ -261,7 +256,7 @@ def test_dst_switch_is_no_smarthome_write(runtime_file, smarthome, monkeypatch):
     assert datetime.fromisoformat(entry["value"]) == datetime(2027, 3, 28, 6, 0, tzinfo=summer)
 
 
-# --- exceptions of a charging cycle end with the ready-by time in force (found 2026-12-21) ----
+# --- exceptions of a charging cycle end with the ready-by time in force
 
 
 def _limit_and_floor_exceptions(now, expires_at):
@@ -281,7 +276,6 @@ def test_exceptions_follow_a_ready_by_time_moved_in_the_smarthome(runtime_file, 
 
     last_tick = new_deadline - timedelta(minutes=15)
     assert cockpit_inputs_live.run_daemon_tick([EV], last_tick) == {LIMIT: 60, FLOOR: 60}
-    # The alarm moves on to the next day at its deadline: the exceptions must not follow it.
     smarthome["ready"] = (new_deadline + timedelta(days=1)).timestamp()
     assert cockpit_inputs_live.run_daemon_tick([EV], new_deadline) == {}
 
@@ -315,7 +309,7 @@ def test_exceptions_keep_their_end_while_the_ready_by_time_is_not_read(
 
 
 def test_exceptions_end_with_the_planner_deadline_across_a_day_type_change(runtime_file, monkeypatch):
-    """Sunday → Monday: the planner changes from the weekend to the weekday time at midnight."""
+    """Exceptions expire at the planner's deadline across a weekend to weekday change."""
     for name in (
         "marker_get_evcs_ready_by_time",
         "marker_get_evcs_limit_soc",

@@ -1,4 +1,4 @@
-"""Tarife page: a new request for the tariff opened last opens it again (UI review 4c)."""
+"""Tarife page: a new request for the tariff opened last opens it again."""
 from __future__ import annotations
 
 import streamlit as st

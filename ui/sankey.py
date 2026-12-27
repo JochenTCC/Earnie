@@ -32,7 +32,6 @@ _MIN_FLOW_KW = produktiv.MIN_REAL_FLOW_KW
 
 
 def _flex_kw_for_consumer(flex_kw: dict, consumer: dict) -> float:
-    """Lookup live kW by canonical consumer id."""
     from settings.flexible_consumers import flex_kw_lookup
 
     return flex_kw_lookup(flex_kw, consumer)
@@ -49,7 +48,6 @@ def _grid_color(grid_kw: float) -> str:
 
 
 def _battery_color(battery_kw: float) -> str:
-    """Node colour; ``battery_kw`` uses the Live sign (``+`` = discharge)."""
     if battery_kw > 0:
         return SANKEY_BATTERY_DISCHARGE_COLOR
     if battery_kw < 0:
@@ -96,7 +94,6 @@ def _consumer_is_ev(consumer: dict) -> bool:
 
 
 def _ev_soc_while_charging(consumer: dict, live_kw: float) -> float | None:
-    """Live EV SoC for the Sankey node label while that EV is charging."""
     if not _consumer_is_ev(consumer) or float(live_kw or 0.0) <= _MIN_FLOW_KW:
         return None
     from optimizer.ev_soc_tracking import fetch_loxone_actual_soc_percent
@@ -159,7 +156,6 @@ def _real_sink_sum_kw(
     breakdown: dict,
     consumers: list[dict],
 ) -> float:
-    """Sum of real Sankey sinks (no Soll-placeholders)."""
     total = 0.0
     baseload = float(breakdown.get("baseload_kw") or 0.0)
     if baseload > _MIN_FLOW_KW:
@@ -177,7 +173,6 @@ def _real_sink_sum_kw(
 
 
 def _sankey_breakdown_consumers() -> list[dict]:
-    """Flex MILP consumers plus known/manual house loads with live power Merker."""
     from house_config.known_chart_display import chart_known_generics
     from integrations.ehal_live import house_profile_power_consumers as _house_profile_power_consumers
     from simulation.engine import resolved_flexible_consumers
@@ -216,8 +211,6 @@ def _sankey_breakdown_consumers() -> list[dict]:
 
 @dataclass(frozen=True)
 class _SankeyHead:
-    """Labels und Farben der drei Quellknoten (PV, Netz, Batterie)."""
-
     lbl_pv: str
     lbl_grid: str
     lbl_bat: str
@@ -231,7 +224,6 @@ def _breakdown_node_labels_colors(
     main_state: dict | None,
     head: _SankeyHead,
 ) -> tuple[list[str], list[str]]:
-    """Knotenbeschriftungen und -farben für die aufgelöste Haus-Darstellung."""
     flex_kw = breakdown.get("flex_kw") or {}
     lbl_baseload = f"🏠 Grundlast ({format_decimal(breakdown['baseload_kw'])} kW)"
     flex_labels = [
@@ -278,7 +270,6 @@ def _append_breakdown_links(
     consumers: list[dict],
     main_state: dict | None,
 ) -> None:
-    """Quellen → System → Grundlast/Flex → Rückflüsse (Indizes wie in den Labels)."""
     system_idx = 3
     baseload_idx = 4
     flex_start = 5
@@ -321,12 +312,6 @@ def _append_breakdown_links(
 
 
 def _breakdown_with_drawn_baseload(breakdown: dict, consumers: list[dict]) -> dict:
-    """Copy of ``breakdown`` whose ``baseload_kw`` is house minus the drawn consumers.
-
-    The snapshot's ``baseload_kw`` subtracts every metered ``flex_kw`` entry. A metered
-    consumer without a Sankey node (e.g. a known consumer hidden by the absence mode)
-    stays in the house load, so it is part of *Grundlast* here instead of vanishing.
-    """
     flex_kw = breakdown.get("flex_kw") or {}
     drawn_kw = sum(_flex_kw_for_consumer(flex_kw, consumer) for consumer in consumers)
     baseload = round(max(0.0, float(breakdown["house_kw"]) - drawn_kw), 3)
@@ -353,7 +338,6 @@ def _house_sankey_data(
     data: dict,
     head: _SankeyHead,
 ) -> tuple[list[str], _SankeyLinks, list[str]]:
-    """Kompakte Darstellung ohne Auflösung des Hausverbrauchs."""
     links = _SankeyLinks()
     lbl_house = f"🏠 Wohnhaus ({format_decimal(data['house'])} kW)"
     labels = [head.lbl_pv, head.lbl_grid, head.lbl_bat, lbl_house, "⚙️ System-Knoten"]
@@ -384,7 +368,6 @@ def _prepare_sankey_data(
     breakdown: dict | None = None,
     main_state: dict | None = None,
 ) -> tuple[list[str], _SankeyLinks, list[str]]:
-    """Sankey: Energiebilanz; optional Auflösung Haus → Grundlast + flexible Verbraucher."""
     head = _SankeyHead(
         lbl_pv=f"☀️ PV-Felder ({format_decimal(data['pv'])} kW)",
         lbl_grid=_grid_label(data["grid"]),
@@ -411,7 +394,6 @@ def _create_live_flow_sankey(
     breakdown: dict | None = None,
     main_state: dict | None = None,
 ) -> go.Figure:
-    """Erstellt ein dynamisches Energiefluss-Diagramm."""
     labels, links, colors = _prepare_sankey_data(
         data,
         current_soc=current_soc,
@@ -454,7 +436,6 @@ def _create_live_flow_sankey(
 
 @st.cache_data(ttl=600, show_spinner=False)
 def _flow_reference_kw() -> float | None:
-    """Peak of the total flow in the last 7 days (re-read every 10 min, not on each refresh)."""
     from runtime_store.power_flow_peak import peak_source_flow_kw
 
     return peak_source_flow_kw()
@@ -468,12 +449,6 @@ def _apply_flow_scale(
     consumer_count: int,
     phone: bool,
 ) -> tuple[str, float]:
-    """Height share of the Sankey from the total flow vs. ``reference_kw``; returns (caption, share).
-
-    Without a reference the share is 1 (full height) and the caption says so. Phones: the
-    figure height is scaled here; desktop and tablet: the caller shrinks the aspect box by the
-    share (``render_plotly_with_aspect(height_fraction=...)``), so no empty space stays below.
-    """
     from runtime_store.power_flow_peak import source_flow_kw
     from ui import sankey_scale
 
@@ -491,7 +466,6 @@ def _apply_flow_scale(
 def _scale_live_flow_sankey(
     fig: go.Figure, data: dict, snapshot: dict | None
 ) -> tuple[str | None, float]:
-    """Flow scale with the log's 7-day peak; ``(None, 1.0)`` (error shown) if the log is unreadable."""
     from runtime_store.optimization_history import HistoryReadError
     from ui.history_read_error import show_history_read_error
     from ui.s2_viewport import is_phone_request
@@ -533,10 +507,7 @@ def dead_telemetry_warning_text() -> str:
 
 @st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
 def render_live_power_flow() -> None:
-    """Rendert die Live-Leistungsfluss-Ansicht mit CSS-Fix gegen den Text-Glow.
-
-    The SoC is read here, with the powers: a value from the page run stays until the next one.
-    """
+    """Rendert die Live-Leistungsfluss-Ansicht; der SoC wird dabei live gelesen."""
     _render_live_power_flow_body(ehal_live.read_ess_soc())
 
 
@@ -568,12 +539,10 @@ def _render_live_power_flow_body(current_soc: float | None) -> None:
         )
         return
 
-    # Always resolve live flex (incl. known Merker) so Sankey is not stuck on a
-    # fresh optimizer snapshot that still omits house-profile known loads.
     flex_kw = live_consumption.fetch_live_flex_kw_for_ui(main_state)
     snapshot = live_consumption.build_consumption_snapshot(data, flex_kw)
     if live_consumption.is_dead_telemetry_snapshot(snapshot):
-        # All meters 0 → no Sankey link; warn instead of drawing an empty figure (#89).
+        # All meters 0 → warning instead of an empty figure (#89).
         st.warning(dead_telemetry_warning_text())
         return
 
@@ -585,8 +554,6 @@ def _render_live_power_flow_body(current_soc: float | None) -> None:
     )
     from ui.chart_aspect import render_plotly_with_aspect
 
-    # Box: width:height from ui.chart_aspect_ratios.sankey, never lower than the height the
-    # consumers need; the whole box shrinks to the share of the 7-day peak that flows now.
     box_min_height = int(fig.layout.height)
     caption, fraction = _scale_live_flow_sankey(fig, data, snapshot)
     render_plotly_with_aspect(

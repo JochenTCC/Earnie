@@ -1,7 +1,6 @@
 """Multi-inverter live PV attribution: PV systems → inverter → plant AC.
 
-Post-read helpers (not per adapter). Island inverters are excluded from plant
-derive and plant→inverter split. Incomplete maps fail loud.
+Island inverters are excluded; incomplete maps raise.
 """
 from __future__ import annotations
 
@@ -13,7 +12,6 @@ from house_config.inverter import inverter_efficiency, is_grid_tied
 
 
 def _eta_inv(inv: dict) -> float:
-    """η_inv for live attribution; fail loud when efficiency is missing."""
     return inverter_efficiency(inv)
 
 
@@ -83,7 +81,6 @@ def _live_value_present(live: dict[str, Any], key: str) -> bool:
 
 
 def _pv_system_covered(pv: dict, live: dict[str, Any]) -> bool:
-    """True when this PV system has a live value or a mapped production binding."""
     pid = str(pv.get("id") or "").strip()
     if not pid:
         return False
@@ -113,17 +110,13 @@ def plant_pv_derive_coverage_complete(
 
 
 def plant_pv_binding_mapped(house: dict | None) -> bool:
-    """Retired: bare plant PV binding is no longer used."""
+    """Always False: there is no plant PV binding."""
     _ = house
     return False
 
 
 def plant_pv_may_be_derived(house: dict | None, components: dict | None) -> bool:
-    """True when plant AC PV must be derived from grid-tied inv/pv maps.
-
-    Bare plant ``sens_pv_production_active`` is retired from telemetry — always
-    derive when any grid-tied inverter owns PV.
-    """
+    """True when a grid-tied inverter owns a PV system."""
     _ = house
     comps = components if isinstance(components, dict) else {}
     inverters = list(comps.get("inverters") or [])
@@ -150,11 +143,7 @@ def load_house_for_attribution() -> dict:
 
 
 def pv_power_within_tolerance_w(value_w: float, plant: dict | None) -> float | None:
-    """PV power ≥ 0 W; None when it lies below 0 by more than the balance tolerance.
-
-    An AC-side meter shows the inverter's own consumption at night as a few watts
-    below 0. A larger negative value means a wrong sign or address.
-    """
+    """PV power [W] clamped to ≥ 0; None when below the negative balance tolerance."""
     from integrations.plant_balance import balance_tolerances_from_plant
 
     _pct, tolerance_w = balance_tolerances_from_plant(plant)
@@ -162,7 +151,7 @@ def pv_power_within_tolerance_w(value_w: float, plant: dict | None) -> float | N
 
 
 def read_scoped_pv_loxone(field: str) -> float | None:
-    """Read one entity-scoped PV/inv power field from Loxone (W)."""
+    """One entity-scoped PV/inv power from Loxone [W], or None."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
     from ehal.inverter_fields import inv_field_kind
     from ehal.pv_fields import pv_field_kind
@@ -187,7 +176,7 @@ def read_scoped_pv_loxone(field: str) -> float | None:
 
 
 def read_scoped_pv_ha(field: str, *, adapter: Any = None) -> float | None:
-    """Read one entity-scoped PV/inv power field from an HA adapter (W)."""
+    """One entity-scoped PV/inv power from the HA adapter [W, ≥ 0], or None."""
     ha = adapter
     if ha is None:
         try:
@@ -212,11 +201,7 @@ def derive_inv_pv_from_pv_systems_w(
     *,
     fail_partial: bool = True,
 ) -> float | None:
-    """Σ attached ``pv.*.sens_pv_production_active`` when all present; else None.
-
-    When ``fail_partial`` and some but not all attached PV live values are present,
-    raise ``ValueError``.
-    """
+    """Summed PV power [W] of an inverter, else None; partial values raise if ``fail_partial``."""
     iid = str(inv.get("id") or "").strip()
     if not iid:
         return None
@@ -280,10 +265,7 @@ def derive_plant_pv_ac_w(
     inverters: list[dict],
     pv_systems: list[dict],
 ) -> float:
-    """Plant AC PV = Σ grid-tied inv PV · η_inv. Fail loud on incomplete coverage.
-
-    No eligible grid-tied inverter with PV → ``0.0`` (PV-less plant).
-    """
+    """Plant AC PV [W] of the grid-tied inverters; 0.0 without any, incomplete coverage raises."""
     filled = fill_inv_pv_from_pv_systems(scoped_live, inverters, pv_systems)
     eligible = grid_tied_inverters_with_pv(inverters, pv_systems)
     if not eligible:
@@ -314,11 +296,7 @@ def with_attributed_plant_pv(
     inverters: list[dict],
     pv_systems: list[dict],
 ) -> dict[str, Any]:
-    """Return telemetry copy with inv←Σpv fills; never set plant PV on the doc.
-
-    Bare ``sens_pv_production_active`` is retired from the telemetry document.
-    Callers that need plant AC W use ``derive_plant_pv_ac_w``.
-    """
+    """Telemetry copy with filled inv/pv PV keys and without plant PV."""
     out = dict(telemetry)
     out.pop("sens_pv_production_active", None)
     filled = fill_inv_pv_from_pv_systems(
@@ -354,7 +332,7 @@ def plant_pv_ac_w_from_telemetry(
     inverters: list[dict] | None = None,
     pv_systems: list[dict] | None = None,
 ) -> float:
-    """Derive plant AC PV W from scoped keys on ``telemetry`` (+ components)."""
+    """Plant AC PV [W] from the scoped keys on ``telemetry``."""
     comps = None
     if inverters is None or pv_systems is None:
         comps = load_components_for_attribution()
@@ -379,11 +357,7 @@ def attribute_plant_pv_to_inverters_w(
     inverters: list[dict],
     pv_systems: list[dict],
 ) -> dict[str, float]:
-    """Split plant AC W onto grid-tied inverters by live inv PV weights.
-
-    Requires live (or derived) inv PV for every eligible inverter — fail loud.
-    Curtailment does not call this yet (forecast weights remain).
-    """
+    """``{inverter id: W}`` split of the plant AC PV; missing inv PV raises."""
     filled = fill_inv_pv_from_pv_systems(scoped_live, inverters, pv_systems)
     eligible = grid_tied_inverters_with_pv(inverters, pv_systems)
     if not eligible:
@@ -398,7 +372,6 @@ def attribute_plant_pv_to_inverters_w(
         if key not in filled or filled[key] is None:
             missing.append(iid)
             continue
-        # Weight by AC contribution share (η_inv · DC).
         weights[iid] = max(0.0, float(filled[key])) * _eta_inv(inv)
     if missing:
         raise ValueError(
@@ -408,7 +381,6 @@ def attribute_plant_pv_to_inverters_w(
     plant = max(0.0, float(plant_w))
     weight_sum = sum(weights.values())
     if weight_sum <= 0.0:
-        # Night / zero production: equal split among eligible.
         share = plant / len(weights) if weights else 0.0
         return dict.fromkeys(weights, share)
     allocated: dict[str, float] = {}
@@ -429,11 +401,7 @@ def collect_scoped_pv_live_from_bindings(
     *,
     read_value,
 ) -> dict[str, float]:
-    """Read mapped inv/pv PV power fields via ``read_value(field) -> float | None``.
-
-    ``read_value`` is backend-specific (Loxone QID / HA entity). Missing reads
-    are omitted (not zero).
-    """
+    """``{field: value}`` of the mapped inv/pv PV fields via ``read_value``; missing reads omitted."""
     out: dict[str, float] = {}
     inverters = components.get("inverters") if isinstance(components, dict) else []
     pv_systems = components.get("pv_systems") if isinstance(components, dict) else []
@@ -458,7 +426,6 @@ def _read_mapped_scoped_pv(
     kind: str,
     read_value,
 ) -> None:
-    """Read ``field_of(id, kind)`` for every entity whose binding key is present."""
     for entity in entities if isinstance(entities, list) else []:
         if not isinstance(entity, dict):
             continue

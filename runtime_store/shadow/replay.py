@@ -1,4 +1,4 @@
-"""Transport replay from Prod feed (§6.1)."""
+"""Transport replay from the Prod feed."""
 from __future__ import annotations
 
 import logging
@@ -65,15 +65,7 @@ def is_record_stale(
     ref_ts: str | None,
     max_age_s: int | None = None,
 ) -> bool:
-    """Stale when record is older than *ref_ts* (or wall clock) by more than max age.
-
-    Prefer ``latest.json`` ``cycle_ts`` as *ref_ts*: Prod sampler flushes advance
-    ``heartbeat_ts`` without refreshing IO timestamps, which falsely stale'd
-    cycle-fresh values when age was measured vs heartbeat.
-    Records newer than the ref (e.g. mid-wait sampler updates) stay fresh.
-    ``max_age_s`` overrides :func:`max_age_sec` for feeds that Prod refreshes
-    less often than once per cycle (e.g. forecast.solar, 15-min API guard).
-    """
+    """True when the record is older than ``ref_ts`` (else now) by more than the max age [s]."""
     rec_ts = _parse_utc(record.get("ts") if isinstance(record, dict) else None)
     if rec_ts is None:
         return True
@@ -83,7 +75,6 @@ def is_record_stale(
 
 
 def _staleness_ref_ts(latest: dict[str, Any] | None, meta: dict[str, Any] | None) -> str | None:
-    """Prefer cycle_ts; fall back to heartbeat_ts for older feeds."""
     if isinstance(latest, dict):
         cycle_ts = latest.get("cycle_ts")
         if isinstance(cycle_ts, str) and cycle_ts.strip():
@@ -101,12 +92,7 @@ def lookup_record(
     log_missing: bool = True,
     max_age_s: int | None = None,
 ) -> dict[str, Any] | None:
-    """Return fresh ok/error record for *key*, or None if missing/stale.
-
-    Set ``log_missing=False`` when a caller will try another source (e.g. Prod
-    inbox fallback) and only wants a warning if that also fails.
-    ``max_age_s``: per-feed staleness limit (see :func:`is_record_stale`).
-    """
+    """Fresh ok/error record of ``key``; ``None`` if missing, stale or not in Shadow."""
     if not is_shadow_mode():
         return None
     latest = read_latest()
@@ -148,12 +134,7 @@ def replay_loxone_io(key: str) -> str | None:
 
 
 def replay_ha_get(key: str) -> Any:
-    """
-    Replay ``ha:get:*``.
-
-    Returns payload on success. Raises ``HaHttpError`` on missing/failed
-    (same as live adapter).
-    """
+    """Replay ``ha:get:*``: the payload; ``HaHttpError`` when missing or failed."""
     from integrations.ha_adapter import HaHttpError
 
     record = lookup_record(key)
@@ -170,11 +151,7 @@ def replay_ha_get(key: str) -> Any:
 
 
 def replay_openems_get(key: str) -> dict[str, Any] | None:
-    """
-    Replay ``openems:get:*`` → payload dict.
-
-    Raises ``OpenemsHttpError`` on missing/failed.
-    """
+    """Replay ``openems:get:*``: payload dict or ``None``; ``OpenemsHttpError`` when missing or failed."""
     from integrations.openems_adapter import OpenemsHttpError
 
     record = lookup_record(key)

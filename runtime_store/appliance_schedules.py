@@ -28,7 +28,6 @@ def _ensure_parent(path: str) -> None:
 
 
 def _atomic_replace_unavailable(exc: OSError) -> bool:
-    """True wenn tmp→Ziel nicht atomar ersetzt werden kann (SMB/UNC, Synology)."""
     if getattr(exc, "errno", None) in (13, 16):
         return True
     return getattr(exc, "winerror", None) == 5
@@ -41,7 +40,6 @@ def _write_json_direct(path: str, data: dict[str, Any]) -> None:
 
 
 def _save_json(path: str, data: dict[str, Any]) -> None:
-    """Atomar schreiben; bei SMB/UNC-Fallback direkt in die Zieldatei."""
     _ensure_parent(path)
     tmp = f"{path}.tmp"
     try:

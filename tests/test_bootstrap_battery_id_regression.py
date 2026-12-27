@@ -9,7 +9,7 @@ from runtime_store.data_model import CURRENT_DATA_MODEL
 
 
 def test_bootstrap_does_not_silently_migrate_battery_id(tmp_path, monkeypatch):
-    """ConfigMigration P2: live pack content migrates via wizard/CLI, not bootstrap."""
+    """Bootstrap leaves a legacy ``battery_id`` in the scenarios file unchanged."""
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(tmp_path / "config" / "config.json"))
     monkeypatch.delenv("EARNIE_BACKTESTING_SCENARIOS_PATH", raising=False)
     monkeypatch.delenv("EARNIE_COMPONENTS_PATH", raising=False)
@@ -97,7 +97,6 @@ def test_resolve_scenario_settings_coerces_legacy_battery_id(monkeypatch):
         "efficiency": 0.97,
         "ehal_bindings": {},
     }
-    # No tariff IDs: resolution reads no tariff file.
     resolved = resolve_scenario_settings(
         {"battery_id": "10_kwh_speicher"},
         raw_config={"live_scenario_id": "live"},

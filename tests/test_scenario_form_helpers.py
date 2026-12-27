@@ -508,7 +508,6 @@ def test_missing_refs_are_carried_and_dropped_on_request():
     carried = carry_missing_refs(form, missing)
     assert carried["import_tariff_id"] == "gone_tariff"
     assert carried["battery_ids"] == ["bat_a", "gone_bat"]
-    # A pick of another tariff replaces the missing one.
     assert carry_missing_refs({"import_tariff_id": "fixed"}, missing)["import_tariff_id"] == "fixed"
     dropped = drop_missing_refs(stored, missing)
     assert "import_tariff_id" not in dropped

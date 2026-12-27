@@ -1,7 +1,4 @@
-"""User test environment (SetupAssistant P8): folder rules, storing, numbers, reset, results.
-
-All houses and places here are invented; the tests work in ``tmp_path`` only.
-"""
+"""User test environment: folder rules, storing, numbers, reset, results (invented data only)."""
 from __future__ import annotations
 
 import json
@@ -42,7 +39,6 @@ def root(tmp_path, monkeypatch) -> Path:
 
 
 def _fill(root: Path) -> None:
-    """A person after „Übernehmen“: consent, answers and configuration."""
     user_test.record_consent(root, now=_NOW - timedelta(hours=1))
     config = root / "workspace" / "config"
     answers = complete_answers()
@@ -86,7 +82,6 @@ def _fill(root: Path) -> None:
 
 
 def _finish_simulation(runtime: Path) -> None:
-    """What the simulation leaves in the runtime folder of the calculation workspace."""
     log = {
         "created_at": "2027-01-15T09:59:00+00:00",
         "period": {"start": "2026-01-01", "end": "2026-12-31"},
@@ -112,7 +107,6 @@ def _store(root: Path, *, now: datetime = _NOW) -> Path:
 
 
 def _change(root: Path) -> None:
-    """The person corrects a value in the Hauskonfigurator."""
     path = root / "workspace" / "config" / "components.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     doc["batteries"][0]["capacity_kwh"] = doc["batteries"][0].get("capacity_kwh", 10) + 1
@@ -124,7 +118,7 @@ def _next_person(root: Path) -> None:
     _fill(root)
 
 
-# --- folder ----------------------------------------------------------------------------------
+# --- folder
 
 
 def test_new_folder_gets_an_empty_workspace(root):
@@ -179,7 +173,7 @@ def test_app_outside_the_workspace_is_refused(root, tmp_path, monkeypatch):
         user_test.active_root()
 
 
-# --- storing ---------------------------------------------------------------------------------
+# --- storing
 
 
 def test_house_is_stored_without_a_simulation(root):
@@ -265,7 +259,7 @@ def test_a_short_place_name_only_replaces_whole_words(root):
 
 
 def test_a_place_name_of_several_words_is_removed_from_ids_too():
-    """Regression 2026-12-21 (review): „batterie_haus_bad_neudorf“ kept „bad“ or the whole name."""
+    """A place name of several words is replaced in ids and labels."""
     clean = user_test._place_scrubber(
         {"place_label": "Bad Neudorf, Vorarlberg", "place_query": "Bad Neudorf"},
         {"profiles": [{"id": "haus_bad_neudorf"}]},
@@ -276,7 +270,7 @@ def test_a_place_name_of_several_words_is_removed_from_ids_too():
 
 
 def test_a_place_name_in_a_catalog_id_does_not_break_the_id():
-    """Regression 2026-12-21 (review): „at_wien_energie_…“ was stored as „at_Ort_energie_…“."""
+    """Catalog and area ids with a place name stay; house ids and labels are replaced."""
     clean = user_test._place_scrubber(
         {"place_label": "Wien, Wien", "place_query": "Vienna, Wien"},
         {"profiles": [{"id": "haus_wien"}]},
@@ -302,7 +296,7 @@ def test_a_place_name_in_a_catalog_id_does_not_break_the_id():
 
 
 def test_an_own_grid_fee_is_stored_and_reaches_the_calculation(root, monkeypatch):
-    """Regression 2026-12-21 (review): user_grid_fees.json was missing, the area unknown."""
+    """An own grid fee is stored without the place name and reaches the calculation."""
     from house_config.own_grid_fee import own_area_id
 
     _fill(root)
@@ -372,7 +366,7 @@ def test_a_house_without_its_present_scenario_is_an_error(root):
     assert user_test.result_ids(root) == []
 
 
-# --- later calculation -----------------------------------------------------------------------
+# --- later calculation
 
 
 def test_calculation_adds_the_costs_and_keeps_house_and_contact(root, tmp_path):
@@ -413,7 +407,6 @@ def test_an_incomplete_simulation_leaves_the_house_uncalculated(root, tmp_path):
 
 
 def _fake_simulation(monkeypatch, fail_for: tuple[int, ...] = ()) -> list[dict]:
-    """Replace the child process; returns the environment and house file of every call."""
     calls: list[dict] = []
 
     def run(_cmd, *, cwd, env, check):
@@ -485,10 +478,7 @@ def test_the_command_does_not_load_the_configuration_of_the_installation():
 
 
 def test_houses_and_a_repeated_call_share_the_exchange_prices(root, monkeypatch):
-    """Regression 2026-12-21 (dry run): every house loaded 13 months again; one answer was missing.
-
-    The prices of a failed house are not kept: a month with a gap would stay for every house.
-    """
+    """A repeated call gets the exchange prices kept from earlier houses."""
     _fill(root)
     _store(root)
     _next_person(root)
@@ -502,7 +492,7 @@ def test_houses_and_a_repeated_call_share_the_exchange_prices(root, monkeypatch)
 
 
 def test_a_finished_calculation_survives_a_failed_copy_of_the_prices(root, monkeypatch, capsys):
-    """Regression 2026-12-21 (review): the copy came first, its error discarded the result."""
+    """A failed copy of the prices keeps the finished result and reports on stderr."""
     _fill(root)
     folder = _store(root)
     _fake_simulation(monkeypatch)
@@ -513,7 +503,7 @@ def test_a_finished_calculation_survives_a_failed_copy_of_the_prices(root, monke
 
 
 def test_an_unreadable_run_does_not_stop_the_others(root, monkeypatch, capsys):
-    """Regression 2026-12-21 (review): one broken result.json ended the whole command."""
+    """An unreadable result.json fails the command, but the other runs are calculated."""
     _fill(root)
     first = _store(root)
     _next_person(root)
@@ -539,7 +529,7 @@ def test_a_failed_house_is_reported_and_the_others_go_on(root, monkeypatch, caps
     assert [p.name for p in first.parent.iterdir()] == ["lauf-01"]
 
 
-# --- numbers and reset -----------------------------------------------------------------------
+# --- numbers and reset
 
 
 def test_numbers_count_per_day_and_are_never_given_twice(root):
@@ -567,7 +557,7 @@ def test_reset_leaves_nothing_of_the_person_but_the_result(root):
     assert user_test.result_ids(root) == ["Testkandidat-2027-01-14-01"]
 
 
-# --- launcher --------------------------------------------------------------------------------
+# --- launcher
 
 
 def test_child_env_drops_settings_of_another_installation(root):
@@ -585,7 +575,7 @@ def test_child_env_drops_settings_of_another_installation(root):
 
 
 def test_a_dotenv_in_the_repository_is_not_read(root, tmp_path, monkeypatch):
-    """Regression 2026-12-21 (review): without its own .env the app fell back to the one in cwd."""
+    """A ``.env`` in the checkout is not read; the path lies in the workspace."""
     from runtime_store.persist_paths import resolve_dotenv_path
 
     checkout = tmp_path / "checkout"
@@ -599,7 +589,7 @@ def test_a_dotenv_in_the_repository_is_not_read(root, tmp_path, monkeypatch):
     assert Path(resolve_dotenv_path()).resolve().is_relative_to(root / "workspace")
 
 
-# --- reading and deleting --------------------------------------------------------------------
+# --- reading and deleting
 
 
 def test_list_names_a_house_that_is_not_calculated_yet(root, tmp_path, capsys):
@@ -638,7 +628,7 @@ def test_results_past_the_limit_are_marked(root):
 
 
 def test_result_of_the_current_person_is_deleted_only_after_the_reset(root):
-    """Regression 2026-12-21 (review): the open page stored the deleted result again."""
+    """The current person's result can be deleted only after the reset."""
     _fill(root)
     result_id = _store(root).parent.name
     with pytest.raises(UserTestError, match="Nächste Testperson"):
@@ -670,7 +660,7 @@ def test_delete_takes_only_a_stored_id(root, bad):
     assert (root / "workspace").is_dir()
 
 
-# --- vkw comparison --------------------------------------------------------------------------
+# --- vkw comparison
 
 _LABELS = {
     **TARIFF_LABELS,

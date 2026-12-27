@@ -19,13 +19,11 @@ from simulation.horizon_mode import FIXED_24H, SUNRISE_WINDOW, parse_horizon_mod
 
 logger = logging.getLogger(__name__)
 
-# Start SoC of the year run (``simulate_backtesting``'s default): the first window of the
-# period starts with it, its start slot lies before the first booked slot.
+# [%], start SoC of the year run
 RUN_START_SOC = 50.0
 
 
 def _window_start_slot(anchor: datetime, scenario_id: str, horizon_mode: str) -> pd.Timestamp:
-    """First booked slot of the window: anchor − 24 h, or the sunrise book start."""
     if parse_horizon_mode(horizon_mode) != SUNRISE_WINDOW:
         return pd.Timestamp(window_slot_datetimes(anchor)[0])
     from simulation.backtesting_horizon import (
@@ -47,11 +45,7 @@ def initial_soc_for_anchor(
     *,
     horizon_mode: str = FIXED_24H,
 ) -> float:
-    """SoC at the window's first booked slot, from backtesting.csv.
-
-    Before the first booked slot of the scenario: ``RUN_START_SOC``, as in the year run.
-    Raises ``ValueError`` when the series has no SoC for that slot.
-    """
+    """SoC [%] at the window's first booked slot; before the series the run start SoC, gaps raise."""
     start_slot = _window_start_slot(anchor, scenario_id, horizon_mode)
     if hourly_df is None or hourly_df.empty or "sim_soc" not in hourly_df.columns:
         raise ValueError("Backtesting-Log ohne SoC-Reihe: Start-SoC des Fensters unbekannt.")
@@ -70,11 +64,10 @@ def initial_soc_for_anchor(
     return float(match.iloc[0]["sim_soc"])
 
 
-# Days of prices loaded around the anchor: the sunrise window plans from SA₀ (about two days
-# before the anchor) and its full horizon reaches past the anchor; fixed_24h needs [anchor−24h, anchor).
+# [days] of prices loaded before the anchor
 _PRICE_DAYS_BEFORE_ANCHOR = 3
 _PRICE_DAYS_AFTER_ANCHOR = 2
-# Required price coverage before the anchor (start of the planning window, SA₀ or anchor−24h).
+# [days] of price coverage required before the anchor
 _REQUIRED_PRICE_DAYS_BEFORE_ANCHOR = 2
 
 
@@ -83,11 +76,6 @@ def _load_prices_for_anchor(
     *,
     market_zone: str | None = None,
 ) -> pd.DataFrame:
-    """Day-ahead prices for the days around the window anchor (the anchor's own dates).
-
-    The year run's ``backtesting_year`` is the year of the period start; a period across a
-    year end (e.g. 2025-11 … 2026-10) must not load the anchor's month in that year.
-    """
     sim_cfg = config.get_scenario_explorer_conf()
     anchor_naive = _naive_timestamp(anchor)
     anchor_day = anchor_naive.normalize()
@@ -110,11 +98,6 @@ def _naive_timestamp(value: datetime) -> pd.Timestamp:
 
 
 def _require_price_coverage(prices_df: pd.DataFrame, anchor_naive: pd.Timestamp) -> None:
-    """Fail loud when the loaded prices do not cover the window.
-
-    ``epex_prices_for_slots`` would otherwise fill every missing slot with the nearest
-    sample, i.e. one constant price for the whole window.
-    """
     index = prices_df.index
     if getattr(index, "tz", None) is not None:
         index = index.tz_localize(None)
@@ -137,7 +120,7 @@ def simulate_window_snapshot(
     cache: HistoricalDataCache | None = None,
 ) -> dict:
     """Simuliert ein Fenster und liefert ein In-Memory-Snapshot-Dict."""
-    del meta  # prices follow the anchor's own dates, not the run period (see _load_prices_for_anchor)
+    del meta
     horizon_mode = parse_horizon_mode(horizon_mode)
     scenarios = config.get_backtesting_scenarios()
     if scenario_id not in scenarios:
@@ -173,7 +156,6 @@ def simulate_window_snapshot(
         collect_cbc=False,
         collect_full_horizon=True,
     )
-    # Match year-run engine: standby is subtracted in plausibility baseload check.
     if isinstance(battery_params, list):
         step_meta["standby_power_kw"] = float(
             sum(float(b.get("standby_power_kw") or 0.0) for b in battery_params)

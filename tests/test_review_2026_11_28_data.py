@@ -1,7 +1,4 @@
-"""Regression tests for the data/ code review of 2026-11-28 (docs/dev/code-review-2026-11-28/data.md).
-
-Each test names its finding; every one failed on the code before the fix.
-"""
+"""Tests of the data/ package (internal doc ``code-review-2026-11-28/data``)."""
 from __future__ import annotations
 
 import logging
@@ -12,13 +9,13 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# time zone of the test CSVs
 TZ = "Europe/Vienna"
 
 VIENNA = ZoneInfo("Europe/Vienna")
 
 
-# --- 5: PWM day profile above ~20 h runtime ------------------------------------------------
+# --- PWM day profile with long runtime
 
 
 def test_review_data_5_pwm_long_runtime_keeps_day_energy():
@@ -37,14 +34,14 @@ def test_review_data_5_pwm_day_above_nominal_capacity_raises():
         thermal_daily_pwm_hourly_profile([25.0], nominal_power_kw=1.0, hours_per_year=24)
 
 
-# --- 6: forecast.solar curve on the autumn DST night ---------------------------------------
+# --- forecast.solar curve on the autumn DST night
 
 
 def test_review_data_6_curve_mapping_autumn_dst_hourly_slots():
     from data.pv_forecast_curve import _map_hourly_data_to_vector
 
     watts = {f"2026-10-25 {h:02d}:00:00": 1000.0 for h in range(0, 7)}
-    start = datetime(2026, 10, 24, 22, 0, tzinfo=ZoneInfo("UTC"))  # 00:00 CEST
+    start = datetime(2026, 10, 24, 22, 0, tzinfo=ZoneInfo("UTC"))
     slots = [(start + timedelta(hours=i)).astimezone(VIENNA) for i in range(6)]
     assert [s.hour for s in slots] == [0, 1, 2, 2, 3, 4]
     vector, ok = _map_hourly_data_to_vector(watts, slots)
@@ -52,7 +49,7 @@ def test_review_data_6_curve_mapping_autumn_dst_hourly_slots():
     assert vector == pytest.approx([1.0] * 6)
 
 
-# --- 7: PV integral without a Δt cap -------------------------------------------------------
+# --- PV energy integral
 
 
 def test_review_data_7_pv_integral_long_gap_returns_none(caplog):
@@ -63,15 +60,13 @@ def test_review_data_7_pv_integral_long_gap_returns_none(caplog):
     with caplog.at_level(logging.WARNING, logger="data.pv_tuner"):
         assert pv_tuner._delta_kwh_from_state(5000.0, prev + timedelta(hours=24), state) is None
     assert any("Lücke" in r.getMessage() for r in caplog.records)
-    # A regular cycle still integrates.
     assert pv_tuner._delta_kwh_from_state(
         5000.0, prev + timedelta(minutes=15), state
     ) == pytest.approx(1.25)
 
 
 def test_review_data_7_one_missed_cycle_starting_a_little_late_still_integrates():
-    """Review 2026-11-30: one missed cycle with the next one 7 s late (0.5 h + 7 s) fell
-    over the exact 2-cycle bound and wrote 0 kWh PV."""
+    """PV energy is integrated across one missed cycle even if the next one starts a few seconds late."""
     from data import pv_tuner
 
     prev = datetime(2026, 7, 1, 12, 0)
@@ -82,7 +77,7 @@ def test_review_data_7_one_missed_cycle_starting_a_little_late_still_integrates(
     assert delta == pytest.approx(4.0 * (30 * 60 + 7) / 3600.0)
 
 
-# --- 8: EU power reference day after the spring clock change --------------------------------
+# --- EU power reference day after the spring clock change
 
 
 def _power_frame_for_day(day: date) -> pd.DataFrame:
@@ -126,7 +121,7 @@ def test_review_data_8_reference_day_skips_the_23_hour_day(caplog):
     assert any("2026-03-28" in r.getMessage() for r in caplog.records if r.levelno == logging.INFO)
 
 
-# --- 9: stuck-hour marking covers the whole flat run ---------------------------------------
+# --- stuck-hour marking
 
 
 @pytest.mark.parametrize("module_name", ["data.thermal_calibration", "data.thermal_backtest"])
@@ -140,7 +135,7 @@ def test_review_data_9_stuck_hours_mark_whole_run(module_name):
     assert stuck.tolist() == [False, False] + [True] * 15 + [False, False] + [False] * 5
 
 
-# --- 10: historical target from a QH matrix ------------------------------------------------
+# --- historical target from a QH matrix
 
 
 def test_review_data_10_historical_target_from_qh_matrix_is_kwh():
@@ -153,7 +148,7 @@ def test_review_data_10_historical_target_from_qh_matrix_is_kwh():
     assert result == pytest.approx(24.0)
 
 
-# --- 11: Loxone target today when the read fails -------------------------------------------
+# --- Loxone target today when the read fails
 
 
 def test_review_data_11_loxone_read_failure_today_uses_configured_target(caplog):
@@ -166,7 +161,7 @@ def test_review_data_11_loxone_read_failure_today_uses_configured_target(caplog)
         "daily_target_kwh": 7.0,
         "loxone_target_kwh_name": "EV_Ziel",
     }
-    cache = {today: {"ev": 3.0}}  # partial day, future hours still 0
+    cache = {today: {"ev": 3.0}}
     with patch.object(
         consumer_targets, "planning_now", return_value=datetime(2026, 7, 1, 9, 0)
     ), patch.object(consumer_targets.ehal_live, "read_generic_value", return_value=None), caplog.at_level(
@@ -194,7 +189,7 @@ def test_review_data_11_loxone_past_day_stays_historical():
     assert result == pytest.approx(11.0)
 
 
-# --- 12 / 14: climate slots beyond the archive end, NaN, leap year ---------------------------
+# --- climate slots beyond the archive end, NaN, leap year
 
 
 def _climate_ctx():
@@ -256,7 +251,7 @@ def test_review_data_12_nan_inside_archive_raises():
 
 def test_review_data_12_heating_beyond_archive_end_uses_reference_year():
     ctx, _surface = _climate_ctx()
-    profiles = {2025: [1.5] * 8760, 2026: [0.2] * (331 * 24)}  # 2026 archive ends 27 Nov
+    profiles = {2025: [1.5] * 8760, 2026: [0.2] * (331 * 24)}
     with patch(
         "data.open_meteo_solar_archive.archive_latest_complete_date", return_value=date(2026, 11, 27)
     ), patch.object(
@@ -308,7 +303,7 @@ def test_review_data_14_leap_year_thermal_profile_covers_366_days():
     assert sum(profile[-24:]) == pytest.approx(4.0)
 
 
-# --- 15: temperature chart climate bundle with the horizon ---------------------------------
+# --- temperature chart climate bundle with the horizon
 
 
 def test_review_data_15_temperature_chart_bundle_uses_horizon():
@@ -336,7 +331,7 @@ def test_review_data_15_temperature_chart_bundle_uses_horizon():
     assert captured.get("horizon") is not None
 
 
-# --- 16: scenario PV systems with missing fields --------------------------------------------
+# --- scenario PV systems with missing fields
 
 
 @pytest.mark.parametrize("missing", ["pv_kwp", "pv_tilt", "pv_azimuth"])
@@ -357,11 +352,11 @@ def test_review_data_16_planning_pv_system_non_dict_raises():
         _planning_systems_from_scenario({"_planning_pv_systems": [good, "east"]})
 
 
-# --- 17: ZOH resampling labels partial edge hours as full hours -----------------------------
+# --- ZOH resampling edge hours
 
 
 def test_review_data_17_zoh_edge_hours_are_whole_hours():
-    """First hour known only from 12:50 → dropped; the last value 0 kW holds to 15:00."""
+    """Hourly ZOH resampling returns whole hours only; a partly known first hour is dropped."""
     from data.loxone_csv_timeseries import resample_to_hourly_zoh
 
     idx = pd.to_datetime(["2023-06-01 12:50:00", "2023-06-01 13:00:00", "2023-06-01 14:10:00"])
@@ -371,7 +366,7 @@ def test_review_data_17_zoh_edge_hours_are_whole_hours():
     assert float(hourly.iloc[1]) == pytest.approx(2.0 * 10 / 60)
 
 
-# --- 18: per-consumer overlay without the air conditioning ---------------------------------
+# --- per-consumer overlay without the air conditioning
 
 
 def test_review_data_18_by_consumer_includes_cooling_column():
@@ -386,7 +381,7 @@ def test_review_data_18_by_consumer_includes_cooling_column():
     assert by_consumer["hp_cooling"] == pytest.approx([0.7, 0.9])
 
 
-# --- 19: weekly sums drop 31 December, padding invents a day, uniform HDD factors ----------
+# --- weekly sums and HDD factors
 
 
 def test_review_data_19_weekly_kwh_keeps_the_whole_year():
@@ -424,7 +419,7 @@ def test_review_data_19_hdd_factors_need_a_full_year():
         daily_heating_factors([5.0] * 200, 21.5, 15.0)
 
 
-# --- 20: training dataset index in UTC -----------------------------------------------------
+# --- training dataset index in UTC
 
 
 def test_review_data_20_training_dataset_index_in_planning_timezone(tmp_path):
@@ -453,11 +448,10 @@ def test_review_data_20_training_dataset_index_in_planning_timezone(tmp_path):
     assert (loaded.index.hour == loaded["hour"]).all()
     after_change = loaded.loc[loaded.index >= pd.Timestamp("2026-03-31", tz="Europe/Vienna")]
     mirrored = mirror_baseline_prices(after_change, price_lookup=loaded[TARGET_COLUMN])
-    # Same wall-clock hour on the previous day: the mirror of hour h is h.
     assert (mirrored.to_numpy() == after_change.index.hour.to_numpy()).all()
 
 
-# --- 21: dev page evaluates a model trained on the holdout --------------------------------
+# --- dev page model evaluation
 
 
 def test_review_data_21_cached_model_trained_on_holdout_is_refitted(tmp_path):
@@ -483,7 +477,7 @@ def test_review_data_21_cached_model_trained_on_holdout_is_refitted(tmp_path):
     assert pd.Timestamp(model.trained_range_end) <= train.index[-1]
 
 
-# --- ui 17: sunrise hour, one cycle back ---------------------------------------------------
+# --- sunrise hour, one cycle back
 
 
 def test_review_ui_17_sunrise_hour_cycle_back_reaches_yesterday():

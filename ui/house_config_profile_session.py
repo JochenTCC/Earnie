@@ -96,7 +96,6 @@ _SESSION_CONSUMER_WIDGET_GEN_KEY = "house_consumer_widget_gen"
 
 
 def _consumer_widget_gen(session_scope: str) -> int:
-    """Generation for index-scoped hc_* keys; bump on delete to drop stale frontend state."""
     return int(
         st.session_state.get(
             f"{session_scope}__{_SESSION_CONSUMER_WIDGET_GEN_KEY}", 0
@@ -106,7 +105,6 @@ def _consumer_widget_gen(session_scope: str) -> int:
 
 
 def _bump_consumer_widget_gen(session_scope: str) -> int:
-    """Invalidate all index-keyed consumer widgets after list mutation."""
     key = f"{session_scope}__{_SESSION_CONSUMER_WIDGET_GEN_KEY}"
     nxt = _consumer_widget_gen(session_scope) + 1
     st.session_state[key] = nxt
@@ -119,21 +117,17 @@ def region_widget_key(session_scope: str, land: str) -> str:
 
 
 def _scoped_key(session_scope: str, base: str) -> str:
-    # Index-keyed consumer widgets (hc_*) include a generation so Entfernen cannot
-    # leave Streamlit frontend state on reused indices (label/id shift bug).
     if base.startswith("hc_"):
         gen = _consumer_widget_gen(session_scope)
         base = f"hc_g{gen}_{base[3:]}"
     return f"{session_scope}__{base}"
 
 def _default_consumer() -> dict:
-    """New „Haus Wärme“ consumer; the building fields live in the house section."""
     return {
         "label": "Haus Wärme",
         "type": "thermal_annual",
         "heating_power_kw": 10.0,
         "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
-        # SUSI P7: low-temperature radiators (house default class 3); shown in the form.
         "heating_surface_w_per_m2": 70.0,
     }
 
@@ -154,7 +148,6 @@ def _default_additional_consumer() -> dict:
     }
 
 def _flatten_consumer_for_edit(consumer: dict) -> dict:
-    """Form row of a normalized consumer; the house's building fields stay at the house."""
     from house_config.house_thermal import drop_house_fields
 
     item = dict(consumer)
@@ -166,10 +159,6 @@ def _flatten_consumer_for_edit(consumer: dict) -> dict:
     return item
 
 def _consumers_from_existing(existing: dict) -> list[dict]:
-    """Form rows incl. the heating consumer of a house with „Heizung betrachten“ off.
-
-    The form keeps that consumer (hidden) so a save writes it back unchanged.
-    """
     from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
 
     consumers = [
@@ -189,22 +178,14 @@ def _house_profiles_file_stamp() -> str:
         return os.path.abspath(path)
 
 def write_house_file_outside_profile_form(write: Callable[[], None]) -> None:
-    """Run ``write`` (a house-file write that leaves every profile as it is) and keep the form.
-
-    ``_sync_profile_session`` re-seeds the profile form when the file stamp differs from
-    the session's. This session's own write must not do that, or the user's unsaved edits
-    are lost. The new stamp is recorded right after the write, with no Streamlit call in
-    between, so a stopped run cannot leave it behind. A file that already changed before
-    the write (another writer) keeps the old stamp, so the next run still re-seeds.
-    """
+    """Run ``write`` (house-file write that leaves profiles unchanged) and keep the profile form's edits."""
     before = _house_profiles_file_stamp()
     write()
     if st.session_state.get(_SESSION_FILE_STAMP_KEY) == before:
         st.session_state[_SESSION_FILE_STAMP_KEY] = _house_profiles_file_stamp()
 
 def horizon_bars_key(session_scope: str) -> str:
-    """Key of the horizon bar editor. Streamlit forbids ``__`` in a component key, so the
-    key is not ``_scoped_key`` and ``_clear_scoped_widget_keys`` clears it by name."""
+    """Component key of the horizon bar editor (without ``__``)."""
     return f"house-horizon-bars-{session_scope}".replace("__", "_-")
 
 def _clear_scoped_widget_keys(session_scope: str) -> None:
@@ -215,7 +196,6 @@ def _clear_scoped_widget_keys(session_scope: str) -> None:
     st.session_state.pop(horizon_bars_key(session_scope), None)
 
 def _clear_consumer_widget_keys(session_scope: str) -> None:
-    """Drop index-scoped consumer widgets so remove does not leave stale labels."""
     prefix = f"{session_scope}__hc_"
     for key in list(st.session_state.keys()):
         if isinstance(key, str) and key.startswith(prefix):
@@ -253,7 +233,6 @@ def _seed_profile_widget_state(
         longitude = float(profile_default("longitude"))
         default_pv_tilt = float(profile_default("default_pv_tilt"))
         default_pv_azimuth = float(profile_default("default_pv_azimuth"))
-        # No grid area preselected: the user picks one (no implicit "no grid fee").
         netznutzung = default_netznutzung_config()
         profile_id = ""
     st.session_state[_scoped_key(session_scope, "house_profile_label")] = label
@@ -270,7 +249,6 @@ def _seed_profile_widget_state(
     )
 
 def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) -> None:
-    """Area select + own price; the profile's own user area shows as *Eigener Arbeitspreis*."""
     from house_config.own_grid_fee import (
         OWN_AREA,
         form_area_value,
@@ -285,8 +263,6 @@ def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) ->
         from runtime_store.persist_paths import resolve_grid_fees_json_path
 
         catalog = grid_area_view(resolve_grid_fees_json_path())
-        # ``None`` (own area missing in the catalog) stays empty: the form shows an
-        # error and blocks the save instead of showing and saving 0 ct.
         own_base = own_base_cent_kwh(catalog, profile_id)
     st.session_state[_scoped_key(session_scope, "house_profile_nne_own_id")] = (
         own_area_id(profile_id) if profile_id else ""
@@ -296,7 +272,6 @@ def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) ->
 
 
 def _profile_widget_state_missing(session_scope: str) -> bool:
-    """True when sync metadata exists but scoped widget keys were dropped (e.g. page navigation)."""
     return _scoped_key(session_scope, "house_profile_label") not in st.session_state
 
 def _sync_profile_session(
@@ -331,8 +306,6 @@ def _resolve_profile_id(
     return slug_id(label, existing=others)
 
 def _consumer_type_options() -> list[str]:
-    """Types of the type select in „Verbraucher“: every type but „Haus Wärme“, which is the
-    block „Heizsystem“ of the group „Heizung“ (created by „Heizung betrachten“)."""
     return [value for value in CONSUMER_TYPE_OPTIONS if value != "thermal_annual"]
 
 def _type_index(consumer_type: str, options: list[str]) -> int:
@@ -347,7 +320,6 @@ def _profile_display_label(profile_map: dict, profile_id: str) -> str:
 def _profile_select_choices(
     profile_map: dict, profile_ids: list[str]
 ) -> tuple[list[str], dict[str, str]]:
-    """Build selectbox options from live labels (not format_func) so UI refreshes."""
     displays = [_NEW_PROFILE_OPTION]
     id_by_display = {_NEW_PROFILE_OPTION: _NEW_PROFILE_OPTION}
     for profile_id in profile_ids:
@@ -363,11 +335,6 @@ def _align_profile_select_session(
     profile_ids: list[str],
     id_by_display: dict[str, str],
 ) -> None:
-    """Rewrite selectbox session value when Bezeichnung/labels change on disk.
-
-    A pending select may carry a profile **id** (profile just created / imported);
-    the selectbox only knows display labels, so map it before anything else.
-    """
     current = st.session_state.get("house_profile_select")
     if (
         current is not None
@@ -407,7 +374,6 @@ def _profile_select_fallback_after_delete(
     return _NEW_PROFILE_OPTION
 
 def _default_existing_profile_id(profile_ids: list[str]) -> str:
-    """Prefer Ist-Szenario id, then greenfield ``live``, then first profile."""
     if not profile_ids:
         return ""
     from ui.house_config_io import get_live_scenario_refs

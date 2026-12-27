@@ -1,8 +1,4 @@
-"""
-cons_data_store.py – Lesen/Schreiben der generischen Stunden-Log-Datei (cons_data.csv).
-
-Wird von profile_manager, main.py und scripts/generate_cons_data.py genutzt.
-"""
+"""Lesen/Schreiben der generischen Stunden-Log-Datei (cons_data.csv)."""
 from __future__ import annotations
 
 import json
@@ -103,11 +99,6 @@ def trim_retention(df: pd.DataFrame, months: int | None = None) -> pd.DataFrame:
 
 
 def _numeric_column(series: pd.Series, col: str) -> pd.Series:
-    """``series`` as numbers; a non-empty cell that is no number is a load error.
-
-    Empty cells stay empty here (the caller turns them into 0.0: a consumer column that
-    was added later has no values for the older hours).
-    """
     numeric = pd.to_numeric(series, errors="coerce")
     text = series.astype(str).str.strip()
     bad = numeric.isna() & series.notna() & (text != "") & (text.str.lower() != "nan")
@@ -174,11 +165,7 @@ def load_cons_data(path: str | None = None) -> pd.DataFrame:
 
 
 def keep_measured_rows(synthetic: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFrame:
-    """Synthetic rows from a new generation, with every non-synthetic row of ``existing``.
-
-    A regeneration after a house-profile change must not drop the measured history: a
-    measured (or Loxone) hour wins over the synthetic hour at the same timestamp.
-    """
+    """Synthetic rows plus all non-synthetic rows of ``existing``; the latter win on equal timestamps."""
     if existing.empty:
         return synthetic
     kept = existing[existing["source"] != SOURCE_SYNTHETIC]
@@ -189,7 +176,6 @@ def keep_measured_rows(synthetic: pd.DataFrame, existing: pd.DataFrame) -> pd.Da
 
 
 _CURRENT_FINGERPRINT = object()
-# Default of ``save_cons_data``: the base load warning in the meta stays as it is.
 _KEEP_STORED = object()
 
 
@@ -201,14 +187,7 @@ def save_cons_data(
     synthesis_fingerprint: str | None | object = _CURRENT_FINGERPRINT,
     baseload_floor_message: str | None | object = _KEEP_STORED,
 ) -> str:
-    """Write cons_data and its meta.
-
-    ``synthesis_fingerprint`` is the house profile the synthetic rows were generated
-    from. Default: the current profile (a full generation). Appending measured hours
-    passes the stored value instead, so older synthetic rows stay detectable as stale.
-    ``baseload_floor_message``: warning of a full generation whose synthetic base load sits
-    at the minimum (``None``: fine); default: the stored one stays.
-    """
+    """Write cons_data CSV and its meta file; returns the CSV path."""
     path = path or get_output_path()
     if baseload_floor_message is _KEEP_STORED:
         baseload_floor_message = (load_cons_data_meta(path) or {}).get("baseload_floor_message")
@@ -218,7 +197,6 @@ def save_cons_data(
 
     export = df.reset_index()
     export["timestamp"] = export["timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S")
-    # Atomically: a crash mid-write must not cut the only copy of the measured history.
     text = export.to_csv(sep=CSV_SEP, index=False, decimal=".", lineterminator="\n")
     write_bytes_atomic(path, text.encode("utf-8"))
 
@@ -289,12 +267,6 @@ def append_measured_hours(
 
 
 def _fingerprint_after_measured_append(merged: pd.DataFrame, path: str) -> str | None | object:
-    """Fingerprint for the meta after a measured append.
-
-    Measured rows do not depend on the house profile: without synthetic rows the
-    current fingerprint applies. With synthetic rows the stored one stays (None
-    without meta), so a changed house profile still reports ``profile_mismatch``.
-    """
     if not (merged["source"] == SOURCE_SYNTHETIC).any():
         return _CURRENT_FINGERPRINT
     meta = load_cons_data_meta(path)
@@ -363,7 +335,7 @@ def load_cons_data_meta(path: str | None = None) -> dict | None:
     try:
         with open(meta_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except (ValueError, OSError):  # ValueError: no JSON, or bytes that are no UTF-8
+    except (ValueError, OSError):
         return None
     return data if isinstance(data, dict) else None
 
@@ -391,12 +363,7 @@ def cons_data_consumer_match_reason(path: str | None = None) -> str | None:
 
 
 def ensure_cons_data_current(*, allow_stale: bool = False, path: str | None = None) -> None:
-    """Abort when cons_data does not match the current house profile.
-
-    Same condition that disables the start button in the SE UI
-    (``ui.backtesting_cons_data.cons_data_ready``). ``allow_stale`` is an explicit
-    opt-in (CLI ``--allow-stale-cons-data``) and only logs a warning.
-    """
+    """Raise ``SystemExit`` when cons_data is stale; ``allow_stale`` only logs a warning."""
     reason = cons_data_consumer_match_reason(path)
     if reason is None:
         return
@@ -423,9 +390,7 @@ def invalidate_cons_data_meta(path: str | None = None) -> bool:
     return True
 
 
-# ---------------------------------------------------------------------------
-# Live-Sampling (main.py): Pro Durchlauf sammeln, stündlich/täglich flushen
-# ---------------------------------------------------------------------------
+# --- Live-Sampling (main.py) ---
 
 def _load_pending_state() -> dict:
     if not os.path.exists(PENDING_STATE_FILE):
@@ -444,8 +409,7 @@ def _load_pending_state() -> dict:
         if "samples" not in payload:
             payload["samples"] = []
         return payload
-    except (ValueError, OSError) as e:  # ValueError: no JSON, or bytes that are no UTF-8
-        # Keep the unreadable file: the next save would otherwise overwrite the samples.
+    except (ValueError, OSError) as e:
         kept = f"{PENDING_STATE_FILE}.unreadable-{datetime.now():%Y%m%d-%H%M%S}"
         try:
             os.replace(PENDING_STATE_FILE, kept)
@@ -474,7 +438,7 @@ def record_live_sample(
     flex_kw: dict[str, float] | None = None,
     sample_time: datetime | None = None,
 ) -> None:
-    """Speichert einen Messpunkt aus einem main.py-Durchlauf (RAM + pending JSON)."""
+    """Speichert einen Messpunkt in der Pending-JSON; ohne ``total_kw`` geschieht nichts."""
     if total_kw is None:
         return
 
@@ -492,7 +456,6 @@ def record_live_sample(
 
 
 def _aggregate_samples_to_hours(samples: Iterable[dict]) -> list[dict]:
-    """Mittelt Leistungs-Samples pro Stunde; summiert PV-kWh-Intervalle."""
     buckets: dict[datetime, dict] = {}
 
     for sample in samples:
@@ -526,12 +489,7 @@ def _aggregate_samples_to_hours(samples: Iterable[dict]) -> list[dict]:
 
 
 def flush_pending_samples(now: datetime | None = None) -> int:
-    """
-    Schreibt abgeschlossene Stunden aus dem Pending-Puffer nach cons_data.csv.
-    hourly: alle vollständigen Stunden vor der aktuellen
-    daily: einmal pro Tag alle Stunden des Vortags (und älter)
-    Returns: Anzahl geschriebener Stunden.
-    """
+    """Schreibt abgeschlossene Stunden aus dem Pending-Puffer nach cons_data.csv; Anzahl Stunden."""
     now = now or datetime.now()
     current_hour = now.replace(minute=0, second=0, microsecond=0)
     today = now.date()

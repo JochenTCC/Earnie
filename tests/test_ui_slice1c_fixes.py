@@ -1,4 +1,4 @@
-"""Loxone debug / device / live pages — regressions from ui/ review slice 1c."""
+"""Behaviour of the Loxone debug, Geräte and Live-Modus pages."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -12,7 +12,7 @@ from runtime_store.ehal_push_inbox import STATE_ZERO_HELD
 _TZ = ZoneInfo("Europe/Vienna")
 
 
-# --- Geräte: Plan-Häkchen (1c-3) ------------------------------------------------------
+# --- Geräte: Plan-Häkchen
 
 
 def _rec(starts: list[datetime]):
@@ -47,19 +47,17 @@ def test_plan_tick_follows_the_stored_schedule_when_options_shift(monkeypatch):
         True,
         False,
     ]
-    # 30 min later the list starts one slot further: 18:00 is now index 0.
     page_devices._sync_plan_checkbox_state("wm", _rec([t18, t18 + step, t18 + 2 * step]), schedule)
     assert [state[page_devices._plan_checkbox_key("wm", i)] for i in range(3)] == [
         True,
         False,
         False,
     ]
-    # Schedule gone (removed or expired) -> no tick left behind.
     page_devices._sync_plan_checkbox_state("wm", _rec([t18, t18 + step]), None)
     assert not any(state[page_devices._plan_checkbox_key("wm", i)] for i in range(2))
 
 
-# --- Live-Modus (1c-7) ------------------------------------------------------------------
+# --- Live-Modus
 
 
 def test_opt_in_soc_null_in_run_state_uses_live_soc():
@@ -71,7 +69,7 @@ def test_opt_in_soc_null_in_run_state_uses_live_soc():
     assert _opt_in_initial_soc({"soc_percent": 55}, 42.0) == 55.0
 
 
-# --- Loxone-Debug (1c-5, 1c-6) ----------------------------------------------------------
+# --- Loxone-Debug
 
 
 def test_push_field_never_received_is_not_shown_as_just_read(monkeypatch):
@@ -90,7 +88,6 @@ def test_push_field_never_received_is_not_shown_as_just_read(monkeypatch):
         "sens_grid_power_active", item, mapping="sens_grid_power_active", read_at="12:00:00"
     )
     assert row["Zuletzt gelesen"] == "—"
-    # A pull read (no push state) keeps the read time.
     pulled = LoxoneCheck("sens_grid_power_active", "sens_grid_power_active", True, "Wert=1.0")
     row = loxone_debug_rows._read_row_from_check(
         "sens_grid_power_active", pulled, mapping="sens_grid_power_active", read_at="12:00:00"

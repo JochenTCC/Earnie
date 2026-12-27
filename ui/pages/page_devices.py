@@ -1,10 +1,7 @@
-"""Manuelle Geräte: Empfehlungsmodus (günstigste Startzeit im Empfehlungshorizont).
-
-Rein beratend: Nennleistung und Laufzeit kommen aus dem Hausprofil (Hauskonfigurator).
-Pro Gerät wird die günstigste Startstunde nach Opportunitätskosten (PV-Überschuss
-zu Einspeisetarif, Rest zu Bezugspreis) im konfigurierten Empfehlungshorizont ermittelt.
-"""
+"""Manuelle Geräte: Empfehlungsmodus (günstigste Startzeit im Empfehlungshorizont), rein beratend."""
 from __future__ import annotations
+
+from datetime import timedelta
 
 import config
 from config import reinit_config
@@ -14,6 +11,7 @@ from optimizer.appliance_recommendation import (
     DEFAULT_HORIZON_H,
     ApplianceRecommendation,
     StarThresholdSettings,
+    drop_ended_slots,
     recommend_start_times,
 )
 from runtime_store import appliance_schedules
@@ -24,6 +22,7 @@ from runtime_store.live_display_loader import (
     snapshot_age_seconds,
     snapshot_completed_at,
 )
+from runtime_store.planning_clock import planning_now
 from ui.chart_colors import COLOR_COST_SAVINGS, COLOR_COST_SAVINGS_NEGATIVE
 from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
@@ -75,6 +74,10 @@ NO_POWERSTATION = (
 )
 TRIGGER_ON, TRIGGER_OFF = "Gerät läuft jetzt (Trigger)", "Trigger zurücksetzen"
 TRIGGER_OFF_HELP = "Löscht den Vorrat und startet das Nachladen neu (manueller Reset)."
+TRIGGER_OFF_LOCKED_HELP = (
+    "Nur möglich, solange die Reserve freigegeben ist (Status discharging). "
+    "Eine volle oder ladende Reserve bleibt erhalten."
+)
 _RESERVE_REFILL = (
     "Nachladen preisoptimal vor dem nächsten Zeitraum, in dem sich die Reserve lohnt "
     "(Strom aus der Batterie billiger als aus dem Netz). Ohne solchen Zeitraum im "
@@ -105,7 +108,6 @@ def _appliance_loxone_power_name(appliance: dict) -> str:
 
 
 def delta_to_best_eur(cost_eur: float, best_cost_eur: float) -> float:
-    """Mehrkosten gegenüber der günstigsten Startstunde (positiv = teurer)."""
     return cost_eur - best_cost_eur
 
 
@@ -168,12 +170,22 @@ def planning_data(snapshot: dict | None) -> tuple[list | None, str, str]:
     if not matrix:
         return None, "warning", "Persistierter Snapshot enthält keine Planungsmatrix."
 
+    upcoming = drop_ended_slots(
+        matrix,
+        now=planning_now().astimezone(),
+        timezone_name=config.get_planning_timezone(),
+    )
+    if not upcoming:
+        return None, "warning", (
+            "Der letzte Plan ist vollständig abgelaufen — keine Start-Empfehlung möglich, "
+            "bis main.py wieder läuft."
+        )
     age_sec = snapshot_age_seconds(completed)
     label = completed[:16].replace("T", " ") if completed else "unbekannt"
     if is_persisted_display_fresh(completed):
         age = f", vor {int(age_sec // 60)} min" if age_sec is not None else ""
-        return matrix, "caption", f"Planungsdaten vom letzten main.py-Lauf (**{label}**{age})."
-    return matrix, "warning", (
+        return upcoming, "caption", f"Planungsdaten vom letzten main.py-Lauf (**{label}**{age})."
+    return upcoming, "warning", (
         f"Daten veraltet — main.py seit **{label}** nicht aktiv "
         f"(>{optimization_schedule.PERSISTED_DISPLAY_MAX_AGE_SECONDS // 3600} h). "
         "Empfehlungen basieren auf dem letzten bekannten Plan."
@@ -181,7 +193,6 @@ def planning_data(snapshot: dict | None) -> tuple[list | None, str, str]:
 
 
 def _load_planning_matrix() -> list | None:
-    """Letzte Planungsmatrix aus main.py-Persistenz (kein Live-Matrix-Build)."""
     matrix, kind, text = planning_data(load_live_display_snapshot())
     getattr(st, kind)(text)
     return matrix
@@ -282,7 +293,7 @@ def skipped_text(rec: ApplianceRecommendation) -> str:
     )
 
 
-def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
+def _render_reserve_trigger_buttons(appliance: dict, ps_id: str, released: bool) -> None:
     from runtime_store.powerstation_reserves import set_trigger
 
     col_a, col_b = st.columns(2)
@@ -298,7 +309,8 @@ def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
         if st.button(
             TRIGGER_OFF,
             key=f"reserve_trigger_off_{appliance['id']}",
-            help=TRIGGER_OFF_HELP,
+            disabled=not released,
+            help=TRIGGER_OFF_HELP if released else TRIGGER_OFF_LOCKED_HELP,
         ):
             set_trigger(ps_id, active=False)
             invalidate_live_optimization_cache()
@@ -309,8 +321,7 @@ def powerstation_of(appliance: dict) -> str:
     return str(appliance.get("powerstation_id") or "").strip()
 
 
-def reserve_lines(appliance: dict) -> list[str]:
-    """State of the reserve and what triggers it; the device needs a powerstation."""
+def _reserve_entry(appliance: dict) -> tuple[dict, float]:
     from optimizer.powerstation_reserve import reserve_target_kwh
     from runtime_store.powerstation_reserves import (
         get_or_init_state,
@@ -321,8 +332,21 @@ def reserve_lines(appliance: dict) -> list[str]:
         default_power_kw=appliance_power_kw(appliance),
         default_runtime_h=appliance_runtime_h(appliance),
     )
+    entry = get_or_init_state(load_reserve_states(), powerstation_of(appliance), target_kwh=target)
+    return entry, target
+
+
+def reserve_released(appliance: dict) -> bool:
+    """True while the reserve may be reset."""
+    from runtime_store.powerstation_reserves import STATE_DISCHARGING
+
+    return str(_reserve_entry(appliance)[0].get("state") or "") == STATE_DISCHARGING
+
+
+def reserve_lines(appliance: dict) -> list[str]:
+    """State of the reserve and what triggers it; the device needs a powerstation."""
+    entry, target = _reserve_entry(appliance)
     ps_id = powerstation_of(appliance)
-    entry = get_or_init_state(load_reserve_states(), ps_id, target_kwh=target)
     state = str(entry.get("state") or "empty")
     stored = float(entry.get("stored_kwh") or 0.0)
     merker = _appliance_loxone_power_name(appliance)
@@ -343,7 +367,7 @@ def _render_reserve_appliance(appliance: dict) -> None:
         return
     for line in reserve_lines(appliance):
         st.caption(line)
-    _render_reserve_trigger_buttons(appliance, ps_id)
+    _render_reserve_trigger_buttons(appliance, ps_id, reserve_released(appliance))
 
 
 def _recommendation_horizon_h(appliance: dict) -> int:
@@ -370,7 +394,7 @@ def schedule_matches_option(schedule: dict, option_start) -> bool:
 
 _PLAN_CHECKBOX_PREFIX = "appliance_plan_"
 _REC_TABLE_COL_WIDTHS = [1, 1, 1, 1]
-# Spaltenbreiten (rem) — Plan | Start | Güte | Delta
+# Spaltenbreiten [rem]: Plan, Start, Güte, Delta
 _REC_TABLE_COL_REM = (1.55, 5.0, 6.0, 5.0)
 
 
@@ -429,7 +453,6 @@ _REC_TABLE_CELL_CSS = """[class*="st-key-appliance_rec_table_"] [data-testid="st
 
 
 def _rec_table_col_rules() -> str:
-    """Per-column width rules derived from _REC_TABLE_COL_REM."""
     return "\n".join(
         f"""[class*="st-key-appliance_rec_table_"] [data-testid="stColumn"]:nth-child({index}) {{
     width: {width_rem}rem !important;
@@ -460,12 +483,6 @@ def _sync_plan_checkbox_state(
     rec: ApplianceRecommendation,
     active: dict | None,
 ) -> None:
-    """Tick exactly the option that matches the stored schedule, on every run.
-
-    The options shift every 30 min while the page stays open; seeding only
-    missing keys left the tick on the old index (another start time), and
-    unticking it then removed nothing. The stored schedule is the truth.
-    """
     for index, option in enumerate(rec.options):
         st.session_state[_plan_checkbox_key(appliance_id, index)] = bool(
             active and schedule_matches_option(active, option.start_datetime)
@@ -482,6 +499,11 @@ def _on_plan_checkbox_change(
     key = _plan_checkbox_key(appliance_id, index)
     try:
         if st.session_state.get(key):
+            run_end = rec.options[index].start_datetime + timedelta(hours=runtime_h)
+            if run_end.timestamp() <= planning_now().timestamp():
+                st.session_state[key] = False
+                st.warning("Diese Startzeit ist bereits vorbei. Bitte eine neue wählen.")
+                return
             for other_index in range(len(rec.options)):
                 if other_index != index:
                     st.session_state[_plan_checkbox_key(appliance_id, other_index)] = False

@@ -1,4 +1,4 @@
-"""Shadow startup checks and runtime marker (§4.2, §6.5)."""
+"""Shadow startup checks and runtime marker."""
 from __future__ import annotations
 
 import json
@@ -83,11 +83,6 @@ def _check_feed_schema(meta: dict) -> None:
 
 
 def _check_data_model(meta: dict) -> None:
-    """Prod's data model must be ours only when Shadow loads Prod's (shared) config.
-
-    A private Shadow config is checked by the migration gate instead; the feed carries raw
-    transport payloads, whose format ``feed_schema`` covers.
-    """
     from runtime_store.data_model import COMPATIBLE_DATA_MODELS
     from runtime_store.shadow.mode import is_shadow_config_readonly
 
@@ -125,7 +120,6 @@ def _check_runtime_vs_prod(meta: dict) -> None:
     marker = shadow_marker_path()
     if marker.is_file():
         return
-    # Prod lock without Shadow marker → refuse (risk of sharing Prod runtime)
     lock = Path(runtime_dir()) / "main.lock"
     if lock.is_file():
         raise ShadowStartupError(
@@ -136,7 +130,6 @@ def _check_runtime_vs_prod(meta: dict) -> None:
 
 
 def _check_loxone_feed_capability(meta: dict) -> None:
-    """Refuse Loxone feeds from Prod builds that do not export VO push keys."""
     backend = str(meta.get("ehal_backend") or "").strip().lower()
     loxone_feed_raw = meta.get("loxone_feed")
     loxone_feed = str(loxone_feed_raw or "").strip().lower()
@@ -157,12 +150,7 @@ _SHARED_CONFIG_MIGRATION_REASON = (
 
 
 def shadow_migration_mode_refusal(plan) -> str | None:
-    """
-    German refuse message when Shadow must not open the migration wizard, else None.
-
-    Only a shared Prod config is refused (Shadow never migrates it). A private Shadow
-    config migrates like any install: Streamlit wizard or ``scripts.migrate_config``.
-    """
+    """German refusal when Shadow must not migrate a shared config, else ``None``."""
     from runtime_store.migration.gate import (
         abort_message_de,
         migration_blocks_normal_startup,
@@ -177,12 +165,7 @@ def shadow_migration_mode_refusal(plan) -> str | None:
 
 
 def ensure_shadow_startup() -> dict:
-    """
-    Run §4.2 checks when Shadow is active.
-
-    Returns feed ``meta.json`` on success. Raises ``ShadowStartupError`` on refusal.
-    No-op (returns {}) when not in Shadow mode.
-    """
+    """Feed ``meta.json`` after the startup checks ({} outside Shadow); ``ShadowStartupError`` on refusal."""
     if not is_shadow_mode():
         return {}
     if not has_explicit_runtime_dir():
@@ -215,7 +198,6 @@ def ensure_shadow_startup() -> dict:
     _check_loxone_feed_capability(meta)
     _check_runtime_vs_prod(meta)
     ensure_shadow_runtime_marker()
-    # Stale Prod/local auth gates are irrelevant: Shadow never probes Loxone.
     from runtime_store.loxone_auth_error import clear_loxone_auth_error
 
     clear_loxone_auth_error()

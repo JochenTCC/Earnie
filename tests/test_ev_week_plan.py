@@ -1,4 +1,4 @@
-"""Weekly EV charging plan edits for the Cockpit (P4): ``house_config.ev_week_plan``."""
+"""Weekly EV charging plan edits for the Cockpit: ``house_config.ev_week_plan``."""
 from __future__ import annotations
 
 import pytest
@@ -38,8 +38,7 @@ def test_change_keeps_arrival_and_rest_soc_and_leaves_input_untouched():
 
 
 def test_hour_change_adds_no_daily_target():
-    """Review bug: changing only „Fertig um“ of a day type without daily target stored the
-    default target (40 % / 30 %) and so switched on daily charging."""
+    """Changing only the ready-by hour adds no daily target."""
     block = {"car_available_from_hour": 18, "ready_by_hour": 7}
     out = plan.with_day_plan(_raw(weekday=dict(block)), "haus", "e_golf", "weekday", ready_by_hour=6)
     assert plan.day_plan(out, "haus", "e_golf", "weekday") == {"car_available_from_hour": 18, "ready_by_hour": 6}

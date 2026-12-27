@@ -1,8 +1,4 @@
-"""Regression: house_profiles save must not strip MILP pool_filter fields.
-
-Without this, dm4.pool_filter migration succeeds then Hauskonfigurator / any
-``save_house_profiles_document`` reverts the consumer and the startup wizard loops.
-"""
+"""Regression: saving house_profiles keeps the MILP pool_filter fields."""
 from __future__ import annotations
 
 import json

@@ -38,13 +38,8 @@ def _floor_traces(fig: go.Figure) -> list:
     return [trace for trace in fig.data if trace.name == _FLOOR_NAME]
 
 
-# --- plan: raised floor per schedule slot -------------------------------------------------
-
-
 def test_schedule_marks_the_slots_with_the_raised_reserve_floor() -> None:
     schedule = _schedule(_matrix(_PRICE_STEP), _BASE_SOC, _prepared(_reserve(state="empty")))
-    # The reserve pays from slot 6 on (24 ct > 18 ct / eta^2 from slots 4-5); the bound at the
-    # end of slot 5 already carries it.
     for t in range(5):
         assert RESERVE_FLOOR_SOC_KEY not in schedule[t], f"slot {t} marked"
     for t in range(5, 16):
@@ -57,8 +52,6 @@ def test_flat_prices_mark_no_slot() -> None:
 
 
 def test_device_minimum_soc_alone_marks_no_slot() -> None:
-    # Once Earnie wrote set_ess_min_soc the device holds the floor in every slot; the band still
-    # shows only the slots where the reserve pays.
     battery = {**_prepared(_reserve()), DEVICE_MIN_SOC_KEY: _FLOOR_SOC}
     schedule = _schedule(_matrix([30.0] * 16), _FLOOR_SOC, battery)
     assert not any(RESERVE_FLOOR_SOC_KEY in slot for slot in schedule)
@@ -86,9 +79,6 @@ def test_chart_row_carries_the_raised_floor() -> None:
     assert COL_RESERVE_FLOOR_SOC not in free_row
 
 
-# --- chart: band on the SoC line ----------------------------------------------------------
-
-
 def test_raised_floor_draws_a_yellow_orange_band_over_the_ess_underlay() -> None:
     hold = bat.steuerbefehl_for_mode(bat.MODE_ENTLADESPERRE, 0.0)
     auto = bat.steuerbefehl_for_mode(bat.MODE_AUTOMATIK, 0.0)
@@ -101,10 +91,8 @@ def test_raised_floor_draws_a_yellow_orange_band_over_the_ess_underlay() -> None
     assert floor[0].line.color == COLOR_SOC_RESERVE_FLOOR
     hold_traces = [t for t in fig.data if t.name == _ESS_UNDERLAY_TRACE_NAMES[ESS_UNDERLAY_HOLD]]
     assert hold_traces, "ESS underlay lost"
-    # narrower than the ESS band and drawn after it, so both stay visible
     assert floor[0].line.width < hold_traces[0].line.width
     assert list(fig.data).index(floor[0]) > list(fig.data).index(hold_traces[0])
-    # only the slots with a raised floor: from the start of slot 1 to the end of slot 2
     xs = [pd.Timestamp(x).replace(tzinfo=None) for x in floor[0].x]
     slots = [pd.Timestamp(x).replace(tzinfo=None) for x in df["slot_datetime"]]
     assert min(xs) >= slots[1]

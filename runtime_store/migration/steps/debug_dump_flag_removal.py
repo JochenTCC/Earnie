@@ -1,10 +1,4 @@
-"""Step dm6.debug_dump_flag_removal — drop ``ui.chart_debug_capture_enabled``.
-
-Detect-based in-model step: the support package ("Sichern & Übertragen" in the
-sidebar) is always available, so the old enable switch for the Monitor-page
-Debug-Dump button is gone. A leftover key after this step fails loud in the
-loader (``settings.system_settings.reject_removed_debug_dump_flag``).
-"""
+"""Step dm6.debug_dump_flag_removal: drop ``ui.chart_debug_capture_enabled``."""
 from __future__ import annotations
 
 import copy

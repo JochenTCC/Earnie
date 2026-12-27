@@ -1,12 +1,4 @@
-"""From „Übernehmen“ of the setup assistant to a running simulation (three defects, 2026-12-21).
-
-1. The written components lacked the required signal keys: the configuration counted as not
-   migrated and the app showed the migration page instead of the result.
-2. ``scripts/run_backtesting.py`` ended with a circular import (``data.market_prices`` ↔
-   ``optimizer`` through ``data.price_forecast_live``) for a house without heating and battery:
-   either of them loads ``optimizer`` with the configuration, in an order that works.
-3. A battery without ``battery_wear`` stopped the simulation.
-"""
+"""From „Übernehmen“ of the setup assistant to a running simulation."""
 from __future__ import annotations
 
 import json
@@ -95,7 +87,7 @@ def test_battery_wear_resolves_for_the_reference_scenario(tmp_path, monkeypatch)
 
 
 def test_simulation_process_starts_without_heating_and_battery(tmp_path, monkeypatch):
-    """A fresh interpreter, as the UI starts it: the import order depends on the configuration."""
+    """The simulation process starts in a fresh interpreter for a house without heating and battery."""
     empty_config_dir(tmp_path, monkeypatch)
     (tmp_path / "runtime").mkdir()
     _apply(complete_answers(battery=False))

@@ -1,7 +1,7 @@
 """Web UI and script API of the device simulator.
 
 ``GET /`` page, ``GET /api/state`` snapshot, ``POST /api/events`` one event as JSON.
-The page uses only this API. No login: bind it to a trusted network only.
+No login: bind it to a trusted network only.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class _Handler(BaseHTTPRequestHandler):
     server: "WebServer"
 
     def log_message(self, format: str, *args: object) -> None:
-        """Quiet: the page polls every second."""
+        """Suppress request logging."""
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -49,14 +49,12 @@ class _Handler(BaseHTTPRequestHandler):
         return self.rfile.read(size)
 
     def _parse_event(self, body: bytes) -> object:
-        # The JSON content type keeps other web sites from posting events silently.
         if self.headers.get_content_type() != "application/json":
             raise EventError("Content-Type: application/json expected")
         return json.loads(body)
 
     def do_POST(self) -> None:
         try:
-            # Read first: a rejection with an unread body resets the connection on Windows.
             body = self._read_body()
             if self.path != "/api/events":
                 self._send_json(404, {"error": "not found"})

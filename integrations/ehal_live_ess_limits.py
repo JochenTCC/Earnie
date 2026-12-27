@@ -1,8 +1,4 @@
-"""Entity-scoped ``get_ess_*`` enrichment for live ESS / powerstation limits (2.7.j).
-
-``read_telemetry`` only stores plant-flat gets for the primary house battery.
-Standby packs require ``ess.{id}.get_ess_*`` — read those the same way as SoC.
-"""
+"""Live ``get_ess_*`` limits per battery for ESS and powerstations."""
 from __future__ import annotations
 
 import logging
@@ -27,7 +23,7 @@ _LIMIT_KINDS: tuple[str, ...] = (
 def enrich_telemetry_with_ess_live_limits(
     telemetry: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Merge entity-scoped live gets for batteries with ``limits_from_live``."""
+    """Copy of ``telemetry`` plus ``ess.<id>.get_ess_*`` of batteries with ``limits_from_live``."""
     out: dict[str, Any] = dict(telemetry) if isinstance(telemetry, dict) else {}
     for bat in _batteries_needing_live_limits():
         ess_id = str(bat.get("id") or "").strip()
@@ -71,8 +67,6 @@ def _read_limit_ha(addr: str, kind: str) -> float | None:
         adapter = live.get_ha_adapter()
         sign = dict(getattr(adapter.cfg, "sign", {}) or {})
         value = float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
-        # Same lower bound as the plant path (``_NONNEG_TELEMETRY``): a negative
-        # device max charge / discharge power is 0 W.
         return max(0.0, value) if kind in _NONNEG_TELEMETRY else value
     except PushReadError:
         return None

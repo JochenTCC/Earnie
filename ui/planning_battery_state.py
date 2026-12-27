@@ -1,7 +1,4 @@
-"""Battery tab session state: scoped widget keys, disk reseed, new-battery template.
-
-Split out of ``ui.planning_battery_form`` (names stay importable from there).
-"""
+"""Battery tab session state: scoped widget keys, disk reseed, new-battery template."""
 from __future__ import annotations
 
 import copy
@@ -38,7 +35,6 @@ _SESSION_PROVISIONAL_LABEL_KEY = "planning_battery_provisional_label"
 def _template_source(
     batteries: list[dict], *, source_id: str, live_battery_id: str
 ) -> dict | None:
-    """Battery the new-battery template clones: ``source_id``, else the Live battery."""
     by_id = {
         str(item.get("id", "")).strip(): item
         for item in batteries
@@ -50,12 +46,9 @@ def _template_source(
 
 
 def _template_power_kw(source: dict) -> tuple[float, float]:
-    """Charge / discharge kW of the template; a one-sided pair takes the set value twice."""
     from house_config.entity_resolution import split_battery_max_power_kw
 
     charge_kw, discharge_kw = split_battery_max_power_kw(source, battery_id="template")
-    # New drafts are always Hausbatterie (no type). Powerstations may be
-    # charge-only (discharge 0); house rules require both 0 or both > 0.
     if bool(charge_kw) != bool(discharge_kw):
         both = charge_kw or discharge_kw
         charge_kw = both
@@ -97,7 +90,6 @@ def new_battery_template(
         "limits_from_live": bool(source.get("limits_from_live", False)),
         "inverter_id": str(source.get("inverter_id") or "").strip()
         or default_inverter_id_for_new_house(),
-        # New id/slug — never copy entity-scoped bindings from the source battery.
         "ehal_bindings": {},
         "battery_wear": copy.deepcopy(dict(source.get("battery_wear") or {})),
     }
@@ -149,7 +141,6 @@ def _seed_regulates_on(existing: dict) -> str:
 
 
 def _seed_attached_ids(existing: dict) -> list[str]:
-    """Attached consumer ids; the legacy singular field when the list is empty."""
     attached_ids = [
         str(cid).strip()
         for cid in (existing.get("attached_consumer_ids") or [])
@@ -163,7 +154,6 @@ def _seed_attached_ids(existing: dict) -> list[str]:
 
 
 def _battery_seed_from_existing(existing: dict) -> dict:
-    """Widget seed values of a stored battery entry."""
     from house_config.entity_resolution import split_battery_max_power_kw
 
     max_charge, max_discharge = split_battery_max_power_kw(existing)
@@ -198,7 +188,6 @@ def _battery_seed_from_existing(existing: dict) -> dict:
 
 
 def _battery_seed_defaults() -> dict:
-    """Widget seed values of a new battery."""
     return {
         "label": allocate_unique_label("5 kWh Speicher", list_batteries()),
         "capacity": 5.0,
@@ -225,7 +214,7 @@ def _battery_seed_defaults() -> dict:
     }
 
 
-# (widget key suffix, seed value key) for values written 1:1 into the session.
+# (widget key suffix, seed value key)
 _BATTERY_DIRECT_WIDGETS = (
     ("planning_battery_capacity", "capacity"),
     ("planning_battery_charge_power", "max_charge"),
@@ -251,7 +240,6 @@ _REGULATES_LABELS = {
 
 def _seed_battery_label_state(session_scope: str, existing: dict, label: str) -> None:
     st.session_state[_scoped_key(session_scope, "planning_battery_label")] = label
-    # Seed Bezeichnung for deferred id lock (new / unlocked entities).
     if session_scope == "__new__" or (existing and not is_id_locked(existing)):
         if existing:
             seed = str(existing.get(ID_PROVISIONAL_LABEL_KEY) or label).strip()
@@ -294,9 +282,6 @@ def _seed_battery_widget_state(session_scope: str, existing: dict) -> None:
     )
 
 
-# Widgets the form shows only for some type / backing / wear choices. Streamlit drops a
-# widget's key in the run it is not rendered; without a copy it came back at its
-# min_value and auto-persist saved that at once.
 _HIDEABLE_WIDGET_SUFFIXES = (
     "planning_battery_backing",
     "planning_battery_role",
@@ -310,7 +295,6 @@ _HIDEABLE_WIDGET_SUFFIXES = (
 
 
 def _kept_key(session_scope: str, suffix: str) -> str:
-    # Under the scope prefix, so a reseed clears the copies with the widget keys.
     return _scoped_key(session_scope, f"_kept_{suffix}")
 
 
@@ -332,7 +316,6 @@ def remember_battery_widgets(session_scope: str) -> None:
 
 
 def _battery_widget_state_missing(session_scope: str) -> bool:
-    """True when sync metadata exists but scoped widget keys were dropped (e.g. page navigation)."""
     return _scoped_key(session_scope, "planning_battery_label") not in st.session_state
 
 
@@ -340,7 +323,6 @@ NEW_BATTERY_DRAFT_KEY = "planning_battery::__new__"
 
 
 def _sync_battery_session(session_scope: str, existing: dict, *, file_stamp: str) -> bool:
-    """Reseed the widgets from ``existing`` when needed; True when this run reseeded."""
     from ui.auto_persist import forget_new_draft_baseline
 
     scope_changed = st.session_state.get(_SESSION_SYNC_KEY) != session_scope

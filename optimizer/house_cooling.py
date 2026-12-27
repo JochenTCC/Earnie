@@ -1,11 +1,4 @@
-"""Electricity of the house's air conditioning (cooling side of the house RC year model).
-
-The cooling load is a fixed household load next to the heating: it is never part of the heat
-source's daily input (``daily_electric_kwh`` feeds heat, fuel and the MILP heating target), it
-is not planned flexibly (Live control is a backlog follow-up) and it is taken out of the
-Grundlast like any other modeled consumer. Its hours come from the same house RC run as the
-heating (``house_year_for_params`` with ``cooling``), so window and internal gains drive it.
-"""
+"""Electricity of the house's air conditioning (cooling side of the house RC year model)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -15,7 +8,6 @@ from house_config.house_thermal import HEATING_ENABLED_KEY
 
 
 def _thermal_of(consumer: dict) -> dict:
-    """Nested ``thermal`` of a normalized consumer, or the flat Hauskonfigurator preview row."""
     return consumer.get("thermal") or consumer
 
 
@@ -40,10 +32,7 @@ def cooling_year_hourly_kw(
     collector,
     house_heat_loss_kw_per_k: float | None = None,
 ) -> list[float]:
-    """Hourly cooling electricity (kW) for the weather of ``bundle``.
-
-    ``house_heat_loss_kw_per_k`` pins H (calibrated on the reference year) for other years.
-    """
+    """Hourly cooling electricity (kW) for the weather of ``bundle``."""
     from data.heating_need import house_year_for_params
     from optimizer.house_gains import thermal_climate_kwargs
 
@@ -55,7 +44,6 @@ def cooling_year_hourly_kw(
 
 
 def _reference_year_hourly_kw(consumer: dict, profile: dict) -> list[float]:
-    """Cooling kW over the reference archive year (the modeled profile year)."""
     import config as _cfg
 
     if getattr(_cfg, "CONFIG", None) is None:
@@ -86,7 +74,7 @@ def cooling_kw_for_slots(
     *,
     climate=None,
 ) -> list[float]:
-    """Cooling kW per slot: the slot's own weather with ``climate``, else the reference year."""
+    """Cooling kW per slot."""
     consumer = cooling_consumer(profile)
     if consumer is None:
         return [0.0] * len(slot_datetimes)

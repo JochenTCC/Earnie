@@ -1,4 +1,3 @@
-# tests/test_open_meteo_solar_archive.py
 """Tests für Open-Meteo Solar Archive PV in cons_data-Synthese."""
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ from opendata import ApiUnreachableError
 
 
 def test_irradiance_wm2_to_pv_kw_scales_with_kwp():
-    # −5 °C air is 25 °C cell (STC) and no DC loss: kW = GTI / 1000 × kWp.
     stc = {"air_temperature_c": -5.0, "dc_loss_fraction": 0.0}
     assert archive.irradiance_wm2_to_pv_kw(500.0, 10.0, **stc) == pytest.approx(5.0)
     assert archive.irradiance_wm2_to_pv_kw(None, 10.0, **stc) == 0.0
@@ -34,7 +32,6 @@ def test_last_full_archive_year():
 def test_climate_bundle_pv_and_thermal_at_slot():
     surface = archive.TiltedSurface(tilt_deg=20.0, azimuth_deg=0.0)
     index = pd.DatetimeIndex([datetime(2024, 7, 13, 13, 0)])
-    # GTI is the mean of the preceding hour: slot 13:00 reads the 14:00 stamp.
     bundle = archive.OpenMeteoClimateBundle(
         temperature_c=pd.Series([22.0], index=index),
         tilted_wm2={surface: pd.Series([500.0], index=pd.DatetimeIndex([datetime(2024, 7, 13, 14, 0)]))},
@@ -87,7 +84,6 @@ def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
     dates, temps = bundle.daily_mean_temperatures()
     assert dates == [date(2024, 7, 13)]
     assert temps[0] == pytest.approx(21.0)
-    # 800 W/m² stamped 13:00 local (11:00 UTC) is the mean of 12:00-13:00: slot 12:00.
     slot = datetime(2024, 7, 13, 12, 0)
     factor = archive.pv_temperature_factor(bundle._temperature_c_at(slot))
     assert bundle.pv_kw_at(surface, 10.0, slot, dc_loss_fraction=0.0) == pytest.approx(
@@ -99,15 +95,15 @@ def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
 
 
 def test_archive_payload_is_requested_in_utc_and_converted_per_date():
-    """One fixed offset per response is wrong: summer is UTC+2, winter UTC+1, DST days differ."""
+    """UTC archive stamps become local time per date, across DST changes."""
     payload = {
         "hourly": {
             "time": [
-                "2025-01-15T07:00",  # CET   -> 08:00
-                "2025-07-15T07:00",  # CEST  -> 09:00
-                "2025-10-26T00:00",  # CEST  -> 02:00 (first)
-                "2025-10-26T01:00",  # CET   -> 02:00 (repeated hour, averaged)
-                "2025-10-26T02:00",  # CET   -> 03:00
+                "2025-01-15T07:00",
+                "2025-07-15T07:00",
+                "2025-10-26T00:00",
+                "2025-10-26T01:00",
+                "2025-10-26T02:00",
             ],
             "temperature_2m": [1.0, 2.0, 10.0, 20.0, 3.0],
         }
@@ -152,7 +148,6 @@ def test_fetch_chunk_requests_utc_and_one_day_earlier(monkeypatch):
     assert seen["timezone"] == "UTC"
     assert seen["start_date"] == "2025-06-30"
     assert seen["end_date"] == "2025-07-01"
-    # 23:00 UTC = 01:00 local on 07-01 stays, nothing before 07-01 00:00 local survives
     series = payload[archive.HOURLY_TEMP_VAR]
     assert list(series.index) == [pd.Timestamp("2025-07-01 01:00"), pd.Timestamp("2025-07-01 02:00")]
 
@@ -163,7 +158,6 @@ def test_build_open_meteo_climate_bundle_raises_on_api_error(monkeypatch):
 
     monkeypatch.setattr(requests, "get", _fake_get)
     monkeypatch.setattr("opendata.http.time.sleep", lambda *_args, **_kwargs: None)
-    # A connection error is not retried (opendata, Earnie-TarEd P6 D3).
     with pytest.raises(ApiUnreachableError, match="nicht erreichbar"):
         archive.build_open_meteo_climate_bundle(
             date(2024, 7, 13),
@@ -322,7 +316,6 @@ def test_open_meteo_mem_cache_invalidates_on_mtime(monkeypatch, tmp_path):
         **kwargs,
     )
     assert read_count["n"] == 0
-    # Bump mtime without changing content so mem-cache must re-read.
     new_mtime = path.stat().st_mtime + 2.0
     import os
 
@@ -399,7 +392,6 @@ def test_last_full_archive_year_follows_the_pinned_climate_year(monkeypatch):
     natural = archive.last_full_archive_year()
     monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", str(natural - 1))
     assert archive.last_full_archive_year() == natural - 1
-    # An explicit reference wins over the pin.
     assert archive.last_full_archive_year(reference=date(2026, 7, 13)) == 2025
 
 
@@ -421,9 +413,7 @@ def test_ev_reference_year_follows_the_pinned_climate_year(monkeypatch):
 
 
 def test_archive_and_forecast_read_the_same_gti_stamp_per_slot(monkeypatch):
-    """Regression (review 2026-11-28 data 1): Open-Meteo GTI is the mean of the preceding
-    hour. The forecast path gives slot h the value stamped h+1; the archive read stamp h,
-    so backtest/SE PV was one hour late against Live."""
+    """Archive and forecast read the same GTI stamp per slot."""
     from data import outdoor_forecast
     from data import pv_forecast as pf
 
@@ -449,17 +439,12 @@ def test_archive_and_forecast_read_the_same_gti_stamp_per_slot(monkeypatch):
     archived = [bundle.pv_kw_at(surface, 10.0, slot, dc_loss_fraction=0.1) for slot in slots]
 
     assert archived == pytest.approx(forecast)
-    # slot 12:00 = mean 12:00-13:00 = value stamped 13:00 (index 8 -> 800 W/m² -> 8 kW STC),
-    # with 20 °C air and 10 % DC loss (SUSI P3b)
     assert archived[slots.index(datetime(2024, 7, 13, 12, 0))] == pytest.approx(
         round(8.0 * archive.pv_temperature_factor(20.0) * 0.9, 3)
     )
 
 
 class _SlowArchive:
-    """Fake Open-Meteo archive: full UTC payload of the requested days, each request costs
-    ``latency_s`` on a fake clock that the fetch budget of ``opendata.http`` reads."""
-
     def __init__(self, latency_s: float) -> None:
         self.latency_s = latency_s
         self.now = 0.0
@@ -476,7 +461,6 @@ class _SlowArchive:
         stamps = pd.date_range(f"{first}T00:00", f"{last}T23:00", freq="h")
         hourly = {"time": [stamp.strftime("%Y-%m-%dT%H:%M") for stamp in stamps]}
         for name in params["hourly"].split(","):
-            # Value encodes the UTC hour: a wrong slice or a shift shows up in the bundle.
             hourly[name] = [float(stamp.dayofyear * 24 + stamp.hour) for stamp in stamps]
         payload = {"hourly": hourly}
 
@@ -504,7 +488,7 @@ def _install_slow_archive(monkeypatch, latency_s: float) -> _SlowArchive:
     return fake
 
 
-# Collector plus four window directions: the heating system of the house configurator.
+# collector, then four window directions
 _HEATING_SURFACES = [archive.TiltedSurface(tilt_deg=45.0, azimuth_deg=0.0)] + [
     archive.TiltedSurface(tilt_deg=90.0, azimuth_deg=azimuth) for azimuth in (-90.0, 0.0, 90.0, 180.0)
 ]
@@ -514,9 +498,7 @@ _HEATING_SURFACES = [archive.TiltedSurface(tilt_deg=45.0, azimuth_deg=0.0)] + [
 def test_year_bundle_of_a_heating_system_fits_the_configurator_budget(
     monkeypatch, tmp_path, with_horizon
 ):
-    """Streamlit Cloud, rc.1: 72 sequential month requests ran past the 30 s budget of the
-    house configurator, so a heating system could not be created. One request per series
-    and year fits easily (0.45 s per request as measured from Austria)."""
+    """A year bundle needs one request per series and fits the 30 s fetch budget."""
     from data.solar_horizon import HorizonProfile
 
     archive.clear_open_meteo_bundle_mem_cache()
@@ -533,17 +515,15 @@ def test_year_bundle_of_a_heating_system_fits_the_configurator_budget(
             horizon=horizon,
         )
     assert len(fake.requests) == 1 + len(_HEATING_SURFACES)
-    # Every local hour of the year is there exactly once (2024: leap year, one DST hour missing).
     temperature = bundle.temperature_c
     assert temperature.index.min() == pd.Timestamp("2024-01-01 00:00")
     assert temperature.index.max() == pd.Timestamp("2024-12-31 23:00")
     assert len(temperature) == 366 * 24 - 1
-    # 1 Jan 00:00 local is 31 Dec 23:00 UTC (day 366 of 2023 is absent: 2023 has 365 days).
     assert temperature.iloc[0] == pytest.approx(365 * 24 + 23)
 
 
 def test_raw_cache_keeps_one_entry_per_month_with_the_month_request_days(monkeypatch):
-    """The horizon cache keys stay per month: entries match what a month request returns."""
+    """The raw cache has one entry per month, with the days of a month request."""
     fake = _install_slow_archive(monkeypatch, latency_s=0.0)
     payloads = archive._fetch_raw_payloads(
         date(2024, 11, 15),
@@ -552,7 +532,6 @@ def test_raw_cache_keeps_one_entry_per_month_with_the_month_request_days(monkeyp
         lon=15.44,
         surfaces=_HEATING_SURFACES[:1],
     )
-    # Temperature and one surface, each split at the year boundary.
     assert len(fake.requests) == 4
     keys = [
         (first, stop)

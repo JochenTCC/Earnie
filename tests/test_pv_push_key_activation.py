@@ -1,9 +1,4 @@
-"""Per-PV-system push key ``pv.{id}.sens_pv_production_active`` stays activated.
-
-Bug 2026-11-29: the optional signal toggle writes the key with an empty value (Loxone /
-HA push-only activation), but saving a PV system and both dm4 migration steps stripped
-empty ``pv.*`` keys again, so the pushed per-plane values were never read.
-"""
+"""Per-PV-system push key ``pv.{id}.sens_pv_production_active`` stays activated."""
 from __future__ import annotations
 
 from ehal.inverter_fields import inv_field
@@ -98,5 +93,4 @@ def test_activated_push_key_is_read_live():
     components = activate_required_in_components(_components({PV_WEST: ""}), backend="loxone")
     pushed = {INV_PV: 1343.0, PV_WEST: 1343.0, PV_EAST: 0.0}
     scoped = collect_scoped_pv_live_from_bindings(components, read_value=pushed.get)
-    # roof_east has no activation key → not read, even though a value is pushed.
     assert scoped == {INV_PV: 1343.0, PV_WEST: 1343.0}

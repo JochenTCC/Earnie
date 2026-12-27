@@ -1,4 +1,4 @@
-"""Tests for Shadow Mode S1 Prod feed recorder (2.6.o)."""
+"""Shadow Mode Prod feed recorder."""
 from __future__ import annotations
 
 import json
@@ -27,7 +27,6 @@ def _reset_shadow(tmp_path, monkeypatch):
 
 
 def _enable_feed(tmp_path, monkeypatch, *, retention_days: int = 14) -> Path:
-    # Prod recorder must not see Shadow env (other tests set EARNIE_SHADOW=1).
     monkeypatch.delenv("EARNIE_SHADOW", raising=False)
     config_path, scenarios_path = write_minimal_config_tree(
         tmp_path,
@@ -154,11 +153,10 @@ def test_recorder_exception_swallowed(tmp_path, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(shadow_feed, "_append_jsonl_unlocked", boom)
-    record_transport("loxone:io:Y", ok=True, payload="1")  # must not raise
+    record_transport("loxone:io:Y", ok=True, payload="1")
 
 
 def _patch_ha_superset(monkeypatch, *, adapter, entities: dict[str, str]) -> None:
-    """Route superset to HA without stubbing ``config.get`` (breaks other keys)."""
     import integrations.ehal_live as ehal_live
     import runtime_store.shadow.superset as superset_mod
 
@@ -176,7 +174,7 @@ def _patch_ha_superset(monkeypatch, *, adapter, entities: dict[str, str]) -> Non
 
 
 def test_superset_ha_is_noop(tmp_path, monkeypatch):
-    """HA shadow superset is a no-op (Binding P5e push-only; no REST pull)."""
+    """The HA shadow superset is a no-op."""
     _enable_feed(tmp_path, monkeypatch)
     adapter = MagicMock()
     adapter.read_state = MagicMock(return_value={"state": "100", "attributes": {}})
@@ -193,7 +191,7 @@ def test_superset_ha_is_noop(tmp_path, monkeypatch):
 
 
 def test_superset_loxone_is_noop(tmp_path, monkeypatch):
-    """Loxone shadow superset is a no-op (VO push only; no Merker HTTP)."""
+    """The Loxone shadow superset is a no-op."""
     _enable_feed(tmp_path, monkeypatch)
     monkeypatch.setattr(config.CONFIG, "EHAL_BACKEND", "loxone", raising=False)
     monkeypatch.setattr(config.CONFIG, "SHADOW_FEED_ENABLED", True, raising=False)
@@ -222,7 +220,6 @@ def test_flush_after_cycle_exports_inbox(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
     inbox.reset_memory_for_tests()
     inbox.record_push("heartbeat_smarthome", "1", "10.0.0.1")
-    # Drop in-memory feed map; cycle flush must re-export from the VO inbox.
     shadow_feed.reset_for_tests()
     assert shadow_feed.is_feed_recording_enabled()
     shadow_feed.flush_after_cycle()

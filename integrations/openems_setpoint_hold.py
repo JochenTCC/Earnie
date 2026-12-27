@@ -1,10 +1,4 @@
-"""Setpoints the OpenEMS REST controller has to get again before they lapse.
-
-``Controller.Api.Rest.ReadWrite`` drops a written value after its ``apiTimeout`` (60 s by
-default). Earnie writes once per cycle (15 min), so without a repeat the plant followed the
-plan only in the first minute. The signal thread repeats the held values; when Earnie stops,
-the repeat stops too and OpenEMS falls back to its own control.
-"""
+"""Setpoints that have to be sent again to the OpenEMS REST controller before they lapse."""
 from __future__ import annotations
 
 import logging
@@ -15,8 +9,6 @@ from typing import Callable
 
 logger = logging.getLogger(__name__)
 
-# One cycle (15 min) plus room for a late plan. A cycle that hangs or keeps failing must not
-# hold an old plan for longer: the values then lapse as if Earnie had stopped.
 MAX_HOLD_SEC = 20 * 60.0
 
 Target = tuple[str, str]
@@ -27,7 +19,6 @@ class SetpointHold:
     """Last successfully written value per (component, channel)."""
 
     clock: Callable[[], float] = time.monotonic
-    # Held for a whole write or repeat: a repeat never sends a value the cycle just replaced.
     lock: threading.RLock = field(default_factory=threading.RLock)
     _values: dict[Target, tuple[float, float]] = field(default_factory=dict)
     _written: dict[Target, int] = field(default_factory=dict)

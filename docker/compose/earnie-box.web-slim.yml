@@ -1,6 +1,6 @@
 # Earnie-Box – Zusatz NUR für Tests: Image ohne Streamlit, Altair, Plotly und pyarrow.
 #
-# Als dritte Datei nach earnie-box.web-ui.yml (docs/dev/web-ui-pi-test.md):
+# Als dritte Datei nach earnie-box.web-ui.yml (internal doc web-ui-pi-test):
 #   docker compose --project-directory . -f docker/compose/earnie-box.yml \
 #     -f docker/compose/earnie-box.web-ui.yml -f docker/compose/earnie-box.web-slim.yml up -d --build
 #

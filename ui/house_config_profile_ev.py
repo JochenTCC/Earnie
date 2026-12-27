@@ -92,22 +92,16 @@ _PASSTHROUGH_CONSUMER_KEYS = (
 )
 
 
-# Car defaults of a new EV (1 phase, 6–16 A ≈ 1.4–3.7 kW at 230 V).
+# New EV: 1 phase, 6–16 A ≈ 1.4–3.7 kW at 230 V.
 DEFAULT_EV_PHASES = 1
 DEFAULT_EV_MIN_CURRENT_A = 6.0
 DEFAULT_EV_MAX_CURRENT_A = 16.0
-# Voltage of a wallbox the EV form creates (editable on the Wallboxen tab) and of the
-# MILP suggestion while no wallbox is chosen.
+# [V]
 NEW_WALLBOX_VOLTAGE_V = 230.0
 
 
 def ev_preview_view(item: dict) -> dict:
-    """The form's EV as the loader resolves it: pair power and limits (a copy).
-
-    The form stores no ``nominal_power_kw`` on an EV; the charts and the Grundlast preview
-    model its charging from the pair power like planning does. Without a usable wallbox
-    the power is unknown: ``ValueError`` instead of a silent 0 kW.
-    """
+    """Copy of the form's EV with pair power and limits resolved; ``ValueError`` without a usable wallbox."""
     import copy
 
     from house_config.wallboxes import resolve_ev_pair
@@ -168,7 +162,6 @@ def _default_ev_consumer() -> dict:
 def _seed_ev_defaults_on_type_switch(
     consumer: dict, index: int, *, session_scope: str
 ) -> dict:
-    """On Typ → EV, seed widget keys with EV defaults (keep label/id)."""
     type_key = _scoped_key(session_scope, f"hc_type_{index}")
     selected = st.session_state.get(type_key, consumer.get("type", "generic"))
     if str(selected) != "ev" or str(consumer.get("type", "generic")) == "ev":
@@ -223,7 +216,6 @@ def _wallbox_select_key(index: int, session_scope: str) -> str:
 
 
 def _create_wallbox_for_ev(car: dict, *, select_key: str) -> None:
-    """Button: a new wallbox with the car's limits at 230 V, chosen for this EV."""
     from ui.house_config_wallbox_io import upsert_wallbox
 
     label = f"Wallbox {str(car.get('label') or 'E-Auto').strip()}"
@@ -245,14 +237,11 @@ def _create_wallbox_for_ev(car: dict, *, select_key: str) -> None:
 
 
 def _render_fixed_wallbox_select(consumer: dict, wallboxes: dict, key: str) -> str:
-    """Wallbox selectbox of a fixed EV; empty while no valid wallbox is picked."""
     ids = list(wallboxes)
     current = assigned_wallbox_id(consumer)
     if key not in st.session_state and current in ids:
         st.session_state[key] = current
     if st.session_state.get(key) is None:
-        # No valid stored wallbox (unknown id, new EV, switch from dynamic): the user
-        # picks one; no silent first wallbox.
         gone = f"Die gespeicherte Wallbox `{current}` gibt es nicht mehr. " if current else ""
         st.warning(
             f"{gone}Wallbox wählen — bis dahin wird das Hausprofil nicht gespeichert."
@@ -270,7 +259,6 @@ def _render_fixed_wallbox_select(consumer: dict, wallboxes: dict, key: str) -> s
 
 
 def _render_wallbox_choice(consumer: dict, car: dict, index: int, *, session_scope: str) -> str:
-    """Fixed wallbox of the EV (D3); empty when none exists yet."""
     from ui.house_config_wallbox_io import wallboxes_map
 
     wallboxes = wallboxes_map()
@@ -315,7 +303,6 @@ def _render_assignment_mode(consumer: dict, index: int, *, session_scope: str) -
 
 
 def _render_dynamic_wallboxes(consumer: dict, index: int, *, session_scope: str) -> list[str]:
-    """Wallboxes a dynamic EV may use (multi-EV M3)."""
     from ui.house_config_wallbox_io import wallboxes_map
 
     wallboxes = wallboxes_map()
@@ -376,7 +363,6 @@ def _render_pair_caption(item: dict) -> None:
 
 
 def _render_ev_power_fields(consumer: dict, index: int, *, session_scope: str) -> dict:
-    """Car limits as current and the fixed wallbox (data model 6, D2 / D3)."""
     phases = int(
         labeled_number_input(
             "Phasen des Autos",
@@ -414,8 +400,6 @@ def _render_ev_power_fields(consumer: dict, index: int, *, session_scope: str) -
     mode = _render_assignment_mode(consumer, index, session_scope=session_scope)
     if mode == ASSIGNMENT_DYNAMIC:
         wallbox_ids = _render_dynamic_wallboxes(consumer, index, session_scope=session_scope)
-        # Sent even when empty: the save then fails loudly ("mindestens eine Wallbox")
-        # instead of the legacy default "fixed to wallbox <EV id>".
         item[WALLBOX_ASSIGNMENT_KEY] = {
             "mode": ASSIGNMENT_DYNAMIC,
             "wallbox_ids": wallbox_ids,
@@ -427,7 +411,6 @@ def _render_ev_power_fields(consumer: dict, index: int, *, session_scope: str) -
             _render_pair_caption({**item, "label": consumer.get("label")})
     item.update(
         {
-            # Rendered under „Erweitert“ in ``_render_ev_fields``; the slot keeps the key order.
             "min_on_quarterhours": None,
             "battery_capacity_kwh": labeled_number_input(
                 "Akkukapazität (kWh)",

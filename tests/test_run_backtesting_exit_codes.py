@@ -44,7 +44,6 @@ def test_an_abort_in_main_exits_2_with_its_message() -> None:
 
 
 def test_a_config_that_does_not_load_exits_2(tmp_path) -> None:
-    # Same exit as a pending migration or an invalid pack: load_config_or_exit at import time.
     (tmp_path / "config.json").write_text("{ not json", encoding="utf-8")
     env = dict(os.environ)
     env["EARNIE_CONFIG_PATH"] = str(tmp_path / "config.json")

@@ -1,4 +1,4 @@
-"""Web UI served by the daemon, without Streamlit (``docs/dev/web-ui.md``).
+"""Web UI served by the daemon, without Streamlit (``internal doc web-ui``).
 
 Off by default; ``EARNIE_WEB_UI_PORT`` switches it on (``scripts/run_web.py`` sets it). The browser draws the charts, the daemon
 only sends their data, so neither Streamlit nor Plotly is loaded here.
@@ -110,7 +110,7 @@ def plotly_js_path() -> Path:
 def _return_free_memory() -> None:
     """Give freed heap back to the system (glibc keeps it otherwise).
 
-    Measured (``docs/dev/web-ui-poc.md``): without it the daemon jumps from 133 to 187 MB
+    Measured (``internal doc web-ui-poc``): without it the daemon jumps from 133 to 187 MB
     while someone pages through the history, with it it stays at 125 MB.
     """
     if platform.libc_ver()[0] == "glibc":

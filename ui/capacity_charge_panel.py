@@ -1,17 +1,4 @@
-"""Monitor block "Leistungspreis" (max-power tariff P6b): month peak, cap, amount, plan warning.
-
-Shown only when the Live scenario has an import cap or the grid area has a capacity charge in the
-current month. The month is the planning timezone's, as the peak store keeps it and the grid
-operator bills. A month without a stored
-peak is unknown, never 0. The warning comes from ``runtime/import_cap_report.json``, which the
-optimizer service writes each cycle (P6a, ``optimizer.import_cap_report``).
-
-Observe mode (P6d-2, decision O4): the figures stay the real ones; a second row compares the
-measured and the hypothetical month peak over the same observed quarter hours
-(``capacity_peaks_observe_measured.json``, ``capacity_peaks_observe.json``), with the estimated
-saving on the charge and the extra energy cost of the latest plan with the cap, and the details
-list the quarter hours where that plan would have acted differently.
-"""
+"""Monitor block "Leistungspreis": month peak, cap, amount and plan warning of the capacity charge."""
 from __future__ import annotations
 
 from collections import Counter
@@ -64,10 +51,9 @@ class CapacityPanel:
     planning_limit_kw: float | None
     plan_report: dict[str, Any] | None
     measured: tuple[dict[str, Any], ...]
-    # Observe mode (P6d): ``mode`` of the Live scenario, ``None`` without a cap.
+    # None without a cap
     mode: str | None = None
     observe_peak: MonthPeak | None = None
-    # Measured peak over the same quarter hours as ``observe_peak``; the saving compares the two.
     observe_baseline_peak: MonthPeak | None = None
     saving_gross_eur: float | None = None
     interventions: tuple[dict[str, Any], ...] = ()
@@ -78,8 +64,6 @@ class CapacityPanel:
 
 
 class _ChargeAmounts(NamedTuple):
-    """Gross amounts and the planning limit of the month; all ``None`` without a charge."""
-
     billed_kw: float | None = None
     gross_eur: float | None = None
     minimum_gross_eur: float | None = None
@@ -89,7 +73,6 @@ class _ChargeAmounts(NamedTuple):
 
 
 def _capacity_pricing(params: dict | None, first_day: date) -> tuple[Any, Any, Any]:
-    """``(ref, fee, charge)``: Earnie-TarEd reference, grid fee and the month's capacity charge."""
     from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee
     from house_config.tared_tariffs import capacity_charge_for_month
 
@@ -107,7 +90,6 @@ def _read_month_peaks(
     read_observe_peak: Callable[[str], MonthPeak | None] | None,
     read_observe_baseline: Callable[[str], MonthPeak | None] | None,
 ) -> tuple[MonthPeak | None, MonthPeak | None, MonthPeak | None]:
-    """``(peak, observe_peak, baseline)``; the observe peaks only in observe mode."""
     if charge is None:
         return None, None, None
     peak = read_peak(month)
@@ -131,7 +113,7 @@ def _charge_amounts(
 
     if charge is None:
         return _ChargeAmounts()
-    assert isinstance(ref, dict)  # a charge needs a grid area, which needs the reference
+    assert isinstance(ref, dict)
     factor = 1.0 + float(tariff(ref, IMPORT).vat_percent) / 100.0
     billed_kw = gross = minimum = next_kw = limit = saving = None
     if peak is None:
@@ -144,13 +126,11 @@ def _charge_amounts(
             - capacity_charge_net_eur(charge, billed_kw)
         ) * factor
     if observe_peak is not None and baseline is not None:
-        # Both peaks cover the same observed quarter hours, so the saving is one period's.
         saving = (
             capacity_charge_net_eur(charge, float(baseline.peak_kw))
             - capacity_charge_net_eur(charge, float(observe_peak.peak_kw))
         ) * factor
     if cap is not None:
-        # The plan's ratchet: in observe mode the shadow plan runs on the hypothetical peak.
         ratchet = observe_peak if observe else peak
         peak_kw = float(ratchet.peak_kw) if ratchet is not None else 0.0
         limit = max(cap.cap_kw, peak_kw) - cap.margin_kw
@@ -162,7 +142,6 @@ def _measured_events(
 ) -> tuple[dict[str, Any], ...]:
     if cap is None:
         return ()
-    # Events of the other mode (the mode was switched this month) are not this mode's checks.
     return tuple(
         event
         for event in report.get("measured", {}).get(month) or ()
@@ -179,13 +158,7 @@ def build_capacity_panel(
     read_observe_peak: Callable[[str], MonthPeak | None] | None = None,
     read_observe_baseline: Callable[[str], MonthPeak | None] | None = None,
 ) -> CapacityPanel | None:
-    """The block for the resolved Live scenario ``params``; ``None`` when there is nothing to show.
-
-    ``report``: ``import_cap_report_store.load()``. ``read_observe_peak`` and
-    ``read_observe_baseline``: the hypothetical and the measured month peak over the observed
-    quarter hours, both needed in observe mode. Earnie-TarEd errors (gap in the grid area's charges, unreadable
-    files) and a cap without mode are raised, not hidden.
-    """
+    """The block for the Live ``params``; ``None`` when nothing to show; raises on tariff errors or cap without mode."""
     cap = parse_import_cap(params)
     mode = parse_import_cap_mode(params, required=True)
     observe = mode == MODE_OBSERVE
@@ -380,7 +353,6 @@ def _render_figures(panel: CapacityPanel) -> None:
 
 
 def _render_observe_figures(panel: CapacityPanel) -> None:
-    """Second row in observe mode: both peaks of the observed quarter hours and the saving."""
     observed = panel.observe_peak
     baseline = panel.observe_baseline_peak
     report = panel.plan_report or {}
@@ -531,7 +503,6 @@ def _render_report_details(
 def _render_report(panel: CapacityPanel) -> None:
     report = panel.plan_report
     if report is not None and (report.get("mode") == MODE_OBSERVE) != panel.observe:
-        # The mode was just switched; the next cycle writes a report of the new mode.
         report = None
     plan_name = "Der Vergleichsplan mit Grenze" if panel.observe else "Der Plan"
     _render_plan_status(report, plan_name)
@@ -555,7 +526,7 @@ def render_capacity_panel(panel: CapacityPanel) -> None:
 
 
 def load_capacity_panel(now: datetime | None = None) -> CapacityPanel | None:
-    """The block for the current Live configuration; ``None`` during onboarding or without both."""
+    """The block for the current Live configuration; ``None`` during onboarding or without cap and charge."""
     import config
     from runtime_store import import_cap_report_store
     from runtime_store.capacity_peak_store import (

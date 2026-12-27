@@ -1,8 +1,9 @@
-"""AppTest-Smoketests für die Seite Tarife (eingebetteter Earnie-TarEd-Editor, Earnie-TarEd P7)."""
+"""AppTest-Smoketests für die Seite Tarife (eingebetteter Earnie-TarEd-Editor)."""
 from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -160,7 +161,6 @@ def test_share_section_is_off_and_opt_in_without_consent():
 
 
 def test_consent_turns_the_transport_on_and_revoking_turns_it_off(monkeypatch):
-    # A closed local port: nothing in this test may reach the real tariff database.
     monkeypatch.setenv("TARED_EXCHANGE_URL", "http://127.0.0.1:9")
     monkeypatch.delenv("TARED_EXCHANGE_OFF", raising=False)
     monkeypatch.delenv("EARNIE_OFFLINE", raising=False)
@@ -171,7 +171,6 @@ def test_consent_turns_the_transport_on_and_revoking_turns_it_off(monkeypatch):
     assert json.loads(_consent_file().read_text(encoding="utf-8"))["consent"] == "on"
     captions = " ".join(c.value for c in at.caption)
     assert "Teilen ist aus:" not in captions
-    # Still opt-in: consent alone selects nothing.
     assert at.checkbox(key=_PREFIX + "share.import.user_offen").value is False
     at.checkbox(key=_PREFIX + "share.import.user_offen").check().run()
     assert not at.button(key=_PREFIX + "share.send").disabled
@@ -197,7 +196,6 @@ def test_tared_off_switch_wins_over_consent(monkeypatch):
 
 
 def _delete_in_overview(at: AppTest, tariff_id: str = "user_offen") -> None:
-    """Delete route of the tariff overview: switch to it, select the row, click delete."""
     at.segmented_control(key=_PREFIX + "view.switch").set_value("overview").run()
     select_table_rows(at, _PREFIX + "ov.import.table.", [f"own:{tariff_id}"])
     button = at.button(key=_PREFIX + "ov.import.delete")
@@ -237,7 +235,7 @@ def test_confirmed_delete_reports_the_scenario_in_the_plausibility_check():
     assert _user_ids() == []
     errors = " ".join(e.value for e in at.error)
     assert "Szenario 'entity_test': unbekannte import_tariff_id 'user_offen'" in errors
-    at.run()  # the check runs once per write, not on every rerun
+    at.run()
     assert not at.error
 
 
@@ -252,3 +250,43 @@ def test_save_runs_the_plausibility_check_once_without_findings():
     assert not at.exception
     assert page_tariffs._CHECK_KEY not in at.session_state
     assert not at.error, [e.value for e in at.error]
+
+
+def _write_monthly_export(cent: float) -> bytes:
+    path = _config_dir() / "user_tariffs.json"
+    today = date.today()
+    rates = [{"year": today.year, "month": today.month, "tariff_cent_kwh": cent}]
+    tariff = {
+        "id": "user_monat", "label": "Monatstarif", "type": "monthly_table", "land": "AT",
+        "supplier_id": "user_me", "monthly_rates": rates, "vat_percent": 0,
+    }  # fmt: skip
+    document = {"tariff_format": 1, "import_tariffs": [], "export_tariffs": [tariff]}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path.read_bytes()
+
+
+def _open_monthly_export(cent: float) -> tuple[AppTest, bytes]:
+    from ui.pages.page_tariffs import REQUEST_KEY
+
+    before = _write_monthly_export(cent)
+    at = AppTest.from_file(str(_SCRIPT), default_timeout=60)
+    at.session_state[REQUEST_KEY] = {"profile_id": None, "open": ("export", "user_monat")}
+    at.run()
+    assert not at.exception
+    return at, before
+
+
+def test_a_monthly_feed_in_rate_of_zero_is_refused_before_saving():
+    """A monthly feed-in rate of 0 shows an error, offers no save and leaves the file unchanged."""
+    at, before = _open_monthly_export(0.0)
+    month = date.today().strftime("%m/%Y")
+    assert any(f"Monatspreis für {month} muss über 0 ct/kWh liegen" in e.value for e in at.error)
+    assert not [b for b in at.button if b.key == _PREFIX + "ui.save"]
+    assert (_config_dir() / "user_tariffs.json").read_bytes() == before
+
+
+def test_a_positive_monthly_feed_in_rate_can_be_saved():
+    at, _before = _open_monthly_export(7.5)
+    assert not at.error
+    at.button(key=_PREFIX + "ui.save").click().run()
+    assert not at.exception and not at.error

@@ -1,10 +1,4 @@
-"""Regression: ready-by and arrival times inside an hour bind to the quarter-hour slot.
-
-``matrix_slot_datetime`` gives the full hour of a slot. The charging window compared that hour
-with ``deadline`` / ``available_from``, so with a ready-by time of 06:30 the slots 06:30 and
-06:45 counted as 06:00 and stayed allowed, and an arrival at 17:30 opened the window at 18:00
-(found 2026-12-20 with the example house of the Cockpit demo).
-"""
+"""Regression: ready-by and arrival times inside an hour bind to the quarter-hour slot."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -26,7 +20,6 @@ def _at(hour: int, minute: int = 0) -> datetime:
 
 
 def _matrix(start: datetime, slots: int, cheap_from: datetime | None = None) -> list[dict]:
-    """Quarter-hour rows at 30 ct, two slots at 10 ct from ``cheap_from``."""
     rows = []
     for index in range(slots):
         slot = start + timedelta(minutes=15 * index)
@@ -85,7 +78,7 @@ def _charging_slots(matrix: list[dict], context: dict, kwh: float) -> list[datet
 
 @pytest.mark.parametrize("minute", [0, 15, 30, 45])
 def test_plan_never_charges_after_the_ready_by_time(minute):
-    """The cheapest half hour starts at the deadline: it is too late for the car."""
+    """The plan never charges after the ready-by time, even when later slots are cheaper."""
     deadline = _at(6, minute)
     charging = _charging_slots(
         _matrix(_DAY, 40, cheap_from=deadline), {"active": True, "deadline": deadline}, 3.5
@@ -126,7 +119,7 @@ def test_window_opens_at_arrival_and_closes_at_ready_by(minute):
 
 @pytest.mark.parametrize("minute", [15, 30, 45])
 def test_urgent_slots_run_from_latest_start_to_ready_by(minute):
-    """3.2 kWh at 3.5 kW need 57.6 min with the 5 % margin: the last three whole slots."""
+    """The urgent slots are the last whole quarter-hours before the ready-by time."""
     deadline = _at(6, minute)
     matrix = _matrix(_at(4), 16)
     pre, urgent = cc.split_eligible_by_urgent_deadline(
@@ -138,7 +131,7 @@ def test_urgent_slots_run_from_latest_start_to_ready_by(minute):
 
 
 def test_immediate_charging_window_counts_from_the_running_quarter_hour():
-    """1.6 kWh at 3.5 kW (28.8 min with margin) from 06:45: not only the one slot left in the hour."""
+    """The immediate charging slots count from the running quarter-hour up to the deadline."""
     matrix = _matrix(_at(6, 45), 8)
     kwargs = {"horizon": 8, "urgent_min_kwh": 1.6, "max_kw": _MAX_KW}
     assert cc.asap_indices_for_urgent_min(matrix, **kwargs) == [0, 1]
@@ -147,7 +140,7 @@ def test_immediate_charging_window_counts_from_the_running_quarter_hour():
 
 
 def test_preset_starts_when_the_latest_start_is_reached_inside_the_hour():
-    """1.5 kWh need 27 min with the margin: ready by 07:30 means the latest start is 07:03."""
+    """The preset forces charging once the latest start inside the hour is reached."""
     context = {"active": True, "deadline": _at(7, 30)}
 
     def must_charge(start: datetime) -> bool:
@@ -164,14 +157,14 @@ def test_preset_starts_when_the_latest_start_is_reached_inside_the_hour():
     [(_at(6, 30), _at(6, 30)), (_at(6, 45), _at(6, 30)), (_at(6, 15), _at(6))],
 )
 def test_preset_stops_at_the_ready_by_time(start, deadline):
-    """A small rest must not go on charging once the ready-by time has passed."""
+    """The preset does not force charging once the ready-by time has passed."""
     context = {"active": True, "plugged_in": True, "deadline": deadline}
     matrix = _matrix(start, 12)
     assert _preset_must_charge_now(matrix, _ev(), 0.5, list(range(12)), context) is False
 
 
 def test_passed_clock_time_means_the_next_day(monkeypatch):
-    """Live at 06:45: a ready-by clock time of 06:30 is tomorrow's, not 15 minutes ago."""
+    """A ready-by clock time already passed means the next day."""
     monkeypatch.setattr(cc, "_loxone_ready_raw", lambda _consumer: "Heute, 06:30")
     consumer = {
         **_ev(weekday={"ready_by_hour": 8, "daily_rest_soc": 40.0}),
@@ -187,7 +180,7 @@ def test_diagnostic_labels_name_the_quarter_hour():
 
 
 def test_slot_start_keeps_the_minute_and_the_plan_hour_stays_full():
-    """Thermal plans count from the full hour of slot 0: ``matrix_slot_datetime`` must keep it."""
+    """``matrix_slot_start`` keeps the minute, ``matrix_slot_datetime`` gives the full hour."""
     matrix = _matrix(_at(6, 45), 1)
     assert matrix_slot_start(matrix, 0) == _at(6, 45)
     assert cc.matrix_slot_datetime(matrix, 0) == _at(6)

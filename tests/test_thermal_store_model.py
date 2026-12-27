@@ -1,4 +1,4 @@
-"""HeatControl P4: one store level inside the MILP for Live and the SE (design § 8.6)."""
+"""One store level inside the MILP for Live and the SE."""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -12,11 +12,10 @@ from optimizer.thermal_live_store import LiveStorePlan
 from optimizer.thermal_model import ThermalBand
 from optimizer.thermal_store_model import StoreLevelModel, add_store_level
 
-# --- the module on a toy problem ------------------------------------------------------
+# --- the module on a toy problem
 
 
 def _toy(prices: list[float], store: StoreLevelModel, max_heat_kwh: float = 10.0):
-    """Buy heat per slot at ``prices`` (efficiency 1), keep the store in its band."""
     prob = pulp.LpProblem("toy", pulp.LpMinimize)
     heat = [pulp.LpVariable(f"heat_{t}", 0.0, max_heat_kwh) for t in range(len(prices))]
     prob += pulp.lpSum(p * h for p, h in zip(prices, heat))
@@ -43,13 +42,13 @@ def test_the_level_follows_heat_drain_and_leak():
 
 
 def test_losses_shorten_the_look_ahead():
-    """Done criterion of P4: cheap heat far ahead pays only when the store holds it."""
+    """Store losses stop the plan from buying cheap heat far ahead."""
     prices = [10.0] + [30.0] * 47
     drain = [0.0] * 47 + [5.0]
     tight, _ = _toy(prices, _store(48, drain_kwh=drain))
     leaky, _ = _toy(prices, _store(48, drain_kwh=drain, leak_per_slot=0.03))
-    assert tight[0] == pytest.approx(5.0)  # loss-free: buy it all in the cheap slot
-    assert leaky[0] == pytest.approx(0.0)  # 3 %/slot over 47 slots costs more than the spread
+    assert tight[0] == pytest.approx(5.0)
+    assert leaky[0] == pytest.approx(0.0)
     assert sum(leaky[1:]) == pytest.approx(5.0, abs=1e-6)
 
 
@@ -83,14 +82,14 @@ def test_invalid_parameters_fail_loud():
         _store(1, efficiency=0.0)
 
 
-# --- Live MILP ------------------------------------------------------------------------
+# --- Live MILP
 
 _DAY = date(2026, 11, 16)
 _CID = "wp_heating"
 _CHEAP_HOURS = range(2, 6)
 _C = 2.0  # kWh/K
 _BAND = ThermalBand(47.0, 5.0)  # band minimum 42 °C
-_BOOST = 10.0  # charge maximum 57 °C
+_BOOST = 10.0  # [K], charge maximum 57 °C
 _DRAW_KW = 1.0
 _JAZ = 4.0
 _WP_KW = 1.9
@@ -142,7 +141,7 @@ def _plan(start_c: float, hours: int = 24) -> LiveStorePlan:
         used_measured_low=False,
         band=_BAND,
         electric_by_hour=[0.0] * hours,
-        store_temp_c=[44.0] * hours,  # normal operation hovers around 44 °C
+        store_temp_c=[44.0] * hours,
         boost_k=_BOOST,
         capacity_kwh_per_k=_C,
         heat_loss_kw_per_k=0.0,
@@ -155,7 +154,6 @@ def _plan(start_c: float, hours: int = 24) -> LiveStorePlan:
 def _solve_live(
     plan: LiveStorePlan, matrix: list[dict] | None = None, book_slots: int | None = None
 ):
-    """Solve the Live MILP; ``book_slots`` books the heat pump on the first slots only."""
     from house_config.planning_flex_bridge import planning_thermal_to_milp
     from optimizer.cbc_solver import solve_with_strict_fallback
     from optimizer.milp import _add_milp_objective
@@ -199,7 +197,6 @@ def test_live_charges_the_store_in_the_cheap_hours():
     assert run_slots
     assert all(matrix[t]["slot_datetime"].hour in _CHEAP_HOURS for t in run_slots)
     assert levels.slack_kwh() == pytest.approx(0.0, abs=1e-6)
-    # The last slot holds at least the mean level of normal operation (44 °C).
     assert levels.level_kwh(len(matrix) - 1) >= store.terminal_min_kwh - 1e-6
     assert store.terminal_min_kwh == pytest.approx(_C * 2.0)
 
@@ -228,40 +225,39 @@ def test_the_target_is_the_planned_level_at_the_end_of_the_run():
 def test_the_partial_last_hour_uses_the_last_plan_hour_and_beyond_fails_loud():
     from optimizer.thermal_live_store import _slot_hours
 
-    matrix = _matrix(3)[:9]  # 2 h 15 min: the plan has floor(9 × 0.25) = 2 hours
+    matrix = _matrix(3)[:9]
     assert _slot_hours(matrix, 2) == [0] * 4 + [1] * 4 + [1]
-    longer = _matrix(4)[:13]  # 3 h 15 min against a 1-hour plan: hour 3 is beyond the hold
+    longer = _matrix(4)[:13]
     with pytest.raises(ValueError, match="reicht nur 1 h, Matrix-Slot 12 liegt in Stunde 3"):
         _slot_hours(longer, 1)
 
 
 def test_a_matrix_starting_inside_an_hour_holds_the_last_plan_hour():
-    """Live cycle at 22:45 (2026-11-15 NAS): 131 slots span 34 wall-clock hours, plan has 32."""
+    """A matrix starting inside an hour maps slots to plan hours and raises beyond the plan."""
     from optimizer.thermal_live_store import _slot_hours
 
-    matrix = _matrix(40)[3:134]  # 00:45 start, 131 slots, ends 09:15 next day
+    matrix = _matrix(40)[3:134]
     assert len(matrix) == 131
     hours = _slot_hours(matrix, 32)
-    assert hours[:2] == [0, 1]  # 00:45 is plan hour 0, 01:00 plan hour 1
-    assert hours[-1] == 31 and hours.count(31) == 4 + 4 + 2  # 07:xx, 08:xx, 09:00-09:15
+    assert hours[:2] == [0, 1]
+    assert hours[-1] == 31 and hours.count(31) == 4 + 4 + 2
     with pytest.raises(ValueError, match="reicht nur 31 h, Matrix-Slot 129 liegt in Stunde 33"):
         _slot_hours(matrix, 31)
 
 
 def test_live_solves_a_matrix_starting_inside_an_hour():
     plan = _plan(42.5)
-    model, matrix = _solve_live(plan, _matrix(25)[3:99])  # 00:45 start, 96 slots, 24-hour plan
+    model, matrix = _solve_live(plan, _matrix(25)[3:99])
     store, level = model.live_store_levels[_CID]
     assert len(level.levels) == len(matrix)
     assert level.slack_kwh() == pytest.approx(0.0, abs=1e-3)
 
 
-# --- closed loop with the HouseSim controller -----------------------------------------
+# --- closed loop with the HouseSim controller
 
 
 def test_house_sim_follows_the_plan_through_the_target():
-    """The plan drives the controller through the target alone; the store stays in its band
-    and every planned charge ends at its target."""
+    """The HouseSim controller follows the plan's targets, stays in the band and reaches them."""
     plan = _plan(44.0)
     model, matrix = _solve_live(plan)
     _store, levels = model.live_store_levels[_CID]

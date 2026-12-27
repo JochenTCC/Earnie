@@ -1,12 +1,4 @@
-"""Chart 2 as an account view: Streamlit and Plotly (spec ``docs/dev/chart2-account-view.md``).
-
-The money panel shows two balances from 0 € at the window start, the gap between them
-coloured green where the line with Earnie runs on top and red where it runs below, and
-labels without a sign. The panel below
-checks that both sides were costed with the same consumption. The Monitor offers the
-anchor switch; the Scenario Explorer window has no *Jetzt*, so both modes coincide
-there and the switch is not shown.
-"""
+"""Chart 2 as an account view: Streamlit and Plotly. Spec: internal doc ``chart2-account-view``."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -101,7 +93,7 @@ def _series(view: dict, key: str, count: int) -> list[float]:
 
 
 def account_slots(savings_view: dict, *, history_slot_count: int, slot_count: int) -> AccountSlots:
-    """Ledger slots left of *Jetzt*, plan slots right of it (spec § 4)."""
+    """Ledger slots left of *Jetzt*, plan slots right of it; raises without ledger figures for past slots."""
     anchor = max(0, min(int(history_slot_count or 0), slot_count))
     plan_with = _series(savings_view, "hourly_optimized_cost_euro", slot_count)
     plan_without = _series(savings_view, "hourly_matched_baseline_cost_euro", slot_count)
@@ -123,9 +115,6 @@ def account_slots(savings_view: dict, *, history_slot_count: int, slot_count: in
             with_eur[index] = ledger_with[index]
             without_eur[index] = ledger_without[index]
             states[index] = ledger_states[index]
-            # Left of Jetzt both sides have the same energy per SA-day (savings_v 2 re-times flex
-            # within the day only); the ledger keeps no per-slot load of the shadow side, so the
-            # control stays flat here.
             base_kwh[index] = 0.0
             opt_kwh[index] = 0.0
     return AccountSlots(
@@ -159,7 +148,7 @@ def _time_at(times: list[datetime], position: float) -> datetime:
 
 
 def saving_color(euro: float) -> str:
-    """By the shown cents, so 0,00 € is neither green nor red."""
+    """Colour of a saving [€]: saved, lost, or neutral when it shows as 0,00 €."""
     cents = round(euro, 2)
     if cents > 0:
         return COLOR_COST_SAVINGS
@@ -251,11 +240,6 @@ def _gap_label(
 
 
 def _so_far_xanchor(times: list[datetime], view: AccountView) -> str:
-    """Side of *Jetzt* the "Bisher" label runs to: into the wider part of the window.
-
-    Right-anchored early in the window, the label would run left past the plot area over
-    the y-axis title and be cut off.
-    """
     start, end = times[0], times[view.slot_count]
     return "left" if times[view.anchor] < start + (end - start) / 2 else "right"
 
@@ -271,8 +255,6 @@ def _add_gap_labels(
     so_far = f"{so_far_name}: {saving_text(view.saving_so_far_eur)}"
     so_far_xanchor = _so_far_xanchor(times, view)
     if view.mode == ANCHOR_NOW:
-        # The lines meet at Jetzt, so the saving so far has no gap of its own colour to sit on:
-        # the gap at the window start is red when Earnie saved. It stands at Jetzt, above the lines.
         fig.add_annotation(
             x=times[view.anchor], y=1.0, xref="x", yref="paper", yanchor="top",
             xanchor=so_far_xanchor, text=so_far, showarrow=False,
@@ -296,11 +278,6 @@ def _add_ledger_labels(
     *,
     period: bool = False,
 ) -> None:
-    """Closed days keep their ledger result; the open day's SoC correction is its own label.
-
-    A ``period`` of several weeks has no room for a label per day: it marks only the
-    incomplete days and leaves the SoC corrections to the caption under the chart.
-    """
     if not ledger:
         return
     start, end = times[0], times[-1]
@@ -346,7 +323,7 @@ def _add_closed_day_labels(
 
 
 def plan_soc_correction_eur(savings_view: dict, *, anchor: int) -> float | None:
-    """Value of the plan's SoC gap change from *Jetzt* to the window end (Ledger P11), if the plan has one."""
+    """Plan's SoC correction [€] from *Jetzt* to the window end; ``None`` if the plan has none."""
     increments = savings_view.get("hourly_soc_correction_euro")
     if not increments:
         return None
@@ -366,7 +343,6 @@ def _add_plan_soc_label(
 
 
 def _marked_runs(slots: AccountSlots, slot_qualities: tuple[str, ...] | None) -> list[tuple[int, int]]:
-    """Runs ``[first, last]`` of slots shown orange; one shape per run keeps long windows light."""
     qualities = slot_qualities if slot_qualities and len(slot_qualities) == len(slots.states) else None
     runs: list[tuple[int, int]] = []
     for index, state in enumerate(slots.states):
@@ -411,8 +387,6 @@ def _add_consumption_panel(fig: go.Figure, view: AccountView, times: list[dateti
 
 
 def _add_saving_panel(fig: go.Figure, view: AccountView, times: list[datetime]) -> None:
-    """Saving since the window start alone, on its own scale (spec § 6 item 1, decided P3)."""
-    # Balances: the optimized line above the baseline means saved.
     cumulative = [opt - base for opt, base in zip(view.optimized, _start_baseline(view))]
     for sign, color in ((1, COLOR_COST_SAVINGS_FILL), (-1, COLOR_COST_SAVINGS_NEGATIVE_FILL)):
         fig.add_trace(
@@ -446,13 +420,12 @@ def _add_saving_panel(fig: go.Figure, view: AccountView, times: list[datetime]) 
 
 
 def _start_baseline(view: AccountView) -> list[float]:
-    """The baseline as in "Gemeinsamer Start", whatever the chosen mode."""
     shift = view.baseline[0] - view.optimized[0]
     return [value - shift for value in view.baseline]
 
 
 def energy_difference_hint(view: AccountView) -> str | None:
-    """Spec § 6 item 5: the plan compares unequal energies, so "erwartet" holds their price."""
+    """Hint that the plan compares unequal consumption; ``None`` when not flagged."""
     if not view.flag_energy_difference:
         return None
     diff = view.plan_energy_diff_kwh
@@ -477,14 +450,13 @@ def build_account_figure(
     period: bool = False,
     plan_soc_correction: float | None = None,
 ) -> go.Figure:
-    """``period``: the analysis page's 7 / 28 days, with the saving panel below (spec § 6, P3)."""
+    """Figure of the account view; ``period``: 7 / 28 days, with the saving panel below."""
     axis = ChartSlotAxis.from_dataframe(df)
     times = _boundary_times(axis)
     range_start = _chart_range_start(chart_window)
     fig = make_subplots(
         rows=2, cols=1, shared_xaxes=True, row_heights=[0.74, 0.26], vertical_spacing=0.06
     )
-    # Traces first: Plotly leaves shapes out of subplots that are still empty.
     _add_gap_fills(fig, view, times)
     _add_balance_lines(fig, view, times, ledger_names=view.has_past)
     if period:
@@ -504,7 +476,6 @@ def build_account_figure(
         span_days = (times[-1] - times[0]).total_seconds() / 86400
         xaxis.update(
             title="Datum",
-            # Plotly writes weekday names in English, so the date alone.
             tickformat="%d.%m.",
             dtick=86_400_000 * (1 if span_days <= 8 else 7),
         )
@@ -547,12 +518,11 @@ def render_account_chart(
     chart_key: str | None = None,
     key_prefix: str = "",
 ) -> None:
-    """Chart 2: money panel with the anchor switch, consumption control below (spec §§ 3–5)."""
+    """Chart 2: money panel with the anchor switch, consumption control below."""
     slots = account_slots(savings_view, history_slot_count=history_slot_count, slot_count=len(df))
     ledger_view = slots.anchor > 0
     render_title_with_help(
         CHART2_TITLE,
-        # Only the Monitor has a ledger; the Scenario Explorer window compares two runs.
         CHART2_HELP if "ledger_savings" in savings_view else SE_CHART2_HELP,
         key=f"{key_prefix}chart2_help",
     )
@@ -570,7 +540,6 @@ def render_account_chart(
         kwargs["key"] = chart_key
     from ui.chart_aspect import render_plotly_with_aspect
 
-    # Width:height from ui.chart_aspect_ratios.chart2 (phones: the figure's 520 px).
     render_plotly_with_aspect(
         fig,
         chart_id="chart2",
@@ -603,7 +572,7 @@ SESSION_PERIOD_PREFIX = "analysis_"
 
 
 def period_soc_correction_eur(ledger: dict, window_start: datetime, window_end: datetime) -> tuple[float, int]:
-    """SoC corrections of the closed days that lie fully in the window, and their count."""
+    """(Sum of SoC corrections [€], count) of the closed days lying fully in the window."""
     total = 0.0
     count = 0
     for day in ledger.get("closed_days") or []:
@@ -630,12 +599,11 @@ def period_account_slots(ledger: dict) -> AccountSlots:
 
 
 def render_period_account_chart(window_start: datetime, window_end: datetime) -> None:
-    """Account view of a 7 / 28-day window on the analysis page (Account view P3)."""
+    """Account view of a 7 / 28-day window on the analysis page."""
     from runtime_store.history_timeline import quarter_hour_slots_between
     from ui.chart_ledger_savings import load_ledger_chart_savings
 
     render_title_with_help(PERIOD_TITLE, PERIOD_HELP, key=f"{SESSION_PERIOD_PREFIX}chart2_help")
-    # The window's end is the start of its last log slot, which belongs to it.
     end_exclusive = window_end + timedelta(minutes=15)
     slot_starts = list(quarter_hour_slots_between(window_start, end_exclusive))
     if not slot_starts:

@@ -1,4 +1,4 @@
-"""Shared helpers for SE calculation test matrix (2.3)."""
+"""Shared helpers for the SE calculation test matrix."""
 from __future__ import annotations
 
 import json
@@ -16,8 +16,8 @@ WORK_ROOT = DEFAULT_ENV / "runtime" / "se_calc_test"
 CELLS_DIR = WORK_ROOT / "cells"
 RUNS_DIR = WORK_ROOT / "runs"
 DESCRIPTORS_PATH = WORK_ROOT / "matrix_descriptors.json"
-RESULTS_JSON = ROOT / "docs" / "dev" / "done" / "se-calc-test-results.json"
-RESULTS_MD_ANCHOR = ROOT / "docs" / "dev" / "done" / "se-calculation-test-plan.md"
+RESULTS_JSON = WORK_ROOT / "se-calc-test-results.json"
+RESULTS_MD = WORK_ROOT / "se-calc-test-results.md"
 
 SEASONAL_MONTHS = (1, 4, 7, 10)
 DEFAULT_YEAR = 2025
@@ -65,7 +65,6 @@ def _allowed_cell_json(target: Path) -> Path | None:
 
 
 def _allowed_write_target(path: Path) -> Path:
-    """Return a path reconstructed from constants, never the caller Path."""
     target = Path(path).resolve()
     for allowed in (DESCRIPTORS_PATH.resolve(), RESULTS_JSON.resolve()):
         if target == allowed:
@@ -186,7 +185,7 @@ def _known_with_csv_ids(profile: dict) -> list[str]:
 
 
 def apply_cell_to_profile(profile: dict, cell_id: str) -> dict:
-    """Mutate a deep-copied profile for the matrix cell. Returns metadata."""
+    """Adapt ``profile`` in place for the matrix cell; returns metadata, unknown cell raises."""
     meta: dict[str, Any] = {
         "cell": cell_id,
         "expected_baseload_path": "A",

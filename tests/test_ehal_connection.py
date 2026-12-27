@@ -1,4 +1,3 @@
-# tests/test_ehal_connection.py
 from __future__ import annotations
 
 import json

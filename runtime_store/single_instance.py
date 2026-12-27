@@ -18,7 +18,6 @@ def _runtime_dir() -> str:
     return persist_runtime_dir()
 
 
-# ``probe_instance`` (UI, health check) holds the lock for less than a millisecond.
 _PROBE_RETRY_SEC = 1.0
 _PROBE_RETRY_STEP_SEC = 0.05
 
@@ -55,7 +54,6 @@ def is_pid_alive(pid: int) -> bool:
 
 
 def _is_pid_alive_windows(pid: int) -> bool:
-    """OpenProcess-based liveness; os.kill(pid, 0) is unreliable on Win/Py3.14+."""
     import ctypes
 
     # PROCESS_QUERY_LIMITED_INFORMATION
@@ -63,7 +61,7 @@ def _is_pid_alive_windows(pid: int) -> bool:
     if handle:
         ctypes.windll.kernel32.CloseHandle(handle)
         return True
-    # ERROR_ACCESS_DENIED (5) → process exists but we cannot query it
+    # ERROR_ACCESS_DENIED (5)
     return ctypes.windll.kernel32.GetLastError() == 5
 
 
@@ -115,7 +113,6 @@ def probe_instance(name: str) -> InstanceProbe:
     try:
         lock_file = open(path, "a+", encoding="utf-8")
     except OSError:
-        # On Windows a held msvcrt lock can deny open — treat as busy.
         pid = _read_pid_from_path(pid_path_for(name))
         return InstanceProbe(name=name, lock_path=path, busy=True, pid=pid)
 
@@ -153,7 +150,6 @@ def acquire_file_lock(lock_file: IO) -> None:
 
 
 def _acquire_past_probe(lock_file: IO) -> None:
-    """Take the lock; retry for a moment, because a probe may hold it right now."""
     deadline = time.monotonic() + _PROBE_RETRY_SEC
     while True:
         try:

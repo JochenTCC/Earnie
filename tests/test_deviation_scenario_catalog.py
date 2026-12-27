@@ -1,4 +1,4 @@
-"""Parametrisierter Szenario-Katalog S1–S7 (Epic Soll-Ist P4)."""
+"""Parametrisierter Szenario-Katalog S1–S7 (Soll-Ist)."""
 from __future__ import annotations
 
 import os
@@ -35,7 +35,6 @@ CATALOG_CONSUMERS = [
 
 @pytest.fixture(autouse=True)
 def _catalog_consumers(monkeypatch):
-    """Scenario catalog must not depend on the local runtime config."""
     monkeypatch.setattr(
         facts_mod.config, "get_flexible_consumers", lambda **kw: CATALOG_CONSUMERS
     )
@@ -100,7 +99,6 @@ SCENARIOS = [
             target_power_kw=2.5,
             battery_plan_kw=2.5,
             consumption_snapshot={"flex_kw": {}, "battery_kw": 0.0},
-            # Forced charge is graded by slot energy, which needs the slot mean.
             closed_interval={"sample_count": 10, "battery_kw": 0.0},
         ),
         "error",
@@ -122,7 +120,6 @@ SCENARIOS = [
         _entry(
             consumer_powers_kw={"wp_heating": 1.5},
             consumption_snapshot={"flex_kw": {"wp_heating": 0.0}, "battery_kw": 0.0},
-            # The heat-pump rule grades slot energy, which needs the slot mean.
             closed_interval={
                 "sample_count": 10,
                 "battery_kw": 0.0,

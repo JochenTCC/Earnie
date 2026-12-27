@@ -5,13 +5,7 @@ import pytest
 
 
 def test_load_config_or_exit_missing_path(tmp_path, monkeypatch, capsys):
-    """Missing config.json must SystemExit before importing config.
-
-    Do not unload sys.modules['config']: that leaves every already-imported
-    ``import config`` binding pointing at a stale module while the next
-    ``import config`` creates a new one — sequential suites then fail when
-    monkeypatch patches the stale binding (e.g. test_shadow_feed).
-    """
+    """A missing config.json ends in SystemExit with a German message."""
     missing = tmp_path / "missing" / "config.json"
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(missing))
 

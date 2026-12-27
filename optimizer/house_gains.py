@@ -1,12 +1,4 @@
-"""SUSI P2 — hourly solar and internal gains of the house RC (kW, heat into the heated volume).
-
-Solar: four vertical window surfaces (S/E/W/N, tilt 90°) from the Open-Meteo bundle,
-``gain = Σ window_area × g × frame_shading × irradiance``. Internal: the modeled consumers'
-hourly electric kW × their ``internal_gain_factor`` plus the Grundlast × the profile factor.
-The Grundlast depends on the heating consumer's own electric draw (annual_kwh minus all modeled
-consumers), so the year model solves it as a fixed point together with the H calibration
-(``optimizer.thermal_house``).
-"""
+"""Hourly solar and internal gains of the house RC (kW, heat into the heated volume)."""
 from __future__ import annotations
 
 from typing import Any
@@ -40,7 +32,7 @@ def window_surfaces_for_thermal(thermal: dict[str, Any]) -> list[TiltedSurface]:
 
 
 def solar_gain_kw_series(bundle, thermal: dict[str, Any]) -> pd.Series | None:
-    """Hourly solar gain (kW) through the windows from a climate bundle; None when off."""
+    """Hourly solar gain (kW) from a climate bundle; None when off."""
     if not solar_gains_active(thermal):
         return None
     block = thermal[SOLAR_GAINS_KEY]
@@ -93,7 +85,7 @@ def other_consumers_annual_kwh(internal_gains: dict[str, Any] | None) -> float:
 
 
 def consumer_gain_kw(internal_gains: dict[str, Any] | None, *, hours: int) -> list[float]:
-    """Σ hourly kW × internal_gain_factor of the other consumers (factor 0 skipped)."""
+    """Internal gain (kW) per hour of the other consumers."""
     from data.consumption_profiles import _modeled_consumer_hourly_kw
 
     total = [0.0] * hours
@@ -113,11 +105,7 @@ def baseload_gain_kw(
     others_kwh: float,
     own_electric_kwh: float,
 ) -> float:
-    """Constant Grundlast gain (kW): factor × max(2 % floor, annual − others − own) / 8760.
-
-    Same rule as ``house_config.baseload.compute_baseload_kwh``; ``own_electric_kwh`` is the
-    heating consumer's electric draw (0 for a fuel heat source).
-    """
+    """Internal gain (kW) of the Grundlast."""
     from house_config.baseload import BASELOAD_MIN_FRACTION
 
     if not internal_gains:

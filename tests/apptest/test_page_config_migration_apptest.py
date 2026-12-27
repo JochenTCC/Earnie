@@ -1,4 +1,4 @@
-"""AppTest coverage for ConfigMigration P3 wizard (German)."""
+"""AppTest coverage for the ConfigMigration wizard (German)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -215,7 +215,6 @@ def test_required_choice_starts_empty_and_is_passed_on(monkeypatch):
 
 
 def _open_report(monkeypatch, continue_mock):
-    """Run the mocked migration up to the report view."""
     report = MigrationReport(
         backup_dir="/tmp/backups/pre-migration-dm3-dm4-test",
         applied_step_ids=("dm4.topology",),
@@ -239,7 +238,6 @@ def _info_texts(at) -> str:
 
 
 def _auto_start(monkeypatch, result):
-    """Replace the daemon start used right after the migration; ``result`` may raise."""
     mock = MagicMock(side_effect=result if isinstance(result, Exception) else None,
                      return_value=None if isinstance(result, Exception) else result)
     monkeypatch.setattr("runtime_store.main_daemon.maybe_auto_start", mock)
@@ -247,7 +245,7 @@ def _auto_start(monkeypatch, result):
 
 
 def test_daemon_is_started_right_after_the_migration(monkeypatch, _mock_pending_plan):
-    """Issue #61: do not wait for "Weiter zur App"; reloading the report would skip it."""
+    """Issue #61: the daemon is started right after the migration, on the report."""
     from runtime_store.main_daemon import DaemonStatus
 
     monkeypatch.setenv("EARNIE_AUTO_START_MAIN", "1")
@@ -274,7 +272,7 @@ def test_daemon_start_failure_after_migration_is_shown_on_the_report(
 
 def test_daemon_already_running_after_migration(monkeypatch, _mock_pending_plan):
     monkeypatch.setenv("EARNIE_AUTO_START_MAIN", "1")
-    _auto_start(monkeypatch, None)  # maybe_auto_start: nothing to do, daemon runs
+    _auto_start(monkeypatch, None)
     at = _open_report(monkeypatch, MagicMock())
     assert "läuft bereits" in _info_texts(at)
 
@@ -308,8 +306,7 @@ def test_failed_migration_does_not_start_the_daemon(monkeypatch, _mock_pending_p
 def test_continue_failure_leaves_the_report_and_flashes_the_error(
     monkeypatch, _mock_pending_plan
 ):
-    """ui/ review 2026-11-22: staying on the report trapped the user; the
-    Optimierer-Dienst page the error names is only reachable from the app."""
+    """A failed daemon start on „Weiter zur App“ leaves the report and flashes the error."""
     from runtime_store.main_daemon import DaemonError
 
     at = _open_report(monkeypatch, MagicMock(side_effect=DaemonError("Lock belegt")))
@@ -325,11 +322,7 @@ def test_continue_failure_leaves_the_report_and_flashes_the_error(
 
 
 def test_app_keeps_showing_the_report_after_a_finished_run():
-    """Issue #61: the plan is empty after the run, app.py must still show the report once.
-
-    Live finding 2026-10-24: the run jumped straight to the Monitor; backup, to-dos and
-    the daemon state of the report were never shown.
-    """
+    """Issue #61: app.py still shows the report after a finished run."""
     app = Path(__file__).resolve().parents[2] / "app.py"
     at = AppTest.from_file(str(app), default_timeout=_TIMEOUT)
     at.session_state["cfg_mig_phase"] = "report"

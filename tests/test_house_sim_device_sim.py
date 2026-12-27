@@ -91,7 +91,6 @@ def bench():
 
 
 def _discover(client: _Client, unit: int) -> dict[int, int]:
-    """Walk the models the way a SunSpec client does; returns model -> data address."""
     assert client.read(unit, 40000, 2) == [0x5375, 0x6E53]
     address, found = 40002, {}
     while True:
@@ -114,7 +113,7 @@ def test_discovery_finds_the_storage_registers_at_the_published_addresses(bench)
     assert found[124] + 3 == STOR_CTL_MOD
     assert found[124] + 10 == OUT_W_RTE
     assert found[124] + 13 == RVRT_TMS
-    assert client.read(1, found[124] + 6, 1) == [5000]  # ChaState 50.00 %
+    assert client.read(1, found[124] + 6, 1) == [5000]
     assert list(_discover(client, 200)) == [1, 203]
 
 
@@ -185,7 +184,7 @@ def test_active_power_limit_curtails_the_pv(bench):
     sim.trigger({"type": "set_soc", "soc_pct": 100})
     limit = _discover(client, 1)[123] + 3
     assert client.write(1, limit, 2000, 0, 0, 0, 1)[0] == 16
-    assert client.write(1, limit + 2, 60) == bytes([0x90, 3])  # timer is not simulated
+    assert client.write(1, limit + 2, 60) == bytes([0x90, 3])
     _run(sim, 2)
     state = sim.plant.state
     assert state.ac_w == pytest.approx(2000, abs=20)
@@ -363,7 +362,7 @@ def test_web_api_shows_the_state_and_takes_events():
 
 @pytest.mark.parametrize("path", ["/api/events", "/api/unknown"])
 def test_web_api_reads_the_body_before_it_rejects(path):
-    """An unread body makes Windows reset the connection before the answer arrives."""
+    """The web API reads the request body before it answers with a rejection."""
     web = WebServer(("127.0.0.1", 0), _simulator())
     web.start()
     try:
@@ -393,7 +392,7 @@ def test_the_largest_extra_load_fits_into_the_meter_registers():
 
 
 def test_no_source_file_of_the_simulator_is_ignored_by_git():
-    """``.gitignore`` lists ``config.py``; a file with that name was missing in a commit."""
+    """The simulator package has no source file named config.py."""
     import house_sim.device_sim as package
 
     names = {p.name for p in Path(package.__file__).parent.glob("*.py")}

@@ -1,4 +1,4 @@
-"""Tests für Backtesting-DisplayBundle-Adapter (1.25.f)."""
+"""Tests für Backtesting-DisplayBundle-Adapter."""
 from __future__ import annotations
 
 import os
@@ -124,7 +124,6 @@ class TestBacktestingDisplayBundle:
         assert 92 <= book_n <= 100
         assert snapshot.get("chart_rows_full") is not None
         assert len(snapshot["chart_rows_full"]) > book_n
-        # Sunrise books [SA₁, SA₂); 24h view expects Anker−24h — only sunrise view applies.
         bundle_sunrise = build_backtesting_display_bundle(
             snapshot,
             view_mode=VIEW_MODE_SUNRISE,
@@ -141,7 +140,6 @@ class TestBacktestingDisplayBundle:
         assert len(bundle_sunrise.display_df) == len(
             bundle_sunrise.chart_context.chart_window.slot_datetimes
         )
-        # SA₀→SA₁ starts where the window's rows start, on the run's own sunrises.
         snapshot_first = pd.Timestamp(snapshot["chart_rows_full"][0]["slot_datetime"])
         if snapshot_first.tzinfo is None:
             snapshot_first = snapshot_first.tz_localize("Europe/Vienna")
@@ -229,7 +227,6 @@ def test_preferred_sa_segment_prefers_more_date_overlap():
         },
         "meta": {},
     }
-    # Selected calendar day overlaps SA₁→SA₂ more than SA₀→SA₁.
     assert preferred_sa_segment_toggle(snapshot, date(2026, 3, 26)) == "SA₁→SA₂"
 
 

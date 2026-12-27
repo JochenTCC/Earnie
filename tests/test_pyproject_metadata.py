@@ -1,4 +1,3 @@
-# tests/test_pyproject_metadata.py
 from __future__ import annotations
 
 import tomllib

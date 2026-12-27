@@ -1,16 +1,4 @@
-"""Step tf1.tariff_format — tariff-track files to ``tariff_format: 1`` (Earnie-TarEd P2).
-
-Thin wrapper around Earnie-TarEd's pure migration (``tared.api.plan_migration`` / ``migrate``
-through ``house_config.tared_tariffs``): tags ``tariffs.json``, ``user_tariffs.json``,
-``grid_fees.json`` and ``user_grid_fees.json``, drops ``earnie_data_model`` from them, writes
-the user grid areas handed over by ``dm5.netznutzung_split`` and asks for the VAT rate of
-every user tariff without one (required, the country rate is only a suggestion).
-Since the Earnie-TarEd pin ``v0.1.12`` it also moves a ``grid_monthly_fee_eur`` of the user tariffs
-into the grid area the house profiles use (``grid_fee_area``): only when every profile names the
-same area; Earnie-TarEd blocks a catalog area, an area missing from ``user_grid_fees.json`` and
-differing values, so nothing is guessed.
-Runs after the Earnie-track steps in the same wizard run and backup.
-"""
+"""Step tf1.tariff_format: tariff-track files to ``tariff_format: 1``."""
 from __future__ import annotations
 
 import copy
@@ -57,7 +45,6 @@ def _handed_areas(docs: Docs) -> tuple[dict[str, Any], ...]:
 
 
 def _grid_fee_area(docs: Docs) -> str | None:
-    """The grid area every house profile uses; ``None`` when they differ or none is named."""
     house = docs.get(HOUSE_PROFILES)
     if not isinstance(house, dict):
         return None
@@ -153,8 +140,6 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     except ValueError as exc:
         return _blocked(docs, [str(exc)])
     if len(vat) < len(plan.questions):
-        # Planner dry run (the runner requires every answer): leave the user tariffs as they
-        # are, migrate the other files so the preview shows them.
         tariff_docs = {k: v for k, v in tariff_docs.items() if k != USER_TARIFFS}
     try:
         result = migrate_tariff_files(

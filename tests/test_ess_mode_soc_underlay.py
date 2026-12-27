@@ -141,7 +141,6 @@ def test_build_power_soc_chart_includes_underlay():
 
 
 def _mixed_history_milp_df() -> tuple[pd.DataFrame, int, datetime]:
-    """History QH until 16:00, then hourly MILP; now = 16:06 (split at 16:00)."""
     now = datetime(2026, 7, 6, 16, 6, tzinfo=_TZ)
     history = [
         datetime(2026, 7, 6, 15, 0, tzinfo=_TZ),
@@ -265,12 +264,7 @@ def test_hold_underlay_y_matches_soc_at_chart_now():
 
 
 def test_underlay_follows_controlled_battery_column_not_aggregate():
-    """
-    Multi-ESS Chart 1: underlay must track the Steuerbefehl battery's SoC line.
-
-    ``battery_params.label`` selects ``Simulierter SoC {label} (%)`` — not
-    aggregate and not another ESS/PS series.
-    """
+    """The SoC underlay follows the controlled battery's column, not the aggregate."""
     from ui.chart_soc import add_optimized_soc_traces
     from ui.chart_soc_underlay import _resolve_underlay_soc_column
 
@@ -288,8 +282,6 @@ def test_underlay_follows_controlled_battery_column_not_aggregate():
     ]
     discharge = bat.steuerbefehl_for_mode(bat.MODE_ZWANGS_ENTLADEN, 5.0)
     auto = bat.steuerbefehl_for_mode(bat.MODE_AUTOMATIK, 0.0)
-    # Controlled battery drops with Steuerbefehl; aggregate wrongly leads by 1 slot;
-    # Ecoflow is a different series and must not be used for underlay Y.
     controlled = [100.0, 91.1, 82.2, 77.9]
     df = pd.DataFrame({
         "slot_datetime": slots,
@@ -347,7 +339,7 @@ def _qh_ramp_df() -> pd.DataFrame:
 
 
 def test_ramp_between_half_and_three_quarter_keeps_the_next_quarter():
-    """Jetzt 18:35: the 18:45 MILP slot counts as a later slot of the hour."""
+    """At 18:35 the current-hour SoC ramp ends at 18:45."""
     from ui.chart_soc_ramps import _current_hour_soc_ramp, _has_milp_slots_between
 
     df = _qh_ramp_df()
@@ -380,7 +372,7 @@ def test_resolve_battery_params_without_params_uses_plant_of_configured_list(mon
 
 
 def test_underlay_and_line_width_accept_battery_list():
-    """Backtesting snapshots pass a multi-ESS list; must not call ``.get`` on it."""
+    """Underlay column and line width accept a list of batteries."""
     from ui.chart_soc import _legacy_soc_line_width
     from ui.chart_soc_underlay import _resolve_underlay_soc_column
 

@@ -1,7 +1,4 @@
-"""Scenario settings dict build/normalize for the scenario form.
-
-Split from ``ui.scenario_form_helpers``, which re-exports the public names here.
-"""
+"""Scenario settings dict build/normalize for the scenario form."""
 from __future__ import annotations
 
 
@@ -14,7 +11,6 @@ def _scenario_battery_ids(
 ) -> list[str]:
     cleaned_bat = _cleaned_ids(battery_ids)
     if not cleaned_bat and battery_id:
-        # Legacy kwarg from older call sites during transition
         legacy = str(battery_id).strip()
         if legacy:
             cleaned_bat = [legacy]
@@ -29,7 +25,6 @@ def _add_tariff_setting(
     cent_key: str,
     user_cent_kwh: float | None,
 ) -> None:
-    """Tariff id, plus the user's fixed price when the tariff is the user-fixed one."""
     from house_config.tariffs_store import is_user_fixed_tariff_id
 
     if not tariff_id:
@@ -47,7 +42,6 @@ def _add_import_cap_settings(
 ) -> None:
     from house_config.import_cap import IMPORT_CAP_KEY, IMPORT_CAP_MARGIN_KEY, IMPORT_CAP_MODE_KEY
 
-    # Margin and mode fields keep their proposal while the cap is empty; only a set cap stores them.
     if import_cap_kw is None:
         return
     settings[IMPORT_CAP_KEY] = float(import_cap_kw)
@@ -107,7 +101,6 @@ def build_scenario_settings(
 
 
 def _editor_settings_keys() -> frozenset[str]:
-    """Settings keys the scenario form shows and writes (incl. legacy ``battery_id``)."""
     from house_config.import_cap import IMPORT_CAP_KEY, IMPORT_CAP_MARGIN_KEY, IMPORT_CAP_MODE_KEY
     from house_config.tariffs_store import USER_EXPORT_CENT_KEY, USER_IMPORT_CENT_KEY
 
@@ -151,7 +144,6 @@ def normalize_scenario_form_snapshot(scenario: dict) -> dict:
     from house_config.tariffs_store import USER_EXPORT_CENT_KEY, USER_IMPORT_CENT_KEY
 
     raw_settings = scenario.get("settings", {}) or {}
-    # Tolerate legacy battery_id in on-disk snapshots until migrate runs
     legacy_settings = dict(raw_settings)
     if "battery_id" in legacy_settings and "battery_ids" not in legacy_settings:
         bid = str(legacy_settings.pop("battery_id") or "").strip()
@@ -170,8 +162,6 @@ def normalize_scenario_form_snapshot(scenario: dict) -> dict:
         import_cap_margin_kw=_optional_user_cent(raw_settings, IMPORT_CAP_MARGIN_KEY),
         import_cap_mode=raw_settings.get(IMPORT_CAP_MODE_KEY),
     )
-    # No ``enabled``: the overview row writes it, the form never does (and never sees it
-    # as an unsaved edit).
     return {
         "label": str(scenario.get("label", "") or "").strip(),
         "settings": settings,

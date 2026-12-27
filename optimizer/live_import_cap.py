@@ -1,16 +1,4 @@
-"""Live import caps for the max-power tariff (P5b): the Live scenario's cap and the month peak.
-
-The peak comes from Earnie's own quarter-hour log (``capacity_peak_store``). A month without an
-entry is unknown: the plan then holds the cap itself, and the result names that month in
-``unknown_months`` so the cycle record and the UI can say so. The quarter hour that is running
-when the cycle plans is not in the store yet (known limit, plan L4b).
-
-``mode`` (plan P6d, decision O1) is the Live scenario's ``import_cap_mode``, required with a cap.
-In ``observe`` mode the caps are those of the never executed shadow plan, and their ratchet uses
-the hypothetical month peak (``capacity_peaks_observe.json``, decision O3), not the real one:
-after the first real overshoot the real peak would lift the limit and the shadow plan would stop
-showing where Earnie would have intervened.
-"""
+"""Live import caps for the max-power tariff."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -34,12 +22,7 @@ def resolve_live_import_caps(
     params: dict | None = None,
     read_peak: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
-    """``import_caps`` for the MILP plus what the cycle record keeps.
-
-    ``params``: the resolved Live scenario (default from ``config``). ``read_peak``: month
-    (``YYYY-MM``) to a stored month peak or ``None`` (default ``capacity_peak_store.month_peak``,
-    in observe mode on the hypothetical file).
-    """
+    """``import_caps`` for the MILP plus what the cycle record keeps."""
     from house_config.import_cap import MODE_OBSERVE, parse_import_cap_mode
 
     if params is None:

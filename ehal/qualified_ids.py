@@ -1,14 +1,6 @@
-"""Qualified EHAL IDs — exchange / display form ``<namespace>.<Kennung>.<field>``.
+"""Qualified EHAL IDs ``<namespace>.<Kennung>.<field>`` (exchange and display form).
 
-Pilot start of backlog 2.7.n-2 (spike/vo-push-pilot). The namespace names the *device
-type*; where a field family has a stem the namespace equals it (``ess`` ↔ ``sens_ess_*``,
-``evcs`` ↔ ``sens_evcs_*``, ``inv`` ↔ ``sens_inv_*``, ``grid`` ↔ ``sens_grid_*`` /
-``*_grid_*``, ``pv`` ↔ plant / ``pv.{id}.sens_pv_*``). Plant house-wide PV sum stays
-bare ``sens_pv_production_active``; per-PV-system power uses ``pv.{id}.*``.
-
-Consumer storage uses typed namespaces (``consumer|heatpump|pool.{slug}.*``), same as
-exchange. Legacy ``flex.{slug}.*`` is still accepted on parse / dual-read until packs
-migrate. ``ess.{id}.*`` / ``pv.{id}.*`` / bare plant fields are unchanged.
+Legacy ``flex.{slug}.*`` is accepted on parse.
 """
 from __future__ import annotations
 
@@ -20,14 +12,14 @@ from ehal.flex_fields import flex_ehal_slug
 NS_ESS = "ess"
 NS_EVCS = "evcs"  # wallbox (charger)
 NS_EV = "ev"  # vehicle
-NS_INV = "inv"  # inverter (2.7.l P4)
-NS_PV = "pv"  # PV system (entity-scoped power)
+NS_INV = "inv"  # inverter
+NS_PV = "pv"  # PV system
 NS_GRID = "grid"
 NS_HEATPUMP = "heatpump"
 NS_POOL = "pool"
 NS_CONSUMER = "consumer"  # every other consumer
 
-# First (and currently only) grid meter Kennung; more meters may follow.
+# Grid meter Kennung.
 GRID_METER_ID = "meter"
 
 NAMESPACES: tuple[str, ...] = (
@@ -51,7 +43,6 @@ GRID_KINDS: frozenset[str] = frozenset(
         "sens_grid_energy_export",
         "get_grid_export_power_limit",
         "set_grid_export_power_limit",
-        # Per-phase meter values (device detection, dev only; ehal.grid_phase_fields).
         "sens_grid_voltage_l1",
         "sens_grid_voltage_l2",
         "sens_grid_voltage_l3",
@@ -66,7 +57,6 @@ GRID_KINDS: frozenset[str] = frozenset(
     }
 )
 
-# EV consumer field kinds: charger vs vehicle (decision 2.7.n-2; field kinds not renamed).
 EVCS_KINDS = frozenset(
     {
         "sens_evcs_active_power",
@@ -83,7 +73,6 @@ EV_KINDS = frozenset(
         "get_evcs_limit_soc",
         "get_evcs_soc_min_immediate",
         "get_evcs_ready_by_time",
-        # Vehicle-side plug state and charge power (multi-EV M3: plug match, test charge).
         "sens_ev_connected",
         "sens_ev_charge_power",
     }
@@ -102,7 +91,6 @@ def consumer_namespace(consumer_id: str, consumer_type: str = "", kind: str = ""
     ctype = str(consumer_type or "").strip()
     if ctype == "ev":
         return NS_EVCS if kind in EVCS_KINDS else NS_EV
-    # The heating rod is a part of the thermal_annual consumer (composite Kennung, D1).
     if ctype in ("thermal_annual", "heating_rod"):
         return NS_HEATPUMP
     if ctype == "thermal_rc" or str(consumer_id or "").strip() == POOL_FILTER_ID:
@@ -111,11 +99,7 @@ def consumer_namespace(consumer_id: str, consumer_type: str = "", kind: str = ""
 
 
 def qualified_consumer_id(consumer_id: str, consumer_type: str, key: str) -> str:
-    """``<namespace>.<Kennung>.<kind>`` for a consumer binding key (any stored spelling).
-
-    A charger key that already names its wallbox (``evcs.<Wallbox>.<kind>``) keeps that
-    Kennung: an EV's view carries the bindings of its wallbox (multi-EV M4).
-    """
+    """``<namespace>.<Kennung>.<kind>``; an EV key ``evcs.<Wallbox>.<kind>`` is returned as is."""
     if consumer_type == "ev" and evcs_field_kind(key):
         return str(key).strip()
     kind = field_kind(key)
@@ -124,13 +108,7 @@ def qualified_consumer_id(consumer_id: str, consumer_type: str, key: str) -> str
 
 
 def charger_id_of_ev(consumer: dict) -> str:
-    """Charger Kennung (``evcs.<Kennung>.*``) of an EV view or a charger entry.
-
-    EV views carry ``charger_id`` = their wallbox (fixed pairs: ``resolve_ev_pair``, M4;
-    assigned dynamic EVs: ``assigned_dynamic_ev_view``, M3). A charger entry of a wallbox
-    (``dynamic_charger_consumers``) is the wallbox itself, so its ``id``. An EV view without
-    a wallbox (a dynamic EV that is not assigned) has no charger: ValueError.
-    """
+    """Charger Kennung of an EV view or charger entry; an EV without wallbox raises ``ValueError``."""
     explicit = str(consumer.get("charger_id") or "").strip()
     if explicit:
         return flex_ehal_slug(explicit)
@@ -189,8 +167,7 @@ def id_namespace_alternation(*, include_legacy: bool = True) -> str:
     return "|".join(names)
 
 
-# Field kinds that are 0/1 states. A Loxone output reports them only on edges
-# (On = 1, Off = 0), so the last explicit value stays valid until the next edge.
+# Field kinds that are 0/1 states.
 DIGITAL_KINDS = frozenset(
     {
         "sens_absent_mode",
@@ -214,12 +191,7 @@ _SLUG_RE_PART = r"[a-z0-9_]{1,64}"
 
 @dataclass(frozen=True)
 class ParsedQualifiedId:
-    """Decomposed exchange / display ID.
-
-    Plant bare fields, ``heartbeat_smarthome`` / ``heartbeat_earnie``, and
-    ``request_optimize`` have ``namespace`` / ``kennung`` = ``None``. Legacy
-    ``flex.*`` is accepted (``namespace == "flex"``); builders never emit it.
-    """
+    """Parsed exchange ID; ``namespace`` / ``kennung`` are ``None`` for plant and control IDs."""
 
     namespace: str | None
     kennung: str | None
@@ -236,15 +208,7 @@ class ParsedQualifiedId:
 
 
 def parse_qualified_id(ehal_id: object) -> ParsedQualifiedId | None:
-    """Parse a qualified or plant-bare EHAL ID; ``None`` when the shape is invalid.
-
-    Accepted forms:
-    - plant bare: ``sens_*`` / ``get_*`` / ``set_*`` / ``supports_*`` (no dots)
-    - ``heartbeat_smarthome`` (link proof; not a field kind)
-    - ``heartbeat_earnie`` (Earnie→hub Unix watchdog; not a field kind)
-    - ``request_optimize`` (daemon HTTP wake receipt; not a field kind)
-    - ``<ns>.<Kennung>.<kind>`` for namespaces in ``NAMESPACES`` plus legacy ``flex``
-    """
+    """Parsed bare or ``<ns>.<Kennung>.<kind>`` ID (legacy ``flex`` too); ``None`` when invalid."""
     raw = str(ehal_id or "").strip()
     if not raw:
         return None

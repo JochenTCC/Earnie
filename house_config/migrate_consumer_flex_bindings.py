@@ -47,7 +47,6 @@ def _plan_flex_move(
     bindings: dict,
     consumer_ref: tuple[str, str, str],
 ) -> tuple[tuple[str, str, str] | None, str | None]:
-    """One legacy ``flex.*`` key → ``(move, None)`` or ``(None, German conflict message)``."""
     cid, ctype, label = consumer_ref
     if not cid:
         return None, (
@@ -69,7 +68,6 @@ def _plan_flex_move(
 def _apply_flex_moves(
     bindings: dict, flex_moves: list[tuple[str, str, str]]
 ) -> dict[str, str]:
-    """Non-flex bindings first (stripped), then each move fills a missing / empty target."""
     flex_keys = {src for src, _t, _a in flex_moves}
     out: dict[str, str] = {
         str(key): str(value or "").strip()
@@ -86,11 +84,7 @@ def _apply_flex_moves(
 def rekey_consumer_flex_bindings(
     consumer: dict,
 ) -> tuple[dict[str, str], list[str]]:
-    """Return (new_bindings, German conflict messages).
-
-    When conflicts are non-empty, ``new_bindings`` is a copy of the input
-    (callers must not apply the rekey).
-    """
+    """(new bindings, German conflict messages); on conflicts the bindings stay unchanged."""
     bindings = consumer.get("ehal_bindings")
     if not isinstance(bindings, dict):
         return {}, []

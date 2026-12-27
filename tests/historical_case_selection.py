@@ -1,4 +1,3 @@
-# tests/historical_case_selection.py
 """Auswahl historischer Testtage: pro Monat je ein PV-reicher und ein PV-armer Tag."""
 from __future__ import annotations
 
@@ -39,10 +38,7 @@ def select_monthly_pv_extreme_cases(
     cache: HistoricalDataCache | None = None,
     months_back: int = 12,
 ) -> list[HistoricalConsistencyCase]:
-    """
-    Wählt pro Kalendermonat zwei Tage mit gültigem 24h-Fenster:
-    höchste und niedrigste PV-Energie im Fenster [ready_by_hour - 24h, ready_by_hour).
-    """
+    """Je Monat Fälle „high_pv“ und „low_pv“ (PV-Energie); bei nur einem Tag zweimal er („single_day“)."""
     cache = cache or HistoricalDataCache()
     cache.load()
     data_start, data_end = _data_bounds(cache)

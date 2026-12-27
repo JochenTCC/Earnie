@@ -1,4 +1,4 @@
-"""Tests for 2.7.a export power limit helper."""
+"""Tests for the export power limit helper."""
 from __future__ import annotations
 
 from optimizer.export_power_limit import (

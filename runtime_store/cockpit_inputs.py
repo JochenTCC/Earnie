@@ -1,42 +1,4 @@
-"""Cockpit inputs E1–E4 and the smarthome values they are reconciled with (Cockpit P3).
-
-Design: ``docs/dev/cockpit-inputs.md``. Runtime state, not a pack file: it survives a daemon /
-container restart and is not part of config migration.
-
-Layout of ``runtime/cockpit_inputs.json``::
-
-    {
-      "schema_version": 1,
-      "signals": {
-        "ev.e_golf.get_evcs_ready_by_time": {
-          "cockpit": {"value": "2026-12-15T06:30:00+01:00",
-                      "set_at": "2026-12-14T18:42:07+01:00",
-                      "expires_at": "2026-12-15T06:30:00+01:00"},
-          "smarthome": {"value": "2026-12-15T07:00:00+01:00",
-                        "read_at": "2026-12-14T18:45:00+01:00",
-                        "changed_at": "2026-12-14T07:10:00+01:00"}
-        },
-        "sens_absent_mode": {
-          "cockpit": {"value": true, "set_at": "…", "expires_at": "2026-12-21T00:00:00+01:00"},
-          "smarthome": null
-        }
-      }
-    }
-
-``smarthome.no_alarm_since`` (ready-by time only): since then the smarthome reports no alarm.
-``value`` then is the last alarm, kept for the comparison with the next one, or ``null``.
-
-Writers: the Cockpit page writes only ``cockpit`` sub-entries, the daemon writes ``smarthome``
-sub-entries, drops expired ``cockpit`` entries and moves the end of charge limit / „Jetzt laden“ to
-the ready-by time in force; it merges its result onto a fresh read right
-before saving (:func:`merge_daemon_result`), so a Cockpit write in between is not lost. Writes
-are atomic.
-
-Overlay: like ``runtime_store.ev_assignments``, the daemon installs the Cockpit values that win
-this tick (:func:`set_live_overlay`); the resolvers of the four fields consult
-:func:`cockpit_override`. Outside the daemon no overlay is installed and the resolvers behave as
-before, except absence (E4), which is read from the file (:func:`absence_until_from_file`).
-"""
+"""Cockpit inputs and the smarthome values next to them (runtime file). Design: internal doc ``cockpit-inputs``."""
 from __future__ import annotations
 
 import json
@@ -66,7 +28,7 @@ def ev_qid(ev_id: str, kind: str) -> str:
 
 
 def signal_kind(qid: str) -> str:
-    """Field kind of a signal key; ValueError for anything but E1–E4."""
+    """Field kind of a signal key; ValueError for an unknown key."""
     if qid == ABSENT_QID:
         return ABSENT_QID
     parts = str(qid).split(".")
@@ -85,7 +47,7 @@ def empty_state() -> dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "signals": {}}
 
 
-# --- validation ------------------------------------------------------------------------------
+# --- validation
 
 
 def parse_ts(value: Any, *, what: str) -> datetime:
@@ -168,10 +130,7 @@ def validate_state(raw: Any) -> dict[str, Any]:
 
 
 def load_state() -> dict[str, Any]:
-    """Current state; :func:`empty_state` when the file does not exist yet (first start).
-
-    Raises ``ValueError`` for a broken file (invalid JSON included) or ``OSError``.
-    """
+    """Current state, empty without a file; a broken file raises ``ValueError`` or ``OSError``."""
     path = _path()
     if not os.path.isfile(path):
         return empty_state()
@@ -196,7 +155,7 @@ def reset_file() -> None:
     write_json_atomic(Path(_path()), empty_state())
 
 
-# --- Cockpit writes --------------------------------------------------------------------------
+# --- Cockpit writes
 
 
 def _copy(state: dict[str, Any]) -> dict[str, Any]:
@@ -219,7 +178,6 @@ def set_cockpit(
     kind = signal_kind(qid)
     if now.tzinfo is None or expires_at.tzinfo is None:
         raise ValueError("Cockpit-Eingabe: Zeitpunkte brauchen eine Zeitzone.")
-    # Instants: within one zone ``<=`` compares wall clocks, wrong in the repeated DST hour.
     if expires_at.timestamp() <= now.timestamp():
         raise ValueError("Cockpit-Eingabe: das Ende liegt nicht in der Zukunft.")
     stored = value.isoformat() if isinstance(value, datetime) else value
@@ -247,12 +205,7 @@ def clear_cockpit(state: dict[str, Any], qid: str) -> dict[str, Any]:
 def merge_daemon_result(
     fresh: dict[str, Any], base: dict[str, Any], result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Apply the daemon's change ``base`` → ``result`` onto ``fresh`` (read before save).
-
-    The daemon owns the ``smarthome`` sub-entries. A ``cockpit`` entry takes the daemon's
-    result (kept or dropped as expired) only while the Cockpit has not changed it since
-    ``base`` was read; a newer Cockpit write wins.
-    """
+    """Copy of ``fresh`` with the daemon's change ``base`` to ``result``; a newer Cockpit write wins."""
     out = _copy(fresh)
     for qid, res in result["signals"].items():
         entry = out["signals"].setdefault(qid, {"cockpit": None, "smarthome": None})
@@ -263,7 +216,7 @@ def merge_daemon_result(
     return out
 
 
-# --- daemon overlay --------------------------------------------------------------------------
+# --- daemon overlay
 
 _lock = threading.Lock()
 _overlay: dict[str, Any] | None = None
@@ -274,11 +227,7 @@ def set_live_overlay(
     *,
     absence_until: datetime | None = None,
 ) -> None:
-    """Install the Cockpit values that win this tick (``None`` removes the overlay).
-
-    ``overrides``: qualified ID → value (E1 a ``datetime``, E2 / E3 a percent). An empty dict
-    is an installed overlay without Cockpit values (also after a load error of the file).
-    """
+    """Set this tick's Cockpit values (ID to ready-by datetime or SoC %); ``None`` removes the overlay."""
     global _overlay
     with _lock:
         _overlay = (
@@ -326,10 +275,7 @@ def absence_until(state: dict[str, Any], now: datetime) -> datetime | None:
 
 
 def absence_until_from_file(now: datetime) -> datetime | None:
-    """Active Cockpit absence: from the daemon overlay, else read from the file.
-
-    Raises ``ValueError`` for a broken file outside the daemon (the caller shows it).
-    """
+    """Return date of an active Cockpit absence (daemon overlay, else file) or ``None``; broken file raises."""
     if overlay_installed():
         until = overlay_absence_until()
         return until if until is not None and now < until else None

@@ -1,8 +1,4 @@
-"""Opening the Hauskonfigurator must not rewrite house_profiles.json (O3).
-
-The first open of a file that is not yet in the normalised form writes it once and
-says so; every later open leaves the file byte-identical and shows no „Gespeichert“.
-"""
+"""Opening the Hauskonfigurator must not rewrite house_profiles.json."""
 from __future__ import annotations
 
 import json
@@ -38,15 +34,11 @@ def test_first_open_normalises_once_and_says_so_then_never_writes_again():
     assert not second.exception
     assert path.read_bytes() == normalised
     assert _captions(second) == []
-    assert path.stat().st_mtime_ns == stamp  # no rewrite happened
+    assert path.stat().st_mtime_ns == stamp
 
 
 def test_reference_system_with_heating_rod_is_not_rewritten_on_every_open():
-    """A rod part carries ``internal_gain_factor`` 0 on disk (migration dw5.house_gains).
-
-    The form builds the part without the key; the save normalises it back in. The dry
-    run must compare the normalised catalog, otherwise every open rewrites both files.
-    """
+    """A system with a heating rod is written once on first open and stays unchanged on the second."""
     components_path = Path(os.environ["EARNIE_COMPONENTS_PATH"])
     doc = json.loads(components_path.read_text(encoding="utf-8"))
     system = next(s for s in doc["heating_systems"] if s["id"] == "heating_test_home")
@@ -67,7 +59,6 @@ def test_reference_system_with_heating_rod_is_not_rewritten_on_every_open():
     components_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
     house_path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     house = json.loads(house_path.read_text(encoding="utf-8"))
-    # The rod adds consumer energy; keep a Grundlast so the profile can be saved at all.
     house["profiles"][0]["annual_kwh"] = 10000.0
     house_path.write_text(json.dumps(house, indent=2), encoding="utf-8")
 
@@ -88,7 +79,7 @@ def test_reference_system_with_heating_rod_is_not_rewritten_on_every_open():
 
 def test_edit_after_a_clean_open_is_still_saved():
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
-    _open()  # normalises
+    _open()
     stamp = path.stat().st_mtime_ns
     at = _open()
     assert path.stat().st_mtime_ns == stamp

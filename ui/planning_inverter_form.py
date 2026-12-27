@@ -1,4 +1,4 @@
-"""Wechselrichter-Tab im Hauskonfigurator (Inverter P2)."""
+"""Wechselrichter-Tab im Hauskonfigurator."""
 from __future__ import annotations
 
 import os
@@ -66,9 +66,6 @@ _TYPE_HELP_DE = (
     "Batterie-WR = AC-gekoppelter Wechselrichter einer Batterie ohne PV-Eingang; "
     "er steht im PV-Formular nicht zur Auswahl."
 )
-# Inverter controllability means PV curtailment via ``set_inv_ac_power_limit``; Earnie
-# writes it only for ``full``. ``limits_only`` writes nothing on an inverter, so the
-# form offers it only to show a value that is already stored.
 _INV_CONTROL_LABELS_DE = {
     "full": "Abregelbar (Earnie setzt das AC-Limit)",
     "read_only": "Nur lesen (keine Abregelung durch Earnie)",
@@ -84,11 +81,7 @@ _INV_CONTROL_HELP_DE = (
 
 
 def inverter_control_options(current_label: object) -> list[str]:
-    """Select options for the inverter's Steuerbarkeit.
-
-    ``full`` and ``read_only`` always; ``limits_only`` only while it is the stored
-    value, so opening an old configuration neither hides nor changes it.
-    """
+    """Select options for Steuerbarkeit; ``limits_only`` only when it is the current value."""
     options = [_INV_CONTROL_LABELS_DE[v] for v in _INV_CONTROL_OFFERED]
     limits_label = _INV_CONTROL_LABELS_DE["limits_only"]
     if current_label == limits_label:
@@ -178,7 +171,6 @@ def _optional_kw(existing: dict, field: str) -> float | None:
 
 
 def _inv_seed_values(existing: dict) -> tuple:
-    """(label, type, ac, control, max_ac, max_pv, max_charge, efficiency) to seed from."""
     if existing:
         return (
             str(existing.get("label", "Haupt-Wechselrichter")),
@@ -207,7 +199,6 @@ def _inv_seed_values(existing: dict) -> tuple:
 
 
 def _seed_inv_provisional_label(session_scope: str, existing: dict, label: str) -> None:
-    """Bezeichnung seed for the deferred id lock (new / unlocked inverters)."""
     if session_scope == "__new__" or (existing and not is_id_locked(existing)):
         if existing:
             seed = str(existing.get(ID_PROVISIONAL_LABEL_KEY) or label).strip()
@@ -259,7 +250,6 @@ def _inv_widget_state_missing(session_scope: str) -> bool:
 
 
 def _sync_inv_session(session_scope: str, existing: dict, *, file_stamp: str) -> bool:
-    """Reseed the widgets from ``existing`` when needed; True when this run reseeded."""
     scope_changed = st.session_state.get(_SESSION_SYNC_KEY) != session_scope
     file_changed = st.session_state.get(_SESSION_FILE_STAMP_KEY) != file_stamp
     if scope_changed or file_changed or _inv_widget_state_missing(session_scope):
@@ -283,11 +273,10 @@ def _inv_by_id() -> dict[str, dict]:
 
 
 def _initial_inv_index(inv_ids: list[str]) -> int | None:
-    """Prefer an existing inverter on first open — never auto-land on — neu —."""
     if "planning_inv_select" in st.session_state:
         return None
     if inv_ids:
-        return 1  # options[0] is NEW_OPTION
+        return 1
     return None
 
 
@@ -349,7 +338,6 @@ def _optional_positive_from_widget(value: float) -> float | None:
 
 
 def _render_inv_choice_fields(session_scope: str) -> tuple[str, str, str, str]:
-    """Bezeichnung, Typ, AC-Anschluss and Steuerbarkeit widgets → stored values."""
     label = labeled_text_input(
         "Bezeichnung",
         key=_scoped_key(session_scope, "planning_inv_label"),
@@ -386,10 +374,8 @@ def _render_inv_choice_fields(session_scope: str) -> tuple[str, str, str, str]:
 
 
 def _render_inv_limit_fields(session_scope: str) -> tuple[float, float, float, float]:
-    """η_inv and the three power-cap widgets (efficiency, max AC, max PV, max charge)."""
     efficiency = labeled_number_input(
         "Wirkungsgrad DC↔AC (η_inv)",
-        # Same range as the validation (0, 1]: a narrower bound clamps a stored value.
         min_value=0.0,
         max_value=1.0,
         step=0.01,
@@ -503,10 +489,8 @@ def _persist_inv_form(
     persist_key = f"planning_inv::{stable_id or entity_id}"
     suppress = bool(st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False))
     if is_new and new_draft_unchanged(_NEW_DRAFT_KEY, payload):
-        # "— neu —" shows editable defaults: create an inverter only after a real edit.
         return
     if not is_new and reseeded and not persisted_state_known(persist_key):
-        # Widgets were seeded from the file in this run: nothing to write until an edit.
         seed_persisted(persist_key, payload)
         return
     if suppress and ready:

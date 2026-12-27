@@ -1,13 +1,4 @@
-"""Step dm4.deviation_marker_colors — Hinweis green, Warnung yellow.
-
-Detect-based (no data-model bump). Also moves
-``battery_forced_charge_target_missed`` to category warning when that rule
-is already present.
-
-Only the values shipped before the change are replaced (hint yellow, warning
-orange, the rule in category hint). An own colour or category stays, and the
-step does not come back for it.
-"""
+"""Step dm4.deviation_marker_colors: new default colours of the deviation markers."""
 from __future__ import annotations
 
 import copy
@@ -26,7 +17,6 @@ HINT_COLOR = "#27ae60"
 WARNING_COLOR = "#f1c40f"
 RULE_ID = "battery_forced_charge_target_missed"
 RULE_CATEGORY = "warning"
-# Shipped before this step (deviation_rules.example.json up to 2.7.0-beta.2).
 OLD_HINT_COLOR = "#f1c40f"
 OLD_WARNING_COLOR = "#e67e22"
 OLD_RULE_CATEGORY = "hint"
@@ -63,7 +53,6 @@ def detect(docs: Docs) -> bool:
     doc = _doc(docs)
     if doc is None:
         return False
-    # Only after structural dm4 migration; dm5 packs still get the colors.
     version = read_data_model(doc)
     if version is None or version < 4:
         return False
@@ -91,7 +80,6 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     doc = _doc(out)
     if doc is None:
         return StepResult(docs=out, changed_files=())
-    # Warning first: the old hint colour is the new warning colour.
     _replace_color(doc, "warning", OLD_WARNING_COLOR, WARNING_COLOR)
     _replace_color(doc, "hint", OLD_HINT_COLOR, HINT_COLOR)
     rule = _target_rule(doc)

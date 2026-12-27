@@ -1,8 +1,4 @@
-"""EV charger and HA flex-enable writes (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to the
-façade (``config``, adapters, backend checks, ``live_ev_consumers``, ...) stay effective.
-"""
+"""EV charger and HA flex enable writes."""
 from __future__ import annotations
 
 import logging
@@ -12,7 +8,6 @@ from typing import Any
 from ehal import EHAL_SCHEMA_VERSION, EhalWriteError
 from integrations.ehal_live_ref import live
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 
@@ -25,12 +20,7 @@ def write_flex_enables_for_ha(
     heat_forced_charge: frozenset[str] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
-    """Publish the flex ``set_enable`` (heat pump, pool, generic) for the HA backend,
-    plus the heat pump's SG-Ready state and store charge target (HeatControl P2/P3).
-
-    Returns ``optimizer_run_state.ehal_writes`` rows. The EV current is not part of this
-    (``write_evcs_max_current_from_consumers`` writes it).
-    """
+    """Publish flex ``set_enable`` and heat pump setpoints for HA; returns trace rows."""
     records = live.write_flexible_consumer_enables(
         consumer_powers,
         charging_contexts,
@@ -56,16 +46,7 @@ def write_evcs_max_current_from_consumers(
     charging_contexts: dict[str, dict] | None = None,
     consumer_pv_follow: dict[str, int] | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
-    """Write ``set_evcs_max_current`` (kW→A) for every EV ↔ wallbox pair (multi-EV M2).
-
-    The kW follow the same rule as the Loxone path (``loxone_control_outputs``): 0 or
-    [min_power_kw, nominal], P_max with PV follow.
-    One adapter call per charger (``evcs.<Kennung>.*``) with the pair's voltage and phases:
-    a failing charger does not stop the others. HA backend: also ``set_evcs_mode``
-    (skipped by the adapter when not activated). With "Sofort laden" only the mode ``now``
-    goes out and no current, as on the Loxone path. Returns the first write error and the
-    trace rows of all chargers (fields ``evcs.<Kennung>.set_evcs_*``).
-    """
+    """Write current [A] (HA: also mode, immediate: mode only) per EV/wallbox pair; (error or None, rows)."""
     from ehal.qualified_ids import charger_id_of_ev, qualified_charger_id
 
     consumers = live.live_ev_consumers()
@@ -100,11 +81,7 @@ def write_evcs_max_current_from_consumers(
 
 
 def live_ev_consumers() -> list[dict]:
-    """Live EV consumers as pairs with their wallbox (pair view, multi-EV M2).
-
-    Dynamic EVs appear only while assigned, with ``charger_id`` = their wallbox (M3); the pool
-    view of a dynamic EV that is not assigned has no charger and is left out (M4).
-    """
+    """Live EV consumers paired with their wallbox, without unassigned pool EVs."""
     from house_config.wallboxes import is_pool_ev
 
     return [
@@ -115,9 +92,7 @@ def live_ev_consumers() -> list[dict]:
 
 
 def live_charger_consumers() -> list[dict]:
-    """Every charger the adapters address (``evcs.<Wallbox>.*``): the wallboxes of the fixed
-    pairs (M4) and every wallbox open to dynamic EVs (multi-EV M3), assigned or not.
-    """
+    """Every addressed charger: fixed pairs and all wallboxes open to dynamic EVs."""
     from house_config.wallboxes import is_dynamic_ev
     from integrations.ev_assignment_live import dynamic_charger_consumers
 
@@ -139,13 +114,9 @@ def _write_one_charger(
     cid = consumer["id"]
     contexts = charging_contexts or {}
     ctx = contexts.get(cid)
-    # Same rule as the Loxone path (``flex_consumer_power_setpoint_kw``): inactive, or
-    # anticipated but not plugged in → 0 kW; otherwise 0 or [min_power_kw, nominal], and
-    # with PV follow P_max so the hub follows the surplus instead of the plan average.
     planned_kw = _effective_consumer_power_kw(consumer_powers, contexts, cid)
     plan_pv = int((consumer_pv_follow or {}).get(cid, 0) or 0)
     setpoint_kw, pv_out = loxone_control_outputs(consumer, planned_kw, plan_pv)
-    # The pair view carries the wallbox voltage and the pair's phases.
     voltage_v, phases = live.ev_nominal_power_conversion(consumer)
     amps_out = round(live.kw_to_ampere(setpoint_kw, voltage_v=voltage_v, phases=phases), 3)
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -168,11 +139,6 @@ def _write_one_charger(
 
 
 def _evcs_mode_for_cycle(pv_follow_out: int, amps: float, immediate: bool) -> str:
-    """Mode matching the current written this cycle.
-
-    ``pv_follow_out`` and ``amps`` come from the same ``loxone_control_outputs`` call, so
-    mode ``pv`` always goes with the P_max current and ``now`` with the clamped plan current.
-    """
     from optimizer.consumer_power import set_evcs_mode_for_plan
 
     return set_evcs_mode_for_plan(

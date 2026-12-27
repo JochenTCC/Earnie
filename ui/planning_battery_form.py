@@ -1,7 +1,6 @@
 """Batterie-Tab im Hauskonfigurator.
 
-State/session helpers live in ``ui.planning_battery_state`` and the field renderers
-in ``ui.planning_battery_fields``; the names callers and tests use stay importable here.
+Re-exportiert Namen aus ``ui.planning_battery_state`` und ``ui.planning_battery_fields``.
 """
 from __future__ import annotations
 
@@ -113,7 +112,6 @@ def _resolve_battery_existing(
 
 
 def _render_battery_select() -> dict:
-    """Battery selectbox plus session reseed; returns the editor context."""
     _apply_pending_battery_select()
     battery_map = _battery_by_id()
     battery_ids = sorted(battery_map.keys())
@@ -165,7 +163,6 @@ def _render_battery_select() -> dict:
 
 
 def _attached_ids_from_fields(fields: dict) -> list[str]:
-    """Attached consumer ids from the form; the singular field when the list is empty."""
     attached_ids = [
         str(cid).strip()
         for cid in (fields.get("attached_consumer_ids") or [])
@@ -273,14 +270,11 @@ def _persist_battery_form(
     persist_key = f"planning_battery::{stable_id or entity_id}"
     suppress = bool(st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False))
     if is_new and new_draft_unchanged(NEW_BATTERY_DRAFT_KEY, payload):
-        # "— neu —" shows editable defaults: create a battery only after a real edit.
         return
     if not is_new and reseeded and not persisted_state_known(persist_key):
-        # Widgets were seeded from the file in this run: nothing to write until an edit.
         seed_persisted(persist_key, payload)
         return
     if suppress and ready:
-        # Mark draft as clean without writing so delete-of-last is not undone.
         st.session_state[f"_auto_persist_fp::{persist_key}"] = payload_fingerprint(
             payload
         )
@@ -299,7 +293,6 @@ def _persist_battery_form(
 
 
 def _render_battery_id_from_label(stable_id: str, fields: dict) -> None:
-    """One-shot: set frozen id from current Bezeichnung (existing ugly ids)."""
     label = str(fields.get("label") or "").strip()
     if not label or not stable_id:
         return
@@ -357,7 +350,6 @@ def _render_battery_delete(stable_id: str) -> None:
 
 
 def _battery_inverter_missing(fields: dict) -> bool:
-    """True when the battery needs an inverter selection and has none."""
     bat_type = str(fields.get("type") or "house").strip().lower()
     backing = str(fields.get("backing") or BACKING_VIRTUAL).strip().lower()
     needs_inv = not (bat_type == "powerstation" and backing == BACKING_VIRTUAL)
@@ -368,7 +360,6 @@ def _battery_inverter_missing(fields: dict) -> bool:
 
 
 def _battery_form_blockers(fields: dict) -> list[str]:
-    """Missing / invalid fields that keep the battery form from saving."""
     label = fields["label"]
     blockers: list[str] = []
     if not str(label or "").strip():
@@ -377,7 +368,6 @@ def _battery_form_blockers(fields: dict) -> list[str]:
         blockers.append("Kapazität > 0")
     if _battery_inverter_missing(fields):
         blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
-    # The widgets allow 0 (same range as the validation (0, 1]); 0 itself is invalid.
     if float(fields["efficiency"] or 0) <= 0:
         blockers.append("Wirkungsgrad > 0")
     if float(fields["threshold_percent"] or 0) <= 0:

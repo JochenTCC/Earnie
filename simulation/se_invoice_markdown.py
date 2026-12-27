@@ -1,6 +1,7 @@
 """Fake annual invoices (markdown) after Scenario Explorer runs."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Literal
@@ -9,7 +10,7 @@ import pandas as pd
 
 from data.tariff_parameter_preview import tariff_parameter_rows
 from simulation.capacity_charge import CapacityResult
-from simulation.monthly_fees import GridFixedPart, ScenarioFeeBreakdown
+from simulation.monthly_fees import ScenarioFeeBreakdown
 from simulation.period_clip import clip_results_to_period
 from simulation.se_invoice_format import (  # noqa: F401  (re-exported)
     _fmt_cent,
@@ -25,12 +26,14 @@ from simulation.se_invoice_format import (  # noqa: F401  (re-exported)
 from simulation.se_invoice_netznutzung import (  # noqa: F401  (re-exported)
     _NetznutzungComponent,
     InvoiceGridFee,
+    UsedGridVersion,
     _grid_fee_from_params,
-    _netznutzung_ap_gross_cent,
     _netz_part_lines,
     _netznutzung_components,
     _netznutzung_section_lines,
 )
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -70,7 +73,6 @@ def _tariff_line(spec: dict | None, *, kind: str) -> str:
 
 
 def _mean_tariff_cent(price: pd.Series, month_key: str | None = None) -> float | None:
-    """Arithmetic mean of hourly tariff prices over all hours (month or full period)."""
     if price.empty:
         return None
     subset = price if month_key is None else price.loc[_month_mask(price, month_key)]
@@ -180,13 +182,14 @@ def _year_summary_lines(
     consumption_kwh_year: float,
     standby_kwh_year: float,
     fees: ScenarioFeeBreakdown,
-    month_count: int,
+    months: list[str],
     total_year: float,
     netznutzung_ap_eur: float = 0.0,
     netz_parts_eur: float = 0.0,
     capacity_eur: float = 0.0,
 ) -> list[str]:
     nne = max(0.0, min(float(netznutzung_ap_eur), float(import_year)))
+    month_count = len(months)
     parts = max(0.0, min(float(netz_parts_eur), float(import_year) - nne))
     lieferant_eur = float(import_year) - nne - parts
     lines = [
@@ -220,7 +223,7 @@ def _year_summary_lines(
     lines.extend(
         [
             f"| Lieferant-Grundpreis | {_fmt_eur(fees.supplier_monthly_eur * month_count)} |",
-            f"| Feste Netzbeträge | {_fmt_eur(fees.grid_monthly_eur * month_count)} |",
+            f"| Feste Netzbeträge | {_fmt_eur(fees.grid_eur(months))} |",
             f"| Messstellengebühr | {_fmt_eur(fees.metering_monthly_eur * month_count)} |",
             f"| Sonstige Fixkosten | {_fmt_eur(fees.other_monthly_eur * month_count)} |",
             f"| **Gesamt** | **{_fmt_eur(total_year)}** |",
@@ -276,8 +279,6 @@ def _hinweise_lines(*, has_netznutzung_ap: bool) -> list[str]:
 
 @dataclass(frozen=True)
 class _InvoiceYearContext:
-    """Monatsreihen und Jahreswerte einer Fake-Jahresrechnung."""
-
     months: list[str]
     import_cost: pd.Series
     export_earn: pd.Series
@@ -292,18 +293,20 @@ class _InvoiceYearContext:
     consumption_kwh_year: float
     standby_kwh_year: float
     total_year: float
-    ap_net_cent: float
-    ap_gross_cent: float
+    grid_versions: tuple[UsedGridVersion, ...]
+    import_spec: dict | None
     netznutzung_ap_eur: float
     netznutzung_components: list[_NetznutzungComponent]
     netz_parts: list[_NetznutzungComponent]
-    netz_fixed: tuple[GridFixedPart, ...]
-    netznutzung_skipped: list[dict]
     capacity: CapacityResult
 
     @property
-    def month_count(self) -> int:
-        return len(self.months)
+    def has_work_price(self) -> bool:
+        return any(used.version.base_cent_kwh > 0.0 for used in self.grid_versions)
+
+    @property
+    def has_fixed_amounts(self) -> bool:
+        return any(used.version.fixed for used in self.grid_versions)
 
 
 def _build_invoice_year_context(
@@ -315,7 +318,6 @@ def _build_invoice_year_context(
     grid_fee: InvoiceGridFee | None,
     capacity: CapacityResult,
 ) -> _InvoiceYearContext:
-    """Monatsreihen plus Jahressummen, Netznutzungs-AP und Gesamtbetrag."""
     (
         import_cost,
         export_earn,
@@ -325,7 +327,6 @@ def _build_invoice_year_context(
         k_push_act,
     ) = _invoice_energy_series(df)
     months = _month_keys(df)
-    month_count = len(months)
     import_year = float(import_cost.sum()) if not df.empty else 0.0
     export_year = float(export_earn.sum()) if not df.empty else 0.0
     import_kwh_year = float(import_kwh.sum()) if not df.empty else 0.0
@@ -333,13 +334,11 @@ def _build_invoice_year_context(
     consumption_kwh_year = float(booked_consumption["consumption_kwh"])
     standby_kwh_year = float(booked_consumption["standby_kwh"])
     total_year = (
-        import_year - export_year + fees.total_monthly_eur * month_count + capacity.gross_eur
+        import_year - export_year + fees.total_eur(months) + capacity.gross_eur
     )
     components = _netznutzung_components(
         df, grid_fee=grid_fee, import_spec=import_spec
     )
-    ap_net = float(grid_fee.base_cent_kwh) if grid_fee else 0.0
-    ap_gross = _netznutzung_ap_gross_cent(ap_net, import_spec)
     nne_eur = sum(comp.eur for comp in components)
     if nne_eur > import_year:
         nne_eur = import_year
@@ -358,13 +357,11 @@ def _build_invoice_year_context(
         consumption_kwh_year=consumption_kwh_year,
         standby_kwh_year=standby_kwh_year,
         total_year=total_year,
-        ap_net_cent=ap_net,
-        ap_gross_cent=ap_gross,
+        grid_versions=grid_fee.used_in(months) if grid_fee else (),
+        import_spec=import_spec,
         netznutzung_ap_eur=nne_eur,
         netznutzung_components=components,
         netz_parts=_netz_part_lines(df, grid_fee=grid_fee, import_spec=import_spec),
-        netz_fixed=grid_fee.fixed if grid_fee else (),
-        netznutzung_skipped=list(grid_fee.skipped) if grid_fee else [],
         capacity=capacity,
     )
 
@@ -373,7 +370,6 @@ def _invoice_summary_lines(
     ctx: _InvoiceYearContext,
     fees: ScenarioFeeBreakdown,
 ) -> list[str]:
-    """Jahresübersicht plus Netznutzungs-Abschnitt, sofern ein AP gesetzt ist."""
     lines: list[str] = []
     lines.extend(
         _year_summary_lines(
@@ -384,25 +380,22 @@ def _invoice_summary_lines(
             consumption_kwh_year=ctx.consumption_kwh_year,
             standby_kwh_year=ctx.standby_kwh_year,
             fees=fees,
-            month_count=ctx.month_count,
+            months=ctx.months,
             total_year=ctx.total_year,
             netznutzung_ap_eur=ctx.netznutzung_ap_eur,
             netz_parts_eur=sum(part.eur for part in ctx.netz_parts),
             capacity_eur=ctx.capacity.gross_eur,
         )
     )
-    if ctx.ap_net_cent > 0.0 or ctx.netz_fixed or ctx.capacity.months or ctx.capacity.skipped:
+    if ctx.has_work_price or ctx.has_fixed_amounts or ctx.capacity.months or ctx.capacity.skipped:
         lines.extend(
             _netznutzung_section_lines(
-                ap_net_cent=ctx.ap_net_cent,
-                ap_gross_cent=ctx.ap_gross_cent,
+                versions=ctx.grid_versions,
+                import_spec=ctx.import_spec,
                 import_kwh_year=ctx.import_kwh_year,
                 netznutzung_ap_eur=ctx.netznutzung_ap_eur,
                 components=ctx.netznutzung_components,
                 parts=ctx.netz_parts,
-                fixed=ctx.netz_fixed,
-                skipped=ctx.netznutzung_skipped,
-                month_count=ctx.month_count,
                 capacity=ctx.capacity,
             )
         )
@@ -410,7 +403,6 @@ def _invoice_summary_lines(
 
 
 def _invoice_month_table_lines(ctx: _InvoiceYearContext) -> list[str]:
-    """Monatstabellen für Bezug und Einspeisung."""
     lines: list[str] = []
     lines.extend(
         _energy_table_lines(
@@ -441,7 +433,6 @@ def _invoice_catalog_lines(
     import_spec: dict | None,
     export_spec: dict | None,
 ) -> list[str]:
-    """Katalogparameter-Tabellen für Bezug und Einspeisung."""
     lines: list[str] = []
     lines.extend(
         _catalog_table_lines(
@@ -472,14 +463,7 @@ def render_scenario_invoice_markdown(
     grid_fee: InvoiceGridFee | None = None,
     capacity: CapacityResult | None = None,
 ) -> str:
-    """Build one German fake-Jahresrechnung markdown body.
-
-    ``booked_consumption`` is this result's ``booked_consumption_totals`` entry —
-    the same source as SE Gesamtkosten Jahres Verbrauch / Speicher-Standby.
-
-    ``grid_fee`` is the house-profile grid fee resolved by Earnie-TarEd (``InvoiceGridFee``).
-    When set, Jahr splits Lieferant vs Netznutzung (same Gesamt; AP already in k_act).
-    """
+    """Build one German fake-Jahresrechnung markdown body."""
     ctx = _build_invoice_year_context(
         df,
         fees=fees,
@@ -500,7 +484,7 @@ def render_scenario_invoice_markdown(
     ]
     lines.extend(_invoice_summary_lines(ctx, fees))
     lines.extend(_invoice_month_table_lines(ctx))
-    lines.extend(_hinweise_lines(has_netznutzung_ap=ctx.ap_net_cent > 0.0))
+    lines.extend(_hinweise_lines(has_netznutzung_ap=ctx.has_work_price))
     lines.extend(_invoice_catalog_lines(import_spec, export_spec))
     return "\n".join(lines)
 
@@ -523,6 +507,34 @@ def _params_for_result_id(
     return None
 
 
+INVOICE_SUFFIX = "_jahresrechnung.md"
+_MAX_LABEL_CHARS = 80
+
+
+def _invoice_filename(label: str, scenario_id: str, used: set[str]) -> str:
+    stem = f"{_safe_filename(label)[:_MAX_LABEL_CHARS]}__{_safe_filename(scenario_id)}"
+    name = f"{stem}{INVOICE_SUFFIX}"
+    number = 2
+    while name.casefold() in used:
+        name = f"{stem}_{number}{INVOICE_SUFFIX}"
+        number += 1
+    used.add(name.casefold())
+    return name
+
+
+def _remove_old_invoices(invoice_dir: str, written: list[str]) -> None:
+    for name in os.listdir(invoice_dir):
+        if not name.endswith(INVOICE_SUFFIX):
+            continue
+        path = os.path.join(invoice_dir, name)
+        try:
+            if path in written or any(os.path.samefile(path, new) for new in written):
+                continue
+            os.remove(path)
+        except OSError as exc:
+            logger.warning("Alte Jahresrechnung %s nicht gelöscht: %s", name, exc)
+
+
 def write_se_invoices(
     *,
     log_dir: str,
@@ -538,12 +550,7 @@ def write_se_invoices(
     booked_consumption_by_scenario: dict[str, dict],
     capacity_by_scenario: dict[str, CapacityResult],
 ) -> list[str]:
-    """Write one markdown invoice per result scenario under ``log_dir/invoices/``.
-
-    ``booked_consumption_by_scenario`` (``booked_consumption_by_result``) feeds
-    Verbrauch (Info) / Speicher-Standby — same values as SE Gesamtkosten.
-    ``capacity_by_scenario`` (``capacity_by_result``) is the same source as the SE summary.
-    """
+    """Write one markdown invoice per result under ``log_dir/invoices/``, removing old ones; returns paths."""
     missing = [sid for sid in results if sid not in booked_consumption_by_scenario]
     if missing:
         raise ValueError(
@@ -552,6 +559,7 @@ def write_se_invoices(
     invoice_dir = os.path.join(log_dir, "invoices")
     os.makedirs(invoice_dir, exist_ok=True)
     written: list[str] = []
+    names: set[str] = set()
     for scenario_id, df in results.items():
         frame = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
         if period_start and period_end and not frame.empty:
@@ -581,10 +589,9 @@ def write_se_invoices(
             grid_fee=_grid_fee_from_params(params),
             capacity=capacity_by_scenario.get(scenario_id),
         )
-        path = os.path.join(
-            invoice_dir, f"{_safe_filename(label)}_jahresrechnung.md"
-        )
+        path = os.path.join(invoice_dir, _invoice_filename(label, scenario_id, names))
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(body)
         written.append(path)
+    _remove_old_invoices(invoice_dir, written)
     return written

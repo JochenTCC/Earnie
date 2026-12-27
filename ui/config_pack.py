@@ -31,7 +31,6 @@ PACK_CAPTION = (
 
 
 def _clear_session_after_config_import() -> None:
-    """Drop editor/live UI state so imported JSON is not masked by stale widgets."""
     from ui.chart_consumer_stack import clear_consumer_stack_order_cache
     from ui.simulation_results import SESSION_LIVE_DISPLAY_BUNDLE
 
@@ -77,7 +76,6 @@ def _render_config_pack_import() -> None:
     from ui.flash import flash
 
     _clear_session_after_config_import()
-    # After the clear: a flash survives the rerun, ``st.success`` would not.
     flash("success", f"Importiert: {len(written)} Datei(en).")
     st.cache_data.clear()
     st.rerun()
@@ -94,7 +92,7 @@ def build_config_pack_for_sidebar() -> bytes | None:
 
 
 def render_config_pack_controls() -> None:
-    """Export on request only: the pack zips every upload, too costly for each rerun."""
+    """Draw config pack export (built on button click) and import."""
     st.markdown("#### Konfiguration sichern / laden")
     st.caption(PACK_CAPTION)
     if st.button(
@@ -107,10 +105,7 @@ def render_config_pack_controls() -> None:
 
 
 def render_config_pack_import_sidebar() -> None:
-    """Import only, for the page of a config that does not load.
-
-    The support package reads ``config`` and would raise the same config error again.
-    """
+    """Sidebar with config pack controls only, for the page of a config that does not load."""
     with st.sidebar.expander("Sichern & Übertragen", expanded=True):
         render_config_pack_controls()
 

@@ -1,4 +1,4 @@
-"""CLI: Mode A fixture mock REST, Binding P5d contract push harness, or device simulator."""
+"""CLI: fixture mock REST, contract push harness or device simulator."""
 from __future__ import annotations
 
 import argparse

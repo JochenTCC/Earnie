@@ -7,16 +7,10 @@ from ui.frontend import st
 
 
 def loxone_auth_notices() -> list[tuple[str, str]]:
-    """(kind, text) of the persisted Loxone auth failure (runtime/loxone_auth_error.json).
-
-    Only with ``live_environment`` in the UI modes: without it the UI does not run
-    the live operation, so a leftover auth-gate file from an earlier daemon run
-    is stale noise.
-    """
+    """(kind, text) of the persisted Loxone auth failure and of conflicting credential files."""
     from runtime_store.shadow.mode import is_shadow_mode
     from ui.mode_selector import get_enabled_ui_mode_keys
 
-    # Shadow never contacts the Miniserver; ignore leftover auth-gate files.
     live_ui = "live_environment" in get_enabled_ui_mode_keys()
     error = load_loxone_auth_error() if live_ui and not is_shadow_mode() else None
     conflict = loxone_dotenv_conflict()

@@ -1,4 +1,4 @@
-"""Zero rule + 5 min last-known for the push-only read path."""
+"""Zero rule and last-known value of the push-only read path."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -99,7 +99,6 @@ def test_read_push_value_uses_memory(tmp_path, monkeypatch: pytest.MonkeyPatch) 
     inbox.record_push("sens_grid_power_active", "0.8", now=t0)
     value, state = inbox.read_push_value("sens_grid_power_active", now=t0 + timedelta(seconds=5))
     assert (value, state) == (0.8, inbox.STATE_OK)
-    # Keep heartbeat fresh so the link stays alive while the power signal goes silent.
     inbox.record_push("heartbeat_smarthome", "1", now=t0 + timedelta(seconds=40))
     value, state = inbox.read_push_value(
         "sens_grid_power_active", now=t0 + timedelta(seconds=40)

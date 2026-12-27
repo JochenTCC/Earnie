@@ -9,8 +9,7 @@ from runtime_store.usage_points import compute_live_points
 
 logger = logging.getLogger(__name__)
 
-# Maintainer decision 2026-11-13: private, non-commercial self-hosting is free up to this total.
-# Communicated only; nothing is checked or limited (LICENSE.md unchanged).
+# [Earnie-Points] free for private self-hosting; shown only, not enforced
 FREE_SELF_HOST_POINTS = 15
 
 PART_LABELS = (

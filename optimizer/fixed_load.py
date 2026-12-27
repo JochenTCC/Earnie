@@ -1,19 +1,4 @@
-"""Fixed load inside the SE energy balance: native filter runs and continuous generics.
-
-Both are booked in ``expected_p_act`` (``Verbrauch-Prognose``) instead of being
-planned by the MILP, and counted on the consumer's column resp. as flex in the
-plausibility check:
-
-- the native pool-filter duty cycle (``filter_schedule.config_fallback``), see
-  ``optimizer.filter_context``;
-- continuous loads (``continuous_load`` on the MILP consumer, set by
-  ``house_config.planning_flex_converters`` for a generic run >= 24 h on every
-  weekday): such a run never ends inside a book window, so the generic target
-  rule would drop it while the reference model keeps it as constant load.
-
-Live does not build its matrix through this module (a continuous load attached
-to a standby powerstation is served by ``optimizer.powerstation_standby``).
-"""
+"""Fixed load inside the SE energy balance."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -68,12 +53,7 @@ def adjust_targets_for_continuous_load(
     consumers: list | None,
     credit_slots: int,
 ) -> dict[str, float]:
-    """Credit the fixed continuous energy of ``credit_slots`` against the target.
-
-    The SE target of a continuous load is nominal × hours of the book window and
-    the same energy sits in ``expected_p_act``; the MILP must not plan it again.
-    Live targets of such consumers are 0 (manual), so this is a no-op there.
-    """
+    """Targets without the fixed continuous energy of ``credit_slots``."""
     continuous = continuous_load_kw(consumers)
     if not continuous:
         return targets

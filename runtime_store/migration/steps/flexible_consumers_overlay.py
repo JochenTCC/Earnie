@@ -1,10 +1,4 @@
-"""Step dm4.flexible_consumers_overlay — drop the legacy ``flexible_consumers`` overlay.
-
-Detect-based (no data-model bump). Live consumers belong to the house profile
-(``house_profiles.json``); the overlay block in ``config.json`` is removed. An
-empty list is dropped; a non-empty one blocks, because mapping overlay rows to
-profile consumers is a manual decision (no guessing).
-"""
+"""Step dm4.flexible_consumers_overlay: drop the legacy ``flexible_consumers`` block."""
 from __future__ import annotations
 
 import copy

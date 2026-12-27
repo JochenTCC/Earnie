@@ -1,4 +1,4 @@
-"""Web UI in the daemon (POC, ``docs/dev/web-ui-poc.md``): same content as Streamlit, safe server."""
+"""Web UI in the daemon (POC, ``internal doc web-ui-poc``): same content as Streamlit, safe server."""
 from __future__ import annotations
 
 import base64

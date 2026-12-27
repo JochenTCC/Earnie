@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-3 group C complexity splits (pure refactor).
-
-Inputs -> today's output for the branches of the split functions that the existing tests
-do not reach directly. Written and run green before the split.
-"""
+"""Characterization tests of EHAL, house_config, house_sim and load consistency functions."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +13,7 @@ from typing import Any
 
 import pytest
 
-# --- ehal/field_registry.py: _openems_specs ----------------------------------------------
+# --- ehal/field_registry.py: _openems_specs
 
 
 def test_openems_specs_skips_bad_entries_and_defaults(monkeypatch):
@@ -93,7 +89,7 @@ def test_openems_specs_real_roles():
     assert list(out)[:2] == ["sens_grid_power_active", "sens_pv_production_active"]
 
 
-# --- ehal/signal_catalog.py: _wallbox_use --------------------------------------------------
+# --- ehal/signal_catalog.py: _wallbox_use
 
 
 def _fixed(wid: str) -> dict:
@@ -145,7 +141,7 @@ def test_wallbox_use_dict_profiles_and_empty():
     assert _wallbox_use({"profiles": None}) == (set(), set())
 
 
-# --- house_config/clean_entity_ids.py: _rewrite_house_powerstation_refs --------------------
+# --- house_config/clean_entity_ids.py: _rewrite_house_powerstation_refs
 
 
 def test_rewrite_house_powerstation_refs():
@@ -174,7 +170,6 @@ def test_rewrite_house_powerstation_refs():
     assert consumers[5]["appliance_recommendation"] == {}
     assert _rewrite_house_powerstation_refs(house, {"zzz": "y"}) is False
     assert _rewrite_house_powerstation_refs({}, {"": "x"}) is False
-    # An empty id maps when "" is a key of the mapping.
     house2 = {"profiles": [{"consumers": [{"appliance_recommendation": {}}]}]}
     assert _rewrite_house_powerstation_refs(house2, {"": "x"}) is True
     assert house2["profiles"][0]["consumers"][0]["appliance_recommendation"] == {
@@ -182,7 +177,7 @@ def test_rewrite_house_powerstation_refs():
     }
 
 
-# --- house_config/entity_id_lock.py: resolve_id_on_save ------------------------------------
+# --- house_config/entity_id_lock.py: resolve_id_on_save
 
 
 _UNLOCKED = {"id_locked": False}
@@ -224,10 +219,10 @@ def test_resolve_id_on_save(kwargs, expected):
 
     taken = set(kwargs["taken"])
     assert resolve_id_on_save(**kwargs) == expected
-    assert kwargs["taken"] == taken  # input set is not mutated
+    assert kwargs["taken"] == taken
 
 
-# --- house_config/heat_source.py: normalize_parts ------------------------------------------
+# --- house_config/heat_source.py: normalize_parts
 
 
 def _rod(**extra) -> dict:
@@ -267,7 +262,7 @@ def test_normalize_parts_errors(raw, storage, match):
         normalize_parts(raw, label="L", has_heat_storage=storage)
 
 
-# --- house_config/house_gains.py: normalize_solar_gains ------------------------------------
+# --- house_config/house_gains.py: normalize_solar_gains
 
 
 def test_normalize_solar_gains_defaults_and_values():
@@ -316,7 +311,7 @@ def test_normalize_solar_gains_errors(raw, match):
         normalize_solar_gains(raw, label="L")
 
 
-# --- house_config/house_thermal.py: normalize_house_thermal --------------------------------
+# --- house_config/house_thermal.py: normalize_house_thermal
 
 
 def test_normalize_house_thermal_defaults_and_overrides():
@@ -374,7 +369,7 @@ def test_normalize_house_thermal_errors(raw, match):
         normalize_house_thermal(raw, label="L")
 
 
-# --- house_config/inverter_lifecycle.py: inverter_refs_blocking_delete ----------------------
+# --- house_config/inverter_lifecycle.py: inverter_refs_blocking_delete
 
 
 def test_inverter_refs_blocking_delete():
@@ -393,13 +388,12 @@ def test_inverter_refs_blocking_delete():
     assert inverter_refs_blocking_delete(
         inverter_id="inv", batteries=batteries, pv_systems=[]
     ) == ["Batterie 'b1'", "Batterie 'b2'"]
-    # Empty target matches entries without an inverter, and exclude "" skips id-less ones.
     assert inverter_refs_blocking_delete(
         inverter_id="", batteries=[{"inverter_id": ""}, {"id": "b"}], pv_systems=[{"id": "p"}]
     ) == ["Batterie 'b'", "PV-Feld 'p'"]
 
 
-# --- house_config/migrate_consumer_bare_bindings.py: migrate_house_bare_bindings ----------
+# --- house_config/migrate_consumer_bare_bindings.py: migrate_house_bare_bindings
 
 
 def test_migrate_house_bare_bindings_merges_and_conflicts():
@@ -460,7 +454,7 @@ def test_migrate_house_bare_bindings_merges_and_conflicts():
     assert res == (plain, False, []) and res[0] is not plain
 
 
-# --- house_config/migrate_conversion_efficiency.py -----------------------------------------
+# --- house_config/migrate_conversion_efficiency.py
 
 
 def test_migrate_components_conversion_efficiency():
@@ -506,7 +500,7 @@ def test_migrate_components_conversion_efficiency():
                  "batteries": [{"id": "b", "inverter_id": "q", "battery_efficiency": 1}]})
 
 
-# --- house_config/profiles_consumers.py: _normalize_consumer / _normalize_earnie_role ------
+# --- house_config/profiles_consumers.py: _normalize_consumer / _normalize_earnie_role
 
 
 def _norm(raw: dict, wallboxes: dict | None = None) -> dict:
@@ -640,7 +634,7 @@ def test_normalize_consumer_pool_filter_keeps_milp_fields():
     assert "earnie_role" not in spec
 
 
-# --- house_config/profiles_normalize.py: _profile_geo_and_csv_fields ----------------------
+# --- house_config/profiles_normalize.py: _profile_geo_and_csv_fields
 
 
 def test_profile_geo_and_csv_fields():
@@ -667,12 +661,11 @@ def test_profile_geo_and_csv_fields():
         geo({"land": "FR", "historical_csv_source": "x2"} | {"historical_csv_source": ""})
     with pytest.raises(ValueError, match="^netznutzung_arbeitspreis_cent_kwh wird nicht mehr"):
         geo({**base, "netznutzung_arbeitspreis_cent_kwh": 1})
-    # Order: the source check fires before the land check.
     with pytest.raises(ValueError, match="historical_csv_source"):
         geo({**base, "historical_csv_source": "x", "land": "FR"})
 
 
-# --- house_config/tariffs_store.py: _normalize_dach_fields ---------------------------------
+# --- house_config/tariffs_store.py: _normalize_dach_fields
 
 
 def test_normalize_dach_fields():
@@ -721,7 +714,7 @@ def test_normalize_dach_fields():
             _normalize_dach_fields(raw, {})
 
 
-# --- house_config/wallboxes.py: iter_house_evs / reject_shared_fixed_wallboxes ------------
+# --- house_config/wallboxes.py: iter_house_evs / reject_shared_fixed_wallboxes
 
 
 def test_iter_house_evs_shapes():
@@ -775,7 +768,6 @@ def test_reject_shared_fixed_wallboxes():
         "profiles 'p': Wallbox 'wb1' ist dem E-Auto 'a' fest zugeordnet und zugleich für das "
         "dynamische E-Auto 'd1' freigegeben. Eine Wallbox ist entweder fest oder dynamisch."
     )
-    # The dynamic conflict is reported before the shared-fixed one.
     with pytest.raises(ValueError, match="zugleich"):
         reject(
             [_ev("a", _fixed("wb1")), _ev("b", _fixed("wb1")), _ev("d", _dyn("wb1"))],
@@ -783,7 +775,7 @@ def test_reject_shared_fixed_wallboxes():
         )
 
 
-# --- house_sim/archetype_gen.py: _check_canonical / _pack_evs -----------------------------
+# --- house_sim/archetype_gen.py: _check_canonical / _pack_evs
 
 
 def _bundle(house: dict, components: dict, read_ids: list[str]):
@@ -845,7 +837,7 @@ def test_pack_evs():
     )
 
 
-# --- coordinator.py: HouseSimCoordinator.async_load (HA stubbed) --------------------------
+# --- coordinator.py: HouseSimCoordinator.async_load (HA stubbed)
 
 _INTEGRATION_DIR = (
     Path(__file__).resolve().parents[1]
@@ -1008,7 +1000,7 @@ def test_async_load_bad_evcs_raises(monkeypatch):
     assert coord._last_tick_monotonic == 99.0
 
 
-# --- simulation/load_consistency.py: profile_spec_vs_reference ----------------------------
+# --- simulation/load_consistency.py: profile_spec_vs_reference
 
 
 def test_profile_spec_vs_reference_message(monkeypatch):

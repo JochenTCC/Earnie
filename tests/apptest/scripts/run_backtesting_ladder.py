@@ -1,4 +1,4 @@
-"""AppTest entry: SE headline and ladder expander on a fixed log (RuleRef P4)."""
+"""AppTest entry: SE headline and ladder expander on a fixed log."""
 from ui.backtesting_ladder import render_ladder_headline
 
 render_ladder_headline(

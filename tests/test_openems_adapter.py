@@ -34,7 +34,7 @@ def _ok_response(value):
 
 
 def test_grid_keeps_the_sign():
-    # OpenEMS sell-to-grid is negative, like EHAL export.
+    # sell-to-grid is negative
     assert openems_grid_to_ehal_w(-77) == -77.0
     assert openems_grid_to_ehal_w(50) == 50.0
 
@@ -79,7 +79,6 @@ def test_read_telemetry_normalizes(get_mock):
     assert adapter.read_ess_soc_pct() == pytest.approx(55.0)
     assert telemetry["sens_ess_power"] == 200.0
     assert telemetry["sens_evcs_active_power"] == 1200.0
-    # Plant AC PV from _sum (500) − export 100 + discharge 200
     assert telemetry["sens_power_consumers"] == pytest.approx(600.0)
 
 
@@ -115,7 +114,7 @@ def test_write_setpoints_ess(post_mock):
     assert error is None
     assert post_mock.call_count == 3
     bodies = [call.kwargs["json"]["value"] for call in post_mock.call_args_list]
-    assert -1500 in bodies  # Equals
+    assert -1500 in bodies
     assert -1000 in bodies
     assert 2000 in bodies
 
@@ -150,7 +149,6 @@ def test_a_failing_charger_does_not_stop_the_other(post_mock):
     error = adapter.write_evcs_setpoints("auto_a", _evcs_setpoint(10), voltage_v=230, phases=1)
     assert error is not None and error["failed_fields"] == ["set_evcs_max_current"]
     assert adapter.write_evcs_setpoints("auto_b", _evcs_setpoint(10), voltage_v=230, phases=1) is None
-    # Next cycle: auto_a is retried (and fails again), auto_b keeps writing.
     post_mock.reset_mock()
     again = adapter.write_evcs_setpoints("auto_a", _evcs_setpoint(10), voltage_v=230, phases=1)
     assert again is not None and again["failed_fields"] == ["set_evcs_max_current"]
@@ -182,12 +180,11 @@ def test_write_lock_reports_error_and_keeps_ess_capability(post_mock):
     assert error is not None
     assert "set_ess_charge_power_limit" in error["failed_fields"]
     assert error["hub_status"] == "403"
-    # Reported every cycle, never a silent capability flip (retried next cycle).
     caps = adapter.capabilities()
     assert caps["supports_ess_write"] is True
 
 
-# --- Read path through the role files (ehal/ review 2026-11-21) -------------------------
+# --- Read path through the role files
 
 
 def test_role_files_carry_the_openems_read_blocks():
@@ -202,8 +199,6 @@ def test_role_files_carry_the_openems_read_blocks():
 
 
 def _channel_get(values: dict[str, float | None]):
-    """``requests.get`` stub: first key contained in the URL wins, else no value."""
-
     def _get(url, **_kwargs):
         response = MagicMock()
         response.status_code = 200
@@ -211,7 +206,7 @@ def _channel_get(values: dict[str, float | None]):
             if key in url:
                 response.json.return_value = {"value": value}
                 return response
-        if "DcDischargePower" in url:  # no hybrid inverter: the channel does not exist
+        if "DcDischargePower" in url:
             response.status_code = 404
         response.json.return_value = {"value": None}
         return response
@@ -237,7 +232,6 @@ def plant_with_battery(monkeypatch):
 
 @patch("integrations.openems_adapter.requests.Session.get")
 def test_implausible_battery_power_fails_the_read(get_mock, plant_with_battery):
-    # 5 kW battery, ess0 reports 2 MW (kW sent as W at the source): never planned with.
     get_mock.side_effect = _channel_get(
         {
             "GridActivePower": 100,
@@ -268,7 +262,6 @@ def test_plausible_battery_power_keeps_its_sign(get_mock, plant_with_battery):
 
 @patch("integrations.openems_adapter.requests.Session.get")
 def test_a_silent_charger_leaves_the_plant_total_missing(get_mock):
-    # evcs1 has no value: the plant total would count it as 0 W otherwise.
     get_mock.side_effect = _channel_get(
         {
             "GridActivePower": 100,
@@ -295,15 +288,11 @@ def test_negative_pv_and_charger_power_read_as_zero(get_mock):
     )
     telemetry = OpenemsAdapter(_cfg(evcs_channels=_TWO_CHARGERS)).read_telemetry()
     assert telemetry["sens_evcs_active_power"] == 2000.0
-    # PV −40 W standby draw counts as 0 W PV: consumers = 0 + 300 + 0
     assert telemetry["sens_power_consumers"] == pytest.approx(300.0)
 
 
 def test_live_plant_pv_goes_through_the_pv_role_block(monkeypatch):
-    """The Live PV path (``ehal_live_pv``) reads ``_sum/ProductionActivePower`` too.
-
-    It has to convert with the same role block as the adapter, not with its own clamp.
-    """
+    """The Live PV path converts ``_sum/ProductionActivePower`` with the PV role block."""
     from dataclasses import replace
 
     from ehal import field_registry
@@ -326,7 +315,6 @@ def test_live_plant_pv_goes_through_the_pv_role_block(monkeypatch):
     assert ehal_live_pv._openems_production_ac_w() == 0.0
 
 
-# Read from OpenEMS 2026.12.0 with a Fronius GEN24 (PV 2065 W, house about 450 W).
 _HYBRID = {
     "GridActivePower": -1262,
     "ProductionActivePower": 2065,
@@ -338,7 +326,7 @@ _HYBRID = {
 
 @patch("integrations.openems_adapter.requests.Session.get")
 def test_a_hybrid_inverter_reports_the_battery_without_the_pv(get_mock, plant_with_battery):
-    """``ess0/ActivePower`` is PV plus battery there: the house load came out at 2507 W."""
+    """On a hybrid inverter the battery power is reported without the PV share."""
     get_mock.side_effect = _channel_get(_HYBRID)
     telemetry = OpenemsAdapter(_cfg()).read_telemetry()
     assert telemetry["sens_ess_power"] == -302.0
@@ -364,7 +352,7 @@ def test_an_unreadable_hybrid_battery_power_is_not_replaced(get_mock, status, pl
 
 
 def test_live_pv_comes_from_openems_although_the_inverter_signal_is_activated(monkeypatch):
-    """Activated keys have no address for OpenEMS; the Live power read failed on them."""
+    """Live PV comes from OpenEMS although the inverter PV signal is activated."""
     from integrations import ehal_live, ehal_live_pv
 
     components = {
@@ -433,7 +421,7 @@ def edge_server():
 
 
 def test_reads_and_writes_share_one_connection(edge_server):
-    """The Edge lets more than about 10 new connections in 5 s wait (up to 5 s per read)."""
+    """Reads and writes share one HTTP connection."""
     url, state = edge_server
     adapter = OpenemsAdapter(_cfg(base_url=url))
     for _ in range(15):

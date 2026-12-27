@@ -130,12 +130,10 @@ def test_a_longer_horizon_extends_the_span_while_it_is_needed(frozen_now, fetche
     _temps(24 * 9)
     _temps(24)
     assert fetched_days == [7, 10]
-    # After the refresh the short caller already asks for the long span: no request in turns.
     frozen_now.now.return_value = datetime(2026, 7, 6, 14, 45)
     _temps(24)
     _temps(24 * 9)
     assert fetched_days == [7, 10, 10]
-    # Nobody asks for the long span any more: one more long request, then 7 days again.
     for moment in (datetime(2026, 7, 6, 15, 30), datetime(2026, 7, 6, 16, 15)):
         frozen_now.now.return_value = moment
         _temps(24)
@@ -145,7 +143,6 @@ def test_a_longer_horizon_extends_the_span_while_it_is_needed(frozen_now, fetche
 def test_the_span_counts_from_the_day_of_the_request(frozen_now, fetched_days):
     frozen_now.now.return_value = datetime(2026, 7, 6, 23, 50)
     _temps(24)
-    # Ten minutes later the seventh day from today is not in the stored answer.
     frozen_now.now.return_value = datetime(2026, 7, 7, 0, 5)
     assert len(_temps(24 * 7, start=datetime(2026, 7, 7))) == 24 * 7
     assert fetched_days == [7, 7]
@@ -168,7 +165,6 @@ VIENNA = "Europe/Vienna"
 
 
 def _utc_payload(first_utc: str, temps: list[float | None], **irradiance) -> dict:
-    """Open-Meteo answer from ``first_utc``; irradiance variables default to 0 W/m²."""
     first = datetime.fromisoformat(first_utc)
     hourly = {
         "time": [
@@ -194,10 +190,7 @@ def test_fetch_requests_utc_with_one_past_day_and_one_extra_forecast_day():
     with patch.object(of, "_shadow_transport", _transport):
         of._fetch_site_weather(47.4, 9.7, forecast_days=7)
 
-    # A zone name would make Open-Meteo apply ONE fixed UTC offset to the whole response.
     assert seen["timezone"] == "UTC"
-    # The first local hours of a day belong to the previous UTC day, the last ones to the
-    # same UTC day: one past day and one extra forecast day keep the local range covered.
     assert seen["past_days"] == 1
     assert seen["forecast_days"] == 8
     assert seen["hourly"] == (
@@ -260,8 +253,7 @@ def test_missing_cloud_cover_does_not_fail_the_weather(site_cache, clouds):
 
 
 def test_an_unfilled_hour_fails_only_for_the_reader_of_that_hour(monkeypatch):
-    """The span is longer than most callers need: a gap on a later day, or in the irradiance,
-    must not take the temperature of the next hours away."""
+    """A missing value raises only for a read that covers that hour and quantity."""
     payload = _utc_payload(
         "2026-07-06T00:00", [1.0, 2.0, 3.0, None], direct_normal_irradiance=[0.0, None, 0.0, 0.0]
     )
@@ -285,7 +277,6 @@ def test_forecast_days_with_utc_window_stay_within_the_api_maximum():
 
 
 def test_utc_stamps_become_planning_wall_clock_per_timestamp_over_the_autumn_change():
-    # 2026-10-25: CEST -> CET at 03:00 local; 00:00 UTC and 01:00 UTC are both 02:00 local.
     payload = _utc_payload("2026-10-24T21:00", [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
     parsed = _local(payload)
 
@@ -293,13 +284,12 @@ def test_utc_stamps_become_planning_wall_clock_per_timestamp_over_the_autumn_cha
         (datetime(2026, 10, 24, 23), 0.0),
         (datetime(2026, 10, 25, 0), 1.0),
         (datetime(2026, 10, 25, 1), 2.0),
-        (datetime(2026, 10, 25, 2), 3.5),  # repeated hour: mean of both
+        (datetime(2026, 10, 25, 2), 3.5),
         (datetime(2026, 10, 25, 3), 5.0),
     ]
 
 
 def test_utc_stamps_become_planning_wall_clock_per_timestamp_over_the_spring_change():
-    # 2026-03-29: CET -> CEST at 02:00 local; 01:00 UTC is already 03:00 local.
     payload = _utc_payload("2026-03-28T23:00", [0.0, 1.0, 2.0])
     parsed = _local(payload)
 
@@ -316,7 +306,7 @@ def test_utc_stamps_become_planning_wall_clock_per_timestamp_over_the_spring_cha
     ids=["spring", "autumn"],
 )
 def test_irradiance_follows_the_sun_on_clock_change_days(monkeypatch, day, noon_utc_hour, hours):
-    """The transposition runs on the UTC stamps; only its result moves to the wall clock."""
+    """Tilted irradiance on clock change days belongs to the UTC hour of each local hour."""
     first = day - timedelta(days=1)
     payload = _utc_payload(
         first.isoformat(), [5.0] * 72, direct_normal_irradiance=[600.0] * 72
@@ -330,9 +320,7 @@ def test_irradiance_follows_the_sun_on_clock_change_days(monkeypatch, day, noon_
     )
     by_utc = dict(zip(weather.stamps_utc, weather.tilted_wm2(30, 0, None)))
 
-    # Local 12:00 is 10:00 UTC in CEST and 11:00 UTC in CET, on both sides of the change.
     assert values[12] == round(by_utc[day.replace(hour=noon_utc_hour)], 3) > 300.0
-    # The first hour of the day still has the offset from before the change.
     before = timedelta(hours=1 if day.month == 3 else 2)
     assert values[0] == round(by_utc[day - before], 3)
     assert len(values) == hours

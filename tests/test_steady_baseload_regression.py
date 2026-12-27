@@ -1,8 +1,4 @@
-"""Base load the plan starts with while the grid meter is late (``steady_baseload_kw``).
-
-Found 2026-12-25 on a live site: the car started to charge, the grid meter followed about 50 s
-later, and a cycle in between planned the current slot with a base load of 0.
-"""
+"""Base load the plan starts with while the grid meter is late (``steady_baseload_kw``)."""
 from __future__ import annotations
 
 import logging
@@ -33,7 +29,7 @@ _CAR_ON = [(2.15, 1.49)] * 8
 
 def test_a_car_that_starts_does_not_empty_the_base_load():
     late = _samples(*_CAR_OFF, (0.64, 1.49))
-    assert _snapshot(0.64, car=1.49)["baseload_kw"] == 0.0  # what the plan got before
+    assert _snapshot(0.64, car=1.49)["baseload_kw"] == 0.0
     assert lc.steady_baseload_kw(_snapshot(0.64, car=1.49), late) == pytest.approx(0.65)
 
 
@@ -48,7 +44,7 @@ def test_a_load_that_stays_reaches_the_plan():
 
 
 def test_devices_that_always_take_more_than_the_house_keep_the_forecast():
-    """A heat pump without a meter counts with its nominal power."""
+    """With devices above the house load in every sample, or no samples, the result is None."""
     assert lc.steady_baseload_kw(_snapshot(1.5, car=1.9), _samples(*[(1.5, 1.9)] * 8)) is None
     assert lc.steady_baseload_kw(_snapshot(1.5, car=1.9), []) is None
 
@@ -58,7 +54,7 @@ def test_a_small_minus_is_meter_tolerance():
 
 
 def test_a_device_without_a_meter_does_not_hide_the_samples():
-    """The samples hold measured devices only; the cycle lists the others with 0 kW."""
+    """A device without a meter does not stop the samples from giving the base load."""
     now = _snapshot(0.64, car=1.49, unmeasured=0.0)
     assert lc.steady_baseload_kw(now, _samples(*_CAR_OFF)) == pytest.approx(0.65)
 
@@ -69,7 +65,7 @@ def test_samples_without_a_running_device_are_not_compared():
 
 
 def test_samples_of_a_meter_outage_do_not_empty_the_base_load():
-    """All meters at exactly 0 is an outage, not a house without load (review 2026-12-25)."""
+    """Samples with all meters at 0 do not lower the base load."""
     outage = _samples(*[(0.0, 0.0)] * 6)
     assert lc.steady_baseload_kw(_snapshot(2.0, car=0.0), outage) == pytest.approx(2.0)
 
@@ -94,7 +90,7 @@ def test_recent_samples_leave_out_old_and_future_ones(tmp_path):
 
 
 def test_a_cycle_that_closes_the_slot_first_still_sees_the_last_minutes(tmp_path):
-    """Review 2026-12-25: without early start the close dropped every sample before the plan."""
+    """Samples from before the slot close stay usable for the steady base load."""
     end = _NOW.replace(minute=30, second=0)
     path = str(tmp_path / "sampler.json")
     for ago in range(840, 0, -30):
@@ -107,7 +103,7 @@ def test_a_cycle_that_closes_the_slot_first_still_sees_the_last_minutes(tmp_path
         read_energy=lambda: None,
         now=end + timedelta(seconds=2),
     )
-    assert sampler.latest_sample(state_path=path) is None  # the closed slot stays closed
+    assert sampler.latest_sample(state_path=path) is None
     recent = sampler.recent_samples(
         lc.STEADY_BASELOAD_WINDOW_SEC, now=end + timedelta(seconds=3), state_path=path
     )
@@ -118,7 +114,7 @@ def test_a_cycle_that_closes_the_slot_first_still_sees_the_last_minutes(tmp_path
 @pytest.mark.parametrize("house, car, samples, expected", [
     (0.64, 1.49, _CAR_OFF, 0.65),
     (2.14, 0.0, _CAR_ON, 0.66),
-    (1.0, 1.9, [(1.0, 1.9)] * 8, 0.4),  # the forecast
+    (1.0, 1.9, [(1.0, 1.9)] * 8, 0.4),
 ])
 def test_the_cycle_plans_with_the_steady_base_load(monkeypatch, caplog, house, car, samples, expected):
     power = {"house": house, "pv": 0.0, "grid": house, "battery": 0.0}

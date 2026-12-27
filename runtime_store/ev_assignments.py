@@ -1,16 +1,4 @@
-"""Live EV ↔ wallbox assignments of the daemon and their files (multi-EV M3, D7).
-
-- **Overlay:** the daemon installs the current assignments (EV id → wallbox id) and the free
-  wallboxes with :func:`set_live_assignments`. :func:`apply_live_assignments` then gives every
-  dynamic EV the view of its wallbox pair, or, while it is not assigned, the pool view of the
-  free wallboxes it may use (multi-EV M4, D8; the MILP plans those EVs as a pool). Outside the
-  daemon (UI, Scenario Explorer, tests) no overlay is installed and the loader view is
-  returned unchanged.
-- ``runtime/ev_assignments.json``: the engine's snapshot, written on every change, for the
-  Monitor page and the cycle record. Never read back as truth: the daemon starts empty.
-- ``runtime/ev_assignment_picks.json``: pick requests of the Monitor page (user evidence,
-  D4 (d)); the daemon consumes them on its next tick.
-"""
+"""Live EV to wallbox assignments of the daemon and their runtime files."""
 from __future__ import annotations
 
 import json
@@ -49,7 +37,7 @@ def live_free_wallboxes() -> tuple[str, ...]:
 
 
 def apply_live_assignments(consumers: list[dict]) -> list[dict]:
-    """Consumers with the daemon's overlay applied to dynamic EVs (see module doc)."""
+    """Consumers with dynamic EVs shown as assigned or pool view; unchanged without an overlay."""
     from house_config.wallboxes import (
         assigned_dynamic_ev_view,
         is_dynamic_ev,
@@ -140,8 +128,6 @@ def _read_picks(path: str) -> list[dict[str, Any]]:
 def consume_picks() -> list[dict[str, Any]]:
     """Pick requests written since the last call; the file is removed."""
     path = _path(PICKS_FILENAME)
-    # The Monitor page writes from another process, where ``_lock`` does not hold: take the
-    # file away first, then read it, so a pick written in between stays for the next call.
     taken = f"{path}.consumed"
     with _lock:
         try:

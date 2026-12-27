@@ -1,12 +1,6 @@
-"""Compare SE backtesting runs for different commit_hours (K=1 / 6 / 24).
+"""Compare SE backtesting runs for different commit_hours (K=1 / 6 / 24); writes Markdown and CSV.
 
-Reads backtesting_log.json (+ optional hourly CSV and wall_time.json) from
-sibling k{N}/ directories and writes Markdown + CSV summaries.
-
-Example:
-  python -m scripts.compare_commit_hours_backtests \\
-    --run-root backtesting_logs/commit_hours_compare_2026-03/fixed_24h \\
-    -o backtesting_logs/commit_hours_compare_2026-03/fixed_24h/comparison.md
+Usage: ``python -m scripts.compare_commit_hours_backtests --run-root <dir> -o <file.md>``
 """
 from __future__ import annotations
 

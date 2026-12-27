@@ -1,4 +1,4 @@
-"""Seed a Shadow runtime directory from Prod learned state (§6.5)."""
+"""Seed a Shadow runtime directory from the learned state of Prod."""
 from __future__ import annotations
 
 import argparse
@@ -58,7 +58,6 @@ def seed_runtime(*, src: Path, dst: Path) -> list[str]:
         shutil.copy2(source, target)
         copied.append(str(target))
 
-    # Monthly archives of the production history (same stem + stamped suffix).
     for source in sorted(src.glob("optimization_history.jsonl.*")):
         if not source.is_file() or source.name in _EXCLUDE_NAMES:
             continue

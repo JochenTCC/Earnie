@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Earnie setup assistant type defaults",
-  "description": "Type defaults of the setup assistant (docs/dev/setup-assistant.md). Every block names its source.",
+  "description": "Type defaults of the setup assistant (internal doc setup-assistant). Every block names its source.",
   "type": "object",
   "additionalProperties": false,
   "required": [

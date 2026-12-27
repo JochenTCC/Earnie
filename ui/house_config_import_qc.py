@@ -117,10 +117,7 @@ def import_power_qc_figure(
     battery_rows: list[tuple[str, float]] | None = None,
     grid_rows: list[tuple[str, float]] | None = None,
 ) -> go.Figure:
-    """Full-horizon power plot (union of available series).
-
-    Bilanz imports typically pass PV / Batterie / Netz plus derived Gesamtverbrauch.
-    """
+    """Power plot [kW] of all available series over their full time range."""
     fig = go.Figure()
     _add_power_trace(fig, name="PV-Erzeugungsprofil [kW]", rows=pv_rows, color=_PV_COLOR)
     _add_power_trace(fig, name="Batterie", rows=battery_rows, color=COLOR_BATTERY)
@@ -158,7 +155,6 @@ def _se_window_from_data_max(data_max: pd.Timestamp) -> tuple[pd.Timestamp, pd.T
 
 
 def _march_in_window(start: pd.Timestamp, end: pd.Timestamp) -> int | None:
-    """Prefer March overlapping [start, end]; else first calendar month in window."""
     cursor = start.to_period("M")
     end_period = end.to_period("M")
     first_month: int | None = None
@@ -203,7 +199,6 @@ def _apply_balance_derivation(
     invert_battery: bool,
     invert_grid: bool,
 ) -> None:
-    """Replace Gesamt rows by the PV/Batterie/Netz balance when derivable."""
     derived, clipped = balance_gesamt_for_chart(
         rows["pv"],
         rows["battery"],

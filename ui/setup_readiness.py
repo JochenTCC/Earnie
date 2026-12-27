@@ -14,7 +14,6 @@ from runtime_store.persist_paths import (
 
 
 def _read_json_document(path: str) -> dict:
-    """A missing file is empty; a broken one is an error (it must not read as "not set up")."""
     target = Path(path)
     if not target.is_file():
         return {}
@@ -32,7 +31,6 @@ def _read_json_document(path: str) -> dict:
 
 
 def _consumer_has_live_wiring(consumer: dict) -> bool:
-    """True when a profile consumer is wired for live control (legacy or EHAL)."""
     if consumer.get("loxone_inputs") or consumer.get("loxone_outputs"):
         return True
     charging = consumer.get("charging_schedule")
@@ -44,14 +42,12 @@ def _consumer_has_live_wiring(consumer: dict) -> bool:
         if thermal["loxone"]:
             return True
     bindings = consumer.get("ehal_bindings")
-    # Keys are activation keys: a field with an empty address is activated too (Binding P5).
     if isinstance(bindings, dict) and any(str(k).strip() for k in bindings):
         return True
     return False
 
 
 def _house_profile_has_live_loxone_consumers(profiles_doc: dict) -> bool:
-    """Post-migration 2.0 / Binding P5: live consumers in house_profiles."""
     for _profile_id, profile in _iter_profiles_from_doc(profiles_doc):
         consumers = profile.get("consumers", [])
         if not isinstance(consumers, list):
@@ -62,14 +58,14 @@ def _house_profile_has_live_loxone_consumers(profiles_doc: dict) -> bool:
     return False
 
 def needs_planning_onboarding_from_profiles(profiles_doc: dict | None = None) -> bool:
-    """True nach Minimal-Bootstrap (keine Live-Verbraucher im Hausprofil)."""
+    """True, wenn kein Hausprofil-Verbraucher live angebunden ist (auch ohne Profildatei)."""
     if profiles_doc is None:
         return True
     return not _house_profile_has_live_loxone_consumers(profiles_doc)
 
 
 def needs_planning_onboarding() -> bool:
-    """True nach Minimal-Bootstrap (keine Live-Verbraucher im Hausprofil)."""
+    """True, wenn kein Hausprofil-Verbraucher live angebunden ist."""
     profiles_doc = _read_json_document(resolve_house_profiles_json_path())
     return needs_planning_onboarding_from_profiles(profiles_doc)
 
@@ -94,12 +90,11 @@ def _has_house_profile_in_doc(doc: dict) -> bool:
 
 
 def has_house_profile() -> bool:
-    """At least one house profile exists (the setup assistant is the start page until then)."""
+    """At least one house profile exists."""
     return _has_house_profile_in_doc(_read_json_document(resolve_house_profiles_json_path()))
 
 
 def _default_house_profile_id_from_doc(doc: dict) -> str:
-    """Erstes Hausprofil — Default für Runtime-Szenario."""
     for profile_id, _profile in _iter_profiles_from_doc(doc):
         if profile_id:
             return profile_id
@@ -126,11 +121,7 @@ def missing_house_config_items_for(
     components_path: str,
     house_profiles_path: str,
 ) -> list[str]:
-    """Fehlende Schritte im Hauskonfigurator: ein Hausprofil.
-
-    PV und Batterie sind optional — ein Haus ohne Batterie ist eine gültige Anlage
-    (``components_path`` bleibt für die gleiche Signatur der ``*_for``-Prüfungen).
-    """
+    """Fehlende Schritte im Hauskonfigurator (nur ein Hausprofil); leer, wenn nichts ansteht."""
     profiles_doc = _read_json_document(house_profiles_path)
     if not needs_planning_onboarding_from_profiles(profiles_doc):
         return []
@@ -167,7 +158,6 @@ def _missing_live_battery_items(live_settings: dict, components_path: str) -> li
         for item in components_doc.get("batteries", [])
         if isinstance(item, dict) and item.get("id")
     }
-    # No battery is a valid plant; only a reference to a missing one is an error.
     if any(bat_id not in batteries for bat_id in battery_ids):
         return ["Batterie für Ist-Szenario wählen (Echtzeit-Umgebung)"]
     return []
@@ -226,10 +216,8 @@ def _missing_live_profile_items(live_settings: dict, profiles_doc: dict) -> list
             continue
         netznutzung = profile.get("netznutzung")
         if not isinstance(netznutzung, dict) or not netznutzung.get("area_id"):
-            # Data model 5: the grid area is required (catalog area or own price).
             return ["Netzbereich (Netznutzung) im Hausprofil wählen"]
         return []
-    # The live scenario points to a profile that no longer exists.
     return ["Hausprofil zuordnen (Echtzeit-Umgebung)"]
 
 
@@ -341,14 +329,14 @@ def missing_planning_setup_items() -> list[str]:
 
 
 def is_house_config_ready() -> bool:
-    """Mindestens ein Hausprofil vorhanden (PV und Haus Wärme optional)."""
+    """True, wenn kein Schritt im Hauskonfigurator offen ist oder keine Einrichtung ansteht."""
     if not needs_planning_onboarding():
         return True
     return not missing_house_config_items()
 
 
 def is_runtime_scenario_ready() -> bool:
-    """Runtime-Szenario vollständig (Tarife, Hausprofil; Batterie optional)."""
+    """True, wenn kein Schritt im Ist-Szenario offen ist oder keine Einrichtung ansteht."""
     if not needs_planning_onboarding():
         return True
     return not missing_runtime_scenario_items()
@@ -372,13 +360,11 @@ def is_setup_navigation_restricted() -> bool:
 
 
 def is_betrieb_unlocked() -> bool:
-    """Cockpit und Manuelle Geräte — erst nach vollständiger Loxone-Merker-Konfiguration."""
+    """True, wenn Cockpit und Manuelle Geräte freigeschaltet sind."""
     if not needs_planning_onboarding():
         return True
     return _loxone_markers_complete()
 
-# Plant PV is retired — live PV is ``inv.*.sens_inv_power_pv`` (activation keys).
-# ESS kinds of the primary battery follow ``required_kinds_for_battery`` (its ``control``).
 _REQUIRED_PLANT_LIVE_FIELDS = ("sens_grid_power_active",)
 
 
@@ -388,19 +374,12 @@ def _resolve_required_live_binding(
     house: dict,
     raw: dict,
 ) -> str:
-    """Plant field via plant bindings."""
     from house_config.ehal_bindings import resolve_plant_binding
 
     return str(resolve_plant_binding(house, field, raw) or "").strip()
 
 
 def _required_primary_battery_bindings_present(components: dict) -> bool:
-    """True when the primary house battery resolves every Loxone-required ESS kind.
-
-    Same rule as the signal list (``required_kinds_for_battery``): the kinds depend on
-    ``batteries[].control`` and the grid-tied bus, e.g. ``set_ess_mode`` only with
-    ``control: full`` (2.7.m: entity-scoped ``ess.{id}.*`` of the primary battery).
-    """
     from ehal.required_signals import grid_tied_house_battery_ids, required_kinds_for_battery
     from house_config.battery_control import control_from_battery_params
     from house_config.ess_bindings import primary_battery, resolve_battery_ess_binding
@@ -421,7 +400,6 @@ def _required_primary_battery_bindings_present(components: dict) -> bool:
 
 
 def _required_inv_pv_activations_present(components: dict) -> bool:
-    """True when every inverter with attached PV has ``sens_inv_power_pv`` activated."""
     from ehal.required_signals import (
         inverter_has_attached_pv,
         missing_required_keys,
@@ -449,13 +427,6 @@ def _required_inv_pv_activations_present(components: dict) -> bool:
 
 
 def _required_plant_live_bindings_present() -> bool:
-    """True when required plant telemetry + primary ESS setpoints resolve.
-
-    ESS SoC/setpoints come from ``batteries[].ehal_bindings`` via
-    ``resolve_primary_ess_binding`` (2.7.m); plant telemetry via
-    ``resolve_plant_binding``. Live PV uses inverter activation keys
-    (``inv.*.sens_inv_power_pv``), not retired plant ``sens_pv_production_active``.
-    """
     raw = _read_json_document(resolve_config_json_path())
     house = _read_json_document(resolve_house_profiles_json_path())
     components = _read_json_document(resolve_components_json_path())
@@ -468,7 +439,6 @@ def _required_plant_live_bindings_present() -> bool:
 
 
 def _loxone_markers_complete() -> bool:
-    """Hub credentials plus required plant live bindings (or HA/OpenEMS hub ready)."""
     from runtime_store.ehal_setup import (
         BACKEND_HA,
         BACKEND_OPENEMS,
@@ -485,7 +455,7 @@ def _loxone_markers_complete() -> bool:
 
 
 def is_scenario_editor_unlocked() -> bool:
-    """Szenarienkonfigurator nach vollständigem Hauskonfigurator-Schritt (Profil + Batterie)."""
+    """True, wenn der Szenarienkonfigurator freigeschaltet ist."""
     if not needs_planning_onboarding():
         return True
     return is_house_config_ready()
@@ -507,9 +477,9 @@ def standby_backup_readiness_messages(
     components_doc: dict | None = None,
     house_doc: dict | None = None,
 ) -> list[str]:
-    """German operator warnings for physical standby_backup without Quellenwahl."""
+    """German warnings for standby_backup powerstations that are not fully configured."""
     components = components_doc or _read_json_document(resolve_components_json_path())
-    _ = house_doc  # API compat; plant-flat Quellenwahl no longer consulted
+    _ = house_doc
     batteries = components.get("batteries")
     if not isinstance(batteries, list):
         return []
@@ -522,7 +492,6 @@ def standby_backup_readiness_messages(
 
 
 def _standby_backup_message(bat: object) -> str | None:
-    """Warning for one standby_backup powerstation; None when it needs none."""
     from house_config.powerstation import (
         BACKING_PHYSICAL,
         ROLE_STANDBY_BACKUP,

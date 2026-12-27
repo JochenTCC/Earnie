@@ -1,9 +1,4 @@
-"""Guard: tests must not read the local, gitignored ``greenfield/`` pack.
-
-``greenfield/`` is a per-machine dogfood tree (see ``.gitignore``); tests that read it
-pass or skip depending on whose checkout runs them. Use checked-in fixtures under
-``tests/fixtures/`` or build the tree under ``tmp_path`` instead.
-"""
+"""Guard: tests must not read the local, gitignored ``greenfield/`` pack."""
 from __future__ import annotations
 
 import ast
@@ -24,14 +19,12 @@ def _greenfield_refs(path: Path) -> list[int]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     lines: list[int] = []
     for node in ast.walk(tree):
-        # Path("greenfield/config/...") or open("greenfield\\...")
         if (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and node.value.startswith((DIRNAME + "/", DIRNAME + "\\"))
         ):
             lines.append(node.lineno)
-        # repo_root / "greenfield" / ... (tmp_path / "greenfield" is fine)
         elif (
             isinstance(node, ast.BinOp)
             and isinstance(node.op, ast.Div)

@@ -1,8 +1,4 @@
-"""App-shell widgets for the coverage tests: the test picks one via ``cov_case``.
-
-Monkeypatches of the test (feed health, registry, send_review, ...) apply, because
-AppTest runs in the test process and these modules come from ``sys.modules``.
-"""
+"""App-shell widgets for the coverage tests: the test picks one via ``cov_case``."""
 import streamlit as st
 
 case = st.session_state.get("cov_case")

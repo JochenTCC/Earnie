@@ -1,4 +1,4 @@
-"""Ledger P9e: per-consumer power from the HA push inbox into the power sampler's flex_kw."""
+"""Per-consumer power from the HA push inbox into the power sampler's ``flex_kw``."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -33,7 +33,6 @@ EV = {
     "ehal_bindings": {"evcs.wb1.sens_evcs_active_power": "sensor.wb1_power"},
 }
 UNBOUND = {"id": "pool", "type": "generic", "nominal_power_kw": 0.2, "signal_type": "binary"}
-# A modulating consumer with only a run state: on/off says nothing about its power.
 MODULATING = {
     "id": "heizstab",
     "type": "generic",
@@ -75,7 +74,6 @@ def test_measured_values_give_kw_per_consumer():
         EV_POWER: (0.0, inbox.STATE_ZERO_HELD),
     }
     out = hfp.read_ha_flex_chart_kw([HP, DRYER, EV, UNBOUND], read_value=_read(values), apply_sign=_no_sign)
-    # the heat pump has a power entity: that wins over its run state
     assert out == {"wp": 2.4, "trockner": 2.0, "auto": 0.0}
 
 
@@ -121,7 +119,6 @@ def test_wallbox_power_is_pushed_in_w_and_logged_in_kw():
     assert ehal_base_unit(EV_POWER) == "W"
     values = {EV_POWER: (7400.0, inbox.STATE_OK), HP_POWER: (2400.0, inbox.STATE_OK)}
     out = hfp.read_ha_flex_chart_kw([EV, HP], read_value=_read(values), apply_sign=_no_sign)
-    # sens_power_act is a power too: the carrier pushes W whatever unit the entity has
     assert out == {"auto": 7.4, "wp": 2.4}
 
 
@@ -139,7 +136,7 @@ def test_sign_is_applied_with_the_binding_key():
     assert seen == ["flex.wp.sens_power_act"]
 
 
-# --- sampler: slot mean in closed_interval.flex_kw ------------------------------------
+# --- sampler: slot mean in closed_interval.flex_kw
 
 
 def test_ha_backend_samples_consumer_power_into_the_slot_mean(tmp_path, monkeypatch):
@@ -162,7 +159,6 @@ def test_ha_backend_samples_consumer_power_into_the_slot_mean(tmp_path, monkeypa
             read_soc=lambda: 50.0,
         )
     closed = sampler.finalize_closed_interval(start, state_path=str(state))
-    # the fourth sample had no reading (stale): it counts as 0 in the mean, as on Loxone
     assert closed["flex_kw"] == {"wp": pytest.approx(1.5)}
 
 
@@ -184,7 +180,7 @@ def test_openems_logs_no_consumer_power(tmp_path, monkeypatch):
     assert sampler.finalize_closed_interval(start, state_path=str(state))["flex_kw"] == {}
 
 
-# --- heating rod: planning snapshot and cons_data on HA (HA Lab 2026-11-17) ------------
+# --- heating rod: planning snapshot and cons_data on HA
 
 ROD_ID = "wp_heating_rod"
 ROD_POWER = f"heatpump.{ROD_ID}.sens_power_act"

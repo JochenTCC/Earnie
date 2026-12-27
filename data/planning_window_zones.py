@@ -1,4 +1,4 @@
-"""UI chart zone builders for S-2 planning windows."""
+"""UI chart zone builders for the planning chart windows."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -24,14 +24,7 @@ def ui_chart_zone_indices(
     is_live_segment: bool = True,
     slot_datetimes: tuple[datetime, ...] | None = None,
 ) -> tuple[int, int, int]:
-    """
-    Grenz-Indizes (inkl.) für Plotly-vrect im Chart.
-
-    ``slot_datetimes``: Display-Slots (15-min/1-h gemischt); Default ``chart.slot_datetimes``.
-    ``is_live_segment``: False bei vergangenen SA-Zyklen — volle Grauzone.
-
-    Returns: (history_end, neutral_end, last_index)
-    """
+    """Inklusive Grenz-Indizes (history_end, neutral_end, last_index) der Hintergrundzonen."""
     slots = slot_datetimes if slot_datetimes is not None else chart.slot_datetimes
     zones = ui_chart_zones(
         now,
@@ -108,7 +101,6 @@ def _ui_chart_zones_sa0_sa1(
     is_live_segment: bool,
     slot_datetimes: tuple[datetime, ...],
 ) -> UiChartZones:
-    """Segment SA₀→SA₁: grau / neutral / grün (Vergangenheit ab SA₀)."""
     if not is_live_segment:
         return _make_ui_chart_zones(
             chart,
@@ -135,7 +127,6 @@ def _ui_chart_zones_sa1_sa2(
     *,
     slot_datetimes: tuple[datetime, ...],
 ) -> UiChartZones:
-    """Segment SA₁→SA₂: nur neutral und grün (keine Vergangenheit)."""
     extrapolated = first_extrapolated_slot(slot_datetimes, sim_rows)
     green_color = CHART_ZONE_FORECAST_FILL
     if extrapolated is not None:
@@ -176,17 +167,7 @@ def ui_chart_zones(
     is_live_segment: bool = True,
     slot_datetimes: tuple[datetime, ...] | None = None,
 ) -> UiChartZones:
-    """
-    Hintergrundzonen für den S-2-Chart.
-
-    SA₀→SA₁ / SA₀→SA₂: grau (Vergangenheit) · neutral · grün (extrapolierte Preise)
-    SA₁→SA₂ (segment): neutral · grün (nur gespiegelte/extrapolierte Preise)
-
-    ``slot_datetimes``: Display-Slots (15-min/1-h gemischt); Default ``chart.slot_datetimes``.
-    ``is_live_segment``: False nur wenn das Fenster vollständig vor der Log-Grenze liegt
-    (volle Grauzone). Bei Desktop-Span SA₀→SA₂ und ``now`` im Fenster immer anhand von
-    ``now`` clippen — auch bei cycle_offset > 0.
-    """
+    """Hintergrundzonen (Vergangenheit, Plan, Vorausschau) des Chart-Fensters; naives ``now`` raises."""
     if now.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     slots = slot_datetimes if slot_datetimes is not None else chart.slot_datetimes

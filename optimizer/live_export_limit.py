@@ -1,4 +1,4 @@
-"""Resolve Live export-power ceilings (2.7.a / 2.7.l) from HK + inbound EHAL."""
+"""Resolve Live export-power ceilings from HK + inbound EHAL."""
 from __future__ import annotations
 
 from typing import Any
@@ -26,7 +26,6 @@ def _force_dischargeable_discharge_kw(battery_params: dict) -> float:
     )
     from house_config.powerstation import is_powerstation
 
-    # Powerstations never feed the house grid / export unconstrained sum (2.7.g/h).
     if is_powerstation(battery_params):
         return 0.0
     if control_from_battery_params(battery_params) != BATTERY_CONTROL_FULL:
@@ -60,15 +59,7 @@ def _battery_params_list(config: Any) -> list[dict]:
 
 
 def live_unconstrained_export_kw() -> float | None:
-    """Plant export maximum written as "unconstrained" on the export-limit setpoint.
-
-    With ``_planning_inverters`` (2.7.l): Σ over grid-tied inverters of
-    ``min(max_ac_power_kw, PV kWp capped by max_pv_input_kw + force-discharge)``.
-    Island inverters contribute nothing.
-
-    Legacy fallback (no planning inverters): PV nameplate sum + max discharge of
-    every force-dischargeable battery (``control = full``; skip powerstations).
-    """
+    """Plant export maximum written as "unconstrained" on the export-limit setpoint."""
     import config
 
     inverters = _planning_list(config, "_planning_inverters")
@@ -113,7 +104,7 @@ def resolve_live_export_context(
     telemetry: dict[str, Any] | None = None,
     house_doc: dict | None = None,
 ) -> dict[str, Any]:
-    """HK + inbound + pay-to-export → effective cap for Live/MILP t0."""
+    """Export cap for the Live plan and its context."""
     doc = house_doc if house_doc is not None else load_house_doc()
     hk = plant_max_export_power_kw(doc)
     inbound = read_inbound_export_limit_kw(telemetry)

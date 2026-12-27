@@ -46,8 +46,8 @@ def test_export_keeps_grid_meter_rows_and_drops_cycle_snapshot(tmp_path: Path) -
             json.dumps({"key": "ext:outdoor:abc", "ts": "2026-10-29T11:00:00Z", "ok": True, "payload": {}}),
             _feed_row("2026-10-29T11:00:02Z", VOLTAGE, "233.0"),
             _feed_row("2026-10-29T11:00:02Z", "consumer.trockner.sens_power_act", "0.000"),
-            _feed_row("2026-10-29T11:00:03Z", VOLTAGE, "233.0"),  # cycle snapshot
-            _feed_row("2026-10-29T11:00:07Z", VOLTAGE, "233.0"),  # repeat push, kept
+            _feed_row("2026-10-29T11:00:03Z", VOLTAGE, "233.0"),
+            _feed_row("2026-10-29T11:00:07Z", VOLTAGE, "233.0"),
             _feed_row("2026-10-29T11:00:12Z", VOLTAGE, "233.4"),
             _feed_row("2026-10-29T11:00:12Z", POWER, "-0.237"),
         ],

@@ -1,9 +1,6 @@
-"""Ebene 2: ein echter ``streamlit run app.py`` gegen die isolierte Fixture-Konfiguration.
+"""Ebene 2: ``streamlit run app.py`` mit Fixture-Konfiguration.
 
-Die autouse-Fixture aus ``tests/apptest/conftest.py`` kopiert die Fixtures nach ``tmp_path``
-und setzt die ``EARNIE_*_PATH``-Variablen im Testprozess; der Server-Prozess erbt sie.
-Der Browser kommt von ``pytest-playwright`` (Fixture ``page``); einmalig
-``python -m playwright install chromium``.
+Einmalig: ``python -m playwright install chromium``.
 """
 from __future__ import annotations
 
@@ -111,13 +108,6 @@ def _print_log_if_failed(request, server: AppServer) -> None:
 
 @pytest.fixture(autouse=True)
 def _seeded_climate_cache(_isolated_backtesting_config, tmp_path, monkeypatch):
-    """Befüllt den Open-Meteo-Klimacache des Servers, damit kein Live-Abruf nötig ist.
-
-    Der Server ist ein eigener Prozess ohne den Klima-Mock. Ohne Cache lädt der Hauskonfigurator
-    beim Öffnen die Klimadaten des thermal_annual-Verbrauchers von Open-Meteo (in CI > 60 s).
-    Ein AppTest-Lauf der Seite mit dem Mock legt genau die Cache-Dateien an, die der Server liest;
-    die dabei auto-gespeicherte Konfiguration wird danach zurückgesetzt.
-    """
     from streamlit.testing.v1 import AppTest
 
     from data import open_meteo_solar_archive as archive
@@ -140,7 +130,6 @@ def _seeded_climate_cache(_isolated_backtesting_config, tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _browser_diagnostics(request):
-    """Sammelt Browser-Console, Seitenfehler und fehlgeschlagene Requests; Ausgabe nur bei Fehlschlag."""
     if "page" not in request.fixturenames:
         yield
         return
@@ -163,7 +152,7 @@ def _browser_diagnostics(request):
 
 @pytest.fixture
 def hub_configured() -> None:
-    """Trägt einen OpenEMS-Hub ein, damit Smarthome-Backend, EHAL-Com und Optimierer-Dienst erscheinen."""
+    """Trägt einen OpenEMS-Hub in die Testkonfiguration ein."""
     path = Path(os.environ["EARNIE_CONFIG_PATH"])
     config = json.loads(path.read_text(encoding="utf-8"))
     config["ehal"] = {

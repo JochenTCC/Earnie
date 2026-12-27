@@ -1,8 +1,4 @@
-"""Safe setpoint push at daemon start (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to the
-façade (``config``, write functions, backend checks, ...) stay effective.
-"""
+"""Safe setpoint push at daemon start."""
 from __future__ import annotations
 
 import logging
@@ -10,16 +6,11 @@ from typing import Any
 
 from integrations.ehal_live_ref import live
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 
 def push_safe_setpoints_on_startup() -> None:
-    """Force-write safe ESS/flex setpoints once at daemon start (before first optimize).
-
-    Does not update ``optimizer_run_state`` / ``loxone_sent``. Soft-fail: log only.
-    Skip via ``EARNIE_SKIP_SAFE_SETPOINTS_ON_START=1`` or silent mode.
-    """
+    """Write safe setpoints once; skipped in Silent mode or by env switch. Errors are logged and raised."""
     from runtime_store.env_vars import is_truthy
 
     if is_truthy("SKIP_SAFE_SETPOINTS_ON_START"):
@@ -36,20 +27,16 @@ def push_safe_setpoints_on_startup() -> None:
         else:
             live._push_safe_setpoints_loxone()
     except Exception:
-        # main.py does not log fatal startup errors; without this the daemon dies
-        # with the traceback only on stderr and ``earnie.log`` just stops.
         logger.exception("Startup: sichere Sollwerte fehlgeschlagen — main.py bricht ab.")
         raise
 
 
 def _push_safe_ess_network(backend: str) -> Any:
-    """Safe ESS setpoints (with the startup min SoC); returns the ESS write error or ``None``."""
     from integrations.ehal_live_ess_min_soc import (
         finish_from_ha_records,
         plan_startup_cycle_logged,
     )
 
-    # Device minimum SoC: written once at startup when it differs (design ess-min-soc).
     min_soc_cycle = plan_startup_cycle_logged()
     min_soc_pct = min_soc_cycle.write_pct if min_soc_cycle else None
     extra: dict[str, Any] = {} if min_soc_pct is None else {"min_soc_pct": min_soc_pct}
@@ -99,8 +86,6 @@ def _push_safe_setpoints_loxone() -> None:
         "Startup: sende sichere Loxone-Sollwerte "
         "(ESS Automatik, Freigabe/Sollwerte aus)..."
     )
-    # Automatik target SoC is 99 like the optimizer's Automatik; 0 would ask the
-    # inverter to discharge to empty where it honours set_ess_target_soc.
     battery_params = live.config.get_battery_params()
     ess_failed = 0
     try:
@@ -125,14 +110,11 @@ def _push_safe_setpoints_loxone() -> None:
             )
     from integrations.ehal_live_ess_min_soc import plan_startup_cycle_logged, publish_loxone
 
-    # Device minimum SoC: written once at startup when it differs (design ess-min-soc).
     min_soc_cycle = plan_startup_cycle_logged()
     if min_soc_cycle is not None:
         for row in publish_loxone(min_soc_cycle):
             if not row.get("success"):
                 ess_failed += 1
-    # Startup: no plan yet, so the store charge target is 0 (no target, HeatControl P3) and
-    # the room offset 0 (no shift, P6).
     flex = live.write_flexible_consumer_states(
         {}, None, None, heat_storage_targets={}, room_offsets={}
     )
@@ -176,19 +158,12 @@ def _missing_live_power_limits(
 
 
 def _startup_ess_limit_telemetry(battery_params: dict) -> dict[str, Any] | None:
-    """Live ``get_ess_max_*`` for the startup push, like the cycle reads them.
-
-    ``None`` when the battery does not use ``limits_from_live`` (the HK limits apply).
-    Raises ``StartupEssLimitsMissing`` when a live power limit is not readable: the
-    startup push must not release more than the inverter allows (no HK fallback).
-    """
     if not bool(battery_params.get("limits_from_live", False)):
         return None
     ess_id = str(battery_params.get("id") or "").strip() or None
     telemetry = live.enrich_telemetry_with_ess_live_limits(None)
     if not live._missing_live_power_limits(telemetry, ess_id):
         return telemetry
-    # Plant-flat get_ess_max_* (no entity-scoped binding) come only with the full read.
     try:
         telemetry = live.enrich_telemetry_with_ess_live_limits(
             live.get_adapter().read_telemetry()

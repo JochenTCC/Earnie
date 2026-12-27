@@ -1,4 +1,4 @@
-"""Topology P1: regulates_on, plant.grid_meter, live validation, migrate."""
+"""Topology: regulates_on, plant.grid_meter, live validation, migrate."""
 from __future__ import annotations
 
 import json
@@ -239,7 +239,6 @@ def test_live_refuse_missing_grid_meter():
 
 
 def test_live_refuse_two_grid_tied_house():
-    # regulates_on=none so rule (i) does not fire first; rule (ii) still refuses.
     bat_a = {
         **normalize_battery(_house_bat(id="a", regulates_on="none"), 0),
         "ac_connection": "grid_tied",

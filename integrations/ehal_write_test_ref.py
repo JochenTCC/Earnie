@@ -1,10 +1,4 @@
-"""Late-bound access to the ``integrations.ehal_write_test`` facade.
-
-Code split out of ``ehal_write_test`` resolves shared names (``ehal_live``,
-``mapped_write_targets``, ...) through ``live`` at call time. That keeps
-``patch("integrations.ehal_write_test.<name>")`` effective exactly like before the
-split and avoids a circular import at module load.
-"""
+"""Late-bound access to the ``integrations.ehal_write_test`` facade."""
 from __future__ import annotations
 
 import importlib

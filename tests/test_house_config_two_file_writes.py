@@ -1,9 +1,4 @@
-"""Writers that touch components.json and backtesting_scenarios.json in one action.
-
-A reinit between the two writes resolves the Live scenario against the stale file
-and fails (review ui slice 2, finding 2a-1); a powerstation rename must move the
-consumer links along (2a-6).
-"""
+"""Writers that touch components.json and backtesting_scenarios.json in one action."""
 from __future__ import annotations
 
 import json
@@ -20,9 +15,6 @@ from ui.house_config_entities_io import (
 
 
 def _consistency_reinit(env, calls: list):
-    """Stand-in for ``config.reinit_config``: fails like the real one on a scenario id
-    that components.json does not hold (both files read from disk)."""
-
     def _reinit() -> None:
         comp = json.loads(env["components"].read_text(encoding="utf-8"))
         scen = json.loads(env["scenarios"].read_text(encoding="utf-8"))
@@ -232,11 +224,9 @@ def test_powerstation_rename_moves_consumer_link(components_env, monkeypatch):
         doc = load_house_profiles_document(str(profiles))
         return doc["profiles"]["home"]["consumers"][0]["appliance_recommendation"]
 
-    # The links belong to the live house profile; this env has no reinit to resolve it.
     from ui import house_config_entities_io
 
     monkeypatch.setattr(house_config_entities_io, "resolve_live_profile_id", lambda _doc: "home")
-    # A virtual Powerstation needs a house battery as carve-out base (refused otherwise).
     upsert_battery(_house_battery_spec("Keller"), stable_id="")
     old_id = upsert_battery(ps_spec, stable_id="")
     assert _rec()["powerstation_id"] == old_id

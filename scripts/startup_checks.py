@@ -40,12 +40,7 @@ def prepare_loxone_push_inbox_for_startup(
     start_http_fn: Callable[[], None] | None = None,
     wait_for_link: bool | None = None,
 ) -> None:
-    """Hydrate push inbox, optionally start VO HTTP, then wait for link.
-
-    Call before ``run_loxone_verify_on_startup`` so last-known (≤5 min) and a
-    fresh VO cycle can populate the inbox. ``wait_for_link`` defaults to True
-    when ``EARNIE_PUSH_TOKEN`` (or legacy ``EARNIE_PILOT_PUSH_TOKEN``) is set.
-    """
+    """Load the push inbox, start the VO HTTP if given and wait for the link (default: if a token is set)."""
     from integrations.ehal_request_http import push_token
     from runtime_store.ehal_push_inbox import (
         hydrate_memory_from_disk,
@@ -62,17 +57,7 @@ def prepare_loxone_push_inbox_for_startup(
 
 
 def run_loxone_verify_on_startup() -> None:
-    """
-    Liest alle konfigurierten Loxone push/Live-IOs (ohne Merker-Roundtrip).
-
-    Call after ``prepare_loxone_push_inbox_for_startup`` so the inbox is hydrated
-    and (when tokenized) the push link has been waited for. Missing VO values are
-    warnings; strict mode still aborts only on non-warning failures.
-
-    EARNIE_SKIP_LOXONE_VERIFY=1 → überspringen
-    EARNIE_VERIFY_LOXONE_ON_START=0 → überspringen
-    EARNIE_STRICT_LOXONE_VERIFY=1 → bei Fehler mit Exit-Code 1 abbrechen
-    """
+    """Prüft die Loxone-IOs (nur lesend); SystemExit(1) nur mit EARNIE_STRICT_LOXONE_VERIFY."""
     from runtime_store.shadow.mode import is_shadow_mode
 
     if is_shadow_mode():
@@ -103,7 +88,6 @@ def run_loxone_verify_on_startup() -> None:
 
     ok, detail = probe_current_loxone_credentials()
     if ok:
-        # Credentials fixed in .env outside the UI: drop the stale banner.
         clear_loxone_auth_error()
     if not ok:
         if detail.startswith("Loxone auth failed"):
@@ -170,7 +154,6 @@ def run_live_scenario_entity_check_on_startup() -> None:
     from runtime_store.config_load import load_config_or_exit
 
     config = load_config_or_exit()
-    # Raw JSON lives on the Config instance (config.CONFIG), not on the module.
     scenario_id = get_live_scenario_id(config.CONFIG._raw_config)
     try:
         settings = find_scenario_settings(
@@ -187,7 +170,6 @@ def run_live_scenario_entity_check_on_startup() -> None:
             raise SystemExit(1) from exc
         return
 
-    # A house without a battery or without PV is complete.
     missing = []
     for key in ("import_tariff_id", "export_tariff_id", "house_profile_id"):
         if not str(settings.get(key, "") or "").strip():
@@ -212,7 +194,7 @@ def run_live_scenario_entity_check_on_startup() -> None:
 
 
 def run_live_topology_check_on_startup() -> None:
-    """Refuse daemon start when Topology P1 live rules fail (always strict)."""
+    """SystemExit(1) when the live topology rules fail."""
     from house_config.topology_live import validate_live_topology_from_config_dir
 
     try:
@@ -224,12 +206,7 @@ def run_live_topology_check_on_startup() -> None:
 
 
 def run_tariff_plausibility_on_startup() -> None:
-    """
-    Validiert tariffs.json und Szenario-Referenzen beim Worker-Start.
-
-    EARNIE_SKIP_TARIFF_VALIDATE=1 → überspringen
-    EARNIE_STRICT_TARIFF_VALIDATE=1 → bei Fehler mit Exit-Code 1 abbrechen
-    """
+    """Prüft tariffs.json und Szenario-Referenzen; SystemExit(1) nur mit EARNIE_STRICT_TARIFF_VALIDATE."""
     if _env_flag("SKIP_TARIFF_VALIDATE"):
         logger.info(
             "Tarif-Startup-Prüfung übersprungen (EARNIE_SKIP_TARIFF_VALIDATE)."
@@ -258,11 +235,7 @@ def run_tariff_plausibility_on_startup() -> None:
 
 
 def run_pv_power_plausibility_on_startup() -> None:
-    """Log a warning per implausible PV power in components.json (likely Wp entered as kWp).
-
-    Warning only (decided 2026-12-11): the values stay as entered and the optimization starts.
-    """
-    # The stored document says ``kwp``; the check reads the normalized ``pv_kwp``.
+    """Log a warning per implausible PV power in components.json."""
     components = normalize_components_document(load_components_document(resolve_components_json_path()))
     for message in pv_power_warnings(components["pv_systems"], components["inverters"]):
         logger.warning("PV-Startup-Prüfung: %s", message)

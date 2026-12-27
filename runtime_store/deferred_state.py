@@ -1,11 +1,4 @@
-"""State that changes every few seconds: kept in memory, written to disk every few minutes.
-
-Saves SD-card writes for the state files of the signal thread (sampler, idle-drain learner). A
-power cut loses at most ``DEFERRED_SAVE_SEC`` of them; a caller writes at once what must survive.
-
-Another process (Streamlit) only reads the file, so it sees the state up to that much later. A
-file that another writer changed or removed since the last look replaces the state in memory.
-"""
+"""Frequently changing state: kept in memory, written to disk at intervals."""
 from __future__ import annotations
 
 import copy

@@ -42,6 +42,9 @@ def house(monkeypatch, tmp_path):
     path.write_text(json.dumps({"other": 1}), encoding="utf-8")
     monkeypatch.setattr(config.CONFIG, "config_path", str(path))
 
+    full_hour = datetime.now(ZoneInfo(config.get_planning_timezone())).replace(minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(devices.shared, "planning_now", lambda: full_hour)
+
     def use(appliances: list[dict], snapshot: dict | None = None):
         monkeypatch.setattr(config, "get_appliances", lambda: list(appliances))
         monkeypatch.setattr(devices, "load_live_display_snapshot", lambda: snapshot)

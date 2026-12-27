@@ -68,7 +68,7 @@ def resolve_iso_week_jump_target(
     *,
     current_idx: int = 0,
 ) -> tuple[int, int] | None:
-    """Löst Sprungziel auf; bei reiner KW wird das ISO-Jahr aus dem Datenbereich abgeleitet."""
+    """(ISO-Jahr, KW) zum Sprungtext; reine KW: passende Woche aus den Daten; sonst None."""
     parsed = parse_iso_week_jump(jump_text)
     if parsed is not None:
         return parsed
@@ -122,7 +122,6 @@ def _apply_iso_week_jump(
         return
     weeks_in_year = date(iso_year, 12, 28).isocalendar().week
     if iso_week > weeks_in_year:
-        # KW 53 exists only in some years; the label helper would raise for it.
         st.session_state[error_key] = (
             f"KW {iso_week}/{iso_year} gibt es nicht ({iso_year} hat {weeks_in_year} "
             "Kalenderwochen)."
@@ -226,18 +225,10 @@ def _sync_period_index(
     token: str,
     default_to_latest: bool,
 ) -> int:
-    """Reset on token change, mirror the legacy week_idx keys, clamp to range.
-
-    Rolling windows are anchored at the newest data point: a window that appears as data
-    grows is added at the newest end, so the stored index moves along by the added count
-    (the user keeps looking at the newest window, or the same number of pages back).
-    ISO weeks are fixed in time; their index stays.
-    """
     period_idx_key = f"{key_prefix}_period_idx"
     period_reset_key = f"{key_prefix}_period_reset"
     period_count_key = f"{key_prefix}_period_count"
     jump_error_key = f"{key_prefix}_period_jump_error"
-    # Legacy ISO keys — keep reset in sync when SE/HK still use week_idx.
     legacy_week_idx_key = f"{key_prefix}_week_idx"
     legacy_week_reset_key = f"{key_prefix}_week_reset"
 
@@ -249,7 +240,6 @@ def _sync_period_index(
         st.session_state[legacy_week_idx_key] = initial
         st.session_state.pop(jump_error_key, None)
         st.session_state.pop(f"{key_prefix}_week_jump_error", None)
-        # The count belongs to the old token's windows (e.g. 7 instead of 28 days).
         st.session_state.pop(period_count_key, None)
 
     period_idx = int(st.session_state.get(period_idx_key, 0))

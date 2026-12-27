@@ -1,10 +1,4 @@
-"""Einspeisevergütung je Slot (``k_push_act``) aus dem Einspeisetarif — bepreist von Earnie-TarEd.
-
-Seit Earnie-TarEd P3b gibt es keinen eigenen Einspeise-Pfad mehr (kein ``feed_in_mode``, keine
-Monatstabelle, kein fixes ``k_push_cent`` ohne Tarif): jede Zeile bekommt den Preis des
-Einspeisetarifs aus der Earnie-TarEd-Preisreferenz. Ein Szenario ohne Einspeisetarif kann nicht
-bepreist werden (Fehler, kein Ersatzwert).
-"""
+"""Einspeisevergütung je Slot (``k_push_act`` [ct/kWh]) aus dem Einspeisetarif, bepreist von Earnie-TarEd."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,14 +11,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FeedInSettings:
-    # Constant of a fixed export tariff (``None`` for other types); only history / log fallbacks.
+    # [ct/kWh] of a fixed export tariff; None for other types
     k_push_cent: float | None
-    # Earnie-TarEd pricing reference (``_tared_pricing``) of the resolved scenario.
     tared_pricing: dict | None = None
 
 
 def _monthly_rate_entry(index: int, item: object) -> tuple[int, int, float]:
-    """One validated ``(year, month, tariff_cent_kwh)`` of ``monthly_rates[index]``."""
     if not isinstance(item, dict):
         raise ValueError(
             f"monthly_rates[{index}] muss ein Objekt sein."
@@ -85,7 +77,7 @@ def export_cents_for_slots(
     *,
     market_for: MarketFor | None = None,
 ) -> list[float]:
-    """``k_push_act`` per slot from the export tariff (a whole list, so hourly means work)."""
+    """``k_push_act`` [ct/kWh] per slot from the export tariff."""
     from data.tared_slot_prices import TARED_PRICING_KEY, export_cents, require_pricing_reference
 
     if any(slot is None for slot in slot_datetimes):
@@ -114,11 +106,7 @@ def enrich_matrix_feed_in_prices(
 
 
 def k_push_act_for_matrix_row(row: dict[str, Any], fallback_k_push: float | None) -> float:
-    """``k_push_act`` of the row, else the fixed export price; neither: fail loud.
-
-    Only a fixed export tariff has a constant price; for other tariffs a row without
-    ``k_push_act`` cannot be priced (it was 0 ct before, review 2026-11-28 D5).
-    """
+    """``k_push_act`` [ct/kWh] of the row, else the fixed export price; neither: ``ValueError``."""
     value = row.get("k_push_act")
     if value is not None:
         return float(value)

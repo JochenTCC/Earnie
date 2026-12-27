@@ -17,7 +17,7 @@ def test_region_grid_area_needs_exactly_one_area_naming_the_region() -> None:
         "A": _area("AT", ["1"]),
         "B": _area("AT", ["2"]),
         "C": _area("AT", ["2"]),
-        "U": _area("AT", []),  # user area: covers the whole land, never decides a region
+        "U": _area("AT", []),
         "D": _area("DE", ["1"]),
     }
     assert region_grid_area(areas, "AT", "1") == "A"

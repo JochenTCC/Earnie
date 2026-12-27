@@ -10,17 +10,12 @@ import pandas as pd
 from data.loxone_csv_timeseries import load_loxone_value_hourly
 from house_config.profile_csv_normalize import _DECLARED_KW_ATTR
 
-# Power column of a canonical CSV (header ``timestamp;<name>``). W names (``power_w``) declare
-# the unit: divided by 1000 on read, no W/kW guess on import. kW names and ``leistung`` keep
-# the import's W/kW heuristic (``_normalize_power_unit``): Earnie writes ``power_kw`` itself,
-# and uploads with that header but W values are corrected by it.
 _POWER_HEADER_NAMES_KW = frozenset({"power_kw", "kw", "leistung_kw"})
 _POWER_HEADER_NAMES_W = frozenset({"power_w", "w", "leistung_w"})
 _POWER_HEADER_NAMES = _POWER_HEADER_NAMES_KW | _POWER_HEADER_NAMES_W | frozenset({"leistung"})
 
 
 def _read_canonical_csv(path: str) -> tuple[list[tuple[str, float]], bool]:
-    """Rows in kW and whether the header declared the unit (W column name)."""
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     resolved = resolve_config_prefixed_path(path)
@@ -54,7 +49,6 @@ def _read_canonical_csv(path: str) -> tuple[list[tuple[str, float]], bool]:
 
 
 def _canonical_power_column(header: list[str], path: str) -> tuple[int, float, bool]:
-    """(column, factor to kW, unit declared) of the power column; unknown header raises."""
     for index, name in enumerate(header):
         key = name.strip().lower()
         if key in _POWER_HEADER_NAMES_KW:
@@ -96,11 +90,6 @@ def _parse_canonical_row(
 
 
 def _reject_timezone_offset(ts_raw: str, path: str, line_no: int) -> None:
-    """Profile CSVs hold naive local time; an offset (``+00:00``, ``Z``) was cut off.
-
-    Cutting ``2024-06-01T12:00:00+00:00`` to 12:00 shifted UTC exports (Home Assistant)
-    by one to two hours without a word.
-    """
     try:
         parsed = datetime.fromisoformat(ts_raw.replace(" ", "T", 1))
     except ValueError:
@@ -114,10 +103,7 @@ def _reject_timezone_offset(ts_raw: str, path: str, line_no: int) -> None:
 
 
 def detect_and_load_raw_series(path: str, *, timezone_name: str) -> pd.Series:
-    """Load raw power series (any sampling); energy counter, Loxone, or canonical.
-
-    ``timezone_name``: zone of the wall clock; the Loxone path is already hourly ZOH.
-    """
+    """Power series of a profile CSV in the wall clock ``timezone_name``."""
     from house_config.energy_counter_csv import (
         load_energy_counter_as_power_kw,
         looks_like_energy_counter,
@@ -128,7 +114,6 @@ def detect_and_load_raw_series(path: str, *, timezone_name: str) -> pd.Series:
     file_path = Path(resolved)
     if not file_path.is_file():
         raise FileNotFoundError(f"Profil-CSV nicht gefunden: {path}")
-    # Energy counters also match Loxone layout — convert ΔE/Δt before ZOH path.
     if looks_like_energy_counter(file_path):
         return load_energy_counter_as_power_kw(str(file_path), timezone_name=timezone_name)
     if _looks_like_loxone_meter(file_path):
@@ -137,12 +122,7 @@ def detect_and_load_raw_series(path: str, *, timezone_name: str) -> pd.Series:
 
 
 def detect_and_load_grid_raw_series(path: str, *, timezone_name: str) -> pd.Series:
-    """Load Bilanz Netz series: bipolar kW, or dual cumulative kWh → signed power.
-
-    First value column ``[kWh]`` requires a second ``[kWh]`` column
-    (Bezug, then Einspeisung). Lone Netz energy counters are rejected.
-    ``[kW]`` or unlabeled headers fall through to :func:`detect_and_load_raw_series`.
-    """
+    """Grid power series, positive = import; two ``[kWh]`` columns are read as import and export."""
     from house_config.energy_counter_csv import (
         first_value_column_unit_kind,
         load_grid_dual_energy_as_power_kw,
@@ -156,7 +136,6 @@ def detect_and_load_grid_raw_series(path: str, *, timezone_name: str) -> pd.Seri
     try:
         first_unit = first_value_column_unit_kind(file_path)
     except ValueError:
-        # Non-Loxone layout (e.g. canonical) — use generic path.
         return detect_and_load_raw_series(path, timezone_name=timezone_name)
     if first_unit == "energy":
         return load_grid_dual_energy_as_power_kw(str(file_path), timezone_name=timezone_name)
@@ -171,8 +150,6 @@ def _looks_like_loxone_meter(path: Path) -> bool:
     lines = text.splitlines()
     first = lines[0] if lines else ""
     if len(lines) > 1 and _cell_is_iso_timestamp(lines[1].split(";")[0]):
-        # ISO data (``2024-01-02 00:00``) is canonical, whatever the header says: the
-        # Loxone path reads day first and swapped day and month (review 2026-11-28 C1).
         return False
     lower = first.lower()
     if "datum" in lower and ("zeit" in lower or "uhrzeit" in lower):
@@ -215,7 +192,6 @@ def _row_looks_like_loxone_date(value: object) -> bool:
 
 
 def _load_loxone_raw_or_hourly(path: str, *, timezone_name: str) -> pd.Series:
-    """Loxone CSV via flexible loader (split/combined ts; already hourly mean)."""
     series = load_loxone_value_hourly(path, timezone_name=timezone_name)
     if series.empty:
         raise ValueError(f"Loxone-Profil-CSV '{path}' enthält keine Datenzeilen.")

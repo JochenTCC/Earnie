@@ -1,7 +1,4 @@
-"""Deprecated shim — use ``integrations.ehal_request_http`` (Binding Lx3).
-
-URL path alias ``/ehal/loxone/status.json`` remains in the canonical module.
-"""
+"""Deprecated alias of ``integrations.ehal_request_http``."""
 from __future__ import annotations
 
 import sys

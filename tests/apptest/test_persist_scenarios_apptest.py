@@ -1,9 +1,4 @@
-"""Ebene 1 (T1, T3, T5, T8): Szenarienkonfigurator.
-
-Autosave (``auto_persist``) in ``backtesting_scenarios.json``. Getestet wird das
-Nicht-Ist-Szenario ``entity_test``: Widget-Keys ``entity_test__<suffix>``, die
-Auswahl erfolgt über die Zeilen der Übersicht (``open_scenario``).
-"""
+"""Szenarienkonfigurator: Autosave in backtesting_scenarios.json."""
 from __future__ import annotations
 
 import json
@@ -73,7 +68,6 @@ def test_t1_value_survives_save_and_new_session(spec: Field) -> None:
     assert not at.error, [e.value for e in at.error]
     assert _stored(spec) == _expected(spec)
 
-    # Nach dem Umbenennen heißt der Radio-Eintrag wie die neue Bezeichnung.
     reopened = spec.valid if spec.suffix == "scenario_label" else SCENARIO_RADIO_LABEL
     assert _widget(_new_session(reopened), spec).value == spec.valid
 
@@ -81,9 +75,9 @@ def test_t1_value_survives_save_and_new_session(spec: Field) -> None:
 def test_t3_duplicate_label_is_rejected_and_file_stays_unchanged() -> None:
     label_spec = next(s for s in SCENARIO_FIELDS if s.suffix == "scenario_label")
     at = _new_session()
-    before = Path(_scenarios_path()).read_bytes()  # nach dem ersten Render (Autosave)
+    before = Path(_scenarios_path()).read_bytes()
 
-    at = _set(at, label_spec, "Fixture 5 kWh fixe Einspeise")  # Bezeichnung existiert schon
+    at = _set(at, label_spec, "Fixture 5 kWh fixe Einspeise")
 
     assert not at.exception
     assert Path(_scenarios_path()).read_bytes() == before
@@ -91,7 +85,7 @@ def test_t3_duplicate_label_is_rejected_and_file_stays_unchanged() -> None:
 
 
 def test_t3_duplicate_label_does_not_change_the_file() -> None:
-    """Teil von T3, der heute schon gilt: Speicher bleibt unverändert."""
+    """Eine doppelte Bezeichnung lässt die Datei unverändert."""
     label_spec = next(s for s in SCENARIO_FIELDS if s.suffix == "scenario_label")
     at = _new_session()
     before = Path(_scenarios_path()).read_bytes()
@@ -118,7 +112,6 @@ def test_l7_land_filter_then_tariff_is_persisted(land, side, label, stored_key, 
 
     spec = Field("selectbox", f"scenario_{side}", stored_key, label, entity=SCENARIO_ID)
     assert _stored(spec) == stored_id
-    # Der Land-Filter wird nicht gespeichert; der gespeicherte Tarif bleibt trotzdem wählbar.
     assert _widget(_new_session(), spec).value == label
 
 

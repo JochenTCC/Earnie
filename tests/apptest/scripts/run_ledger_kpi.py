@@ -1,7 +1,4 @@
-"""Monitor tile with the ledger from the runtime folder of the test.
-
-The test sets ``ledger_savings`` in the session state: the dict Chart 2 would draw.
-"""
+"""Monitor tile with the ledger from the runtime folder of the test."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
 

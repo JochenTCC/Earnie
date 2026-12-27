@@ -1,10 +1,4 @@
-"""``loxone_sent`` ledger follows ``batteries[].control`` exactly like the send path.
-
-``build_sent_loxone_snapshot`` (stored as ``loxone_sent`` in run_state, read by the
-watchdog and status.json) must contain the ESS values ``send_huawei_modbus_states``
-really publishes: ``read_only`` sends nothing, ``limits_only`` reduces forced
-charge/discharge to Automatik without an active power setpoint.
-"""
+"""The ``loxone_sent`` ledger follows ``batteries[].control`` like the send path."""
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -57,7 +51,6 @@ def _patches(stack: ExitStack, control: str) -> None:
     stack.enter_context(
         patch("integrations.ehal_debug_mapping.build_loxone_setpoint_io_index", return_value={})
     )
-    # Ledger key = Merker name on both paths, so they compare 1:1.
     stack.enter_context(
         patch.object(lw, "_ess_c1_exchange_field", side_effect=lambda kind, wired, *a, **kw: wired)
     )
@@ -103,7 +96,6 @@ def test_limits_only_forced_charge_is_recorded_as_automatik() -> None:
     assert snap["Earnie_Batterie_Sollleistung"] == 0.0
     assert snap["Earnie_LadeLeistungs-Limit"] == 5.0
     assert snap["Earnie_EntladeLeistungs-Limit"] == 5.0
-    # Reduced mode: no forced-charge buffer on the target SoC.
     assert snap["Earnie_Ziel_SOC"] == 70.0
 
 

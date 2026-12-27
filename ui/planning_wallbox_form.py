@@ -1,4 +1,4 @@
-"""Wallboxen-Tab im Hauskonfigurator (multi-EV M1b, components.json ``wallboxes[]``)."""
+"""Wallboxen-Tab im Hauskonfigurator (components.json ``wallboxes[]``)."""
 from __future__ import annotations
 
 import os
@@ -42,7 +42,7 @@ _SESSION_SELECTED_ID_KEY = "planning_wb_selected_id"
 _SESSION_SUPPRESS_AUTOPERSIST_KEY = "planning_wb_suppress_autopersist"
 _NEW_DRAFT_KEY = "planning_wb::__new__"
 
-# Defaults of a new wallbox: 3 phases, 6–16 A at 230 V (11 kW).
+# New wallbox: 3 phases, 6–16 A at 230 V (11 kW).
 DEFAULT_WALLBOX = {
     "voltage_v": 230.0,
     "phases": 3,
@@ -51,7 +51,7 @@ DEFAULT_WALLBOX = {
 }
 
 
-# Policy for a car Earnie has not identified (multi-EV M3, D6); "" = not set.
+# Car not identified; empty string = not set.
 _UNKNOWN_VEHICLE_LABELS = {
     "": "— nicht festgelegt —",
     UNKNOWN_VEHICLE_OFF: "Nicht laden",
@@ -122,7 +122,6 @@ def _render_select(wallboxes: dict[str, dict]) -> tuple[str, bool]:
         id_by_display=id_by_display,
     )
     if SELECT_KEY not in st.session_state:
-        # Prefer an existing wallbox on first open — never land on — neu — unasked.
         st.session_state[SELECT_KEY] = options[1] if ids else options[0]
     selected = resolve_label_select(
         labeled_selectbox("Wallbox", options=options, key=SELECT_KEY), id_by_display
@@ -232,14 +231,12 @@ def _render_delete(stable_id: str, wallboxes: dict[str, dict]) -> None:
     st.session_state[_SESSION_SELECT_PENDING_KEY] = remaining[0] if remaining else NEW_OPTION
     st.session_state[_SESSION_SYNC_KEY] = None
     if not remaining:
-        # The "— neu —" draft shown next must not auto-save the deleted wallbox back.
         st.session_state[_SESSION_SUPPRESS_AUTOPERSIST_KEY] = True
     flash("success", "Wallbox entfernt.")
     st.rerun()
 
 
 def _render_assigned_evs(stable_id: str, fields: dict) -> None:
-    """EVs at this wallbox with the charge range of each pair."""
     from house_config.wallboxes import evs_at_wallbox, normalize_ev_current_fields
     from ui.house_config_wallbox_io import raw_house_document
 
@@ -289,14 +286,10 @@ def render_wallbox_planning_tab() -> None:
         and not persisted_state_known(persist_key)
         and all(existing.get(k) == v for k, v in fields.items())
     ):
-        # First render of a stored wallbox: nothing to write until a real edit.
         seed_persisted(persist_key, payload)
     if st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False) and not blockers:
-        # Mark the draft clean without writing so delete-of-last is not undone.
         seed_persisted(persist_key, payload)
     if is_new and new_draft_unchanged(_NEW_DRAFT_KEY, payload):
-        # "— neu —" shows editable defaults: create a wallbox only after a real edit
-        # (opening the tab with no wallbox must not write one, like the PV draft).
         return
     wrote = auto_persist(
         state_key=persist_key,

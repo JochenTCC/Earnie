@@ -1,17 +1,4 @@
-"""Dynamic EVs in the Scenario Explorer and backtesting: first come, first served (multi-EV D9).
-
-The simulation has no plug events, so a dynamic EV cannot be assigned the way the live engine
-does it. D9 fixes the rule instead: the EVs are taken in the order of their arrival
-(``car_available_from_hour`` of the ``weekday`` block; ties by EV Kennung). Each one gets the
-first wallbox of its ``wallbox_ids`` whose cars so far have no charging window
-(``car_available_from_hour`` … ``ready_by_hour``, daily) overlapping its own; it is then
-planned as the pair with that wallbox (D2). An EV that finds no free wallbox is not planned.
-
-The assignment holds for the whole run. The ``weekend`` block must give the same assignment,
-else the run stops with a message (a per-day assignment would change a car's limits in the
-middle of a night horizon). :func:`assign_dynamic_evs_fcfs` is a pure function of the
-consumer list, so every SE call site that resolves the consumers gets the same result.
-"""
+"""Dynamic EVs in the Scenario Explorer and backtesting: first come, first served."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -53,7 +40,6 @@ def _span(window: tuple[int, int]) -> tuple[int, int]:
 
 
 def _overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
-    """Daily windows overlap (each repeats every 24 h)."""
     a0, a1 = _span(a)
     b0, b1 = _span(b)
     return any(a0 < b1 + shift and b0 + shift < a1 for shift in (-24, 0, 24))
@@ -86,7 +72,7 @@ def _assign(evs: list[dict[str, Any]], day_key: str) -> dict[str, tuple[str | No
 
 
 def fcfs_assignment(consumers: list[dict[str, Any]]) -> list[FcfsRow]:
-    """D9 rows (arrival order) of the dynamic EVs in ``consumers``; ``[]`` without any."""
+    """Wallbox assignment rows of the dynamic EVs; ``[]`` without any, raises on unusable schedules."""
     from house_config.wallboxes import is_dynamic_ev
 
     evs = [c for c in consumers if str(c.get("type") or "") == "ev" and is_dynamic_ev(c)]
@@ -119,8 +105,7 @@ def fcfs_assignment(consumers: list[dict[str, Any]]) -> list[FcfsRow]:
 
 
 def assign_dynamic_evs_fcfs(consumers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``consumers`` with every dynamic EV planned as the pair of its D9 wallbox, or left out
-    when no wallbox was free for it."""
+    """New list: dynamic EVs as pairs with their wallbox, those without a free wallbox left out."""
     from house_config.wallboxes import assigned_dynamic_ev_view, is_dynamic_ev
 
     by_ev = {row.ev_id: row.wallbox_id for row in fcfs_assignment(consumers)}

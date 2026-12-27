@@ -1,4 +1,4 @@
-"""L2: a heating rod beside a fuel source runs on the export left at the meter (spec § 4.3)."""
+"""L2: a heating rod beside a fuel source runs on the export left at the meter."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -120,7 +120,7 @@ def test_it_stays_outside_its_window() -> None:
 
 
 def test_the_battery_comes_first_and_keeps_its_charge() -> None:
-    """Surplus 3 kW, the battery takes 2 kW: 1 kW is left, too little for a 2 kW rod."""
+    """The rod does not run when the battery leaves too little surplus."""
     assert _rod_kw(_run(_matrix(pv_kw=3.5), _rod(), battery=BATTERY)) == [0.0] * SLOTS
 
 
@@ -151,7 +151,7 @@ def test_surplus_the_rod_uses_is_no_longer_exported() -> None:
 
 
 def test_the_ev_takes_the_surplus_before_the_rod() -> None:
-    """Surplus 4.5 kW: the EV draws 3 kW until its 1.5 kWh are in, only then the rod starts."""
+    """The EV takes the surplus first; the rod starts after the EV is done."""
     per_slot = _run(_matrix(pv_kw=5.0), _rod(), consumers=[EV], targets={"ev": 1.5})
     assert [slot["ev"] for slot in per_slot] == [3.0, 3.0] + [0.0] * (SLOTS - 2)
     assert _rod_kw(per_slot) == [0.0, 0.0] + [ROD_KW] * (SLOTS - 2)

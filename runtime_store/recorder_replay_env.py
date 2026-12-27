@@ -1,7 +1,4 @@
-"""Recorder replay: config snapshot materialization, env activation and segment selection.
-
-Split from ``runtime_store.recorder_replay`` (KPI refactor); that module re-exports these names.
-"""
+"""Recorder replay: config snapshot materialization, env activation and segment selection."""
 from __future__ import annotations
 
 import json
@@ -68,7 +65,6 @@ def load_config_snapshot(recorder_root: Path | str, config_hash: str) -> dict[st
 
 
 def _drop_removed_empty_overlay(content: str) -> str:
-    """Recordings made before ``flexible_consumers`` was removed carry ``[]``; a filled block is an error."""
     doc = json.loads(content)
     if not isinstance(doc, dict) or "flexible_consumers" not in doc:
         return content
@@ -116,12 +112,6 @@ def materialize_config_snapshot(
 
 
 def _migrate_snapshot_config(config_dir: Path) -> None:
-    """Archived configs may predate the current data model / tariff format: migrate in memory.
-
-    Same registry steps as the wizard from the recorded data model on, without answers; a
-    snapshot that needs an answer or hits a blocker stops the replay with the reason (never
-    guessed). Steps of the recorded model itself are skipped: the config ran when recorded.
-    """
     from runtime_store.migration.runner import migrate_config_dir_unattended
 
     written = migrate_config_dir_unattended(
@@ -152,8 +142,6 @@ def restore_matrix_from_entry(entry: dict[str, Any]) -> list[dict[str, Any]]:
 def _coerce_matrix_datetimes(matrix: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in matrix:
         raw = row.get("slot_datetime")
-        # Keep the recorded offset: the live matrix is tz-aware and so are the
-        # recorded deadlines it is compared with (open_charging_deadlines).
         if isinstance(raw, datetime):
             slot = raw
         elif isinstance(raw, str):
@@ -189,12 +177,6 @@ def _write_start_state_files(env_root: Path, start_state: dict[str, Any]) -> Non
 
 
 def _rebind_consumer_state_path() -> None:
-    """Point an already-imported optimizer at the env activated for this replay.
-
-    ``CONSUMER_STATE_FILE`` is captured when ``optimizer`` is first imported.
-    Replay deletes that temp env afterwards, so the next cycle in the same
-    process would load a missing file and drop the recorded delivered kWh.
-    """
     import sys
 
     optimizer = sys.modules.get("optimizer")
@@ -206,7 +188,6 @@ def _rebind_consumer_state_path() -> None:
 
 
 def _solver_env_keys() -> tuple[str, ...]:
-    """Env the replay sets itself (offline mode, CBC options, MILP solver); restored after."""
     from optimizer.cbc_solver import _CBC_ENV_SUFFIXES
 
     return (
@@ -242,8 +223,6 @@ def _segment_paths_for_root(root: Path) -> list[Path]:
 
     previous = os.environ.get("EARNIE_RUNTIME_PATH")
     try:
-        # Segments live under recorder_root directly when passed as study dir,
-        # or under runtime/recorder when root is an env runtime/recorder path.
         direct = sorted(root.glob("cycles_*.jsonl.gz"))
         if direct:
             return direct
@@ -269,7 +248,7 @@ def _entry_slot_count(entry: dict[str, Any]) -> int:
         return 0
 
 
-# ``outage`` is the name cycles recorded before 2026-11-09 use for ``out_of_band``.
+# ``outage`` is an older name of ``out_of_band``.
 _FLAG_NAMES = ("override", "out_of_band", "outage", "manual_intervention")
 
 

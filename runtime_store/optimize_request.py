@@ -1,8 +1,4 @@
-"""UI → daemon: ask for an ad-hoc optimization run and detect config changes worth one.
-
-The Streamlit process is separate from ``main.py``; the request travels over the
-daemon's local HTTP listener (same route as the Miniserver ``Earnie_Request_Optimize``).
-"""
+"""UI to daemon: request an ad-hoc optimization run and detect config changes worth one."""
 from __future__ import annotations
 
 import logging
@@ -29,8 +25,6 @@ logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT_SEC = 3.0
 
-# Files whose content feeds the live plan. ``main.py`` re-reads them at every cycle
-# start, so a newer mtime than the last finished run means the plan is outdated.
 _PLAN_INPUT_RESOLVERS: tuple[Callable[[], str], ...] = (
     resolve_config_json_path,
     resolve_tariffs_json_path,

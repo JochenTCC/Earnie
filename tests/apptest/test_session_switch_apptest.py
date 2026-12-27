@@ -1,10 +1,4 @@
-"""Ebene 1 (T6-Vorstufe, L8): Profil- und Szenariowechsel zeigen keine Werte des alten Objekts.
-
-Die Formulare halten ihre Widget-Werte unter ``<id>__<feld>`` (``session_scope``).
-Nach dem Wechsel muss jedes Feld den Wert des neu gewählten Objekts aus der Datei
-zeigen, nicht den des vorigen. Der Wechsel passiert im selben ``AppTest`` (also in
-derselben Session), eine neue Instanz würde den Session-State verwerfen.
-"""
+"""Profil- und Szenariowechsel zeigen keine Werte des alten Objekts."""
 from __future__ import annotations
 
 import copy
@@ -20,7 +14,7 @@ from tests.apptest.helpers import open_scenario
 _SCRIPTS = Path(__file__).parent / "scripts"
 _TIMEOUT_S = 30.0
 
-# --- Hausprofil -------------------------------------------------------------------------
+# --- Hausprofil
 
 _PROFILE_A = "test_home"
 _PROFILE_B = "zweit_haus"
@@ -51,7 +45,6 @@ def two_profiles():
         latitude=52.52, longitude=13.4, default_pv_tilt=40, default_pv_azimuth=-30,
     )
     doc["profiles"].append(clone)
-    # An entry is the reference system of at most one house: B gets a copy of A's entry.
     components_path = Path(os.environ["EARNIE_COMPONENTS_PATH"])
     components = json.loads(components_path.read_text(encoding="utf-8"))
     for consumer in clone["consumers"]:
@@ -95,7 +88,7 @@ def _profile_values(at: AppTest, scope: str) -> dict:
 
 def test_l8_profile_switch_shows_values_of_new_profile(two_profiles) -> None:
     at = _house_session()
-    values_a = _profile_values(at, _PROFILE_A)  # A ist die Vorauswahl
+    values_a = _profile_values(at, _PROFILE_A)
 
     _select_profile(at, _LABEL_B)
 
@@ -138,7 +131,6 @@ def _stored_profiles() -> dict:
 
 
 def _select_new_from_b() -> AppTest:
-    """Wählt "— neu —" aus Profil B."""
     at = _house_session()
     _select_profile(at, _LABEL_B)
     _select_profile(at, _NEW_OPTION)
@@ -169,7 +161,6 @@ def test_l8_first_edit_of_a_new_profile_creates_it_and_selects_it(two_profiles) 
 
     at.number_input(key="__new____house_annual_kwh").set_value(5321.0).run(timeout=_TIMEOUT_S)
     assert not at.exception
-    # Data model 5: no grid area preselected, nothing is created until one is chosen.
     assert set(_stored_profiles()) == {_PROFILE_A, _PROFILE_B}
 
     at.selectbox(key="__new____house_profile_nne_area").set_value("AT-VBG").run(timeout=_TIMEOUT_S)
@@ -183,7 +174,7 @@ def test_l8_first_edit_of_a_new_profile_creates_it_and_selects_it(two_profiles) 
     assert at.number_input(key=f"{created[0]['id']}__house_annual_kwh").value == 5321.0
 
 
-# --- Szenarienkonfigurator --------------------------------------------------------------
+# --- Szenarienkonfigurator
 
 _SCENARIO_A = "entity_test"
 _SCENARIO_B = "fixture_5kwh_fixed"

@@ -1,18 +1,4 @@
-"""Hausprofil tab, layout stage 2 (docs/dev/house-profile-layout.md § 6).
-
-Fixture house ``test_home``: „Heizung betrachten“ on, the „Haus Wärme“ row ``wp`` (index 0)
-with the reference system ``heating_test_home``, PV suggestion values 25° / 0°. Covered:
-
-- the heating system renders in the group „Heizung“, not among the consumers, and the type
-  select of a consumer no longer offers „Haus Wärme“ (Variant 1);
-- switching „Heizung betrachten“ on creates the missing heating system; opening a profile with
-  the switch on and no heating system writes nothing and offers a button;
-- the absence setback sits in the group „Abwesenheit“;
-- „Interner Gewinn“ is hidden without heating and cooling, its value passes through;
-- the Basislast-Verteilung sits in the group „Historische Messdaten (CSV)“;
-- one auto-save call per run; no ID button, no EHAL-Com hints in the consumer forms;
-- a new collector starts from its own defaults, not from the PV suggestion values.
-"""
+"""Hausprofil tab, layout stage 2 (internal doc house-profile-layout)."""
 from __future__ import annotations
 
 import json
@@ -69,7 +55,6 @@ def _isolated(_isolated_backtesting_config):
     from tests.conftest import _reinit_config_offline
 
     def _room(profile: dict) -> None:
-        # Room for the baseload check, as in test_house_thermal_apptest.
         profile["annual_kwh"] = 200000.0
         profile["consumers"].append(dict(_DISH))
 
@@ -103,7 +88,7 @@ def _no_heating_system(profile: dict) -> None:
     profile["consumers"] = [c for c in profile["consumers"] if c["type"] != "thermal_annual"]
 
 
-# --- Variant 1: the heating system in the group „Heizung“ ------------------------------------
+# --- Heating system in the group „Heizung“
 
 
 def test_heating_system_renders_in_the_heating_group_not_among_the_consumers() -> None:
@@ -116,7 +101,6 @@ def test_heating_system_renders_in_the_heating_group_not_among_the_consumers() -
     assert not [
         e for e in at.expander if str(e.key or "").endswith("_thermal_annual")
     ], "no consumer expander for „Haus Wärme“"
-    # The consumer group's status counts the consumers shown there (the dishwasher).
     assert consumers.label == "**Verbraucher** — 1"
 
 
@@ -149,7 +133,7 @@ def test_switching_heating_on_creates_the_heating_system_with_preselected_source
 
 def test_open_with_heating_on_and_no_system_writes_nothing_and_offers_the_button() -> None:
     _write_profile(_no_heating_system)
-    _session()  # first open brings the fixture into the current format
+    _session()
     before = _house_path().read_bytes()
     at = _session()
     assert _house_path().read_bytes() == before
@@ -184,7 +168,7 @@ def test_new_collector_starts_from_its_own_defaults_not_the_pv_suggestion() -> N
     )
 
 
-# --- Absence: setback in the group „Abwesenheit“ ---------------------------------------------
+# --- Absence: setback in the group „Abwesenheit“
 
 
 def test_setback_sits_in_the_absence_group_and_is_saved() -> None:
@@ -208,10 +192,10 @@ def test_no_setback_with_heating_off() -> None:
     at = _run(at)
     assert not {_ABSENT_USE, _ABSENT_REDUCTION} & _keys(_group(at, "absence"))
     stored = _raw_profile()["thermal"]
-    assert "absent_temp_reduction_c" in stored  # kept while the switch is off
+    assert "absent_temp_reduction_c" in stored
 
 
-# --- „Interner Gewinn“ only with heating or cooling ------------------------------------------
+# --- „Interner Gewinn“ only with heating or cooling
 
 
 _GAIN = f"{_P}hc_g0_gain_generic_1"
@@ -236,7 +220,6 @@ def test_internal_gain_hidden_without_heating_and_cooling_value_passes_through()
 
 
 def test_internal_gain_shown_with_cooling_only(monkeypatch) -> None:
-    # The offline climate has no hourly archive: a fixed cooling year (as test_house_cooling).
     monkeypatch.setattr(
         "optimizer.house_cooling._reference_year_hourly_kw", lambda _c, _p: [0.0] * 8760
     )
@@ -252,11 +235,10 @@ def test_internal_gain_shown_with_cooling_only(monkeypatch) -> None:
     _write_profile(_cooling_only)
     at = _session()
     assert at.checkbox(key=f"{_P}house_cooling_enabled").value is True
-    # Saved with heating off, the „Haus Wärme“ row is an inactive consumer: listed last.
     assert at.number_input(key=f"{_P}hc_g0_gain_generic_0").value == 0.3
 
 
-# --- Basislast-Verteilung in the CSV group ---------------------------------------------------
+# --- Basislast-Verteilung in the CSV group
 
 
 _DIST = f"{_P}house_hist_baseload_dist"
@@ -280,7 +262,7 @@ def test_baseload_distribution_sits_in_the_csv_group_with_measured_data(tmp_path
     assert _raw_profile()["baseload_distribution"] == "monthly"
 
 
-# --- One auto-save call; obsolete parameters --------------------------------------------------
+# --- One auto-save call; obsolete parameters
 
 
 def test_one_auto_save_call_per_run(monkeypatch) -> None:
@@ -303,14 +285,13 @@ def test_one_auto_save_call_per_run(monkeypatch) -> None:
 
 
 def test_no_id_button_for_an_id_that_differs_from_the_label() -> None:
-    # „Geschirrspüler“ would slug to geschirrspueler; the stored id is spueler.
     at = _session()
     assert not [b for b in at.button if "id_from_label" in str(b.key)]
     assert not [b for b in at.button if b.label == "ID aus Bezeichnung übernehmen"]
 
 
 def test_no_ehal_com_hints_in_consumer_and_heating_forms() -> None:
-    at = _session()  # default UI modes include Live
+    at = _session()
     for name in ("consumers", "heating"):
         captions = [c.value for c in _group(at, name).caption]
         assert not [c for c in captions if "EHAL-Com" in c], captions

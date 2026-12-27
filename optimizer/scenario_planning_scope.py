@@ -1,11 +1,4 @@
-"""Scenario settings for planning inputs that read the house profile (SE runs).
-
-The Szenarien-Explorer plans each window inside ``planning_scenario_scope()``
-(``simulation.anchor_step._simulate_anchor_step``). Inside the scope,
-``planning_runtime_settings`` returns that scenario's resolved settings
-(``_house_profile`` with its heating-system variant, climate keys); outside —
-Live, UI, tests — the Live scenario's resolved settings, as before.
-"""
+"""Scenario settings for planning inputs that read the house profile (SE runs)."""
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -29,7 +22,7 @@ def planning_scenario_scope(scenario_params: dict) -> Iterator[None]:
 
 
 def planning_runtime_settings() -> dict:
-    """Settings the planner reads the house profile from: SE scenario, else Live."""
+    """Settings the planner reads the house profile from."""
     scenario = _scenario.get()
     if scenario is not None:
         return scenario

@@ -1,8 +1,6 @@
 """Headless OAuth 2.1 for the official Loxone 17.1 MCP plugin.
 
-Mirrors the flow documented by community clients (dynamic registration, HTML
-login form + PKCE, token exchange). Credentials are the same Miniserver user
-as local HTTP Basic (``LOXONE_USER`` / ``LOXONE_PASS``).
+Credentials: ``LOXONE_USER`` / ``LOXONE_PASS``.
 """
 from __future__ import annotations
 

@@ -1,9 +1,4 @@
-"""Characterization tests for the wave-2 complexity splits (group D).
-
-Pin today's behaviour of ``cop_curve_from_points``, ``_add_soc_anchor_constraints``, the
-standby powerstation helpers and the target resolvers in ``optimizer.targets`` before and
-after their split into helpers (docs/dev/complexity-gate-15.md § 3.4).
-"""
+"""Characterization tests of COP curve, SoC anchors, standby and targets; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import logging
@@ -27,7 +22,7 @@ from optimizer.powerstation_standby import (
     collect_standby_packs,
 )
 
-# --- cop_curve_from_points ---------------------------------------------------------------
+# --- cop_curve_from_points
 
 
 def _pt(source: float, sink: float, cop: float) -> dict:
@@ -86,13 +81,12 @@ def test_cop_curve_rejects(raw, message):
 
 
 def test_cop_curve_sink_check_runs_before_source_check():
-    # Both violations present: the sink-direction message wins.
     raw = [_pt(0, 35, 3), _pt(0, 55, 4), _pt(10, 35, 2), _pt(10, 55, 1)]
     with pytest.raises(ValueError, match="bei Quelle 0 °C"):
         cop_curve_from_points(raw, label="WP")
 
 
-# --- _add_soc_anchor_constraints ---------------------------------------------------------
+# --- _add_soc_anchor_constraints
 
 
 def _anchor_model(start_soc: float):
@@ -213,7 +207,7 @@ def test_anchor_none_adds_nothing(caplog):
     assert _messages(caplog) == []
 
 
-# --- collect_standby_packs ---------------------------------------------------------------
+# --- collect_standby_packs
 
 
 def _ps(ps_id: str, **extra) -> dict:
@@ -289,7 +283,7 @@ def test_collect_standby_packs_empty_telemetry_slice():
     assert packs[0]["max_soc"] == 100.0
 
 
-# --- apply_standby_load_relief -----------------------------------------------------------
+# --- apply_standby_load_relief
 
 
 def test_apply_standby_load_relief_mixed():
@@ -333,7 +327,7 @@ def test_apply_standby_load_relief_passthrough():
     assert apply_standby_load_relief([], {"a": {}}) == []
 
 
-# --- advance_physical_standby_soc_after_slot ---------------------------------------------
+# --- advance_physical_standby_soc_after_slot
 
 
 def test_advance_standby_soc_cases():
@@ -380,7 +374,7 @@ def test_advance_standby_soc_noop_and_bad_dt():
         )
 
 
-# --- resolve_daily_target_kwh ------------------------------------------------------------
+# --- resolve_daily_target_kwh
 
 
 @pytest.fixture
@@ -453,7 +447,7 @@ def test_daily_target_config_default(target_stubs):
     assert target_stubs["schedule"] == []
 
 
-# --- resolve_matched_baseline_horizon_targets --------------------------------------------
+# --- resolve_matched_baseline_horizon_targets
 
 
 def test_matched_baseline_profile_fill(monkeypatch):
@@ -497,7 +491,7 @@ def test_matched_baseline_profile_fill(monkeypatch):
     }
 
 
-# --- build_applied_targets_detail --------------------------------------------------------
+# --- build_applied_targets_detail
 
 
 def test_build_applied_targets_detail_sources(monkeypatch):

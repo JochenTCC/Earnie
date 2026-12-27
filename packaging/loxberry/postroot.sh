@@ -6,6 +6,7 @@ set -u
 PDIR="${3:-earnie}"
 PDATA="${LBPDATA:-}/$PDIR"
 PCONFIG="${LBPCONFIG:-}/$PDIR"
+PBIN="${LBPBIN:-}/$PDIR"
 
 mkdir -p "$PDATA/earnie_env/config" "$PDATA/earnie_env/runtime"
 chown -R loxberry:loxberry "$PDATA/earnie_env" 2>/dev/null || true
@@ -17,6 +18,11 @@ chown loxberry:loxberry "$PCONFIG/plugin.env" 2>/dev/null || true
 
 if [ ! -f "$PDATA/docker/docker-compose.yml" ]; then
   echo "<ERROR> Missing $PDATA/docker/docker-compose.yml"
+  exit 2
+fi
+
+if [ ! -f "$PBIN/earnie_ctl.sh" ]; then
+  echo "<ERROR> Missing $PBIN/earnie_ctl.sh"
   exit 2
 fi
 
@@ -43,9 +49,7 @@ if [ -f "$PDATA/docker/earnie-update.service" ] && [ -f "$PDATA/docker/earnie-up
 fi
 
 echo "<INFO> Pulling Earnie image and starting container..."
-cd "$PDATA/docker" || exit 2
-/usr/bin/docker compose pull
-/usr/bin/docker compose up -d --remove-orphans
-systemctl restart earnie
+# Pulls, starts, removes the replaced Earnie image and restarts the unit.
+bash "$PBIN/earnie_ctl.sh" pull
 
 exit 0

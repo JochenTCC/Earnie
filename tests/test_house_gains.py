@@ -1,4 +1,4 @@
-"""SUSI P2: solar and internal gains in the house RC, H re-calibration, HWB area basis."""
+"""Solar and internal gains in the house RC, H re-calibration, HWB area basis."""
 from __future__ import annotations
 
 import math
@@ -23,7 +23,6 @@ from optimizer.thermal_house import (
 
 
 def _hourly_year(year: int = 2025) -> pd.Series:
-    """Synthetic hourly temperature: seasonal sine plus a daily swing."""
     index = pd.date_range(f"{year}-01-01", periods=8760, freq="h")
     values = [
         8.0
@@ -64,7 +63,6 @@ def test_hwb_refers_to_gross_floor_area():
 
 def test_window_suggestion_follows_the_susi_cuboid():
     windows = suggested_window_areas_m2(140.0)
-    # BGF 175 m², 2 storeys: footprint 87.5 m², sides 7.64 / 11.46 m, façade height 5.2 m.
     assert windows["s"] == pytest.approx(12.0, abs=0.5)
     assert windows["n"] == pytest.approx(3.5, abs=0.5)
     assert windows["e"] == windows["w"] == pytest.approx(4.0, abs=0.5)
@@ -114,7 +112,6 @@ def test_calibration_with_gains_hits_the_hwb_and_raises_h():
         with_gain, ambient, gains, capacity_kwh_per_k=12.6, target_temp_c=21.0
     )
     assert heat == pytest.approx(target, rel=0.005)
-    # The HWB is net of gains: the envelope must lose more to need the same heat.
     assert with_gain > no_gain * 1.1
 
 
@@ -124,7 +121,6 @@ def test_year_sim_keeps_annual_heat_and_reports_calibrated_h():
     gains = internal_gain_descriptor(annual_kwh=5000.0, baseload_factor=0.8, consumers=[])
     with_gains = house_year_result(**_BASE, hourly_temperature_c=temps, internal_gains=gains)
     assert with_gains.house_heat_loss_kw_per_k > plain.house_heat_loss_kw_per_k
-    # Both runs deliver about HWB × BGF of space heat (bang-bang overshoot aside).
     target = annual_space_heat_target_kwh(
         living_area_m2=140.0, building_class=3, hwb_kwh_m2=60.0
     )
@@ -148,7 +144,6 @@ def test_solar_gains_shift_heat_out_of_sunny_hours():
         hourly_solar_gain_kw=_solar_gain(temps.index, 1.5),
     )
     assert sunny.house_heat_loss_kw_per_k > plain.house_heat_loss_kw_per_k
-    # Winter needs more heat with the steeper H, the sunny transition season and summer less.
     winter_plain = sum(plain.daily_electric_kwh[:59])
     winter_sunny = sum(sunny.daily_electric_kwh[:59])
     summer_plain = sum(plain.daily_electric_kwh[120:270])
@@ -177,7 +172,6 @@ def test_grundlast_gain_solves_the_fixed_point_with_the_own_draw():
     large = internal_gain_descriptor(annual_kwh=9000.0, baseload_factor=0.8, consumers=[])
     a = house_year_result(**_BASE, hourly_temperature_c=temps, internal_gains=small)
     b = house_year_result(**_BASE, hourly_temperature_c=temps, internal_gains=large)
-    # More household electricity → more internal gains → a steeper calibrated H.
     assert b.house_heat_loss_kw_per_k > a.house_heat_loss_kw_per_k
 
 
@@ -199,8 +193,6 @@ def test_variant_uses_the_grundlast_of_the_installed_system():
             },
         },
     )
-    # A gas house on its own counts the whole Jahresverbrauch as Grundlast; pinned to the
-    # installed heat pump, the pump's draw is not household heat → fewer gains, flatter H.
     assert pinned.house_heat_loss_kw_per_k < own.house_heat_loss_kw_per_k
 
 

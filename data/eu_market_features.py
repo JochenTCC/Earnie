@@ -1,4 +1,6 @@
-"""EU-Wetter- und Erzeugungsfeatures für Preisprognose-Training (Spec: price-forecast-renewables)."""
+"""EU-Wetter- und Erzeugungsfeatures für die Preisprognose.
+Import-Fassade für ``eu_market_time`` und ``eu_weather_features``. Patch point hier: ``fetch_eu_weather_hourly``.
+"""
 from __future__ import annotations
 
 import json
@@ -39,11 +41,7 @@ AT_BIDDING_ZONE = "AT"
 logger = logging.getLogger(__name__)
 
 class EuPowerIncompleteError(RuntimeError):
-    """EU power data of at least one country could not be loaded.
-
-    The OLS model was trained on the sum of all :data:`GENERATION_COUNTRIES`; a sum without
-    one country would shift the features without any label on the forecast.
-    """
+    """EU power data of at least one country could not be loaded."""
 
 
 WIND_PRODUCTION_NAMES = frozenset({"Wind onshore", "Wind offshore"})
@@ -65,7 +63,6 @@ GENERATION_COUNTRIES: tuple[str, ...] = (
     "cz",
     "pt",
 )
-# Energy-Charts returns the local days of the requested country (``start``/``end`` as dates).
 COUNTRY_TIMEZONES: dict[str, str] = {
     "de": "Europe/Berlin",
     "at": "Europe/Vienna",
@@ -91,8 +88,6 @@ def _public_power_hourly(payload: dict[str, Any]) -> pd.DataFrame:
         [datetime.fromtimestamp(int(ts), tz=tz) for ts in seconds],
         name="slot_datetime",
     )
-    # A missing value stays NaN (no 0 MW), so ``_missing_country_hours`` sees the gap;
-    # several types of one column (wind onshore + offshore) sum with ``min_count=1``.
     columns: dict[str, list[pd.Series]] = {
         "wind_mw": [],
         "solar_mw": [],
@@ -130,7 +125,6 @@ def _public_power_hourly(payload: dict[str, Any]) -> pd.DataFrame:
 
 
 def _renewable_series_from_public_power(payload: dict[str, Any]) -> pd.DataFrame:
-    """Rückwärtskompatibel: nur Wind/Solar."""
     hourly = _public_power_hourly(payload)
     return hourly[["wind_mw", "solar_mw"]]
 
@@ -140,7 +134,7 @@ def fetch_country_power_hourly(
     start: date,
     end: date,
 ) -> pd.DataFrame:
-    """Stündliche Wind/Solar/Last/Residuallast je Land (Energy-Charts)."""
+    """Stündlich Wind, Solar, Last und Residuallast [MW] eines Landes (Energy-Charts)."""
     frames: list[pd.DataFrame] = []
     for chunk_start, chunk_end in month_ranges(start, end):
         payload = energy_charts.public_power(
@@ -163,7 +157,7 @@ def fetch_country_renewables_hourly(
     start: date,
     end: date,
 ) -> pd.DataFrame:
-    """Nur Wind/Solar (Kompatibilitäts-Wrapper)."""
+    """Stündlich nur Wind und Solar [MW] eines Landes."""
     return fetch_country_power_hourly(country, start, end)[["wind_mw", "solar_mw"]]
 
 
@@ -175,11 +169,6 @@ def _country_missing_message(country: str, start: date, end: date, exc: BaseExce
 
 
 def _is_country_without_data(exc: BaseException) -> bool:
-    """Energy-Charts answered 404 ("no content available") for this country.
-
-    Only this case may be stood in (:func:`fetch_eu_power_hourly_with_stand_in`): a rate
-    limit (429) or a server error concerns the host, not the country.
-    """
     response = getattr(exc, "response", None)
     return isinstance(exc, requests.HTTPError) and getattr(response, "status_code", None) == 404
 
@@ -190,20 +179,13 @@ def fetch_country_power_frames(
     *,
     tolerate_missing_countries: bool = False,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
-    """Hourly power per country of :data:`GENERATION_COUNTRIES` and the countries without data.
-
-    A failed country raises :class:`EuPowerIncompleteError`; with
-    ``tolerate_missing_countries`` a country Energy-Charts answers 404 for is returned in the
-    second dict (country -> error summary) instead. An unreachable host
-    (``ApiUnreachableError``) aborts at the first country.
-    """
+    """(``{country: frame}``, ``{country: error}``); failures raise, a 404 optionally tolerated."""
     frames: dict[str, pd.DataFrame] = {}
     missing: dict[str, str] = {}
     for country in GENERATION_COUNTRIES:
         try:
             frames[country] = fetch_country_power_hourly(country, start, end)
         except ApiUnreachableError:
-            # The host does not answer: asking the other countries only repeats the wait.
             raise
         except (OSError, ValueError, RuntimeError) as exc:
             message = _country_missing_message(country, start, end, exc)
@@ -232,13 +214,6 @@ def _join_country_frames(
 
 
 def _missing_country_hours(total: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
-    """Per hour and country: True where the country has no value although it should.
-
-    Energy-Charts returns the local days of each country, so a country in another time
-    zone (``pt``) structurally lacks an edge hour of the planning window; such an hour is
-    not expected and does not count. Inside the country's own days a missing hour counts
-    (Denmark on 2026-11-04: data ended at 08:45 without any error).
-    """
     missing = pd.DataFrame(False, index=total.index, columns=list(GENERATION_COUNTRIES))
     for country in GENERATION_COUNTRIES:
         expected = _expected_hours(total, country, start, end)
@@ -249,7 +224,6 @@ def _missing_country_hours(total: pd.DataFrame, start: date, end: date) -> pd.Da
 
 
 def _expected_hours(total: pd.DataFrame, country: str, start: date, end: date) -> np.ndarray:
-    """Hours of ``total`` inside the country's own local days."""
     tz = ZoneInfo(COUNTRY_TIMEZONES[country])
     first = datetime.combine(start, time.min, tzinfo=tz)
     stop = datetime.combine(end, time.min, tzinfo=tz)
@@ -259,11 +233,6 @@ def _expected_hours(total: pd.DataFrame, country: str, start: date, end: date) -
 def _missing_shares(
     total: pd.DataFrame, shares: CountryShares, start: date, end: date
 ) -> dict[str, pd.DataFrame]:
-    """Per column (``wind_mw`` ...): share of each country in the hours it has no value for.
-
-    A country can stop reporting one column only (load, while its wind goes on). 0 where the
-    value is there, and where the country has no share, e.g. because it never reports it.
-    """
     result: dict[str, pd.DataFrame] = {}
     buckets = list(zip(total.index.month, total.index.hour, strict=True))
     for base, _eu in EU_POWER_COLUMNS:
@@ -295,14 +264,7 @@ def _sum_eu_columns(total: pd.DataFrame) -> pd.DataFrame:
 
 
 def fetch_eu_power_hourly(start: date, end: date) -> pd.DataFrame:
-    """Summierte EU-Wind, Solar, Last und Residuallast (MW) je Stunde.
-
-    Every country of :data:`GENERATION_COUNTRIES` must load, with a value in every hour of
-    its own local days: a failed country or a gap raises :class:`EuPowerIncompleteError`
-    naming it (archive, training). An unreachable host
-    (``ApiUnreachableError``) aborts at the first country. The live forecast uses
-    :func:`fetch_eu_power_hourly_with_stand_in`.
-    """
+    """Summed EU wind, solar, load and residual load [MW] per hour; raises on a missing country or hour."""
     frames, _missing = fetch_country_power_frames(start, end)
     total = _join_country_frames(frames, start, end)
     missing = _missing_country_hours(total, start, end)
@@ -316,7 +278,7 @@ def fetch_eu_power_hourly(start: date, end: date) -> pd.DataFrame:
     return _sum_eu_columns(total)
 
 
-# --- Country shares: stand-in for a country Energy-Charts has no data for -------------
+# --- Country shares ---
 
 EU_POWER_COLUMNS: tuple[tuple[str, str], ...] = (
     ("wind_mw", "eu_wind_mw"),
@@ -326,12 +288,7 @@ EU_POWER_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 DEFAULT_COUNTRY_SHARES_PATH = Path("share/data/eu_power_country_shares.json")
 COUNTRY_SHARES_VERSION = 1
-# Largest share of an EU sum (per column, month and hour) the missing countries may have
-# together; above it the stand-in would carry too much of the feature and the live
-# forecast falls back to the mirror.
 MAX_STAND_IN_SHARE = 0.15
-# A (month, hour) bucket whose EU sum stays below this mean (MW) gets share 0: solar at
-# night, where a ratio says nothing and the missing country adds nothing either.
 _MIN_BUCKET_MEAN_MW = 1.0
 
 
@@ -341,7 +298,7 @@ class CountryShares:
 
     range_start: str
     range_end: str
-    # country -> base column (``wind_mw`` ...) -> 12 x 24 shares
+    # country -> base column -> 12 x 24 shares
     shares: dict[str, dict[str, list[list[float]]]]
 
     def share(self, country: str, base: str, month: int, hour: int) -> float:
@@ -385,7 +342,6 @@ class CountryShares:
 def _month_hour_sums(
     frames: dict[str, pd.DataFrame], base: str
 ) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
-    """Per (month, hour): sums per country, row counts and EU total of column ``base``."""
     table = pd.DataFrame({c: frames[c][base] for c in GENERATION_COUNTRIES}).dropna()
     months = sorted(set(table.index.month))
     if months != list(range(1, 13)):
@@ -409,7 +365,6 @@ def _share_cell(
     month: int,
     hour: int,
 ) -> float:
-    """Share of ``country`` in one (month, hour) bucket; 0.0 below the bucket mean floor."""
     key = (month, hour)
     if key not in total.index:
         raise ValueError(
@@ -427,11 +382,7 @@ def compute_country_shares(
     range_start: date,
     range_end: date,
 ) -> CountryShares:
-    """Shares per country from hourly per-country power (ratio of sums per month and hour).
-
-    Only hours with data for every country count. Every month must be covered, else
-    ``ValueError`` (a year of data is needed).
-    """
+    """``CountryShares`` from hourly per-country power; a month without data raises ``ValueError``."""
     missing_countries = [c for c in GENERATION_COUNTRIES if c not in frames]
     if missing_countries:
         raise ValueError(f"Länderanteile: keine Daten für {', '.join(missing_countries)}.")
@@ -474,15 +425,7 @@ def fetch_eu_power_hourly_with_stand_in(
     end: date,
     shares: CountryShares,
 ) -> tuple[pd.DataFrame, tuple[str, ...]]:
-    """EU sums like :func:`fetch_eu_power_hourly`; a country without data is stood in.
-
-    Energy-Charts answering 404 for a country (it publishes no data for it, e.g. Denmark
-    since 2026-11-04) or missing hours of one column do not drop the live forecast: the sum of the other countries is
-    scaled by ``1 / (1 - share)`` with the missing countries' share from ``shares`` (per
-    column, month and hour). If the missing countries together exceed
-    :data:`MAX_STAND_IN_SHARE` of a column in any hour, :class:`EuPowerIncompleteError`.
-    Returns the frame and the stood-in countries (empty when all loaded).
-    """
+    """(EU sums [MW], stood-in countries); gaps are filled via ``shares``, too large ones raise."""
     frames, not_found = fetch_country_power_frames(start, end, tolerate_missing_countries=True)
     total = _join_country_frames(frames, start, end)
     result = _sum_eu_columns(total)
@@ -520,13 +463,13 @@ def fetch_eu_power_hourly_with_stand_in(
 
 
 def fetch_eu_renewables_hourly(start: date, end: date) -> pd.DataFrame:
-    """Summierte EU-Wind- und Solar-Erzeugung (MW) je Stunde."""
+    """Summierte EU-Wind- und Solar-Erzeugung [MW] je Stunde."""
     power = fetch_eu_power_hourly(start, end)
     return power[["eu_wind_mw", "eu_solar_mw"]]
 
 
 def fetch_at_day_ahead_hourly(start: date, end: date) -> pd.Series:
-    """AT Day-Ahead EPEX in Cent/kWh (stündlich)."""
+    """AT Day-Ahead EPEX [ct/kWh], stündlich."""
     frames: list[pd.Series] = []
     for chunk_start, chunk_end in month_ranges(start, end):
         payload = energy_charts.price(
@@ -556,9 +499,7 @@ def fetch_at_day_ahead_hourly(start: date, end: date) -> pd.Series:
 
 
 def _forecast_days_for_range(start: date, end: date) -> int:
-    """Open-Meteo forecast_days covering [start, end)."""
     tz = planning_timezone()
-    # Real clock: Open-Meteo counts forecast_days from the request's real today.
     today = datetime.now(tz).date()
     last_needed = end - timedelta(days=1)
     days_ahead = (last_needed - today).days + 1
@@ -570,7 +511,7 @@ def fetch_eu_weather_forecast_hourly(start: date, end: date) -> pd.DataFrame:
     forecast_days = _forecast_days_for_range(start, end)
     try:
         point_frames = _fetch_open_meteo_forecast_grid(forecast_days=forecast_days)
-    except (OSError, ValueError):  # requests errors are OSError
+    except (OSError, ValueError):
         point_frames = {
             point.name: _fetch_open_meteo_forecast_point(
                 point, forecast_days=forecast_days
@@ -646,7 +587,7 @@ def enrich_dataset_with_eu_load(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def default_training_range() -> tuple[date, date]:
-    """Rollierende 12 Monate bis gestern (Europe/Vienna)."""
+    """(Start, Ende exklusiv): die 365 Tage bis gestern in der Planungs-Zeitzone."""
     tz = planning_timezone()
     end = datetime.now(tz).date()
     start = end - timedelta(days=365)

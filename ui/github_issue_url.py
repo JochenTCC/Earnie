@@ -1,11 +1,11 @@
-"""Build GitHub Issues /new URLs for Streamlit Kontakt (public intake)."""
+"""Build GitHub issues/new URLs for the Streamlit contact page."""
 from __future__ import annotations
 
 from urllib.parse import quote
 
 from ui.truth_banner import OFFICIAL_REPO_URL
 
-# Streamlit select labels (German) → (label for GitHub, title prefix)
+# German select label → (GitHub label, title prefix)
 ISSUE_KINDS: dict[str, tuple[str, str]] = {
     "Bug": ("bug", "[Bug]"),
     "Änderungswunsch": ("change-request", "[Change]"),

@@ -71,7 +71,7 @@ def test_main_fails_on_lightweight_tag(git_repo, capsys):
 
 
 def test_release_workflow_reads_targets_from_tag_on_push():
-    """No silent 'both' on a tag push: the scope comes from the annotated tag message."""
+    """The release workflow takes the targets from the tag message, with no 'both' default."""
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
     gate = text.split("- name: Version gate", 1)[1].split("- name:", 1)[0]
     assert 'python -m scripts.release_targets --tag "${TAG}"' in gate

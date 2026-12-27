@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import config
-from runtime_store import run_state
+from runtime_store import run_state, ui_variant
 from runtime_store.optimize_request import (
     OptimizeRequestError,
     plan_inputs_changed_since_last_run,
@@ -23,7 +23,7 @@ from runtime_store.main_daemon import (
 from runtime_store.persist_paths import log_file, resolve_local_settings_json_path
 from runtime_store.shadow.mode import is_shadow_mode
 from settings.system_settings import write_silent_mode_to_local_settings
-from ui.frontend import st
+from ui.frontend import is_web_editor, st
 from ui.number_format import format_decimal
 from ui.flash import flash
 from ui.help_hint import render_page_title_with_help
@@ -93,7 +93,6 @@ def read_earnie_log_tail(
             if size > max_bytes:
                 handle.seek(size - max_bytes)
                 chunk = handle.read(max_bytes)
-                # Drop partial first line after mid-file seek.
                 nl = chunk.find(b"\n")
                 if nl >= 0:
                     chunk = chunk[nl + 1 :]
@@ -161,8 +160,6 @@ def _render_silent_mode_toggle() -> None:
     current = bool(config.is_silent_mode())
     st.subheader("Schreibzugriffe")
     st.caption(silent_caption(shadow))
-    # The file leads: only a click writes (callback), so a second tab with an old widget
-    # value cannot switch the mode back on its next rerun.
     st.session_state["daemon_silent_mode"] = current
     st.toggle(
         SILENT_LABEL,
@@ -189,7 +186,6 @@ def _save_silent_mode() -> None:
 
 
 def _scroll_to_log_top() -> None:
-    """Scroll main pane to the log anchor (st.html is not iframed)."""
     st.html(
         f"""
         <script>
@@ -338,8 +334,28 @@ RECOMPUTE_HELP = (
 )
 
 
+SWITCH_TO_STREAMLIT = "Zur Streamlit-Oberfläche wechseln (Entwicklung)"
+SWITCH_TO_WEB = "Zur neuen Oberfläche wechseln (Entwicklung)"
+SWITCHING = "Earnie startet mit der anderen Oberfläche neu. Das dauert bis zu einer Minute."
+
+
+def _render_ui_switch() -> None:
+    if is_web_editor() or not ui_variant.switch_available():
+        return
+    if not st.button(SWITCH_TO_WEB, width="stretch", key="daemon_switch_ui"):
+        return
+    try:
+        with st.spinner("Stoppe main.py …"):
+            stop()
+        ui_variant.choose(ui_variant.WEB)
+    except (DaemonError, ValueError, OSError) as exc:
+        st.error(str(exc))
+        return
+    ui_variant.restart_with_chosen_variant()
+    st.info(f"{SWITCHING} Bitte die Seite danach neu laden.")
+
+
 def _render_recompute_button(*, running: bool) -> None:
-    """Ad-hoc run; enabled only when a plan input changed since the last run."""
     changed = running and plan_inputs_changed_since_last_run()
     if st.button(
         RECOMPUTE_LABEL,
@@ -377,6 +393,7 @@ def render() -> None:
     )
     _run_lifecycle_actions(do_start=do_start, do_stop=do_stop, do_restart=do_restart)
     _render_recompute_button(running=daemon.state == "running")
+    _render_ui_switch()
     st.divider()
     from ui.solver_performance_view import render_solver_performance
 

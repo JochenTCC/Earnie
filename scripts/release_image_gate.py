@@ -34,7 +34,6 @@ class RevisionMismatchError(RuntimeError):
 
 
 def _inspect(image: str) -> dict[str, Any] | None:
-    """Return the ``.Image`` config JSON of *image*, or ``None`` if it does not exist."""
     proc = subprocess.run(  # NOSONAR pythonsecurity:S8705
         ["docker", "buildx", "imagetools", "inspect", image, "--format", "{{json .Image}}"],
         capture_output=True,
@@ -58,7 +57,7 @@ def revisions(image_json: dict[str, Any]) -> set[str | None]:
 
 
 def decide(image: str, revision: str, image_json: dict[str, Any] | None) -> bool:
-    """True if *image* already exists for *revision* (skip build)."""
+    """True if ``image`` can be reused (same or no revision label), False if missing; else raises."""
     if image_json is None:
         return False
     found = revisions(image_json)

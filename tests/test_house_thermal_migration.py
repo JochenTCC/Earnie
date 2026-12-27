@@ -67,7 +67,6 @@ def test_building_fields_move_to_the_house_and_the_switch_turns_on():
         "absent_temp_reduction_c": 4.0,
         "absent_mode_enabled": True,
     }
-    # The collector is heat generation and stays with the consumer.
     assert profile["consumers"][0] == {
         "id": "wp",
         "type": "thermal_annual",
@@ -86,7 +85,7 @@ def test_house_without_heating_consumer_gets_the_switch_off():
 
 
 def test_old_loader_semantics_are_kept():
-    """Missing fields stay missing; falsy ``or default`` fields, clamps and legacy setback."""
+    """The migration handles missing, zero and out-of-range building fields like the old loader."""
     docs = _docs(
         {
             "id": "wp",
@@ -144,25 +143,22 @@ def test_fixture_migrates_and_loads_with_the_same_building_values(tmp_path):
     from runtime_store.migration.steps.heating_power import apply as apply_heating_power
 
     components = apply_heating_power(result.docs, {}).docs["components.json"]
-    # The gas variant has nominal_power_kw 0: no heating power to derive, the user enters it.
     for entry in components["heating_systems"]:
         entry.setdefault("heating_power_kw", 9.0)
-    # The loader reads data model 6: the EV of the fixture needs its wallbox (dm6.wallboxes).
     from runtime_store.migration.steps.wallboxes import apply as apply_wallboxes
 
     from runtime_store.migration.steps.wallbox_charger_keys import apply as apply_charger_keys
 
     dm6 = apply_wallboxes({HOUSE: result.docs[HOUSE], "components.json": components}, {}).docs
-    # The loader refuses two keys of one charger kind; the chain merges them next.
     dm6 = apply_charger_keys(dm6, {}).docs
     from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
 
-    dm6 = apply_heating_surface(dm6, {}).docs  # the loader needs it (SUSI P7)
+    dm6 = apply_heating_surface(dm6, {}).docs
     from runtime_store.migration.steps.house_absent_switch_removal import (
         apply as apply_absent_switch_removal,
     )
 
-    dm6 = apply_absent_switch_removal(dm6, {}).docs  # the loader refuses the switch (Cockpit P3)
+    dm6 = apply_absent_switch_removal(dm6, {}).docs
     components = dm6["components.json"]
     (config_dir / HOUSE).write_text(json.dumps(dm6[HOUSE]), encoding="utf-8")
     (config_dir / "components.json").write_text(json.dumps(components), encoding="utf-8")

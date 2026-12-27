@@ -45,7 +45,6 @@ def test_fast_lane_for_few_explicit_files(tmp_path) -> None:
 
     assert _is_fast_lane(["tests/test_a.py", "-q"], tmp_path)
     assert _is_fast_lane(["tests/test_a.py::test_x", "tests/test_b.py"], tmp_path)
-    # Directory, no target, unknown path, too many files -> queue.
     assert not _is_fast_lane(["tests", "-q"], tmp_path)
     assert not _is_fast_lane(["-q"], tmp_path)
     assert not _is_fast_lane(["tests/missing.py"], tmp_path)

@@ -1,15 +1,10 @@
-"""Jinja unit conversion blocks of the HA push carrier YAML package (Binding P5c).
-
-Entity → canonical EHAL unit for pushes, EHAL → entity unit for setpoints. Split from
-``integrations.ha_carrier_yaml`` (2.8 quality gate); that module re-exports these names.
-"""
+"""Jinja unit conversion blocks of the HA push YAML package."""
 from __future__ import annotations
 
 from integrations.ha_carrier_common import _LOGGER, STATUS_SENSOR_ENTITY, _q
 
 
 def _jinja_to_ehal_vars(entity: str, ehal_unit: str | None) -> list[str]:
-    """Variables block: convert entity state → ``ehal_value`` (or none)."""
     raw = f"states('{entity}')"
     unit = f"state_attr('{entity}', 'unit_of_measurement') | default('', true) | lower"
     lines = [
@@ -26,7 +21,6 @@ def _jinja_to_ehal_vars(entity: str, ehal_unit: str | None) -> list[str]:
             )
         )
         return lines
-    # Power / energy / percent / current factor tables (entity → EHAL).
     if ehal_unit == "W":
         conv = (
             "{% set u = entity_unit %}"
@@ -75,7 +69,6 @@ def _entity_unit_template(entity: str) -> str:
 
 
 def _hub_value_template(ehal_unit: str | None) -> str:
-    """Jinja: variable ``ehal_raw`` (EHAL unit) → value for the target entity's unit."""
     if ehal_unit == "W":
         return (
             "{% set u = entity_unit %}"
@@ -118,7 +111,6 @@ def _hub_value_template(ehal_unit: str | None) -> str:
 
 
 def _jinja_from_ehal_vars(attr: str, entity: str, ehal_unit: str | None) -> list[str]:
-    """Variables: status attribute (EHAL) → ``hub_value`` for the target entity."""
     ehal_expr = f"state_attr('{STATUS_SENSOR_ENTITY}', '{attr}')"
     return [
         "      - variables:",

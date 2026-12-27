@@ -34,7 +34,7 @@ def simulation_settings_fingerprint() -> str:
 
 
 def invalidate_live_optimization_cache() -> None:
-    """Erzwingt Neuladen der Cockpit-Anzeige (Snapshot oder opt-in Simulation)."""
+    """Erzwingt das Neuladen der Monitor-Anzeige (Snapshot oder opt-in Simulation)."""
     for key in (
         "live_optimization_cache_key",
         "live_opt_in_cache_key",

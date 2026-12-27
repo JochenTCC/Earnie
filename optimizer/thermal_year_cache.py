@@ -1,10 +1,4 @@
-"""Process-wide memo for 8760 h thermal year simulations.
-
-Keys are built from the full call inputs (climate series hashed by content,
-including their index), so a hit is always the result a fresh simulation
-would return — no invalidation needed. Hits return fresh list copies so a
-caller mutating its result cannot poison the cache.
-"""
+"""Memo for year simulations."""
 from __future__ import annotations
 
 import hashlib
@@ -68,7 +62,7 @@ def call_key(kwargs: dict[str, object]) -> tuple:
 
 
 class YearModelCache:
-    """Bounded LRU keyed by hashable call fingerprints; thread-safe bookkeeping."""
+    """LRU cache of year simulations, thread-safe."""
 
     def __init__(self, name: str, *, maxsize: int = DEFAULT_MAXSIZE) -> None:
         if maxsize <= 0:
@@ -115,7 +109,6 @@ class YearModelCache:
 
 HOUSE_YEAR_CACHE = YearModelCache("house_year_result")
 THERMAL_RC_YEAR_CACHE = YearModelCache("thermal_rc_year")
-# ThermalHorizon P1: derived parameters (small frozen dataclasses).
 THERMAL_PARAMETERS_CACHE = YearModelCache("thermal_parameters", maxsize=64)
 
 

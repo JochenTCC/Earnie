@@ -1,9 +1,4 @@
-"""Live thermal on/off decisions are binary only in the first hours of the plan.
-
-Regression (REG-76, 2026-11-27): with the pool store and the heat pump planned over the whole
-Live horizon, the strict solve of a 181-slot cycle did not end in ten minutes; binaries only in
-the near horizon bring it back to about a second.
-"""
+"""Regression REG-76: live thermal on/off decisions are binary only in the first hours of the plan."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -52,10 +47,10 @@ def _live(monkeypatch, value: bool) -> None:
     monkeypatch.setattr("optimizer.live_cycle_scope.is_live_thermal_planning", lambda _m: value)
 
 
-def test_binary_window_is_twelve_hours_of_slots():
-    assert LIVE_THERMAL_BINARY_HOURS == 12.0
-    assert live_thermal_binary_slots(0.25) == 48
-    assert live_thermal_binary_slots(1.0) == 12
+def test_binary_window_is_three_hours_of_slots():
+    assert LIVE_THERMAL_BINARY_HOURS == 3.0
+    assert live_thermal_binary_slots(0.25) == 12
+    assert live_thermal_binary_slots(1.0) == 3
 
 
 def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
@@ -65,8 +60,8 @@ def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
     assert sorted(relaxed) == ["pool", "wp"]
     for cid in ("wp", "pool"):
         cats = [var.cat for var in model.consumer_on[cid]]
-        assert set(cats[:48]) == {pulp.LpInteger}
-        assert set(cats[48:]) == {pulp.LpContinuous}
+        assert set(cats[:12]) == {pulp.LpInteger}
+        assert set(cats[12:]) == {pulp.LpContinuous}
         assert all(var.upBound == 1 and var.lowBound == 0 for var in model.consumer_on[cid])
     assert {var.cat for var in model.consumer_on["ev"]} == {pulp.LpInteger}
 
@@ -74,7 +69,7 @@ def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
 def test_live_relaxes_far_pv_follow_of_a_relaxed_consumer_and_logs_it(
     monkeypatch, thermal_kinds, caplog
 ):
-    """``pv_follow <= on`` with a binary PV-follow allowed it only at a full share."""
+    """Far pv_follow binaries of a relaxed consumer become continuous and this is logged."""
     _live(monkeypatch, True)
     model = _model([_HP, _EV])
     for cid in ("wp", "ev"):
@@ -84,10 +79,10 @@ def test_live_relaxes_far_pv_follow_of_a_relaxed_consumer_and_logs_it(
     with caplog.at_level("DEBUG", logger="optimizer.live_thermal_binaries"):
         assert relax_far_live_thermal_binaries(model, [{}] * 96, None) == ["wp"]
     cats = [var.cat for var in model.consumer_pv_follow["wp"]]
-    assert set(cats[:48]) == {pulp.LpInteger}
-    assert set(cats[48:]) == {pulp.LpContinuous}
+    assert set(cats[:12]) == {pulp.LpInteger}
+    assert set(cats[12:]) == {pulp.LpContinuous}
     assert {var.cat for var in model.consumer_pv_follow["ev"]} == {pulp.LpInteger}
-    assert "wp" in caplog.text and "48" in caplog.text
+    assert "wp" in caplog.text and "12" in caplog.text
 
 
 @pytest.mark.parametrize(("is_live", "book"), [(False, None), (True, [0, 1, 2])])

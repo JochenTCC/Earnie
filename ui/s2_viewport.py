@@ -8,7 +8,6 @@ from ui.frontend import st
 
 SESSION_S2_SPAN_OVERRIDE = "s2_span_override"
 
-# Phones only — tablets (iPad, Android tablet) keep the desktop full span.
 _PHONE_UA_RE = re.compile(
     r"(iphone|ipod|android.*mobile|windows phone|blackberry|bb10|opera mini|"
     r"iemobile|mobile.*firefox|webos)",
@@ -52,12 +51,7 @@ def _query_span_override() -> ChartSpan | None:
 
 
 def resolve_s2_span() -> ChartSpan:
-    """
-    Desktop/tablet → ``full`` (SA₀→SA₂); phone → ``segment`` (24h switch).
-
-    Overrides (highest first): ``?s2_span=segment|full``, session
-    ``s2_span_override``, then User-Agent.
-    """
+    """Chart span ``segment`` or ``full``: ``?s2_span``, else session override, else by User-Agent."""
     query = _query_span_override()
     if query is not None:
         return query

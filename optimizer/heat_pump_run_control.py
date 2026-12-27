@@ -1,17 +1,4 @@
-"""Run control of a Live heat pump with a store (HeatControl, design § 8.7, decided 2026-12-11).
-
-- **Partial last slot** (store target mapped, level 2): the heat pump gets a power variable
-  ``p[t]`` with ``p[t] ≤ P · on[t]`` and ``p[t] ≥ P · (on[t] + on[t+1] − 1)``: every slot of a
-  run is full except its last. The controller ends the charge at the target, which is what a
-  partial slot models; it also takes the knapsack of a fixed heat per slot out of the band.
-- **Minimum run with full slots:** with the partial slot, the first ``min_on_quarterhours``
-  slots of a run are full (``p[t + N − 1] ≥ P · start[t]``), so a run lasts at least N slots.
-- **Held run** (target mapped, a started run): the plan keeps the heat pump on until the store
-  level reaches the level of the target the previous cycle sent, at most until the hold limit.
-- **Pulse limit counts today's starts:** ``pulse_budget_today``.
-
-Levels 0 and 1 (no target signal) get neither the partial slot nor the hold (design § 8.6 D3).
-"""
+"""Run control of a Live heat pump with a store."""
 from __future__ import annotations
 
 import logging
@@ -48,7 +35,7 @@ def add_partial_slot_power(
     min_on_slots: int,
     continuing: bool,
 ) -> list[pulp.LpVariable]:
-    """Power variables of a heat pump whose last slot of a run may be partial; see module."""
+    """Power variables of a heat pump."""
     if charge_kw <= 0:
         raise ValueError(f"Wärmepumpe {cid}: Leistung muss positiv sein ({charge_kw:g} kW).")
     horizon = len(on_vars)
@@ -58,7 +45,6 @@ def add_partial_slot_power(
     for t in range(horizon):
         prob += power[t] <= charge_kw * on_vars[t], f"{cid}_p_cap_{t}"
         if t + 1 < horizon:
-            # A slot followed by another run slot is full: only the last slot is partial.
             prob += (
                 power[t] >= charge_kw * (on_vars[t] + on_vars[t + 1] - 1),
                 f"{cid}_p_full_{t}",
@@ -76,11 +62,10 @@ def _add_full_minimum_run(
     min_on_slots: int,
     continuing: bool,
 ) -> None:
-    """The N-th slot of a run started at ``t`` is full; with the chain rule above all N are."""
     horizon = len(on_vars)
     for t in range(horizon - min_on_slots + 1):
         if t == 0 and continuing:
-            continue  # the run started before the plan; its minimum is the controller's
+            continue
         prev: Any = 0 if t == 0 else on_vars[t - 1]
         prob += (
             power[t + min_on_slots - 1] >= charge_kw * (on_vars[t] - prev),
@@ -89,12 +74,7 @@ def _add_full_minimum_run(
 
 
 def start_heat_electric_kwh(store: Any, tolerance_k: float, capacity_kwh_per_k: float) -> float:
-    """Electricity [kWh] of the smallest charge the controller makes once it starts.
-
-    The controller requests heat below setpoint − tolerance and ends at setpoint + tolerance,
-    so a charge it starts is at least ``2 · tolerance · C`` of heat. Taken at the lowest COP of
-    the store (with segments, of the top segment at slot 0), so the plan never books less.
-    """
+    """Electricity [kWh] of the smallest charge."""
     heat = 2.0 * float(tolerance_k) * float(capacity_kwh_per_k)
     if heat <= 0:
         return 0.0
@@ -116,11 +96,7 @@ def add_minimum_start_heat(
     *,
     continuing: bool,
 ) -> None:
-    """A run started at ``t`` takes at least ``min_electric_kwh`` (§ 8.7, start condition).
-
-    Full slots for the whole slots of it, the rest in the next slot: with the chain rule of
-    ``add_partial_slot_power`` the run then lasts at least that long.
-    """
+    """Minimum electricity of a started run."""
     slot_kwh = float(charge_kw) * float(dt_h)
     if min_electric_kwh <= 1e-9 or slot_kwh <= 0:
         return
@@ -139,12 +115,12 @@ def add_minimum_start_heat(
 
 
 def pulse_budget_today(max_pulses: int, starts_today: int) -> int:
-    """Pulses the plan may still start today: the limit minus the measured starts so far."""
+    """Pulses the plan may still start today."""
     return max(0, int(max_pulses) - max(0, int(starts_today)))
 
 
 def hold_slots(held_minutes: float, dt_h: float, max_minutes: float) -> int:
-    """Slots the held run still binds the plan (0 when the hold limit is reached)."""
+    """Number of slots a held run still binds the plan; 0 at the hold limit."""
     left = float(max_minutes) - float(held_minutes)
     if left <= 0:
         return 0
@@ -161,16 +137,7 @@ def add_held_run(
     capacity_kwh: float,
     window: list[int],
 ) -> None:
-    """Keep the heat pump on until the level reaches ``held_level_kwh`` (§ 8.7, item 1).
-
-    ``window``: leading book slots in which the hold binds (contiguous from slot 0, eligible
-    for the heat pump). With ``f[t] = f[t−1] ∧ on[t]`` (``f[−1] = 1``; continuous, exact on
-    binaries) the first slot off the run needs the level at the target:
-    ``level_before(t) ≥ L − M · (on[t] + 1 − f[t−1])``. The row has slack at the store's slack
-    price, so a slot the plan cannot run (collector room, a forced stop) never makes it
-    infeasible. A plan that uses it stops the run below the held target; the next cycle holds
-    it again as long as the heat pump runs.
-    """
+    """Keep a held run on until ``held_level_kwh``."""
     from optimizer.thermal_store_model import STORE_SLACK_PENALTY_CENT_PER_KWH
 
     if not window or held_level_kwh <= start_kwh + 1e-9:

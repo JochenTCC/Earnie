@@ -1,10 +1,4 @@
-"""HA backend: the live cycle publishes the flex ``set_enable`` (bench finding B1 / L14).
-
-The network-backend branch of ``main.py`` wrote ESS limits, the EVCS current and the WR
-AC limits only; the optimizer's heat pump / pool / generic enables never reached
-``status.json``. The EV current is written through the EVCS adapter, so it must not be
-published a second time.
-"""
+"""HA backend: the live cycle publishes the flex ``set_enable``."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -78,7 +72,6 @@ def test_flex_enables_are_published_and_the_ev_current_is_not():
 
 
 def test_the_loxone_path_still_publishes_every_flex_output():
-    # send_flexible_consumer_states keeps publishing the EV current and mode as before.
     published: list[str] = []
 
     def _pub(qid, value, *, io_name=""):
@@ -131,7 +124,7 @@ def test_main_ha_cycle_publishes_flex_enables_and_traces_them(monkeypatch):
     main_module.main(run_trigger=TRIGGER_QUARTER_HOUR)
 
     flex_enables.assert_called_once()
-    loxone_flex.assert_not_called()  # the Loxone writer must not run on the network backend
+    loxone_flex.assert_not_called()
     assert saved and saved[0]["ehal_writes"] == rows
     assert saved[0]["loxone_writes"] is None
 

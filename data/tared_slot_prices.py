@@ -1,19 +1,4 @@
-"""Slot prices from Earnie-TarEd (Earnie-TarEd P3a; the only pricing path since P3b).
-
-Maps Earnie's slot lists (``slot_datetimes`` + EPEX cent/kWh) to Earnie-TarEd's
-``tariff_price_series`` and back, so the seams get ``k_act`` / ``k_push_act`` lists in the
-same order as their input. No model change: the MILP keeps receiving cent per slot.
-
-Which tariff, grid fee and pricing context apply comes from the *pricing reference*
-(:func:`pricing_reference`), a plain dict that the scenario resolution stores under
-:data:`TARED_PRICING_KEY`. Earnie-TarEd loads the tariff and grid files itself.
-
-Consecutive 15-min slots are priced as one series, so hourly settled spot tariffs get
-Earnie-TarEd's own hourly mean. When the input covers an hour only partly (a horizon that starts
-or ends mid-hour), the caller's ``market_for`` supplies the market prices of the missing
-quarter-hours (Earnie-TarEd P3b decision D1); without it the partial hour is Earnie-TarEd's
-``PRICE_MISSING`` — an error, never a guess.
-"""
+"""Slot prices [ct/kWh] from Earnie-TarEd for Earnie's slot lists."""
 from __future__ import annotations
 
 import logging
@@ -29,7 +14,7 @@ TARED_PRICING_KEY = "_tared_pricing"
 _SLOT = timedelta(minutes=15)
 _LOGGED_WARNINGS: set[tuple[str, str]] = set()
 
-# Market prices (cent/kWh) for extra quarter-hours, given as local, tz-aware slot starts.
+# local tz-aware slot starts -> market prices [ct/kWh]
 MarketFor = Callable[[list[datetime]], Sequence[float | None]]
 
 
@@ -38,7 +23,6 @@ def _user_fixed_prices(
     export_tariff_id: str | None,
     user_fixed: dict[str, dict[str, float]] | None,
 ) -> dict[str, dict[str, float]]:
-    """``cent`` / ``vat_percent`` per direction whose tariff is *Eigener Festpreis*."""
     fixed: dict[str, dict[str, float]] = {}
     for direction, tariff_id in ((eb.IMPORT, import_tariff_id), (eb.EXPORT, export_tariff_id)):
         if str(tariff_id or "").strip() != eb.USER_FIXED_ID:
@@ -62,11 +46,7 @@ def pricing_reference(
     profile: dict | None,
     user_fixed: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """What Earnie-TarEd needs to price a scenario: file paths, tariff IDs, profile location.
-
-    ``__user_fixed__`` (*Eigener Festpreis*) is no file tariff: ``user_fixed[direction]`` holds
-    its ``cent`` and ``vat_percent`` from the resolved scenario; missing values are an error.
-    """
+    """Pricing reference dict: tariff and grid files, tariff IDs, location, fixed prices."""
     fixed = _user_fixed_prices(import_tariff_id, export_tariff_id, user_fixed)
     profile = profile if isinstance(profile, dict) else {}
     netznutzung = profile.get("netznutzung")
@@ -84,7 +64,7 @@ def pricing_reference(
 
 
 def require_pricing_reference(source: dict | None, *, where: str) -> dict[str, Any]:
-    """The pricing reference of resolved settings; missing means a path bypassed resolution."""
+    """The pricing reference of resolved settings; raises ValueError when missing."""
     ref = (source or {}).get(TARED_PRICING_KEY) if isinstance(source, dict) else None
     if not isinstance(ref, dict):
         raise ValueError(
@@ -126,7 +106,6 @@ def tariff(ref: dict[str, Any], direction: str) -> Any:
 
 
 def _runs(utc_slots: Sequence[datetime]) -> list[tuple[int, int]]:
-    """Index ranges ``[i, j)`` of consecutive 15-min slots."""
     runs: list[tuple[int, int]] = []
     start = 0
     for index in range(1, len(utc_slots) + 1):
@@ -134,6 +113,14 @@ def _runs(utc_slots: Sequence[datetime]) -> list[tuple[int, int]]:
             runs.append((start, index))
             start = index
     return runs
+
+
+def _exchange_rates(tariff_obj: Any, ctx: Any, start: datetime, end: datetime) -> Any:
+    if not eb.needs_exchange_rate(tariff_obj):
+        return None
+    from data.tared_market_range import market_cache_dir
+
+    return eb.exchange_rates(tariff_obj, ctx, start, end, market_cache_dir())
 
 
 def _log_warnings(tariff_id: str, warnings: Sequence[Any]) -> None:
@@ -146,7 +133,6 @@ def _log_warnings(tariff_id: str, warnings: Sequence[Any]) -> None:
 
 
 def _hour_quarters(slot_utc: datetime, ctx: Any) -> list[datetime]:
-    """The four UTC slot starts of the local hour of ``slot_utc`` (Earnie-TarEd's hourly mean)."""
     hour = ctx.to_local(slot_utc).replace(minute=0, second=0, microsecond=0).astimezone(UTC)
     return [hour + _SLOT * index for index in range(4)]
 
@@ -158,14 +144,13 @@ def _fill_partial_hours(
     market: dict[datetime, float],
     market_for: MarketFor | None,
 ) -> None:
-    """D1: market prices for the quarter-hours an hourly settled tariff needs but the input lacks."""
     if not (tariff_obj.is_spot and tariff_obj.settlement_mtu == "60min"):
         return
     wanted = sorted(
         {quarter for slot in utc_slots for quarter in _hour_quarters(slot, ctx)} - set(utc_slots)
     )
     if not wanted or market_for is None:
-        return  # a slot without its hour stays PRICE_MISSING in Earnie-TarEd
+        return
     local = [ctx.to_local(quarter) for quarter in wanted]
     values = list(market_for(local))
     if len(values) != len(wanted):
@@ -184,12 +169,7 @@ def price_points(
     market_for: MarketFor | None = None,
     warnings_out: list[str] | None = None,
 ) -> list[Any]:
-    """Earnie-TarEd ``PricePoint`` per input slot, in input order (naive slots = house time).
-
-    ``market_for`` supplies market prices for quarter-hours outside the input that an hourly
-    settled tariff needs (D1). Warnings are logged once per tariff; ``warnings_out`` also
-    collects them (reports).
-    """
+    """Earnie-TarEd ``PricePoint`` per slot, in input order (naive slots = house time)."""
     if len(slot_datetimes) != len(epex_values):
         raise ValueError("slot_datetimes und epex_values müssen gleich lang sein.")
     if not slot_datetimes:
@@ -204,6 +184,7 @@ def price_points(
         if value is not None
     }
     _fill_partial_hours(tariff_obj, ctx, utc_slots, market, market_for)
+    rates = _exchange_rates(tariff_obj, ctx, min(utc_slots), max(utc_slots) + _SLOT)
     points: list[Any] = []
     for start, end in _runs(utc_slots):
         series = eb.price_series(
@@ -213,6 +194,7 @@ def price_points(
             utc_slots[end - 1] + _SLOT,
             market=market,
             grid_fee=fee,
+            rates=rates,
         )
         _log_warnings(tariff_obj.id, series.warnings)
         if warnings_out is not None:
@@ -228,7 +210,7 @@ def import_cents(
     *,
     market_for: MarketFor | None = None,
 ) -> list[float]:
-    """``k_act`` per slot (cent/kWh incl. grid fee and VAT)."""
+    """``k_act`` per slot [ct/kWh, incl. grid fee and VAT]."""
     points = price_points(
         eb.IMPORT, slot_datetimes, epex_values, ref, market_for=market_for
     )
@@ -242,7 +224,7 @@ def export_cents(
     *,
     market_for: MarketFor | None = None,
 ) -> list[float]:
-    """``k_push_act`` per slot (cent/kWh)."""
+    """``k_push_act`` per slot [ct/kWh]."""
     points = price_points(
         eb.EXPORT, slot_datetimes, epex_values, ref, market_for=market_for
     )
@@ -252,20 +234,18 @@ def export_cents(
 def single_slot_cent(
     direction: str, slot: datetime, epex_cent: float | None, ref: dict[str, Any]
 ) -> float:
-    """One slot priced on its own quarter-hour market price (no hourly mean).
-
-    Only for converting legacy log entries in the history chart, which stored a single EPEX
-    value per slot; planning always prices whole lists (:func:`import_cents`).
-    """
+    """Price [ct/kWh] of one slot on its own market price (no hourly mean)."""
     ctx = pricing_context(ref)
     tariff_obj = tariff(ref, direction)
     fee = grid_fee(ref) if direction == eb.IMPORT else None
+    slot_utc = ctx.to_local(slot).astimezone(UTC)
     result = eb.evaluate_slot(
         tariff_obj,
-        ctx.to_local(slot).astimezone(UTC),
+        slot_utc,
         ctx,
         epex_cent=None if epex_cent is None else float(epex_cent),
         grid_fee=fee,
+        rates=_exchange_rates(tariff_obj, ctx, slot_utc, slot_utc + _SLOT),
     )
     return float(result.cent)
 
@@ -281,48 +261,70 @@ def _read_json_or_empty(path: str | None) -> dict[str, Any]:
     return doc if isinstance(doc, dict) else {}
 
 
-def _entry_by_id(items: Any, entry_id: str) -> Any:
-    for item in items if isinstance(items, list) else []:
-        if isinstance(item, dict) and str(item.get("id", "")).strip() == entry_id:
-            return item
-    return None
+def _entries_by_id(items: Any, entry_id: str) -> Any:
+    found = [
+        item
+        for item in (items if isinstance(items, list) else [])
+        if isinstance(item, dict) and str(item.get("id", "")).strip() == entry_id
+    ]
+    return found if len(found) > 1 else next(iter(found), None)
 
 
-def pricing_digest(ref: dict[str, Any]) -> str:
-    """Hash of everything a price depends on: the reference, the raw tariff entries, the grid
-    area with its rule set and its levy set (from catalog and user files).
+def _set_contents(areas: list[Any], docs: list[dict[str, Any]], key: str, section: str) -> Any:
+    versions = [
+        version
+        for entry in areas
+        for version in (entry if isinstance(entry, list) else [entry])
+        if isinstance(version, dict)
+    ]
+    set_ids = list(dict.fromkeys(version[key] for version in versions if version.get(key)))
+    contents = [[(doc.get(section) or {}).get(set_id) for doc in docs] for set_id in set_ids]
+    return contents if len(contents) > 1 else next(iter(contents), None)
 
-    Part of the SE fingerprint, so a changed catalog entry (e.g. a new time-window rule)
-    invalidates cached results even when the tariff ID stays the same.
-    """
-    import hashlib
-    import json
 
-    from runtime_store.persist_paths import user_grid_fees_path_for, user_tariffs_path_for
+def _tariff_digest_parts(ref: dict[str, Any]) -> dict[str, Any]:
+    from runtime_store.persist_paths import user_tariffs_path_for
 
-    # File paths are left out: the same content in another directory prices the same.
-    payload: dict[str, Any] = {
-        "ref": {k: v for k, v in ref.items() if k not in ("tariffs_path", "grid_fees_path")}
-    }
-    tariff_docs = [
+    docs = [
         _read_json_or_empty(ref.get("tariffs_path")),
         _read_json_or_empty(user_tariffs_path_for(ref["tariffs_path"])),
     ]
-    for key, section in (("import_tariff_id", "import_tariffs"), ("export_tariff_id", "export_tariffs")):
+    parts: dict[str, Any] = {}
+    for direction, key, section in (
+        (eb.IMPORT, "import_tariff_id", "import_tariffs"),
+        (eb.EXPORT, "export_tariff_id", "export_tariffs"),
+    ):
         tariff_id = ref.get(key)
-        if tariff_id and tariff_id != eb.USER_FIXED_ID:
-            payload[key] = [_entry_by_id(doc.get(section), tariff_id) for doc in tariff_docs]
+        if not tariff_id or tariff_id == eb.USER_FIXED_ID:
+            continue
+        parts[key] = [_entries_by_id(doc.get(section), tariff_id) for doc in docs]
+        if any(parts[key]) and eb.needs_exchange_rate(tariff(ref, direction)):
+            parts[f"{key}_market"] = "EUR converted to CHF"
+    return parts
+
+
+def pricing_digest(ref: dict[str, Any]) -> str:
+    """SHA-256 hex digest of the pricing reference and its tariff and grid entries."""
+    import hashlib
+    import json
+
+    from runtime_store.persist_paths import user_grid_fees_path_for
+
+    payload: dict[str, Any] = {
+        "ref": {k: v for k, v in ref.items() if k not in ("tariffs_path", "grid_fees_path")}
+    }
+    payload.update(_tariff_digest_parts(ref))
     area_id = (ref.get("netznutzung") or {}).get("area_id")
     if area_id and ref.get("grid_fees_path"):
         grid_docs = [
             _read_json_or_empty(ref["grid_fees_path"]),
             _read_json_or_empty(user_grid_fees_path_for(ref["grid_fees_path"])),
         ]
-        areas = [_entry_by_id(doc.get("areas"), area_id) for doc in grid_docs]
+        areas = [_entries_by_id(doc.get("areas"), area_id) for doc in grid_docs]
         payload["grid_area"] = areas
         for key, section in (("rule_set", "rule_sets"), ("levy_set", "levy_sets")):
-            set_id = next((a.get(key) for a in areas if isinstance(a, dict)), None)
-            if set_id:
-                payload[key] = [(doc.get(section) or {}).get(set_id) for doc in grid_docs]
+            contents = _set_contents(areas, grid_docs, key, section)
+            if contents:
+                payload[key] = contents
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

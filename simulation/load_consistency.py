@@ -1,11 +1,4 @@
-"""SE load consistency: profile-spec window load vs. hourly reference load.
-
-Optimised scenarios plan against ``baseload + flex targets`` (profile_spec); the
-reference runs use the hourly model of the same profile. Both are meant to describe
-the same total load. A consumer whose schedule cannot be delivered inside its start
-window (e.g. a 24 h run starting at 12:00 with a 6 h shift) silently loses energy in
-the spec path — this check names such consumers.
-"""
+"""SE load consistency: profile-spec window load vs. hourly reference load."""
 from __future__ import annotations
 
 from collections import Counter
@@ -19,7 +12,7 @@ _CONSUMER_MIN_REL = 0.10
 
 
 def fixed_24h_windows(anchor: datetime) -> tuple[list[datetime], datetime]:
-    """Legacy window: the 24 h before the anchor, targets due by the anchor."""
+    """(slots of the 24 h before the anchor, the anchor as target end)."""
     from simulation.engine import window_slot_datetimes
 
     return window_slot_datetimes(anchor), anchor
@@ -43,9 +36,7 @@ def sunrise_book_windows(scenario_params: dict):
 
 
 def _consumer_deviation_detail(rows: list[tuple[str, float, float]], n_windows: int) -> str:
-    """Message part naming the flex consumers whose plan target misses the reference."""
     lines = []
-    # The absolute threshold is defined per year; scale it to the number of windows.
     min_abs = _CONSUMER_MIN_ABS_KWH * n_windows / 365.0
     for cid, reference_kwh, spec_kwh in rows:
         delta = spec_kwh - reference_kwh
@@ -62,14 +53,7 @@ def profile_spec_vs_reference(
     tolerance: float = LOAD_TOLERANCE_REL,
     window_for_anchor=None,
 ) -> dict:
-    """Compare Σ spec (baseload + flex targets) with Σ reference load over all windows.
-
-    ``window_for_anchor(anchor) -> (slots, target_window_end)``; default: the 24 h before
-    the anchor. Use ``sunrise_book_windows`` to check what the sunrise SE really books.
-
-    Returns ``{"status": "ok" | "deviation", "message": str | None, ...}`` with
-    per-consumer ``consumers`` rows ``(id, reference_kwh, spec_kwh)`` for flex consumers.
-    """
+    """Compare profile-spec load with reference load [kWh] over all windows; returns a result dict."""
     from house_config.planning_flex_bridge import (
         collect_planning_flex_consumers,
         milp_flex_thermal_annual_ids,

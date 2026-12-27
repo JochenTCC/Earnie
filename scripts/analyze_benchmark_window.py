@@ -1,4 +1,4 @@
-"""Analyse des Backtesting-Benchmark-Fensters (Backlog: 2025-09-28)."""
+"""Analyse des Backtesting-Benchmark-Fensters."""
 from __future__ import annotations
 
 import os
@@ -152,7 +152,6 @@ def main() -> None:
     else:
         print("  (CBC strict übersprungen; --with-strict für Vergleich)")
 
-    # Degenerations-Check: viele gleichwertige Lösungen?
     eauto_kwh = meta["consumer_daily_targets_kwh"].get("eauto", 0.0)
     print("\n--- Einordnung ---")
     print(f"E-Auto-Ziel im MILP: {eauto_kwh:.3f} kWh (historisch geloggt)")

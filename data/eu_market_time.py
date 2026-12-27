@@ -39,7 +39,6 @@ def month_ranges(start: date, end: date) -> list[tuple[date, date]]:
 
 
 def _dedupe_hourly_mean(frame: pd.DataFrame | pd.Series) -> pd.DataFrame | pd.Series:
-    """Mittelt doppelte Stunden-Slots."""
     if frame.index.has_duplicates:
         return frame.groupby(level=0).mean()
     return frame

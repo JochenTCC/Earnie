@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""
-bump_ha_addon.py — Pin HA add-on wrapper files to an Earnie release version.
+"""Pin the HA add-on wrapper files to an Earnie release version.
 
-Updates packaging/homeassistant-addon/earnie/ and/or earnie_prerelease/
-(build.yaml, config.yaml, Dockerfile, CHANGELOG.md) so add-on SemVer mirrors
-the app version.
-
-Channel rules (2.6.k / H12 final):
-  - Official X.Y.Z → bump both earnie and earnie_prerelease
-  - Pre-release (contains "-") → bump earnie_prerelease only
-
-Usage:
-  python -m scripts.bump_ha_addon --version 2.6.0-alpha.1
-  python -m scripts.bump_ha_addon --version 2.5.0 --dry-run
-  python -m scripts.bump_ha_addon --version 2.5.0 --channel both
+Usage: ``python -m scripts.bump_ha_addon --version X.Y.Z [--dry-run] [--channel both]``
 """
 from __future__ import annotations
 
@@ -55,7 +43,6 @@ def resolve_channels(version: str, channel: str) -> list[Path]:
         return [PRERELEASE_DIR]
     if channel == "both":
         return [ADDON_DIR, PRERELEASE_DIR]
-    # auto
     if is_prerelease_version(version):
         return [PRERELEASE_DIR]
     return [ADDON_DIR, PRERELEASE_DIR]
@@ -108,11 +95,6 @@ def bump_dockerfile(content: str, version: str) -> str:
 
 
 def _release_notes_summary(version: str) -> tuple[str, list[str]]:
-    """Return (first prose line, compact bullets directly below it).
-
-    The bullet list is the contiguous ``- `` block after the first prose line
-    (blank lines in between allowed); it ends at the first other line.
-    """
     notes_path = RELEASE_NOTES_DIR / f"v{version}.md"
     if notes_path.is_file():
         lines = _read(notes_path).splitlines()
@@ -195,11 +177,7 @@ def apply_bump(
     channel: str = "auto",
     dry_run: bool = False,
 ) -> bool:
-    """Apply bump; return True if any file changed.
-
-    If *addon_dir* is set, only that directory is bumped (tests / override).
-    Otherwise *channel* selects earnie / earnie_prerelease / both / auto.
-    """
+    """Bump the add-on files; True if any file changed (with ``dry_run``: would change)."""
     if addon_dir is not None:
         dirs = [addon_dir]
     else:

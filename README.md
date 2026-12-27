@@ -103,7 +103,7 @@ Details: [Betrieb](docs/einrichtung/betrieb.md)
 4. **Was-wäre-wenn-Analyse:** Mit der Erstkonfiguration klären, ob sich ein Gesamtsystem und Earnie im produktiven Einsatz lohnen.
 5. **Verbindung zum Smarthome herstellen:** zuerst die Seite **Smarthome-Backend** (Auswahl und Erkennung), danach **EHAL-Com** (Live-Lesen). Bei Loxone optional `python -m scripts.verify_loxone_setup` ausführen.
 6. **Produktiv starten:** `python main.py` dauerhaft betreiben (**nur eine Instanz**) bzw. Docker mit Auto-Start nutzen.
-7. **Monitor öffnen:** [Streamlit](https://streamlit.io/) im Browser aufrufen. Den Port je Stack nennt [Streamlit-Ports](docs/dev/streamlit-ports.md) (Entwickler-Doku auf Englisch; Prod und lokale venv typisch **8501**).
+7. **Monitor öffnen:** [Streamlit](https://streamlit.io/) im Browser aufrufen. Den Port je Stack nennt [Streamlit-Ports](docs/referenz/streamlit-ports.md) (auf Englisch; Prod und lokale venv typisch **8501**).
 8. **Feintuning:** Hausprofil, Szenarien und flexible Verbraucher über die Planungs- und Betriebsseiten anpassen.
 
 ## Anwender-Dokumentation
@@ -149,6 +149,8 @@ Earnie ist **Source-Available**, nicht Open Source im Sinne der OSI: Der Quellco
 - **Beiträge:** Wer Code oder Doku per Pull Request einreicht, räumt dem Rechteinhaber ein umfassendes Nutzungsrecht daran ein. Änderungen, die nur in einem Fork bleiben, gehören weiter ihrem Urheber.
 
 Vollständige Bedingungen: **[LICENSE.md](LICENSE.md)**.
+
+**Daten:** Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), Börsenpreise und EU-Stromerzeugung u. a. von [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE). Einzelheiten: [Datenquellen und Lizenzen](docs/user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
 
 ## Für Entwickler
 

@@ -1,4 +1,4 @@
-"""Prod shadow feed: in-memory latest map, JSONL archive, atomic meta/latest."""
+"""Prod shadow feed: in-memory latest map, JSONL archive, atomic meta/latest files."""
 from __future__ import annotations
 
 import hashlib
@@ -177,7 +177,6 @@ def _meta_payload(*, cycle_seq: int, heartbeat_ts: str) -> dict[str, Any]:
         "heartbeat_ts": heartbeat_ts,
         "cycle_seq": cycle_seq,
     }
-    # R2: advertise push-only Loxone VO contract (Shadow refuses older feeds).
     if ehal_backend.strip().lower() == "loxone":
         payload["loxone_feed"] = "push"
     return payload
@@ -218,7 +217,6 @@ def flush_latest(*, bump_cycle: bool = False) -> None:
 
 
 def _latest_cycle_ts(seq: int) -> str | None:
-    """Keep previous cycle_ts on sampler flush when seq unchanged."""
     path = feed_dir() / "latest.json"
     if not path.is_file():
         return None
@@ -250,7 +248,6 @@ def _prune_retention_unlocked(directory: Path) -> None:
 
 
 def _export_loxone_inbox_to_feed() -> None:
-    """Mirror Prod VO inbox into ``loxone:io:*`` once per cycle (soft-fail)."""
     if not is_feed_recording_enabled():
         return
     try:

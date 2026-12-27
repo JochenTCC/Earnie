@@ -1,10 +1,4 @@
-"""Earnie-Points of the **live** plant for the usage ping (``docs/workflow/earnie-points.md`` §4).
-
-Resolves the live scenario (config.json ``live_scenario_id`` → backtesting_scenarios.json),
-selects its PV systems / house batteries (powerstations are always part of the plant) and its
-house profile, and calls the pure ``compute_earnie_points``. ``refresh_points`` keeps
-``points`` / ``points_v`` / ``points_stamp`` in the usage-ping state.
-"""
+"""Earnie-Points of the live plant for the usage ping (``docs/workflow/earnie-points.md``)."""
 from __future__ import annotations
 
 import logging
@@ -50,7 +44,7 @@ def _mtime_ns(path: str) -> int:
 
 
 def config_stamp() -> dict[str, int]:
-    """mtimes of every file the live points depend on (``-1`` when missing)."""
+    """mtime [ns] of every file the live points depend on (-1 when missing)."""
     return {name: _mtime_ns(resolver()) for name, resolver in _STAMP_SOURCES.items()}
 
 
@@ -65,7 +59,6 @@ def _select_by_ids(items: list, wanted: list[str], *, section: str) -> list[dict
 
 
 def _live_components(components: dict, settings: dict) -> dict:
-    """Components of the live plant: selected PV + house batteries, all powerstations."""
     pv_systems = _select_by_ids(
         components.get("pv_systems", []),
         normalize_pv_system_ids(settings),
@@ -82,7 +75,6 @@ def _live_components(components: dict, settings: dict) -> dict:
 
 
 def _live_profile(settings: dict, components: dict) -> dict:
-    """House profile of the live scenario, with the heating systems the scenario picks."""
     profile_id = str(settings.get("house_profile_id") or "").strip()
     if not profile_id:
         raise ValueError("Ist-Szenario hat kein house_profile_id.")
@@ -115,7 +107,6 @@ def compute_live_points() -> dict[str, int]:
 
 
 def _apply_points(state: dict[str, Any], breakdown: dict[str, int] | None) -> bool:
-    """Write (or clear) points in ``state``; return True when the sent value changed."""
     old = (state.get("points"), state.get("points_v"))
     if breakdown is None:
         state.pop("points", None)
@@ -127,13 +118,7 @@ def _apply_points(state: dict[str, Any], breakdown: dict[str, int] | None) -> bo
 
 
 def refresh_points() -> bool:
-    """Recompute live points when the config stamp changed; return True if the value changed.
-
-    Consent must be ``on``. Called from ``set_consent("on")`` and after a successful live
-    cycle. A calculation error logs a WARNING and removes ``points`` so a stale value is
-    never sent (the ping then goes out as schema v1). The stamp is stored either way, so
-    a broken config is evaluated once per change, not every cycle.
-    """
+    """Recompute the live points after a config change (consent on only); True when the value changed."""
     from runtime_store import usage_ping as up
 
     state = up.load_state()
@@ -147,8 +132,6 @@ def refresh_points() -> bool:
     except Exception as exc:  # noqa: BLE001 — ping must never affect the cycle; no stale value
         logger.warning("usage_points: Earnie-Points nicht berechenbar, sende keine Punkte: %s", exc)
         breakdown = None
-    # The computation reads several files; another process (UI opt-out) may have written
-    # the state meanwhile. Re-load under the cross-process lock and apply only our fields.
     with up.state_update_lock():
         state = up.load_state()
         if str(state.get("consent") or "unset") != "on":

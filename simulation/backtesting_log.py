@@ -1,4 +1,3 @@
-# backtesting_log.py
 """Persistenz und Laden der Backtesting-Ergebnisse für scripts/run_backtesting.py und app.py."""
 from __future__ import annotations
 
@@ -37,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 BACKTESTING_LOG_JSON = "backtesting_log.json"
 BACKTESTING_CSV = "backtesting.csv"
+MONTHLY_BY_SCENARIO_KEY = "monthly_eur_by_scenario"
 BACKTESTING_CSV_LEGACY = "backtesting_hourly.csv"
 BACKTESTING_CBC_EVENTS_JSONL = "backtesting_cbc_events.jsonl"
 BACKTESTING_PRICE_SERIES_CSV = "backtesting_prices.csv"
@@ -44,7 +44,6 @@ LOG_VERSION = BACKTESTING_LOG_SCHEMA
 
 
 def _default_log_dir() -> str:
-    """Resolved per call: the cloud demo gives every session its own runtime folder."""
     return resolve_backtesting_log_dir()
 
 
@@ -58,13 +57,7 @@ def consumption_totals_from_report(
     report: PlausibilityReport,
     booked: dict | None = None,
 ) -> dict:
-    """Summiert Soll- und geplanten Verbrauch über alle Fenster.
-
-    ``historical_kwh`` = Σ Fenster-Soll, ``optimized_kwh`` = Σ MILP-Plan je Fenster,
-    both over whole books (the first/last sunrise book reaches past the period).
-    With ``booked`` (``booked_consumption_totals`` of the same scenario, clipped to
-    the period) ``booked_kwh`` / ``booked_delta_kwh`` show what the series really books.
-    """
+    """Verbrauchssummen [kWh] über alle Fenster, mit ``booked`` auch gebucht; ``{}`` ohne Fenster."""
     if not report.results:
         return {}
     historical = round(sum(r.historical_kwh for r in report.results), 1)
@@ -128,31 +121,36 @@ def _serialize_plausibility(report: PlausibilityReport, booked: dict | None) -> 
 
 def _build_summary(
     results: dict[str, pd.DataFrame],
-    labels: dict[str, str],
     monthly_fee_by_scenario: dict[str, float] | None = None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> dict:
     fees = monthly_fee_by_scenario or {}
+    dated_fees = fee_by_month_by_scenario or {}
     capacity = capacity_by_scenario or {}
     total_eur: dict[str, float] = {}
-    monthly_eur: dict[str, dict[str, float]] = {}
+    monthly_by_id: dict[str, dict[str, float]] = {}
     for scenario_id, df in results.items():
-        label = labels.get(scenario_id, scenario_id)
         fee = float(fees.get(scenario_id, 0.0) or 0.0)
         capacity_result = capacity.get(scenario_id) or CapacityResult()
         capacity_by_month = capacity_result.gross_by_month
-        month_count = 0
+        fee_by_month = dated_fees.get(scenario_id)
+        month_keys: list[str] = []
         volumetric_total = float(df["sim_cost"].sum()) if not df.empty else 0.0
         for period, value in df["sim_cost"].resample("ME").sum().items():
             month_key = pd.Timestamp(period).strftime("%Y-%m")
-            month_count += 1
-            monthly_eur.setdefault(month_key, {})[label] = round(
-                float(value) + fee + capacity_by_month.get(month_key, 0.0), 4
+            month_keys.append(month_key)
+            month_fee = fee_by_month[month_key] if fee_by_month else fee
+            monthly_by_id.setdefault(month_key, {})[scenario_id] = round(
+                float(value) + month_fee + capacity_by_month.get(month_key, 0.0), 4
             )
-        total_eur[scenario_id] = round(
-            volumetric_total + fee * month_count + capacity_result.gross_eur, 4
+        fee_total = (
+            sum(fee_by_month[key] for key in month_keys) if fee_by_month else fee * len(month_keys)
         )
-    return {"total_eur": total_eur, "monthly_eur": monthly_eur}
+        total_eur[scenario_id] = round(
+            volumetric_total + fee_total + capacity_result.gross_eur, 4
+        )
+    return {"total_eur": total_eur, MONTHLY_BY_SCENARIO_KEY: monthly_by_id}
 
 
 def _hourly_to_csv(results: dict[str, pd.DataFrame], labels: dict[str, str]) -> pd.DataFrame:
@@ -201,12 +199,7 @@ def _hourly_to_csv(results: dict[str, pd.DataFrame], labels: dict[str, str]) -> 
 
 
 def write_price_series_csv(prices: pd.DataFrame | None, target_dir: str) -> str | None:
-    """Schreibt die rohe EPEX-Preisreihe (netto Cent/kWh, QH, tarifunabhängig) als
-    eigenständige CSV, damit sie ohne erneuten Energy-Charts-/aWATTar-Abruf für
-    andere Zwecke (z. B. Einsparpotenzial-Rechnungen) weiterverwendet werden kann.
-
-    Gesteuert über ``scenario_explorer_conf.export_price_series`` (Standard: aus).
-    """
+    """Schreibt die Preisreihe als eigene CSV; gibt den Pfad zurück, ``None`` ohne Preise."""
     if prices is None or prices.empty:
         return None
     os.makedirs(target_dir, exist_ok=True)
@@ -309,7 +302,6 @@ KIND_CRITICALITY_ORDER: dict[str, int] = {
 
 
 def _case_severity_key(case: dict) -> tuple[int, float]:
-    """Niedrigerer Wert = kritischer (für Dedup pro Fenster)."""
     kind = str(case.get("kind", "unknown"))
     priority = KIND_CRITICALITY_ORDER.get(kind, 99)
     if kind == "consumption_tolerance":
@@ -380,10 +372,7 @@ def summarize_critical_cases(cases: list[dict]) -> dict:
 
 
 def extract_critical_cases(meta: dict) -> list[dict]:
-    """
-    Liest kritische Fälle aus backtesting_log.json (neu: critical_cases,
-    sonst aus plausibility.failures + cbc_events_by_scenario).
-    """
+    """Kritische Fälle aus backtesting_log.json (``critical_cases``, sonst Plausibilität und CBC-Ereignisse)."""
     if "critical_cases" in meta:
         return list(meta["critical_cases"])
     cases = []
@@ -423,7 +412,6 @@ def _append_cbc_events_jsonl(
 
 
 def _collect_all_timestamps(results: dict[str, pd.DataFrame]) -> list[pd.Timestamp]:
-    """Alle Stundenstempel über alle Szenarien, tz-naiv."""
     all_ts: list[pd.Timestamp] = []
     for df in results.values():
         if not df.empty:
@@ -439,7 +427,6 @@ def _fee_breakdown_payload(
     results: dict[str, pd.DataFrame],
     fee_breakdown_by_scenario: dict[str, dict[str, float]] | None,
 ) -> dict[str, dict[str, float]]:
-    """Fixkosten-Aufschlüsselung je Szenario als float-Payload."""
     if not fee_breakdown_by_scenario:
         return {}
     return {
@@ -453,12 +440,11 @@ def _fee_breakdown_payload(
 
 def _fee_and_summary_parts(
     results: dict[str, pd.DataFrame],
-    labels: dict[str, str],
     monthly_fee_by_scenario: dict[str, float] | None,
     fee_breakdown_by_scenario: dict[str, dict[str, float]] | None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> dict:
-    """Summary- und Fixkosten-Felder des Metadaten-Payloads (Reihenfolge erhalten)."""
     capacity_part = (
         {CAPACITY_KEY: {sid: item.as_dict() for sid, item in capacity_by_scenario.items()}}
         if capacity_by_scenario
@@ -467,9 +453,9 @@ def _fee_and_summary_parts(
     return {
         "summary": _build_summary(
             results,
-            labels,
             monthly_fee_by_scenario=monthly_fee_by_scenario,
             capacity_by_scenario=capacity_by_scenario,
+            fee_by_month_by_scenario=fee_by_month_by_scenario,
         ),
         **capacity_part,
         "monthly_fee_by_scenario": {
@@ -494,7 +480,6 @@ def _build_log_payload(
     config_fingerprint: str | None,
     booked_consumption: dict[str, dict],
 ) -> dict:
-    """Metadaten-Payload ohne CBC-Events, Snapshots und Periodengrenzen."""
     return stamp_payload(
         {
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -521,7 +506,6 @@ def _attach_cbc_events(
     period: dict,
     cbc_events_by_scenario: dict[str, list[dict]] | None,
 ) -> None:
-    """CBC-Event-Felder plus JSONL-Sidecar, sofern Events vorliegen."""
     if not cbc_events_by_scenario:
         return
     payload["cbc_events_by_scenario"] = cbc_events_by_scenario
@@ -535,7 +519,6 @@ def _attach_critical_cases(
     plausibility_by_scenario: dict[str, PlausibilityReport],
     cbc_events_by_scenario: dict[str, list[dict]] | None,
 ) -> None:
-    """Kritische Fälle und deren Zusammenfassung in den Payload schreiben."""
     critical_cases = build_critical_cases(
         plausibility_by_scenario,
         cbc_events_by_scenario,
@@ -550,7 +533,6 @@ def _attach_window_snapshots(
     period: dict,
     window_snapshots: list[dict] | None,
 ) -> None:
-    """Snapshot-Sidecar schreiben — oder ein vorhandenes entfernen."""
     if not window_snapshots:
         remove_window_snapshots_jsonl(target_dir)
         return
@@ -566,7 +548,6 @@ def _attach_price_series(
     target_dir: str,
     prices: pd.DataFrame | None,
 ) -> None:
-    """Preisreihen-Sidecar schreiben, sofern eine Preisreihe übergeben wurde."""
     price_series_path = write_price_series_csv(prices, target_dir)
     if price_series_path:
         payload["price_series_file"] = BACKTESTING_PRICE_SERIES_CSV
@@ -578,7 +559,6 @@ def _attach_period_bounds(
     all_ts: list[pd.Timestamp],
     scenario_count: int,
 ) -> None:
-    """Erste/letzte Stunde, Stundenzahl und optionale Perioden-Zusatzfelder."""
     if all_ts:
         payload["period"]["first_ts"] = pd.Timestamp(min(all_ts)).isoformat()
         payload["period"]["last_ts"] = pd.Timestamp(max(all_ts)).isoformat()
@@ -619,12 +599,9 @@ def save_backtesting_log(
     booked_consumption: dict[str, dict],
     heat_fuel: dict[str, dict] | None = None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> str:
-    """Schreibt Metadaten (JSON) und Stundenwerte (CSV). Gibt den JSON-Pfad zurück.
-
-    ``booked_consumption``: ``booked_consumption_by_result`` over the period-clipped
-    results (Jahres Verbrauch, Rechnungen, Plausibilität ``booked_kwh``).
-    """
+    """Schreibt Metadaten (JSON) und Stundenwerte (CSV). Gibt den JSON-Pfad zurück."""
     target_dir = _default_log_dir() if log_dir is None else log_dir
     os.makedirs(target_dir, exist_ok=True)
     json_path = os.path.join(target_dir, BACKTESTING_LOG_JSON)
@@ -636,7 +613,6 @@ def save_backtesting_log(
         results = clip_results_map_to_period(results, period_start, period_end)
 
     hourly_df = _hourly_to_csv(results, labels)
-    # Both files are complete before either replaces the last run's.
     csv_tmp, json_tmp = f"{csv_path}.tmp", f"{json_path}.tmp"
     hourly_df.to_csv(csv_tmp, index=False, sep=";", decimal=",")
 
@@ -648,10 +624,10 @@ def save_backtesting_log(
         period,
         _fee_and_summary_parts(
             results,
-            labels,
             monthly_fee_by_scenario,
             fee_breakdown_by_scenario,
             capacity_by_scenario,
+            fee_by_month_by_scenario,
         ),
         config_fingerprint=config_fingerprint,
         booked_consumption=booked_consumption,
@@ -673,10 +649,7 @@ def save_backtesting_log(
 
 
 def load_backtesting_log(log_dir: str | None = None) -> tuple[dict, pd.DataFrame]:
-    """
-    Lädt Backtesting-Log.
-    Returns: (metadata dict, hourly DataFrame mit allen Szenarien)
-    """
+    """(Metadaten, DataFrame aller Szenarien) des Logs; fehlende Dateien werfen FileNotFoundError."""
     target_dir = _default_log_dir() if log_dir is None else log_dir
     json_path = os.path.join(target_dir, BACKTESTING_LOG_JSON)
     if not os.path.exists(json_path):
@@ -714,7 +687,7 @@ def load_backtesting_log(log_dir: str | None = None) -> tuple[dict, pd.DataFrame
 
 
 def backtesting_log_json_path(log_dir: str | None = None) -> str:
-    """Absoluter Pfad zu backtesting_log.json im Backtesting-Ausgabeordner."""
+    """Pfad zu backtesting_log.json im Backtesting-Ausgabeordner."""
     target_dir = _default_log_dir() if log_dir is None else log_dir
     return os.path.join(target_dir, BACKTESTING_LOG_JSON)
 

@@ -1,5 +1,4 @@
-"""Hauskonfigurator saves: profile order kept (review 2a-5), Shadow lock on the
-scenario file (2a-3)."""
+"""Hauskonfigurator saves: profile order kept, Shadow lock on the scenario file."""
 from __future__ import annotations
 
 import json
@@ -33,7 +32,6 @@ def test_saving_a_profile_keeps_its_position(profiles_env):
         return [p["id"] for p in raw["profiles"]]
 
     assert _order() == ["a", "b", "c"]
-    # Opening an unchanged profile that is not the last one writes nothing.
     assert house_profile_write_pending(_profile("a", "A")) is False
     upsert_house_profile(_profile("a", "A neu"))
     assert _order() == ["a", "b", "c"]

@@ -70,7 +70,6 @@ def test_second_battery_without_soc_raises_naming_it_and_present_ids():
 
 
 def test_several_batteries_without_any_soc_map_raise_for_all():
-    # current_soc (the primary's) must not stand in for the batteries' own SoC.
     with pytest.raises(ValueError, match=r"MILP: Start-SoC fehlt") as exc:
         _schedule([_battery("a"), _battery("b")], None)
     assert "['a', 'b']" in str(exc.value)
@@ -99,14 +98,12 @@ def test_several_batteries_start_with_their_own_energy():
 
 
 def test_battery_without_capacity_needs_no_soc():
-    # It stores nothing, so its SoC does not change the plan (as in plant_soc_percent).
     batteries = [_battery("a", 10.0), _battery("empty", 0.0)]
     energy = _initial_energy_by_ess(_grid_vars(batteries), 60.0, {"a": 50.0})
     assert energy == {"a": pytest.approx(5.0), "empty": 0.0}
 
 
 def test_filter_keeps_a_single_battery_without_own_soc():
-    # One battery plans with the primary SoC (read_ess_soc), as before.
     batteries = [_battery("a")]
     assert filter_planning_batteries_with_soc(batteries, {"other": 40.0}) is batteries
 
@@ -135,7 +132,6 @@ def test_filter_raises_for_a_battery_without_id_among_several():
 
 
 def test_battery_without_id_never_matches_a_soc_key():
-    # The model names a battery without id ``ess_<index>``; a SoC under another key is no match.
     batteries = [_battery("a"), {**_battery("x"), "id": ""}]
     with pytest.raises(ValueError, match=r"\['ess_1'\]"):
         _schedule(batteries, {"a": 50.0, "x": 40.0})

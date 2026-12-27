@@ -1,4 +1,4 @@
-"""Dataclasses of the horizon simulation (split from simulation)."""
+"""Dataclasses of the horizon simulation."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -9,8 +9,6 @@ from optimizer.import_power_limit import ImportCaps
 
 @dataclass(frozen=True)
 class _HorizonOptions:
-    """Unveränderte ``simulate_horizon``-Steuerparameter für die Slot-Helfer."""
-
     k_push: float | None
     verbose: bool
     commit_hours: int
@@ -19,7 +17,6 @@ class _HorizonOptions:
     sunrise_soc_min_index: int | None
     soc_hold_index: int | None
     soc_hold_percent: float | None
-    # SE only: one entry per matrix slot, set when the window starts.
     import_caps: ImportCaps | None = None
 
     def import_caps_from(self, hour_index: int) -> ImportCaps | None:
@@ -29,8 +26,6 @@ class _HorizonOptions:
 
 @dataclass(frozen=True)
 class _HorizonSetup:
-    """Vorbereitete Matrix, Kontexte und Flex-Grenzen eines Horizontlaufs."""
-
     matrix: list
     consumers_cfg: list
     battery_params: dict
@@ -44,15 +39,11 @@ class _HorizonSetup:
     chart_soc_entities: tuple[dict, ...] = ()
     standby_plans: dict | None = None
     standby_packs_by_id: dict | None = None
-    # SE forecast mode: the rows the schedule is applied to; the MILP solves on ``matrix``.
     booking_matrix: list | None = None
-    # Live Chart 1: the run shows a given plan (the control solve's) and never solves.
     fixed_schedule: bool = False
 
 
 class _SlotInputs(NamedTuple):
-    """Slot-abhängige MILP-Eingaben (Restmatrix, Restenergie, Flex-Fenster)."""
-
     remaining_slice: list
     remaining: dict[str, float]
     continue_on: dict[str, bool]

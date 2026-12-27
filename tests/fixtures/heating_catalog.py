@@ -1,15 +1,4 @@
-"""Test helper: old inline thermal_annual shape → real file shape.
-
-Tests often write a house profile inline in the old shape (``heat_source`` and the building
-fields on the consumer). ``split_inline_heating`` moves the generation fields into a catalog
-the way the house configurator does (``heating_<profile_id>``) and the building fields to the
-house profile (``dm5.house_thermal``: ``heating_enabled``, ``thermal``, ``persons``), so the
-loader sees the real file shape. An old-shape ``nominal_power_kw`` (electric power) becomes
-``heating_power_kw`` as in ``dm5.heating_power``, so the loaded consumer keeps that
-``nominal_power_kw``. A heat pump without ``heating_surface_w_per_m2`` gets
-``LEGACY_HEATING_SURFACE_W_PER_M2`` as ``dm6.heating_surface`` would write for the house
-default class.
-"""
+"""Test helper: old inline thermal_annual shape → real file shape."""
 from __future__ import annotations
 
 import copy
@@ -40,10 +29,9 @@ def _hoist_building_fields(doc: dict) -> dict:
     return result.docs["house_profiles.json"]
 
 
-# Input power the year model used for a thermal_annual consumer without nominal_power_kw
-# before heating_power_kw existed; old-shape test data keeps its results with it.
+# [kW] electric input power of old-shape test data
 LEGACY_INPUT_POWER_KW = 3.0
-# Heating-surface power of old-shape test data (SUSI P7): the suggestion for building class 3.
+# [W/m²] heating-surface power of old-shape test data
 LEGACY_HEATING_SURFACE_W_PER_M2 = 70.0
 
 
@@ -61,11 +49,7 @@ def _heating_power_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def legacy_entry(entry: dict[str, Any]) -> dict[str, Any]:
-    """Catalog entry in the old shape (``nominal_power_kw`` or none) → current shape.
-
-    Same conversion as ``dm5.heating_power``; a missing or zero power is the old effective
-    ``LEGACY_INPUT_POWER_KW``, so the loader derives the same input power as before.
-    """
+    """A copy of a catalog entry in the current shape, from the old ``nominal_power_kw`` one."""
     if "heating_power_kw" in entry:
         return _with_heating_surface(dict(entry))
     nominal = float(entry.get("nominal_power_kw") or 0.0) or LEGACY_INPUT_POWER_KW
@@ -106,7 +90,7 @@ def inline_heating_catalog(doc: dict) -> tuple[dict, dict[str, dict]]:
 
 
 def normalize_inline_house(doc: dict) -> dict:
-    """Old inline heating and EV shape → loader; catalogs passed like the file loader does."""
+    """The normalized house document from the old inline heating and EV shape."""
     from house_config.profiles_store import normalize_house_profiles_document
     from tests.fixtures.ev_wallbox import inline_wallbox_catalog
 

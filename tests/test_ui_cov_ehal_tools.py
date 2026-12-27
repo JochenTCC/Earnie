@@ -1,7 +1,4 @@
-"""Coverage: EHAL-Com debug helpers (unit pairs, row styling, Loxone/HA/OpenEMS mapping).
-
-Pure functions only; backend selection is monkeypatched, no adapter talks to a hub.
-"""
+"""EHAL-Com debug helpers: unit pairs, row styling, Loxone/HA/OpenEMS mapping."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -20,7 +17,7 @@ def _w(value: float) -> str:
     return format_value_with_unit(float(value), "W")
 
 
-# --- ehal_unit_display: OpenEMS pairs ---------------------------------------------------
+# --- ehal_unit_display: OpenEMS pairs
 
 
 def test_openems_units_come_from_the_registry() -> None:
@@ -29,7 +26,6 @@ def test_openems_units_come_from_the_registry() -> None:
 
 
 def test_openems_read_pair_hub_value_applies_sign_to_ehal() -> None:
-    # set_ess_charge_power_limit: sign -1, clamp_min 0 -> hub -1500 W is EHAL 1500 W.
     hub, ehal = live_read_pair(
         "set_ess_charge_power_limit", "openems", "-1500", value_space="hub"
     )
@@ -44,7 +40,6 @@ def test_openems_read_pair_ehal_value_is_converted_back_to_hub() -> None:
 
 
 def test_openems_read_pair_unknown_field_goes_to_the_matching_side() -> None:
-    # No OpenEMS spec and no unit: the parsed float is shown on the side it came from.
     text = format_value_with_unit(42.0, None)
     hub, ehal = live_read_pair("sens_ess_soc", "openems", "42", value_space="hub")
     assert (hub, ehal) == (text, "—")
@@ -76,7 +71,7 @@ def test_openems_discharge_limit_has_identity_scale() -> None:
     assert hub == ehal
 
 
-# --- ehal_live_read_style: _row_style -----------------------------------------------------
+# --- ehal_live_read_style: _row_style
 
 
 def test_style_live_read_rows_colours_rows_by_status() -> None:
@@ -85,7 +80,7 @@ def test_style_live_read_rows_colours_rows_by_status() -> None:
         {"EHAL-Feld": "sens_ess_power", "Status": "Fehler", "Detail": "timeout"},
     ]
     styler = style_live_read_rows(rows)
-    styler._compute()  # runs the row function (lazy until rendered)
+    styler._compute()
     ctx = styler.ctx
     from ui.ehal_live_read_style import live_read_text_color
 
@@ -96,7 +91,6 @@ def test_style_live_read_rows_colours_rows_by_status() -> None:
             assert all(("color", colour) in cell for cell in cells), (index, cells)
         else:
             assert all(cell == [] for cell in cells), (index, cells)
-    # At least one of the two states is coloured, otherwise the test proves nothing.
     assert any(ctx.get((i, 0)) for i in range(2))
 
 
@@ -104,7 +98,7 @@ def test_style_live_read_rows_empty() -> None:
     assert style_live_read_rows([]).data.empty
 
 
-# --- loxone_debug helpers ---------------------------------------------------------------
+# --- loxone_debug helpers
 
 
 @pytest.mark.parametrize(
@@ -179,13 +173,12 @@ def test_telemetry_mapping_for_openems_uses_adapter_cfg(monkeypatch) -> None:
     mapping = loxone_debug._telemetry_mapping_for_adapter(adapter)
     assert mapping["sens_ess_power"] == "ess3/ActivePower (Hybrid: ess3/DcDischargePower)"
     assert mapping["sens_evcs_active_power"] == "evcs1/ActivePower"
-    # Adapter without cfg -> defaults.
     plain = loxone_debug._telemetry_mapping_for_adapter(object())
     assert plain["sens_ess_power"] == "ess0/ActivePower (Hybrid: ess0/DcDischargePower)"
     assert "sens_evcs_active_power" not in plain
 
 
 def test_receipt_time_used_for_push_rows_is_local(monkeypatch) -> None:
-    """Sanity: an hour-aligned UTC receipt keeps its minutes after conversion."""
+    """The shown push receipt time keeps minutes and seconds of the UTC stamp."""
     stamp = datetime(2026, 1, 1, 12, 45, tzinfo=timezone.utc) + timedelta(seconds=7)
     assert loxone_debug._local_receipt_time(stamp.isoformat()).endswith(":45:07")

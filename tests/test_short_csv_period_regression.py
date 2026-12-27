@@ -56,7 +56,7 @@ def test_short_csv_is_labelled_with_its_period_and_compared_with_the_same_period
         ("Ist-Verbrauch 01.10.–23.12.", "2016 kWh"),
         ("Modell-Verbrauch 01.10.–23.12.", "2117 kWh"),
     ]
-    assert page.infos == []  # before: 2016 kWh against 9000 kWh a year
+    assert page.infos == []
 
 
 def test_short_csv_still_names_a_real_deviation(monkeypatch):
@@ -71,7 +71,7 @@ def test_full_year_keeps_the_annual_labels(monkeypatch):
 
 
 def test_full_year_in_local_time_is_a_year():
-    """8759 rows: the spring hour does not exist, the autumn hour is stored once."""
+    """8759 hourly rows in local time count as a full year."""
     assert short_period_label(_bundle(datetime(2025, 1, 1), 8759, actual=1.0, model=1.0)) is None
 
 
@@ -80,7 +80,7 @@ def test_period_over_new_year_names_the_years():
 
 
 def test_equal_base_load_fits_the_period_not_a_year():
-    """The rest of the period was spread over 8760 h, so the model came out far too low."""
+    """The equal base load of a short CSV fits its period, not a year."""
     from ui.house_config_historical_modes import _baseload_display_equal
 
     probe = _bundle(datetime(2026, 10, 1), 84 * 24, actual=1.0, model=0.0)

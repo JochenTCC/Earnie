@@ -21,8 +21,6 @@ _SESSION_SELECTED_ID_KEY = "planning_pv_selected_id"
 _SESSION_SUPPRESS_AUTOPERSIST_KEY = "planning_pv_suppress_autopersist"
 _SESSION_TEMPLATE_SOURCE_KEY = "planning_pv_template_source"
 _SESSION_PROVISIONAL_LABEL_KEY = "planning_pv_provisional_label"
-# Fingerprint of the freshly seeded "— neu —" draft: a new PV field is only created
-# after the user changed something (opening the tab must not write components.json).
 _NEW_PV_BASELINE_PREFIX = "planning_pv_new_baseline::"
 
 

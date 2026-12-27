@@ -1,4 +1,4 @@
-"""Switch platform for earnie_house_sim (negative write-domain case)."""
+"""Switch platform for earnie_house_sim."""
 from __future__ import annotations
 
 from typing import Any

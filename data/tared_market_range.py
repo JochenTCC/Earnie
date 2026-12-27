@@ -1,13 +1,4 @@
-"""Market prices for the SE and backtesting through Earnie-TarEd's archive (Earnie-TarEd P4b).
-
-``price_source: api`` asks :class:`tared.api.MarketArchive` (Energy-Charts, one cache file per
-UTC month under ``runtime/tared_market/market_archive/<zone>/``, HTTP 429 waited out). There is no
-aWATTar fallback: without an answer and without a cache the run fails. ``price_source: csv`` reads an
-Energy-Charts CSV download (offline source, test fixtures).
-
-Both return the frame the SE works with: naive planning-timezone index ``ts_price``, column
-``price_cent_kwh``; the two quarter-hours of the repeated autumn hour are averaged as before.
-"""
+"""Market prices for the SE and backtesting from Earnie-TarEd's archive or a CSV file."""
 from __future__ import annotations
 
 import logging
@@ -23,17 +14,11 @@ from runtime_store.persist_paths import runtime_path
 logger = logging.getLogger(__name__)
 
 CACHE_DIR_NAME = "tared_market"
-# Cache folder from before the rename Edibert -> Earnie-TarEd (2026-12-02); moved once by market_cache_dir().
 LEGACY_CACHE_DIR_NAME = "edibert_market"
 
 
 def market_cache_dir() -> Path:
-    """``runtime/tared_market``, the day-ahead cache shared by the live fetch and the market archive.
-
-    A cache under the old name ``runtime/edibert_market`` is moved here once (logged), so the monthly
-    archive is not fetched again after the rename. With both folders present the new one is used and the
-    old one is left for the user to delete.
-    """
+    """Day-ahead cache folder; renames the legacy ``runtime/edibert_market`` to it if only that exists."""
     target = Path(runtime_path(CACHE_DIR_NAME))
     legacy = Path(runtime_path(LEGACY_CACHE_DIR_NAME))
     if legacy.is_dir() and not target.exists():
@@ -55,7 +40,6 @@ def price_index_tz() -> str:
 
 
 def _local_frame(stamps: pd.Series, cents: pd.Series) -> pd.DataFrame:
-    """UTC stamps + cent/kWh → naive planning-timezone index, duplicates (autumn hour) averaged."""
     frame = pd.DataFrame(
         {
             "ts_price": pd.to_datetime(stamps, utc=True)
@@ -83,7 +67,6 @@ def _archive_prices(
 
 
 def _csv_prices(price_csv_path: str, zone: str) -> pd.DataFrame:
-    """Preise der Marktzone ``zone`` aus einer Energy-Charts-CSV-Datei."""
     if not os.path.isfile(price_csv_path):
         raise FileNotFoundError(f"Preis-CSV fehlt: {price_csv_path}")
     raw = pd.read_csv(price_csv_path, sep=",", skiprows=[1])
@@ -104,10 +87,7 @@ def load_market_prices(
     *,
     market_zone: str | None = None,
 ) -> pd.DataFrame:
-    """Day-Ahead-Preise (Cent/kWh) für die Tage ``start`` bis ``end`` (inklusive).
-
-    Marktzone: ``market_zone``, sonst ``energy_charts_bzn`` der SE-Konfiguration; ohne beide ein Fehler.
-    """
+    """Day-Ahead-Preise [ct/kWh] für ``start`` bis ``end`` inklusive (Index ts_price); ohne Daten Fehler."""
     zone = market_zone or sim_cfg.get("energy_charts_bzn")
     if not zone:
         raise ValueError("Keine Marktzone für die Börsenpreise der Simulation angegeben.")

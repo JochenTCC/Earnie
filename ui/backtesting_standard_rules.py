@@ -1,10 +1,4 @@
-"""SE window view against the Standard-Regeln: booked L2 and L3 per slot (RuleRef P3b).
-
-Both series come from the run's series file, so a chart's saving is the L2 − L3 of its
-slots and adds up to the cost table. The window's first half (SA₀→SA₁) was booked by the
-previous window, so the window's own rows would not match there. Spec:
-``docs/dev/rule-based-reference.md`` § 5.
-"""
+"""SE window view against the Standard-Regeln, by slot. Spec: internal doc ``rule-based-reference``."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,7 +16,7 @@ STANDARD_RULES_LABEL = "Standard-Regeln"
 
 @dataclass(frozen=True)
 class StandardRulesSeries:
-    """Booked series of one scenario (L3) and of its Standard-Regeln run (L2), by slot."""
+    """Booked series of one scenario (``l3``) and of its Standard-Regeln run (``l2``), by slot."""
 
     l2: pd.DataFrame
     l3: pd.DataFrame
@@ -35,7 +29,6 @@ def _booked_frame(hourly_df: pd.DataFrame, result_id: str) -> pd.DataFrame:
             f"Backtesting-Log ohne Reihe für {result_id!r}. Bitte Backtesting neu berechnen."
         )
     frame = part.set_index(pd.DatetimeIndex(part["ts"]))
-    # A repeated hour at the clock change counts once, as in ``booked_consumption``.
     return frame.loc[~frame.index.duplicated(keep="first")]
 
 
@@ -44,7 +37,7 @@ def standard_rules_series(
     hourly_df: pd.DataFrame | None,
     scenario_id: str,
 ) -> StandardRulesSeries | None:
-    """``None`` for a log without a ladder: its view keeps the baseline of its time."""
+    """Booked series of scenario and Standard-Regeln; ``None`` without a ladder, raises without ``hourly_df``."""
     steps = (meta.get("ladder_by_scenario") or {}).get(scenario_id)
     if not steps:
         return None
@@ -57,7 +50,6 @@ def standard_rules_series(
 
 
 def _column_per_slot(frame: pd.DataFrame, column: str, stamps: pd.DatetimeIndex) -> list[float]:
-    """Slots outside the period were not booked, so they cost and consume nothing."""
     return frame[column].reindex(stamps).fillna(0.0).astype(float).tolist()
 
 
@@ -67,7 +59,6 @@ def _baseline_chart_rows(
     stamps: pd.DatetimeIndex,
     flex_consumers: list[dict],
 ) -> list[dict]:
-    """What Chart 1 draws of L2: SoC and flex per slot. No SoC outside the period."""
     aligned = l2.reindex(stamps)
     rows: list[dict] = []
     for position, source in enumerate(chart_rows):
@@ -90,7 +81,7 @@ def apply_standard_rules(
     series: StandardRulesSeries,
     flex_consumers: list[dict],
 ) -> dict:
-    """``savings_info`` with L2 as the baseline and the booked L3 as "optimiert"."""
+    """Copy of ``savings_info`` with the Standard-Regeln as baseline and the booked scenario as optimized."""
     stamps = pd.DatetimeIndex([naive_backtesting_slot(row["slot_datetime"]) for row in chart_rows])
     dt_h = float(DEFAULT_DT_H)
     l2_cost = _column_per_slot(series.l2, "sim_cost", stamps)

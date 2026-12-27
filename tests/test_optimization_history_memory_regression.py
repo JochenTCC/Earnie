@@ -1,9 +1,4 @@
-"""Regression: the whole optimization history was parsed and kept in memory.
-
-Found 2026-12-18 in the RAM study for the Earnie box: the daemon and the UI each held every
-line of ``optimization_history.jsonl`` and its 12 monthly archives (about 100 MB per month of
-history and process, over 1 GB after a year), and read everything again after each cycle.
-"""
+"""Regression: the optimization history is read without keeping it all in memory."""
 from __future__ import annotations
 
 import json
@@ -54,7 +49,6 @@ def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     )
     monkeypatch.setattr(oh, "RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(oh, "HISTORY_FILE", str(active))
-    # The rows are from 2026-12; the SoC check reads only fresh ones.
     monkeypatch.setattr(inputs, "_SOC_HISTORY_MAX_AGE_SEC", float("inf"))
     oh._clear_jsonl_history_cache()
     yield active
@@ -147,7 +141,7 @@ def test_rewritten_file_is_not_answered_from_the_row_cache(history) -> None:
     text = history.read_text(encoding="utf-8")
     first, rest = text.split("\n", 1)
     history.write_text(first.replace("80.0", "81.0") + "\n" + rest + _line(_moment(DAYS * PER_DAY), 1.0), encoding="utf-8", newline="\n")
-    assert oh.earliest_replay_completed_at() == START  # another reader notices the change first
+    assert oh.earliest_replay_completed_at() == START
     assert oh.load_replay_entries_between(*window)[0]["soc_percent"] == 81.0
 
 
@@ -200,7 +194,6 @@ def test_long_window_is_read_day_by_day(history, monkeypatch) -> None:
 
 
 def _cost_line(instant: datetime) -> str:
-    """One cycle with the closed interval of the quarter hour before it."""
     before = instant - timedelta(minutes=15)
     entry = {
         "schema_version": 1,
@@ -235,7 +228,7 @@ def cost_history(history, monkeypatch):
 
 
 def test_cost_analysis_works_day_by_day_with_the_same_result(cost_history, monkeypatch) -> None:
-    """The page loaded the whole log at once; each slot still gets its closed interval."""
+    """Cost analysis reads the log in day windows; every slot gets its closed interval."""
     from ui import consumer_cost_analysis_data as data
 
     original = oh.load_replay_entries_between
@@ -251,7 +244,6 @@ def test_cost_analysis_works_day_by_day_with_the_same_result(cost_history, monke
 
     assert series is not None
     assert [slot.slot_start for slot in series.slots] == [_moment(i) for i in range(5 * PER_DAY)]
-    # Closed interval of every slot, also across midnight; only the last one is still open.
     assert [slot.soc_start_percent for slot in series.slots[:-1]] == [
         1.0 + _moment(i).hour for i in range(5 * PER_DAY - 1)
     ]
@@ -274,7 +266,7 @@ def test_cost_day_cache_rebuilds_only_the_running_day(cost_history, parsed) -> N
 
     assert first is not None and second is not None
     assert len(second.slots) == len(first.slots) + 1
-    assert second.slots[-2].soc_start_percent == 24.0  # the interval closed by the new cycle
+    assert second.slots[-2].soc_start_percent == 24.0
     assert parsed[0] <= PER_DAY + 8
 
 
@@ -293,7 +285,7 @@ def full_parses(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 def test_index_reads_only_the_line_head_with_windows_line_ends(history, full_parses) -> None:
-    """Logs written on Windows end in CRLF: each line was parsed completely for the index."""
+    """With CRLF line ends the index is built without parsing lines completely."""
     history.write_bytes(history.read_bytes().replace(b"\n", b"\r\n"))
     assert oh.earliest_replay_completed_at() == START
     assert full_parses[0] == 0
@@ -308,7 +300,7 @@ def test_new_lines_are_written_with_lf(history, monkeypatch) -> None:
 
 
 def test_changed_mtime_alone_keeps_the_index(history, full_parses) -> None:
-    """A backup or virus scanner may touch the file; the day caches must survive that."""
+    """A changed mtime alone keeps the history generation."""
     import os
 
     generation = oh.history_generation()
@@ -318,7 +310,7 @@ def test_changed_mtime_alone_keeps_the_index(history, full_parses) -> None:
 
 
 def test_broken_line_is_logged_once(history, caplog) -> None:
-    """A partial line glued to the next entry (power loss) has a valid head only."""
+    """A broken line is logged only once over repeated window reads."""
     broken = _line(_moment(DAYS * PER_DAY), 1.0).rstrip("\n")[:-20]
     with open(history, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(broken + _line(_moment(DAYS * PER_DAY + 1), 2.0))
@@ -329,7 +321,7 @@ def test_broken_line_is_logged_once(history, caplog) -> None:
 
 
 def test_heat_content_of_finished_days_is_read_once(history, parsed, monkeypatch) -> None:
-    """28 days took about 1 s on a Raspberry Pi 5 at every rerun of the page."""
+    """A second heat content read parses at most one day of rows and gives the same result."""
     from ui.consumption_display import heat_content_history as heat
 
     def _heat_line(number: int) -> str:
@@ -355,7 +347,6 @@ def test_heat_content_of_finished_days_is_read_once(history, parsed, monkeypatch
 
     assert first is not None and second == first
     assert parsed[0] <= PER_DAY
-    # 02:15 UTC is 03:15 planning time; the last entry of each hour counts.
     start = 2 * PER_DAY + 9
     key = next(iter(first.q_sim_by_key))
     assert first.q_sim_by_key[key][:3] == [float(start + 2), float(start + 6), float(start + 10)]
@@ -364,7 +355,7 @@ def test_heat_content_of_finished_days_is_read_once(history, parsed, monkeypatch
 
 
 def test_daemon_never_waits_for_the_history_lock(history, monkeypatch) -> None:
-    """The lock belongs to the page readers: a stuck page must not stop the planning."""
+    """The daemon cycle reads and appends history while the history lock is held."""
     import threading
 
     from live_cycle import inputs

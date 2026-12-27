@@ -43,7 +43,7 @@ def apply_generic_flex_constraints(
     consumer_power_vars: dict[str, list] | None = None,
     consumer_pv_follow_vars: dict[str, list] | None = None,
 ) -> list[int]:
-    """Sperrt Slots außerhalb des generic-Startfensters."""
+    """Zulässige Slots der generic-Verbraucher setzen."""
     cid = consumer["id"]
     eligible = consumer_generic_eligible_indices(matrix, consumer, schedule_indices)
     blocked = set(schedule_indices) - set(eligible)

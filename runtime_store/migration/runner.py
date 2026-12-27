@@ -1,4 +1,4 @@
-"""Migration runner: validate → backup → atomic replace (ConfigMigration P1)."""
+"""Migration runner: validate, back up, replace the pack files."""
 from __future__ import annotations
 
 import json
@@ -72,14 +72,7 @@ def migrate_docs_unattended(
     steps: Iterable[MigrationStep] | None = None,
     validate_unchanged: bool = True,
 ) -> Docs:
-    """Pure: archived pack docs through the full chain without answers (replay, pack import).
-
-    Fails loud when a step blocks or needs an answer — an archived config is never guessed.
-    Exception: dm4 questions keep their 2.7 unattended meaning (no answer = keep as is, e.g.
-    Loxone Merker names); from data model 5 on a missing answer stops the run.
-    Steps marked ``attended_only`` do not run here.
-    Returns the migrated docs (new files such as ``user_grid_fees.json`` included).
-    """
+    """Migrated copy of pack docs without answers; ``MigrationError`` on a blocker or needed answer."""
     registry = tuple(
         step for step in (steps if steps is not None else STEPS) if not step.attended_only
     )
@@ -112,12 +105,7 @@ def migrate_config_dir_unattended(
     label: str,
     model_bump_only: bool = False,
 ) -> tuple[str, ...]:
-    """Migrate a throw-away config dir in place (no backup); returns written file names.
-
-    ``model_bump_only``: run only the steps of later data models than the docs carry
-    (recorder snapshots were loadable when recorded, so same-model detect steps are skipped),
-    plus same-model steps marked ``replay_same_model``.
-    """
+    """Migrate a throw-away config dir in place (no backup); returns the written file names."""
     root = Path(config_dir)
     docs = load_pack_docs(root)
     steps: tuple[MigrationStep, ...] | None = None
@@ -129,7 +117,6 @@ def migrate_config_dir_unattended(
             if step.data_model > from_model
             or (step.replay_same_model and step.data_model == from_model)
         )
-    # Nothing to migrate: the docs stay as recorded, the real loaders judge them.
     migrated = migrate_docs_unattended(
         docs, label=label, steps=steps, validate_unchanged=False
     )
@@ -170,8 +157,6 @@ def run_migration(
         raise MigrationError(level[0].message_de)
 
     chain = apply_chain(docs, answers, registry, stop_on_blocker=True)
-    # The questions of the run with the answers: an earlier answer can settle a later
-    # question of the dry run (plan.questions), which must then not be required.
     _require_answers(chain.questions, answers)
     if chain.blockers:
         raise MigrationError(chain.blockers[0].message_de)
@@ -179,7 +164,6 @@ def run_migration(
     try:
         validate_migrated_docs(chain.docs)
     except ValueError as exc:
-        # Before backup and replace: nothing is written; report it like the other stops.
         raise MigrationError(
             f"Migrierte Konfiguration ist ungültig, nichts wurde geändert: {exc}"
         ) from exc

@@ -1,14 +1,6 @@
-"""Release regression suite runner (golden-master L1 / L2 / prod-dump invariants).
+"""Release regression suite runner; internal doc regression-suite.
 
-  python -m scripts.run_regression [--cases-dir PATH]... [--case ID] [--workers N]
-  python -m scripts.run_regression --update-golden --case REG-O-winter-jan
-  python -m scripts.run_regression --backfill-baseline
-  python -m scripts.run_regression --compare-at <sha> --case REG-O-summer-june
-  python -m scripts.run_regression --intake DUMP.zip --id REG-142-slug --private \\
-      --seed-anchor "..." | --cycle-index N
-
-Deselected from the default pytest run (marker ``regression``). Run before
-release / publish — see docs/workflow/regression-suite.md and release-checklist.md.
+python -m scripts.run_regression
 """
 from __future__ import annotations
 
@@ -30,12 +22,6 @@ if str(ROOT) not in sys.path:
 
 
 def _isolate_from_site_config() -> None:
-    """Cases never read the local site config (``earnie_env/config``).
-
-    ``import config`` loads the bound config at import time; an unmigrated or broken
-    house config would abort the suite before any case runs. L1 replays bind their
-    recorded env themselves, L2 binds the backtesting fixtures.
-    """
     from tests.fixtures.backtesting_fixtures import pin_fixture_config_env
 
     os.environ.pop("EARNIE_ENV_PATH", None)
@@ -168,7 +154,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _case_roots(args: argparse.Namespace) -> tuple[list[Path], list[str], Path | None]:
-    """Return (roots, skipped labels, private_cases_dir_or_None)."""
     from tests.regression.loader import (
         DEFAULT_CASES_DIR,
         SKIP_PRIVATE_ROOT_MISSING,
@@ -199,7 +184,6 @@ def _worker_count(requested: int | None, n_cases: int) -> int:
 
 
 def _run_one_case_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Process-pool entry: execute one case and return serializable result."""
     os.environ.setdefault("EARNIE_OFFLINE", "1")
     os.environ["EARNIE_CBC_STRICT"] = "1"
     os.environ.setdefault("EARNIE_MILP_SOLVER", "highs")
@@ -267,7 +251,7 @@ def _run_one_case_payload(payload: dict[str, Any]) -> dict[str, Any]:
         out_path.write_text(
             json.dumps(expected, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
-            newline="\n",  # LF on every OS, like the repository (.gitattributes)
+            newline="\n",
         )
         return {
             "case_id": case.id,
@@ -371,7 +355,7 @@ def _backfill_baselines(cases: list[Any]) -> int:
         expected_path.write_text(
             json.dumps(updated, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
-            newline="\n",  # LF on every OS, like the repository (.gitattributes)
+            newline="\n",
         )
         print(f"{case.id}: baseline {baseline['git_sha'][:8]} ({baseline['recorded_at']})")
     return 0
@@ -472,7 +456,6 @@ def main(argv: list[str] | None = None) -> int:
         for case in cases
     ]
     raw_results: list[dict[str, Any]] = []
-    # Machine-wide test queue: wait for other sessions' pytest / regression runs.
     with queued_slot(f"run_regression {len(payloads)} case(s) [{ROOT.name}]"):
         if workers == 1 or len(payloads) == 1:
             for payload in payloads:
@@ -486,7 +469,6 @@ def main(argv: list[str] | None = None) -> int:
                 for fut in as_completed(futures):
                     raw_results.append(fut.result())
 
-    # Stable order by case id
     raw_results.sort(key=lambda r: r["case_id"])
     case_by_id = {case.id: case for case in cases}
     drift_cache: dict[str, dict[str, Any]] = {}

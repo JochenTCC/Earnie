@@ -1,9 +1,4 @@
-"""Coverage: Live-Modus opt-in simulation and snapshot bundle plumbing (``ui.live_mode``).
-
-The module talks to Streamlit only through ``st.session_state`` / ``st.error``; a fake ``st``
-records both. Planning inputs, the optimizer and the debug persistence are monkeypatched —
-no MILP runs, no network, no runtime files.
-"""
+"""Live-Modus opt-in simulation and snapshot bundle plumbing (``ui.live_mode``)."""
 from __future__ import annotations
 
 import logging
@@ -41,7 +36,7 @@ def fake_st(monkeypatch) -> _FakeSt:
     return fake
 
 
-# --- main.py sync notice ----------------------------------------------------------------
+# --- main.py sync notice
 
 
 def test_main_py_sync_notice_renders_the_status_with_help(monkeypatch) -> None:
@@ -61,7 +56,7 @@ def test_main_py_sync_notice_renders_the_status_with_help(monkeypatch) -> None:
     assert (key, prominent) == ("k1", True)
 
 
-# --- snapshot bundle ----------------------------------------------------------------------
+# --- snapshot bundle
 
 
 def test_store_bundle_from_snapshot_passes_navigation_and_stores_bundle(fake_st, monkeypatch) -> None:
@@ -93,7 +88,7 @@ def test_store_bundle_from_snapshot_without_rows_drops_the_old_bundle(fake_st, m
 
 
 def test_no_plan_snapshot_drops_the_old_plan_and_chart1_says_so(fake_st, monkeypatch) -> None:
-    """Automatik cycle without a plan: Chart 1 shows "kein Plan", never the previous plan."""
+    """An Automatik cycle without a plan drops the old plan and Chart 1 shows „kein Plan“."""
     from runtime_store.live_optimization_debug import NO_PLAN_AUTOMATIK, build_no_plan_payload
 
     infos: list[str] = []
@@ -107,11 +102,9 @@ def test_no_plan_snapshot_drops_the_old_plan_and_chart1_says_so(fake_st, monkeyp
     snapshot = build_no_plan_payload(reason=NO_PLAN_AUTOMATIK, initial_soc=50.0)
     assert live_mode._store_bundle_from_snapshot(snapshot) is True
     assert SESSION_LIVE_DISPLAY_BUNDLE not in fake_st.session_state
-    # st.fragment only runs its body inside a script run; call the plain function.
     live_mode._live_optimization_chart1_fragment.__wrapped__(50.0)
     assert len(infos) == 1
     assert "kein Plan (Automatik)" in infos[0]
-    # The next cycle with a plan clears the notice.
     monkeypatch.setattr(
         live_mode, "build_optimization_display_bundle_from_snapshot", lambda *a, **k: "NEW"
     )
@@ -120,7 +113,7 @@ def test_no_plan_snapshot_drops_the_old_plan_and_chart1_says_so(fake_st, monkeyp
 
 
 def test_failed_forecast_snapshot_names_the_failure_not_automatik(fake_st, monkeypatch) -> None:
-    """Plan computed, chart simulation failed: Chart 1 drops the old plan and names that cause."""
+    """A failed chart simulation drops the old plan and Chart 1 names that cause."""
     from runtime_store.live_optimization_debug import (
         NO_PLAN_FORECAST_FAILED,
         build_no_plan_payload,
@@ -144,8 +137,7 @@ def test_failed_forecast_snapshot_names_the_failure_not_automatik(fake_st, monke
 
 
 def test_failed_forecast_notice_names_both_log_lines_and_claims_no_send() -> None:
-    """Review 2026-11-25: the reason covers a failed forecast and a failed snapshot build, so
-    the notice names both log lines; in silent mode or after failed writes nothing was sent."""
+    """The failed-forecast notice names both log lines and does not mention sending."""
     from runtime_store.live_optimization_debug import NO_PLAN_FORECAST_FAILED
 
     notice = live_mode._no_plan_notice(NO_PLAN_FORECAST_FAILED)
@@ -171,7 +163,7 @@ def test_refresh_snapshot_bundle_caches_by_key(fake_st, monkeypatch) -> None:
     live_mode._refresh_snapshot_bundle({"s": 1}, "key-a")
     assert fake_st.session_state[live_mode.SESSION_SNAPSHOT_CACHE_KEY] == "key-a"
     assert fake_st.session_state[SESSION_LIVE_DISPLAY_BUNDLE] == "B1"
-    live_mode._refresh_snapshot_bundle({"s": 1}, "key-a")  # same key: no rebuild
+    live_mode._refresh_snapshot_bundle({"s": 1}, "key-a")
     assert len(builds) == 1
     live_mode._refresh_snapshot_bundle({"s": 2}, "key-b")
     assert fake_st.session_state[SESSION_LIVE_DISPLAY_BUNDLE] == "B2"
@@ -192,7 +184,7 @@ def test_refresh_snapshot_bundle_keeps_key_unset_when_nothing_was_built(fake_st,
     assert live_mode.SESSION_SNAPSHOT_CACHE_KEY not in fake_st.session_state
 
 
-# --- opt-in display bundle ------------------------------------------------------------
+# --- opt-in display bundle
 
 
 def _capture_bundle_build(monkeypatch) -> dict:
@@ -255,7 +247,7 @@ def test_restore_cached_opt_in_bundle_rebuilds_from_session(fake_st, monkeypatch
     assert fake_st.session_state[SESSION_LIVE_DISPLAY_BUNDLE] == "OPT_IN_BUNDLE"
 
 
-# --- planning inputs --------------------------------------------------------------------
+# --- planning inputs
 
 
 def _planning(monkeypatch, *, market, matrix_exc: Exception | None = None):
@@ -305,7 +297,7 @@ def test_opt_in_planning_inputs_without_consumption_profile_aborts(fake_st, monk
     assert "kein Profil" in fake_st.errors[0]
 
 
-# --- consumption snapshot ---------------------------------------------------------------
+# --- consumption snapshot
 
 
 def _live_fetch(monkeypatch) -> list:
@@ -354,10 +346,9 @@ def test_store_opt_in_session_state_clears_the_confirmation(fake_st) -> None:
     assert live_mode.SESSION_OPT_IN_SIMULATION not in state
 
 
-# --- the opt-in run itself -------------------------------------------------------------
+# --- the opt-in run itself
 
 
-# The car just started, the grid meter is late: house minus car is negative.
 _SNAPSHOT = {"house_kw": 0.6, "flex_kw": {"ev": 1.5}}
 
 
@@ -422,9 +413,9 @@ def test_run_opt_in_live_simulation_full_path(fake_st, opt_in_run) -> None:
     live_mode._run_opt_in_live_simulation(40.0, main_state, "2026-07-05T10:30")
 
     m, soc, kwargs = opt_in_run["calc"]
-    assert soc == 61.0  # SOC of the last main run wins over the live SOC
-    assert m == [{"slot": 0, "k": 1.0, "live": True}]  # live snapshot applied to hour 0
-    assert opt_in_run["applied"] == [(_SNAPSHOT, 0, 0.6)]  # base load of the last minutes
+    assert soc == 61.0
+    assert m == [{"slot": 0, "k": 1.0, "live": True}]
+    assert opt_in_run["applied"] == [(_SNAPSHOT, 0, 0.6)]
     assert kwargs == {
         "consumer_daily_targets_kwh": {"pool": 3.0},
         "sunrise_soc_min_index": 7,
@@ -432,13 +423,13 @@ def test_run_opt_in_live_simulation_full_path(fake_st, opt_in_run) -> None:
     }
     state = fake_st.session_state
     assert state["live_opt_in_cache_key"] == "opt_in|2026-07-05T10:30|2026-07-05T09:00:00|fp"
-    assert state["live_optimization_df"].iloc[0]["overlay"]  # main run overlaid
+    assert state["live_optimization_df"].iloc[0]["overlay"]
     assert live_mode.SESSION_OPT_IN_SIMULATION not in state
     assert len(opt_in_run["display"]) == 1
 
 
 def test_run_opt_in_live_simulation_leaves_the_daemon_snapshot(fake_st, opt_in_run, monkeypatch) -> None:
-    """The other pages would show the UI run as a plan of the running service (review 2026-12)."""
+    """The UI simulation does not write the daemon's live snapshot."""
     from runtime_store import live_optimization_debug
 
     monkeypatch.setattr(
@@ -458,8 +449,8 @@ def test_run_opt_in_live_simulation_without_main_state(fake_st, opt_in_run, monk
     )
     live_mode._run_opt_in_live_simulation(40.0, None, "slot")
     m, soc, _ = opt_in_run["calc"]
-    assert soc == 40.0  # live SOC
-    assert m == [{"slot": 0, "k": 1.0}]  # rejected snapshot leaves the matrix alone
+    assert soc == 40.0
+    assert m == [{"slot": 0, "k": 1.0}]
     assert "overlay" not in fake_st.session_state["live_optimization_df"].columns
 
 

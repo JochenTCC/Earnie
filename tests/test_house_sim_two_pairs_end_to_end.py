@@ -1,11 +1,4 @@
-"""HouseSim multi-EV M2: two fixed EV ↔ wallbox pairs end to end over the HA push path.
-
-Earnie's live EVCS write (``ehal_live.write_evcs_max_current_from_consumers``) publishes one
-current per pair with the pair's own voltage and phases → the push harness applies them →
-the bridge copies them onto two evcc loadpoints → HouseSim charges both cars → charge power
-comes back per wallbox. The second loadpoint and car are a copy of ``evcc_en``'s first,
-built in memory (the shipped fixture keeps one loadpoint).
-"""
+"""HouseSim multi-EV: two fixed EV ↔ wallbox pairs end to end over the HA push path."""
 from __future__ import annotations
 
 import copy
@@ -32,15 +25,12 @@ TOKEN = "contract-test-token"
 
 
 def _ev(ev_id: str, *, phases: int) -> dict:
-    """EV consumer as the loader's pair view hands it to the runtime (fixed wallbox)."""
     return {
         "id": ev_id,
         "label": ev_id,
         "type": "ev",
-        # Charger = its wallbox (same Kennung, as after dm6.wallboxes; M4).
         "charger_id": ev_id,
         "wallbox_assignment": {"mode": "fixed", "wallbox_id": ev_id},
-        # Pair limits 6–16 A at 230 V (resolve_ev_pair).
         "nominal_power_kw": 16 * 230.0 * phases / 1000.0,
         "min_power_kw": 6 * 230.0 * phases / 1000.0,
         "battery_capacity_kwh": 60.0,
@@ -56,12 +46,11 @@ def _ev(ev_id: str, *, phases: int) -> dict:
     }
 
 
-CAR_A = _ev("car_a", phases=3)  # 3-phase car at loadpoint 1
-CAR_B = _ev("car_b", phases=1)  # 1-phase car at loadpoint 2: the pair charges on one phase
+CAR_A = _ev("car_a", phases=3)
+CAR_B = _ev("car_b", phases=1)
 
 
 def _two_loadpoint_package():
-    """``evcc_en`` with a second loadpoint ``lp2`` and car ``car_b`` (copies of the first)."""
     package = load_archetype("evcc_en")
     rename = {"loadpoint_1": "loadpoint_2", "car_a": "car_b", "Car A": "Car B"}
 
@@ -151,7 +140,6 @@ def _cycle(package, vendor, bridge, client, *, overlay):
 def test_two_pairs_charge_with_their_own_current_and_phases(loop):
     package, vendor, bridge, client = loop
     plugged = {"active": True, "plugged_in": True}
-    # 6.9 kW on 3 phases and 2.3 kW on 1 phase are both 10 A at 230 V.
     error, rows = ehal_live.write_evcs_max_current_from_consumers(
         {"car_a": 6.9, "car_b": 2.3}, {"car_a": plugged, "car_b": plugged}, {}
     )
@@ -202,7 +190,6 @@ def test_a_failing_charger_does_not_stop_the_other(loop, monkeypatch):
         "evcs.car_b.set_evcs_max_current": True,
     }
     assert ew.load_published()["evcs.car_b.set_evcs_max_current"] == pytest.approx(10.0)
-    # The next cycle still writes car_b; car_a stays disabled until the adapter is rebuilt.
     ew.clear_published_for_tests()
     ehal_live.write_evcs_max_current_from_consumers(powers, contexts, {})
     assert "evcs.car_b.set_evcs_max_current" in ew.load_published()

@@ -1,4 +1,3 @@
-# tests/test_cons_data_house_profile.py
 """Tests für Hausprofil-basierte cons_data-Synthese."""
 from __future__ import annotations
 
@@ -115,7 +114,7 @@ def test_build_synthetic_without_consumers_scales_to_annual_kwh(monkeypatch):
 
 
 def test_synthesis_reports_progress_in_whole_percent_steps():
-    """The UI shows a progress bar: about one report per percent, ascending, ending at 1."""
+    """Synthesis progress ascends from 0 to 1 with about one report per percent."""
     calls: list[tuple[float, datetime]] = []
     build_synthetic_dataframe_from_house_profile(
         _sample_profile(),
@@ -136,11 +135,7 @@ def test_synthesis_reports_progress_in_whole_percent_steps():
 
 
 def test_build_synthetic_without_live_house_profile_fails_loud(monkeypatch):
-    """No house profile on the live scenario: a clear German error, no legacy config path.
-
-    Regression: the demo crashed with ``float() argument must be ... not 'NoneType'`` because
-    the legacy path read PV_TILT, which only a house profile provides.
-    """
+    """Without a house profile on the live scenario the build raises a German error."""
     from scripts import generate_cons_data as gcd
 
     monkeypatch.setattr("house_config.live_profile.get_live_scenario_refs", lambda: {})

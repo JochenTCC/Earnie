@@ -1,10 +1,4 @@
-"""Szenario-Explorer result view with a real (small) SE log: results, calendar, detail, charts.
-
-The log comes from a real two-day ``run_simulation`` of the fixture scenario ``live``
-(fixed_24h, 2026-06-24..25, ~6 s, once per worker) written with ``save_backtesting_log``
-into the isolated runtime dir; the critical cases are set by the test. No full SE run,
-no subprocess (the window diagnosis subprocess is faked).
-"""
+"""Szenario-Explorer result view with a small real SE log: results, calendar, detail, charts."""
 from __future__ import annotations
 
 import json
@@ -68,7 +62,6 @@ def _default_cases() -> list[dict]:
             "diff_kwh": 0.413,
         },
         {
-            # Reference rows are never listed.
             "kind": "consumption_tolerance",
             "scenario_id": "historical_reference",
             "window_anchor": first,
@@ -92,7 +85,6 @@ def _default_cases() -> list[dict]:
             "historical_kwh": 4.0,
         },
         {
-            # Window outside the calendar (beyond the period).
             "kind": "milp_no_optimal",
             "scenario_id": "live",
             "window_anchor": "2026-07-10T00:00:00",
@@ -107,7 +99,6 @@ def _write_log(
     drop_window_anchors: bool = False,
     stale: bool = False,
 ) -> dict:
-    """Real SE log (JSON + CSV) of the two simulated days in the isolated runtime dir."""
     from scripts.run_backtesting import calendar_window_anchors
     from simulation.backtesting_fingerprint import fingerprint_for_current_config
     from simulation.backtesting_log import save_backtesting_log
@@ -159,7 +150,6 @@ def _texts(elements) -> list[str]:
 
 
 def _synthetic_window_prices(monkeypatch) -> None:
-    """The fixture prices.csv has no AT column (``live`` plans in zone AT): synthetic prices."""
     from simulation import backtesting_single_window as sw
     from tests.fixtures.backtesting_fixtures import build_synthetic_prices_df
 
@@ -175,7 +165,7 @@ def _detail_charts(at: AppTest) -> AppTest:
     return at.run()
 
 
-# --- results block -------------------------------------------------------------------
+# --- results block
 
 
 def test_results_block_shows_log_caption_notices_tables_and_monthly_chart():
@@ -202,7 +192,6 @@ def test_results_block_shows_log_caption_notices_tables_and_monthly_chart():
     assert "backtesting_log.json" in captions
     warnings = _texts(at.warning)
     assert "Testlauf — nur Monat 06/2026" in warnings
-    # meta["labels"] wins over the config labels: ids without a log label stay ids.
     assert any(
         text.startswith("Szenarien wollten importiertes PV") and text.endswith(": entity_test.")
         for text in warnings
@@ -210,10 +199,8 @@ def test_results_block_shows_log_caption_notices_tables_and_monthly_chart():
     infos = _texts(at.info)
     assert any("importiertes PV-Profil" in text and "Live" in text for text in infos)
     assert "Live: Heizstab doppelt gezählt?" in infos
-    # A log that matches the configuration: no stale warning, results not hidden.
     assert not any("passt nicht zur aktuellen Konfiguration" in text for text in warnings)
     assert at.get("plotly_chart"), "monthly cost chart missing"
-    # The horizon box follows the stored log.
     assert at.session_state["backtesting_horizon_mode"] == "fixed_24h"
     assert at.session_state["_backtesting_log_anchor"]
 
@@ -239,7 +226,7 @@ def test_monthly_chart_without_monthly_values_shows_info():
     assert "Keine Monatswerte im Log." in _texts(at.info)
 
 
-# --- deviation list: summary, calendar, overview ------------------------------------
+# --- deviation list: summary, calendar, overview
 
 
 def test_deviation_summary_counts_cases_and_windows_outside_the_calendar():
@@ -250,14 +237,12 @@ def test_deviation_summary_counts_cases_and_windows_outside_the_calendar():
         text.startswith("3 Abweichungen in 3 Fenstern; 1 davon in Fenstern, die der Kalender nicht zeigt")
         for text in captions
     ), captions
-    # Stored window anchors: no "older run" notice.
     assert not any("Älterer Lauf ohne gespeicherte Fensteranker" in text for text in captions)
 
 
 def test_overview_defaults_to_first_deviation_day_and_shows_header():
     _write_log()
     at = _page().run()
-    # Default: first in-run day with a deviation, button drawn as selected only after a click.
     scenario_radio = at.radio(key="backtesting_cal_scenario_2026-06-24")
     assert scenario_radio.value == "live"
     assert scenario_radio.options == ["🟡 Live"]
@@ -270,9 +255,8 @@ def test_overview_defaults_to_first_deviation_day_and_shows_header():
         for text in _texts(at.caption)
     )
     assert any("Charts & Diagnose laden" in text for text in _texts(at.info))
-    # Calendar: June shown, other months without run days locked.
-    assert at.button(key="backtesting_calendar_month_6").disabled  # selected month
-    assert at.button(key="backtesting_calendar_month_1").disabled  # no run days
+    assert at.button(key="backtesting_calendar_month_6").disabled
+    assert at.button(key="backtesting_calendar_month_1").disabled
     assert at.button(key="cal_day_2026-06-24").label == "🟡24"
     assert at.button(key="cal_day_2026-06-25").label == "⚪25"
     assert at.button(key="cal_off_2026-06-01").disabled
@@ -306,7 +290,6 @@ def test_day_without_deviation_shows_keine_abweichung():
     )
     markdown = " | ".join(_texts(at.markdown))
     assert "**Szenario:** Live · **Keine Abweichung**" in markdown
-    # Without deviations the first in-run day is the default.
     assert at.radio(key="backtesting_cal_scenario_2026-06-24").options == ["Live"]
 
 
@@ -317,12 +300,11 @@ def test_older_log_without_window_anchors_uses_hourly_series_and_notice():
     assert any(
         "Älterer Lauf ohne gespeicherte Fensteranker" in text for text in _texts(at.caption)
     )
-    # Days still come from the hourly series of the run.
     assert at.button(key="cal_day_2026-06-24").label == "🟡24"
     assert at.session_state["backtesting_deviation_run_anchors"]["anchors"]
 
 
-# --- detail charts and window diagnosis ---------------------------------------------
+# --- detail charts and window diagnosis
 
 
 class _FakeProc:
@@ -359,20 +341,15 @@ def test_charts_mode_simulates_window_on_demand_and_draws_both_charts(monkeypatc
     at = _detail_charts(at)
     assert not at.exception
     assert not at.error, _texts(at.error)
-    # Chart 1 (power/SoC) and chart 2 (price/savings) for the window.
     assert len(at.get("plotly_chart")) == charts_before + 2
-    # The on-demand window is saved into the log's snapshot file.
     snapshots = Path(os.environ["EARNIE_RUNTIME_PATH"]) / "backtesting_window_snapshots.jsonl"
     lines = [json.loads(line) for line in snapshots.read_text(encoding="utf-8").splitlines()]
     assert [(s["window_anchor"], s["scenario_id"]) for s in lines] == [
         (_anchor_iso(date(2026, 6, 24)), "live")
     ]
-    # Session caches hold the window and the display bundle.
     assert at.session_state["backtesting_on_demand_snapshots"]
     assert at.session_state["backtesting_display_bundle_cache"]
-    # Fixed 24h log: no SA segment radio.
     assert not [r for r in at.radio if r.key == "backtesting_deviation_sa_segment"]
-    # Window diagnosis: CLI command with the start SoC of the series.
     codes = [c.value for c in at.code if c.language == "powershell"]
     assert len(codes) == 1
     assert "--scenario live" in codes[0]
@@ -446,7 +423,7 @@ def test_diag_panel_without_soc_for_window_shows_error(monkeypatch):
     assert "Fenster-Diagnose nicht verfügbar: ohne SoC" in _texts(at.error)
 
 
-# --- deviation list edge cases (from_function) ---------------------------------------
+# --- deviation list edge cases (from_function)
 
 
 def _deviation_list_app():
@@ -499,7 +476,7 @@ def test_deviation_list_without_optimized_scenario_shows_info(tmp_path):
     assert "Kein optimiertes Szenario für den gewählten Tag." in _texts(at.info)
 
 
-# --- run progress, cancel, season mirror ---------------------------------------------
+# --- run progress, cancel, season mirror
 
 
 def test_progress_callback_draws_captions_and_bars():
@@ -515,7 +492,6 @@ def test_progress_callback_draws_captions_and_bars():
     assert "Parallele Berechnung: 2 Worker · 3 aktive Tasks" in captions
     assert any(text.startswith("Live") and "12" in text and "48" in text for text in captions)
     bars = [element.proto.value for element in at.get("progress")]
-    # Historisch and the reference wait (0 %), Live is at 12/48.
     assert bars == [0, 25, 0]
 
 
@@ -568,11 +544,10 @@ def test_season_mirror_checkbox_writes_config():
     assert stored["scenario_explorer_conf"]["season_mirror_to_last_month"] is False
 
 
-# --- calendar (standalone script) -----------------------------------------------------
+# --- calendar (standalone script)
 
 
 def _rolling_calendar(**session) -> AppTest:
-    """Rolling period Okt 2025 – Sep 2026 with run days in Nov 2025 and Jun 2026."""
     days = [date(2025, 11, 3), date(2025, 11, 4), date(2026, 6, 10)]
     at = AppTest.from_file(str(_CALENDAR), default_timeout=_TIMEOUT)
     at.session_state["_cal_meta"] = {
@@ -595,7 +570,6 @@ def test_calendar_rolling_period_shows_both_years_and_deviation_month():
     at = _rolling_calendar()
     assert not at.exception
     assert "**2025–2026**" in _texts(at.markdown)
-    # The month with the most deviation days opens first.
     assert at.session_state["backtesting_calendar_month"] == 6
     assert at.button(key="cal_day_2026-06-10").label == "🔴10"
     assert not at.button(key="backtesting_calendar_month_11").disabled
@@ -635,7 +609,6 @@ def test_sa_segment_toggle_only_for_sunrise_logs(tmp_path):
     )
     assert not at.exception
     radio = at.radio(key="backtesting_deviation_sa_segment")
-    # No stored snapshot for the window: the booked segment SA₁→SA₂ is preselected.
     assert radio.value == "SA₁→SA₂"
     assert at.session_state["_toggle_returned"] == "SA₁→SA₂"
     radio.set_value("SA₀→SA₁").run()

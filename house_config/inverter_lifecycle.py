@@ -1,4 +1,4 @@
-"""Owned island inverter create/drop for physical powerstations (Inverter P2)."""
+"""Create and drop owned island inverters."""
 from __future__ import annotations
 
 from house_config.inverter import (
@@ -18,7 +18,7 @@ def owned_island_inverter_id(battery_id: str) -> str:
 
 
 def is_physical_powerstation(battery: dict) -> bool:
-    """Powerstation that is not virtual; missing ``backing`` = virtual (``is_virtual_powerstation``)."""
+    """Powerstation that is not virtual."""
     return is_powerstation(battery) and not is_virtual_powerstation(battery)
 
 
@@ -80,8 +80,6 @@ def ensure_owned_island_inverter(
         return cleaned, inv_id
     owner = str(existing.get("owned_by") or "").strip()
     if owner != bat_id:
-        # A user inverter (or another battery's) that happens to carry the id: taking it over
-        # would move everything on it to the island (house battery off the AC bus).
         held = f"gehört zu Batterie '{owner}'" if owner else "ist ein eigener Wechselrichter"
         raise ValueError(
             f"Powerstation '{bat_id}': Wechselrichter-Kennung '{inv_id}' ist schon vergeben "
@@ -109,11 +107,7 @@ def rename_owned_island_inverter(
     old_battery_id: str,
     new_battery_id: str,
 ) -> tuple[list[dict], str]:
-    """Move ``wr_<old>`` to ``wr_<new>`` with its fields when a Powerstation is renamed.
-
-    Returns ``(inverters, old_inverter_id)``; the id is empty when nothing moved (no such
-    inverter, or ``wr_<new>`` exists already). ``inv.<old>.*`` bindings follow the id.
-    """
+    """``(inverters, old_inverter_id)`` after the battery rename; id empty when nothing moved."""
     from house_config.entity_id_lock import rewrite_inv_bindings_slug
 
     old_inv = owned_island_inverter_id(old_battery_id)

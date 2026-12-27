@@ -1,8 +1,4 @@
-"""Per-inverter AC power limit setpoints (Inverter P5 curtailment write loop).
-
-Curtail-only: lower ``set_inv_ac_power_limit`` when plant ``p_pv_curtail[t0] > 0``;
-otherwise write the inverter rating (sticky release), like export-limit unconstrained.
-"""
+"""Per-inverter AC power limit setpoints."""
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -108,7 +104,6 @@ def force_discharge_kw_by_inverter(battery_params: Sequence[dict]) -> dict[str, 
 
 
 def _inverter_id_by_battery_id(battery_params: Sequence[dict]) -> dict[str, str]:
-    """Battery id → inverter id (batteries with both ids set)."""
     inv_by_bat: dict[str, str] = {}
     for bat in battery_params:
         if not isinstance(bat, dict):
@@ -168,7 +163,6 @@ def _has_pv_curtail_weight(inv: dict) -> bool:
 def _base_pv_ac_by_inverter(
     inv_list: Sequence[dict], writable_ids: set[str], raw_pv: dict[str, float]
 ) -> dict[str, float]:
-    """AC-clipped PV output per writable grid-tied inverter (0 without PV weight)."""
     base_pv_ac: dict[str, float] = {}
     for inv in inv_list:
         inv_id = str(inv.get("id") or "").strip()
@@ -188,7 +182,6 @@ def _base_pv_ac_by_inverter(
 def _allocate_curtail_shares(
     writable_ids: set[str], base_pv_ac: dict[str, float], curtail: float
 ) -> dict[str, float]:
-    """Split plant curtail kW over inverters proportional to their PV AC output."""
     allocated: dict[str, float] = dict.fromkeys(writable_ids, 0.0)
     if curtail <= CURTAIL_EPS_KW:
         return allocated
@@ -223,14 +216,7 @@ def allocate_inv_ac_limits_kw(
     planned_discharge_by_inverter: dict[str, float],
     planned_charge_by_inverter: dict[str, float],
 ) -> dict[str, float]:
-    """Per writable inverter: AC limit kW (curtail-only allocation).
-
-    A hybrid charges its battery on the DC side: that power never reaches the AC side, so the
-    limit is lower by it.
-
-    Keys are inverter ids in ``writable_ids``. Values are always concrete kW
-    (unconstrained rating when no plant curtail).
-    """
+    """AC limit (kW) per writable inverter."""
     inv_list = [inv for inv in inverters if isinstance(inv, dict)]
     curtail = max(0.0, float(plant_curtail_kw or 0.0))
     raw_pv = raw_pv_kw_by_inverter(
@@ -264,7 +250,6 @@ def allocate_inv_ac_limits_kw(
 
 
 def _dc_charge_kw(inv: dict, planned_charge_by_inverter: dict[str, float]) -> float:
-    """Planned charge taken from the PV before the AC side (hybrid inverters only)."""
     from house_config.inverter import INVERTER_TYPE_HYBRID
 
     if str(inv.get("type") or INVERTER_TYPE_HYBRID).strip().lower() != INVERTER_TYPE_HYBRID:
@@ -279,7 +264,6 @@ def _inverter_limit_kw(
     base_pv_ac_kw: float,
     discharge_kw: float,
 ) -> float:
-    """AC limit kW of one inverter: rating without curtail share, else PV left + discharge."""
     if share <= CURTAIL_EPS_KW:
         limit = unc
     else:

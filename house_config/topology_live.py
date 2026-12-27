@@ -1,4 +1,4 @@
-"""Topology P1 live-path validation (daemon + EHAL-Com; not SE/backtesting)."""
+"""Topology validation for live planning."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -42,13 +42,7 @@ def validate_live_topology(
     inverters: Mapping[str, dict] | Sequence[dict] | None,
     live_battery_ids: Sequence[str] | None = None,
 ) -> None:
-    """Refuse live planning when root assertions or loop/multi-ESS rules fail.
-
-    - plant.grid_meter both true (M1 user assertion)
-    - (i) grid-tied house batteries with regulates_on=grid plus inverters with
-      regulates_on=grid ≤ 1 (island packs excluded from the count)
-    - (ii) at most one grid-tied house battery in the live plan until P3+P4
-    """
+    """Raise when the topology does not allow live planning."""
     _assert_grid_meter(plant)
     bats = _as_list(batteries)
     invs = _as_list(inverters)
@@ -150,7 +144,6 @@ def validate_live_topology_from_config_dir() -> None:
     )
 
     config = load_config_or_exit()
-    # Raw JSON lives on Config instance (config.CONFIG), not the module.
     cfg = getattr(config, "CONFIG", None)
     raw = getattr(cfg, "_raw_config", None) if cfg is not None else None
     if not isinstance(raw, dict):
@@ -175,8 +168,6 @@ def validate_live_topology_from_config_dir() -> None:
     )
     bat_ids = settings.get("battery_ids")
     live_ids: list[str] = []
-    # components.json also holds devices of other scenarios (a second battery to compare with);
-    # only the plant of the live scenario is running.
     if isinstance(bat_ids, list):
         live_ids = [str(x).strip() for x in bat_ids if str(x or "").strip()]
     elif str(settings.get("battery_id", "") or "").strip():
@@ -197,7 +188,6 @@ def _live_inverters(
     settings: Mapping[str, object],
     components: Mapping[str, object],
 ) -> dict[str, dict]:
-    """Inverters of the batteries and PV systems of the live scenario."""
     pv_ids = {str(x).strip() for x in settings.get("pv_system_ids") or []}
     pv_systems = [
         pv

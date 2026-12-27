@@ -11,7 +11,7 @@ DEFAULT_MANUAL_HORIZON_H = 6.0
 
 
 def infer_earnie_role_from_legacy(consumer: dict) -> str:
-    """Leitet Rolle aus Legacy-Feldern ab (Migration / unspeicherte Rohdaten)."""
+    """Rolle aus Legacy-Feldern."""
     if isinstance(consumer.get("appliance_recommendation"), dict):
         return EARNIE_ROLE_MANUAL
     schedule = consumer.get("schedule") or {}
@@ -44,7 +44,7 @@ def is_earnie_manual(consumer: dict) -> bool:
 
 
 def manual_recommendation_horizon_h(consumer: dict) -> int:
-    """Empfehlungshorizont (h) für Manuelle Geräte aus schedule.start_shift_h."""
+    """Empfehlungshorizont [h] eines Manuellen Geräts, mindestens 1."""
     schedule = consumer.get("schedule") or {}
     shift = float(schedule.get("start_shift_h", DEFAULT_MANUAL_HORIZON_H) or DEFAULT_MANUAL_HORIZON_H)
     return max(1, int(math.ceil(shift)))

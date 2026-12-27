@@ -89,8 +89,7 @@ def _rewrite_scenarios(scenarios: dict, mapping: dict[str, str], *, list_key: st
         if rewritten is not None:
             settings[list_key] = rewritten
             changed = True
-        # Legacy singular keys (if still present on dirty packs).
-        singular = list_key.removesuffix("s")  # battery_id / pv_system_id
+        singular = list_key.removesuffix("s")
         if singular in settings and isinstance(settings.get(singular), str):
             old = str(settings.get(singular) or "").strip()
             if old in mapping:
@@ -117,7 +116,6 @@ def _rewrite_house_powerstation_refs(house: dict, mapping: dict[str, str]) -> bo
     for profile in house.get("profiles") or []:
         if not isinstance(profile, dict):
             continue
-        # Stored profiles keep their consumers under ``consumers``.
         for consumer in profile.get("consumers") or []:
             if _rewrite_consumer_powerstation_ref(consumer, mapping):
                 changed = True
@@ -163,7 +161,6 @@ def _apply_pv_renames(systems: list, renames: list[IdRename]) -> None:
 
 
 def _rewrite_inverter_owners(inverters: list, mapping: dict[str, str]) -> None:
-    """``inverters[].owned_by`` follows a renamed battery (else the topology check fails)."""
     for item in inverters:
         if not isinstance(item, dict):
             continue

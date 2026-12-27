@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print hardware fingerprint and identity part keys (2.4.i spike)."""
+"""Print the hardware fingerprint and the identity part keys."""
 from __future__ import annotations
 
 import argparse
@@ -33,7 +33,6 @@ def main(argv: list[str] | None = None) -> int:
     print(f"parts_present={','.join(present) if present else '(none)'}")
     if args.full:
         for key in sorted(parts):
-            # Do not print raw host/southbound IDs by default beyond presence.
             print(f"part_set.{key}={'yes' if str(parts[key]).strip() else 'no'}")
     return 0
 

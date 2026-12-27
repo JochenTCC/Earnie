@@ -1,12 +1,4 @@
-"""Savings forecast: the window's own consumers everywhere, and standby counted once.
-
-Three defects of the savings path (code review of ``optimizer/``, 2026-11-11):
-
-* an explicitly empty consumer list was replaced by the configured consumers,
-* ``calculate_optimization_savings`` gave ``consumers`` only to the optimized run, the
-  baselines took the configured list,
-* the "same flex" baseline added the battery standby to a consumption that already held it.
-"""
+"""Savings forecast: consumer list of the window and battery standby."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -58,7 +50,6 @@ SECOND_CAR = {
 
 @pytest.fixture(autouse=True)
 def _configured_consumers(monkeypatch):
-    """The live configuration knows the spa only."""
     monkeypatch.setattr(
         "config.get_flexible_consumers", lambda *_a, **_k: [dict(CONFIGURED_SPA)]
     )
@@ -81,7 +72,7 @@ def _matrix(slots: int = 8) -> list[dict]:
     ]
 
 
-# --- an empty consumer list means "no consumers" ---------------------------------------
+# --- an empty consumer list means "no consumers"
 
 
 def test_empty_consumer_list_is_not_replaced_by_the_configured_consumers():
@@ -107,14 +98,13 @@ def test_horizon_simulation_without_consumers_plans_no_configured_consumer():
     assert all("Swimspa (kW)" not in row for row in rows)
 
 
-# --- the baselines use the consumers given to the savings calculation -----------------
+# --- the baselines use the consumers given to the savings calculation
 
 
 def test_matched_targets_take_the_profile_of_a_window_only_consumer():
     targets = resolve_matched_baseline_horizon_targets(
         _matrix(), {"zweitauto": 0.0}, consumers=[SECOND_CAR]
     )
-    # 4 slots at 2 kW and 0.25 h; the configured spa is not part of this window
     assert targets == {"zweitauto": pytest.approx(2.0)}
 
 
@@ -147,13 +137,12 @@ def test_savings_baselines_use_the_given_consumers(monkeypatch):
     assert delivered["zweitauto"] == pytest.approx(1.5, abs=0.05)
 
 
-# --- battery standby is counted once in the "same flex" baseline ------------------------
+# --- battery standby is counted once in the "same flex" baseline
 
 
 def test_same_flex_baseline_does_not_add_standby_twice():
     battery = {**BATTERY, "standby_power_kw": 0.1}
     matrix = _matrix(4)
-    # the optimized chart row already holds load + standby
     optimized = [{"Swimspa (kW)": 0.0, "Verbrauch-Prognose (kW)": 0.6}] * len(matrix)
 
     rows = simulate_baseline_with_optimized_flex(
@@ -166,7 +155,6 @@ def test_same_flex_baseline_does_not_add_standby_twice():
 def test_same_flex_baseline_adds_standby_to_the_matrix_load():
     battery = {**BATTERY, "standby_power_kw": 0.1}
     matrix = _matrix(4)
-    # no consumption column: the matrix load (0.5 kW) plus standby
     optimized = [{"Swimspa (kW)": 0.0}] * len(matrix)
 
     rows = simulate_baseline_with_optimized_flex(

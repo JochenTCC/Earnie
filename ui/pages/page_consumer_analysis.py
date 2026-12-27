@@ -33,7 +33,6 @@ _HELP = (
     "plus die letzten 12 stündlichen Q-Prognosen (gemeinsamer Horizont ≤ 24 h)."
 )
 
-# Attributed finished days, shared by all sessions: parsing a year of log takes many seconds.
 _COST_DAY_CACHE = CostDayCache()
 
 _PERIOD_OPTIONS = {
@@ -66,7 +65,6 @@ def _render_cost_section(
 
 
 def _render_account_section(window: TimeWindow) -> None:
-    """Mit und ohne Earnie im gewählten Zeitraum (Account view P3)."""
     try:
         render_period_account_chart(window.start, window.end)
     except ValueError as exc:

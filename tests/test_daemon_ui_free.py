@@ -1,13 +1,4 @@
-"""The daemon process (``main.py``) never imports Streamlit or Plotly.
-
-They cost it about 35 MB for nothing. Until 2026-12-21 the first planning cycle loaded both:
-``data/cons_data_house_profile.py`` imported ``ui.house_config_io``, whose sibling
-``ui/house_config_csv_io.py`` imports Streamlit.
-
-Two guards: a real cycle in a fresh process, and a walk over the import statements of every
-module the daemon can reach, which also covers branches the cycle does not take (Home
-Assistant, Loxone, the startup checks).
-"""
+"""The daemon process (``main.py``) never imports Streamlit or Plotly."""
 from __future__ import annotations
 
 import ast
@@ -23,7 +14,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 UI_PACKAGES = frozenset({"streamlit", "plotly"})
 
-# Functions with a Streamlit import behind ``is_cloud_demo()`` (online demo: only the UI process).
 _CLOUD_DEMO_ONLY = "runtime_store.cloud_demo"
 # Web UI (POC, off by default): shares modules with the Streamlit pages, whose rendering functions
 # import Streamlit but never run in the daemon. ``ui/web/request.py`` raises if one does, and
@@ -49,7 +39,6 @@ out.write_text(json.dumps({
 
 
 def test_planning_cycle_in_a_fresh_process_loads_no_streamlit_or_plotly(tmp_path):
-    # ImportError: Windows Smart App Control may block time-machine's native extension.
     pytest.importorskip("time_machine", exc_type=ImportError)
     runtime, out = tmp_path / "runtime", tmp_path / "modules.json"
     runtime.mkdir()
@@ -82,7 +71,6 @@ def _is_type_checking(node: ast.AST) -> bool:
 
 
 def _imported_names(name: str, path: Path) -> set[str]:
-    """Absolute names of all import statements of a module, also those inside functions."""
     package = name if path.name == "__init__.py" else name.rpartition(".")[0]
     names: set[str] = set()
     pending: list[ast.AST] = [ast.parse(path.read_text(encoding="utf-8-sig"))]
@@ -110,7 +98,6 @@ def _with_parents(name: str) -> list[str]:
 
 
 def _daemon_import_graph() -> dict[str, str | None]:
-    """Every project module reachable from ``main`` -> the module that imports it."""
     importer: dict[str, str | None] = {"main": None}
     queue = deque(["main"])
     while queue:
@@ -127,7 +114,6 @@ def _daemon_import_graph() -> dict[str, str | None]:
 
 def test_no_import_statement_reachable_from_main_names_streamlit_or_plotly():
     importer = _daemon_import_graph()
-    # Sanity: the walk follows imports inside functions into the cycle and the startup checks.
     assert {"live_cycle.prepare", "scripts.startup_checks", "integrations.ha_adapter"} <= set(importer)
     offenders = []
     for name in sorted(set(importer) - _NOT_FOLLOWED):

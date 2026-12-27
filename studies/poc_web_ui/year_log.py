@@ -1,4 +1,4 @@
-"""A year of production log for the memory test on the Pi (docs/dev/web-ui-pi-test.md).
+"""A year of production log for the memory test on the Pi (internal doc web-ui-pi-test).
 
   python3 studies/poc_web_ui/year_log.py earnie_env/runtime            # write
   python3 studies/poc_web_ui/year_log.py earnie_env/runtime --remove   # take it away again

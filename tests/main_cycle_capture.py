@@ -1,18 +1,9 @@
-"""Cycle capture: everything one ``main._main_cycle`` run logs, writes and records.
-
-Proof tool for refactors of the daemon cycle (design ``docs/dev/done/main-cycle-split.md`` §5):
-take a capture of the three scenarios on the clean tree (baseline), edit, take it again,
-compare — identical means the cycle logged, wrote, recorded and persisted the same.
-
-The runs are ``tests.early_start_runner`` subprocesses with ``--cycle-capture`` on a
-copy of one seed runtime (frozen clock, fixed telemetry, network blocked).
+"""Cycle capture: what one ``main._main_cycle`` run logs, writes and records (internal doc ``main-cycle-split``).
 
 Usage::
 
     python -m tests.main_cycle_capture take OUT_DIR
     python -m tests.main_cycle_capture compare BASELINE_DIR OTHER_DIR
-
-``take`` writes one normalized JSON per scenario; ``compare`` exits 1 on a difference.
 """
 from __future__ import annotations
 
@@ -40,7 +31,6 @@ from tests.early_start_equivalence import (
 )
 
 TZ = ZoneInfo("Europe/Vienna")
-# Regular quarter hour, early start (lead 90 s) and an out-of-band run 5 min into the slot.
 CAPTURE_TICK = datetime(2026, 10, 15, 15, 0, tzinfo=TZ)
 SCENARIOS: dict[str, dict[str, Any]] = {
     "regular": {"frozen_shift": 0, "tick": False, "trigger": None},
@@ -48,12 +38,10 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     "out_of_band": {"frozen_shift": 5 * 60, "tick": False, "trigger": "request_optimize"},
 }
 
-# Log lines whose text carries wall-clock durations of the run itself.
 _VOLATILE_LOG_PATTERNS = (
     re.compile(r"^cycle_timing: "),
     re.compile(r"\d+(\.\d+)?\s*(s|ms|sec)\b.*\b(elapsed|dauerte|took|Laufzeit)", re.IGNORECASE),
 )
-# Recorder / payload keys that carry durations of the run (solver timings).
 _VOLATILE_KEY_RE = re.compile(r"elapsed|duration", re.IGNORECASE)
 
 

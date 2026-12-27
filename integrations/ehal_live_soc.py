@@ -1,8 +1,4 @@
-"""Per-ESS SoC reads (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to
-the façade (``config``, adapters, backend checks, ...) stay effective.
-"""
+"""SoC and power reads per battery."""
 from __future__ import annotations
 
 import logging
@@ -12,12 +8,11 @@ from integrations.loxone_adapter import LoxoneAdapterError
 from integrations.ha_adapter import HaHttpError
 from integrations.openems_adapter import OpenemsHttpError
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 
 def read_ess_soc() -> float | None:
-    """Primary house-battery SoC (%) via entity-scoped path only."""
+    """SoC [%] of the primary house battery, else of the first one with a value; None without or on error."""
     from house_config.powerstation import primary_house_battery
 
     try:
@@ -37,7 +32,6 @@ def read_ess_soc() -> float | None:
     if primary_id and primary_id in by_id:
         return float(by_id[primary_id])
     if by_id:
-        # Single mapped SoC when primary id is unknown / empty
         return float(next(iter(by_id.values())))
     if primary_id:
         logger.error(
@@ -55,7 +49,6 @@ def read_ess_soc() -> float | None:
 
 
 def _openems_soc_address(bat: dict, ess_id: str) -> str:
-    """OpenEMS: SoC binding of the battery, else the adapter's ESS channel (primary only)."""
     from ehal.ess_fields import binding_address
 
     bindings = bat.get("ehal_bindings")
@@ -63,7 +56,6 @@ def _openems_soc_address(bat: dict, ess_id: str) -> str:
         addr = binding_address(bindings, ess_id, "sens_ess_soc")
         if addr:
             return addr
-    # Primary OpenEMS channel from adapter config (no plant telemetry key).
     from house_config.powerstation import primary_house_battery
 
     primary = primary_house_battery(live._mappable_batteries_for_soc())
@@ -74,7 +66,6 @@ def _openems_soc_address(bat: dict, ess_id: str) -> str:
 
 
 def _soc_address_for_battery(bat: dict) -> str:
-    """Resolve SoC read key: Loxone uses qualified ID; HA uses binding address."""
     from ehal.ess_fields import binding_address
     from ehal.qualified_ids import qualified_battery_id
 
@@ -86,7 +77,6 @@ def _soc_address_for_battery(bat: dict) -> str:
     if live.is_openems_backend():
         return _openems_soc_address(bat, ess_id)
     if live.is_ha_backend():
-        # Binding P5e: push-only — address is the qualified EHAL id.
         return qualified_battery_id(ess_id, "sens_ess_soc")
     bindings = bat.get("ehal_bindings")
     if not isinstance(bindings, dict):
@@ -157,7 +147,6 @@ def _read_soc_from_address(address: str) -> float | None:
 
 
 def _mappable_batteries_for_soc() -> list[dict]:
-    """House + physical PS from components; fallback to planning battery list."""
     try:
         from house_config.components_store import load_components_document
         from house_config.ess_bindings import live_battery_first
@@ -192,15 +181,7 @@ def filter_planning_batteries_with_soc(
     battery_params: list | dict,
     current_soc_by_id: dict[str, float] | None,
 ) -> list | dict:
-    """Drop multi-ESS house batteries without an own SoC from this cycle's plan.
-
-    One battery is returned unchanged: the MILP plans it with the primary SoC
-    (``read_ess_soc``) when its id has no own SoC. With several batteries each
-    needs an ``id`` to look up its own SoC, and at least one must have it.
-
-    Raises ``ValueError`` with several batteries when one has no ``id`` or none
-    has an own SoC (naming the battery ids and the SoC ids that are present).
-    """
+    """Several batteries: drop those without SoC; ``ValueError`` on a missing id or if none has one."""
     if not isinstance(battery_params, list):
         return battery_params
     batteries = [bat for bat in battery_params if isinstance(bat, dict)]
@@ -231,11 +212,7 @@ def filter_planning_batteries_with_soc(
 
 
 def read_ess_soc_by_id() -> dict[str, float]:
-    """SoC (%) per mappable battery id; omit when own SoC missing.
-
-    Each battery needs its own ``ess.{{id}}.sens_ess_soc`` (or OpenEMS primary
-    channel for the primary house battery). No plant-flat SoC alias.
-    """
+    """``{battery id: SoC [%]}`` of the mappable batteries; a battery without own SoC is left out."""
     batteries = live._mappable_batteries_for_soc()
     out: dict[str, float] = {}
     for bat in batteries:
@@ -251,15 +228,12 @@ def read_ess_soc_by_id() -> dict[str, float]:
 
 
 def read_mapped_ess_soc(battery: dict) -> float | None:
-    """SoC (%) of one battery or powerstation, ``None`` when it does not arrive."""
+    """SoC [%] of one battery or powerstation; None when it does not arrive."""
     return live._read_soc_from_address(live._soc_address_for_battery(battery))
 
 
 def read_ess_power_w(battery: dict) -> float | None:
-    """Own power (W, ``+`` = discharge) of one battery or powerstation; ``None`` = no value.
-
-    Not on OpenEMS: its packs have no channel mapping of their own.
-    """
+    """Own power [W, + = discharge]; None without id or value and on OpenEMS."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
     from ehal.qualified_ids import qualified_battery_id
 

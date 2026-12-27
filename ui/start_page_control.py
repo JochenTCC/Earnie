@@ -1,9 +1,4 @@
-"""Choose the start page (Cockpit or Monitor) from the page itself (Cockpit P1).
-
-The choice is stored as ``ui.start_page`` in config.json. It applies from the next time
-Earnie is opened: the running session keeps its start page (``navigation.keep_session_default``),
-so the page under the user's URL does not change.
-"""
+"""Choose the start page (Cockpit or Monitor) from the page itself; stored as ``ui.start_page``."""
 from __future__ import annotations
 from ui.frontend import st
 
@@ -34,7 +29,7 @@ def render_start_page_control(page: str) -> None:
     if page not in _TITLES:
         raise ValueError(f"Unknown start page {page!r}")
     error = st.session_state.get(_ERROR_KEY)
-    if error and error[0] == page:  # only on the page where the choice failed
+    if error and error[0] == page:
         st.error(error[1])
     if config.get_ui_start_page() == page:
         if st.session_state.get(_SAVED_KEY) == page:

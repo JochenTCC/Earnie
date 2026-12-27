@@ -90,7 +90,7 @@ def test_cockpit_is_single_default_for_start_page_cockpit(monkeypatch):
 
 
 def test_betrieb_url_paths_cockpit_and_monitor(monkeypatch):
-    """Cockpit P1: the Monitor moved from ``cockpit`` to ``monitor``; the Cockpit took ``cockpit``."""
+    """Cockpit uses url ``cockpit``, Monitor ``monitor``; both lead the Betrieb section."""
     _start_page(monkeypatch, "monitor")
     by_title = {s.title: s.url_path for s in build_page_specs(_FULL_MODES)}
     assert by_title["Cockpit"] == "cockpit"
@@ -100,7 +100,7 @@ def test_betrieb_url_paths_cockpit_and_monitor(monkeypatch):
 
 
 def test_start_page_ignored_without_betrieb(monkeypatch):
-    """Without the Betrieb section the start page setting has no page to point to."""
+    """Without the Betrieb section the start page setting adds no Cockpit page."""
     _start_page(monkeypatch, "cockpit")
     titles = _titles(["scenario_explorer"])
     assert "Cockpit" not in titles
@@ -180,7 +180,7 @@ def test_wrap_offline_stub_calls_render_when_online():
 
 
 def test_build_navigation_adds_hidden_alias_for_start_page(monkeypatch):
-    """``/monitor`` must open the Monitor while it is the start page (Streamlit serves it at ``/``)."""
+    """The start page gets a hidden ``/monitor`` alias that switches to it."""
     import streamlit as st
 
     from ui import navigation

@@ -1,20 +1,4 @@
-"""Heat-load hint for the heating power of a house (SUSI P7 stage 5).
-
-Design: docs/dev/susi-p7-cop.md § 6.5. The Heizrechner rule of thumb::
-
-    heat load [kW] = annual space heat × (20 °C − design outdoor temperature)
-                     / (HGT 20/12 × 24 h)  +  0.6 kW per person
-
-- **Design outdoor temperature:** the coldest daily mean of the last ``DESIGN_YEARS`` full
-  years of the Open-Meteo archive at the house.
-- **HGT 20/12** (Heizgradtage): Σ (20 °C − daily mean) over the days with a mean below 12 °C,
-  the mean of the same years.
-- **Annual space heat:** HWB × reference area of the house (``annual_space_heat_target_kwh``),
-  without hot water; the per-person term covers hot water.
-
-The value is a hint next to the configured heating power, never written into the config. An
-archive that cannot be reached fails loud here; the Hauskonfigurator shows the message.
-"""
+"""Heat-load hint [kW] for the heating power of a house."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,13 +32,12 @@ class HeatLoadHint:
 
 
 def daily_means_c(hourly_temperature_c: pd.Series) -> pd.Series:
-    """Daily mean air temperature of an hourly series (local wall clock); full days only."""
+    """Daily mean air temperature [°C] of an hourly series; full days only."""
     if hourly_temperature_c.empty:
         raise ValueError("Auslegungsklima: stündliche Temperaturreihe ist leer.")
     grouped = hourly_temperature_c.groupby(hourly_temperature_c.index.date)
     counts = grouped.count()
     means = grouped.mean()
-    # A day with a DST change has 23 or 25 hours; fewer means missing data.
     return means[counts >= 23]
 
 
@@ -84,7 +67,7 @@ def design_climate_from_years(daily_by_year: dict[int, pd.Series]) -> DesignClim
 def heat_load_kw(
     *, annual_space_heat_kwh: float, persons: int, climate: DesignClimate
 ) -> float:
-    """Heizrechner heat load [kW] (module docstring)."""
+    """Heizrechner heat load [kW] from annual space heat [kWh], persons and design climate."""
     if annual_space_heat_kwh < 0.0:
         raise ValueError(f"Jahres-Raumwärme darf nicht negativ sein ({annual_space_heat_kwh:g}).")
     if persons < 0:
@@ -97,11 +80,7 @@ def heat_load_kw(
 def archive_design_climate(
     *, latitude: float, longitude: float, timezone: str, last_year: int | None = None
 ) -> DesignClimate:
-    """Design climate of the last ``DESIGN_YEARS`` full archive years at the location.
-
-    Fetches (or reads from the archive cache) one temperature bundle per year; any failure of
-    the archive propagates.
-    """
+    """Design climate of the last full archive years at the location (Open-Meteo); archive errors propagate."""
     from data.open_meteo_solar_archive import (
         build_open_meteo_climate_bundle_for_year,
         last_full_archive_year,
@@ -118,7 +97,6 @@ def archive_design_climate(
         )
         daily[year] = daily_means_c(bundle.temperature_wall_clock())
     climate = design_climate_from_years(daily)
-    # Archive years are complete and immutable: one derivation per location and last year.
     _DESIGN_CLIMATE_MEMO[key] = climate
     return climate
 

@@ -84,18 +84,12 @@ _PASSTHROUGH_CONSUMER_KEYS = (
     "profile_csv",
     "use_profile_csv",
     "ehal_bindings",
-    # pool_filter MILP field without a form widget (house_config.profiles_consumers).
     "signal_type",
     ID_LOCKED_KEY,
     ID_PROVISIONAL_LABEL_KEY,
 )
 
 def _drop_view_charger_bindings(item: dict) -> None:
-    """The form's EV carries the charger bindings of the loaded pair view (passthrough).
-
-    They belong to the wallbox and are edited there (EHAL-Com); with a changed wallbox
-    choice they would land on the new wallbox, so the form never hands them back.
-    """
     from house_config.wallboxes import is_charger_binding_key
 
     bindings = item.get("ehal_bindings")
@@ -113,8 +107,6 @@ def _merge_passthrough_consumer_fields(original: dict, edited: dict) -> dict:
     for key in _PASSTHROUGH_CONSUMER_KEYS:
         if key not in original or key in merged:
             continue
-        # „Haus Wärme“ renders its min-on time for electric heat sources only; a fuel
-        # source has none (heating-system catalog), so the old value must not come back.
         if key == "min_on_quarterhours" and edited.get("type") == "thermal_annual":
             continue
         value = original[key]
@@ -124,7 +116,6 @@ def _merge_passthrough_consumer_fields(original: dict, edited: dict) -> dict:
 
 
 def _merge_passthrough_charging_schedule(original: dict, merged: dict) -> None:
-    """Carry the stored ``loxone`` / ``milp`` schedule blocks the form does not render."""
     orig_sched = original.get("charging_schedule")
     if not isinstance(orig_sched, dict):
         return
@@ -145,7 +136,6 @@ def _merge_passthrough_charging_schedule(original: dict, merged: dict) -> None:
 def _rewrite_renamed_consumer_bindings(
     item: dict, *, stable_id: str, consumer_id: str
 ) -> None:
-    """Move the EHAL and heating-rod bindings of a renamed consumer to its new id."""
     bindings = item.get("ehal_bindings")
     item["ehal_bindings"] = rewrite_consumer_bindings_slug(
         bindings if isinstance(bindings, dict) else {},
@@ -172,8 +162,6 @@ def _apply_id_lock_state(
     provisional: str,
     renamed: bool,
 ) -> None:
-    # Avoid dirty-writing id_locked onto legacy rows (missing flag ⇒ locked)
-    # so Hausprofil auto_persist does not rewrite every open.
     if not id_locked:
         item[ID_LOCKED_KEY] = False
         if provisional:
@@ -189,14 +177,12 @@ def _apply_id_lock_state(
 
 
 def _chosen_pool_filter(item: dict) -> bool:
-    """„Pool-Filter“ chosen in the generic form (``earnie_role`` is a form value here)."""
     return item.get("type") == "generic" and item.get("earnie_role") == POOL_FILTER_ID
 
 
 def _resolve_consumer_item(
     raw_item: dict, original: dict, taken: set[str]
 ) -> tuple[dict, str]:
-    """One edited consumer row with its resolved id; returns ``(item, consumer_id)``."""
     item = dict(raw_item)
     label = str(item.get("label", "")).strip()
     stable_id = str(original.get("id", "")).strip()
@@ -239,8 +225,6 @@ def _resolve_consumer_item(
 
 
 def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dict]:
-    # The id decides that Earnie plans the device as pool filter. Only the choice in the
-    # form gives it, never a name like „Pool-Filter“.
     taken: set[str] = {POOL_FILTER_ID}
     resolved: list[dict] = []
     for index, raw_item in enumerate(edited):
@@ -253,7 +237,6 @@ def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dic
     return resolved
 
 def _vat_payload(existing: dict) -> dict:
-    """D3a ``vat_deductible``: not edited in the form yet, the stored value passes through."""
     from house_config.profile_schema_defaults import profile_default
     from house_config.profiles_store import VAT_DEDUCTIBLE_KEY
 
@@ -261,7 +244,6 @@ def _vat_payload(existing: dict) -> dict:
     return {VAT_DEDUCTIBLE_KEY: bool(value)}
 
 def _balance_signs_payload(hist: dict) -> dict:
-    """Bilanz sign flags (2c-1), only when the form has them (Bilanz source)."""
     from ui.house_config_historical_modes import BALANCE_SIGN_INVERTS_KEY
 
     signs = hist.get(BALANCE_SIGN_INVERTS_KEY)
@@ -321,8 +303,6 @@ def _perform_house_profile_save(
             **house_heating_payload(heating),
             **_vat_payload(existing),
         }
-        # Checks first (label, baseload, heating catalog): a rejected save must not
-        # have written the profile's own grid-fee area already.
         check_house_profile(profile)
         profile["netznutzung"] = persist_own_grid_fee(
             location["netznutzung"],
@@ -335,7 +315,6 @@ def _perform_house_profile_save(
         st.error(str(exc))
         return None
     if links_warning:
-        # A rerun below drops a direct st.warning: queue it for the next run then.
         if is_new or not from_auto:
             flash("warning", links_warning)
         else:
@@ -357,11 +336,6 @@ def _perform_house_profile_save(
     return profile_id
 
 def _new_profile_unchanged(session_scope: str, payload: dict) -> bool:
-    """True while a "— neu —" draft still equals its first-rendered defaults.
-
-    "— neu —" shows editable defaults; do not create a profile until the user
-    changed something relative to them.
-    """
     baseline = st.session_state.setdefault(
         _NEW_PROFILE_BASELINE_PREFIX + session_scope, payload_fingerprint(payload)
     )
@@ -369,14 +343,11 @@ def _new_profile_unchanged(session_scope: str, payload: dict) -> bool:
 
 
 def _grid_fee_choice_missing(location: dict) -> bool:
-    """True while the grid fee area (or the own work price) is not chosen yet."""
     netznutzung = location.get("netznutzung") or {}
     if not netznutzung.get("area_id"):
-        # Data model 5: no implicit "no grid fee" — the form shows a warning until chosen.
         return True
     from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY
 
-    # Own work price missing: the form shows an error until the user enters one.
     return netznutzung.get("area_id") == OWN_AREA and netznutzung.get(OWN_BASE_KEY) is None
 
 
@@ -395,7 +366,6 @@ def _render_house_profile_save(
     heating: dict,
     held: bool = False,
 ) -> None:
-    """Auto-save of the house profile; ``held`` while a heating-system change awaits a choice."""
     from ui.auto_persist import (
         auto_persist,
         persisted_state_known,
@@ -453,8 +423,6 @@ def _render_house_profile_save(
             seed_persisted(state_key, payload)
             return
         success_caption = "Gespeichert – Datei auf das aktuelle Format gebracht"
-    # The Profil dropdown lists labels from disk: rerun only when the label changed
-    # (every other auto-save already rendered the new values in this run).
     label_changed = _label_changed(label, existing)
     wrote = auto_persist(
         state_key=state_key,
@@ -479,7 +447,6 @@ def _house_profile_payload(
     heating: dict,
     existing: dict,
 ) -> dict:
-    """The house profile as the auto-save writes it."""
     return {
         "id": profile_id,
         "label": label.strip() or profile_id,
@@ -506,13 +473,6 @@ def _house_profile_payload(
 
 
 def _first_render_write_pending(payload: dict, profile_id: str) -> bool:
-    """Whether the file on disk differs from the normalised form of ``payload``.
-
-    First render of this profile in the session: opening the page must not
-    rewrite the file. Only a file that does not yet hold the normalised form
-    is written, and that write is named. A dry run that fails leaves the
-    error to the save below (same message, same place).
-    """
     from house_config.own_grid_fee import stored_own_grid_fee
     from ui.house_config_io import house_profile_write_pending
 

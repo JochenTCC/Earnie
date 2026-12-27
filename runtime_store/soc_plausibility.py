@@ -1,11 +1,11 @@
-"""SOC reading plausibility vs battery power integration."""
+"""SoC reading plausibility against battery power integration."""
 from __future__ import annotations
 
 import config
 from optimizer import battery as bat
 from optimizer.slot_duration import DEFAULT_DT_H
 
-_SOC_INTEGRATION_TOLERANCE = 1.5  # percent above physics envelope
+_SOC_INTEGRATION_TOLERANCE = 1.5  # [percentage points of SoC]
 
 
 def max_soc_delta_per_slot(
@@ -13,7 +13,7 @@ def max_soc_delta_per_slot(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> float:
-    """Maximum plausible SoC swing in one slot at full battery power."""
+    """Largest plausible SoC change per slot [percentage points]; 100 without capacity or max power."""
     params = battery_params or config.get_battery_params()
     capacity = float(params.get("battery_capacity_kwh", 0.0))
     max_power = float(params.get("max_power_kw", 0.0))
@@ -71,7 +71,7 @@ def battery_kw_from_soc_delta(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> float:
-    """Chart-signed battery power (kW, +charge) implied by a SoC step over ``dt_h``."""
+    """Battery power [kW], + = charging, implied by a SoC step over ``dt_h`` [h]."""
     params = battery_params or config.get_battery_params()
     capacity = float(params.get("battery_capacity_kwh", 0.0))
     max_power = float(params.get("max_power_kw", 0.0))
@@ -127,15 +127,7 @@ def closed_interval_confirms_reported(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> bool:
-    """
-    True when the power-interval sampler agrees with ``reported_soc`` against a
-    stale sanitized history chain (host swap / marker reconnect).
-
-    Trust when the closed interval end matches the live reading and that reading
-    is beyond the physics envelope from ``prev_soc``, and either:
-    - the interval itself jumped beyond the envelope, or
-    - the whole interval already sits near the reported level (settled).
-    """
+    """True when the sampler interval backs ``reported_soc`` against an implausible jump from ``prev_soc``."""
     if prev_soc is None or not isinstance(closed_interval, dict):
         return False
     end = closed_interval.get("soc_end_percent")
@@ -162,7 +154,7 @@ def count_consecutive_reported_soc(
     *,
     limit: int = 8,
 ) -> int:
-    """Trailing count of history rows whose ``reported_soc_percent`` matches."""
+    """1 plus the number of trailing history rows with the same ``reported_soc_percent`` (max ``limit`` rows)."""
     target = round(float(reported_soc), 1)
     count = 1
     for row in reversed(history_raw_rows[-limit:]):
@@ -186,13 +178,7 @@ def sanitize_soc_reading(
     dt_h: float = DEFAULT_DT_H,
     consecutive_same_reported: int = 1,
 ) -> tuple[float, bool]:
-    """
-    Return (soc, corrected?) — replace implausible jumps with battery integration.
-
-    Uses Ist/plan battery power between slots; full-power envelope as backstop.
-    When the ESS latches to a repeated new level or the reading contradicts the
-    integrated direction, trust the reported value (stale chain after bad spikes).
-    """
+    """``(soc [%], flag)``; flag True for a jump the battery power does not explain."""
     if prev_soc is None:
         return round(float(reported_soc), 1), False
     prev = float(prev_soc)

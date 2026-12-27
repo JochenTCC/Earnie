@@ -1,4 +1,4 @@
-"""UI help texts describe quarter-hour planning, not hourly zones (doc review 2.8)."""
+"""UI help texts describe quarter-hour planning, not hourly zones."""
 from __future__ import annotations
 
 import pytest

@@ -1,9 +1,4 @@
-"""Published setpoints are released in Silent mode and when no cycle completes any more.
-
-Loxone and Home Assistant poll ``status.json`` and keep the last value. Before, a forced charge
-stayed in place after the switch to Silent mode, also over a daemon restart, and for as long as
-the daemon lived without completing a cycle (e.g. no battery SoC).
-"""
+"""Published setpoints are released in Silent mode and when no cycle completes any more."""
 from __future__ import annotations
 
 import json
@@ -209,7 +204,7 @@ def test_an_idle_powerstation_stops_charging(plant, release, monkeypatch) -> Non
     assert load_published()["ess.house.set_ess_charge_power_limit"] == 4000.0
 
 
-# --- Home Assistant in Silent mode: status.json ends with the heartbeat --------------------------------
+# --- Home Assistant in Silent mode: status.json ends with the heartbeat
 
 
 @pytest.fixture
@@ -252,7 +247,7 @@ def test_ha_that_was_offline_still_gets_the_release(plant, shared_release, monke
     assert [_setpoints() for _ in range(5)] == [RELEASED] * 4 + [{}]
 
 
-# --- Loxone in Silent mode: only what was really sent ----------------------------------------------------
+# --- Loxone in Silent mode: only what was really sent
 
 
 def _loxone_payload() -> dict[str, float]:
@@ -279,7 +274,7 @@ def test_loxone_in_silent_keeps_the_released_setpoints(plant, release) -> None:
     assert _loxone_payload() == {"heartbeat_earnie": 1, **RELEASED}
 
 
-# --- wiring --------------------------------------------------------------------------------------------
+# --- wiring
 
 
 def test_silent_counts_as_soon_as_it_is_saved(tmp_path, monkeypatch) -> None:
@@ -307,7 +302,7 @@ def test_the_cycle_reports_its_setpoint_writes(plant, monkeypatch) -> None:
     assert RELEASE._released is False
 
 
-# --- setup gates ---------------------------------------------------------------------------------------
+# --- setup gates
 
 
 @pytest.fixture

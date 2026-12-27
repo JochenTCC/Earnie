@@ -1,14 +1,4 @@
-"""Weekly charging plan of an EV in the house profile (Cockpit P4).
-
-The plan is the house profile's ``charging_schedule.weekday`` / ``weekend`` blocks
-(``ready_by_hour``, ``daily_rest_soc``, ``car_available_from_hour``). The Cockpit switches a
-day type on / off and changes its ready-by hour here: read the raw file, change one day type
-of one EV, save through ``save_house_profiles_document`` — the same normalization and
-validation as the house configurator, and Shadow Mode refuses the write there.
-
-A day type without a block has no daily charging target. At least one day type keeps a
-plan, as in the house configurator.
-"""
+"""Weekly charging plan of an EV in the house profile."""
 from __future__ import annotations
 
 import copy
@@ -16,7 +6,6 @@ import copy
 DAY_KEYS = ("weekday", "weekend")
 DAY_LABELS = {"weekday": "Werktage (Mo–Fr)", "weekend": "Wochenende (Sa–So)"}
 
-# Day plan of a new EV, and of a day type switched on (house configurator and Cockpit).
 DEFAULT_DAY_PLANS: dict[str, dict] = {
     "weekday": {"car_available_from_hour": 18, "ready_by_hour": 7, "daily_rest_soc": 40.0},
     "weekend": {"car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 30.0},
@@ -24,7 +13,7 @@ DEFAULT_DAY_PLANS: dict[str, dict] = {
 
 
 def validate_ready_hour(ready_by_hour: int) -> int:
-    """Range of the house configurator widget: whole hour 0–23."""
+    """The hour (whole, 0–23); anything else raises."""
     hour = int(ready_by_hour)
     if hour != ready_by_hour or not 0 <= hour <= 23:
         raise ValueError(f"Fertig um: ganze Stunde 0–23 erwartet (erhalten: {ready_by_hour}).")
@@ -73,15 +62,7 @@ def with_day_plan(
     enabled: bool = True,
     restore: dict | None = None,
 ) -> dict:
-    """Copy of ``raw`` with one day type of one EV changed.
-
-    ``enabled=False`` removes the block (no charging on that day type); refused when the
-    other day type has no plan either. Switching a day type on starts from ``restore`` (its
-    plan before it was switched off), else from ``DEFAULT_DAY_PLANS``; a given
-    hour replaces the stored one, ``car_available_from_hour`` and ``daily_rest_soc`` (expected
-    charge on arrival) stay as stored. A block without ``daily_rest_soc`` keeps none (no
-    daily charging on that day type).
-    """
+    """Copy of ``raw`` with one day type of one EV changed; removing the last plan raises."""
     _check_day(day_key)
     doc = copy.deepcopy(raw)
     ev = _ev(_profile(doc, profile_id), ev_id)

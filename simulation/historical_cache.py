@@ -7,21 +7,11 @@ import pandas as pd
 from data import profile_manager
 from optimizer.slot_duration import DEFAULT_DT_H
 
-# Mirrored days before and after the simulation period (see `_maybe_season_mirror`).
-# The widest window any run or reference reads is the sunrise step's MILP window
-# (`resolve_ready_by_sunrise_step`): the first anchor (dated the period start) starts at
-# SA₀ = sunrise two days earlier; the last anchor (dated the day after the period) ends at
-# that day's sunrise plus the look-ahead, which two days after the period still covers.
+# mirrored [days] before and after the simulation period
 _MIRROR_MARGIN_DAYS = 2
 
 
 def _floor_dedup_to_hour(series_or_frame):
-    """Floor a DatetimeIndex series/frame to the parent clock-hour, keep last per hour.
-
-    This is the expensive part of `_hour_hold_reindex` (full-index Python-level
-    map). Callers that reindex the same source repeatedly (HistoricalDataCache)
-    should run this once and reuse the result via `_hold_from_hourly`.
-    """
     from optimizer.slot_duration import floor_to_hour_slot
 
     hourly = series_or_frame.copy()
@@ -36,7 +26,6 @@ def _floor_dedup_to_hour(series_or_frame):
 def _missing_hours_error(
     missing_hours: list[datetime], hourly_index: pd.DatetimeIndex
 ) -> profile_manager.MissingConsumptionDataError:
-    """Error naming each day and its clock hours that a window needs but cons_data lacks."""
     by_day: dict = {}
     for hour in sorted(set(missing_hours)):
         by_day.setdefault(hour.date(), []).append(hour.hour)
@@ -57,13 +46,6 @@ def _missing_hours_error(
 
 
 def _hold_from_hourly(hourly, slot_datetimes: list[datetime]):
-    """Reindex an already hour-floored series/frame onto QH slots (holds parent-hour value).
-
-    Every clock hour the slots need must have a cons_data row: a missing hour raises
-    :class:`data.profile_manager.MissingConsumptionDataError` (a logged day is not simulated
-    with invented zeros). Only the clock hour skipped on the spring DST day has no row by
-    nature; its slots are 0 kW, so the window holds the energy of the real 23 hours.
-    """
     from optimizer.slot_duration import floor_to_hour_slot
 
     idx = pd.DatetimeIndex(slot_datetimes)
@@ -87,7 +69,6 @@ def _hold_from_hourly(hourly, slot_datetimes: list[datetime]):
 
 
 def _hour_hold_reindex(series_or_frame, slot_datetimes: list[datetime]):
-    """Reindex hourly fuel onto QH slots by holding the parent clock-hour value."""
     return _hold_from_hourly(_floor_dedup_to_hour(series_or_frame), slot_datetimes)
 
 
@@ -104,9 +85,6 @@ class HistoricalDataCache:
         self._season_mirror_window = season_mirror_window
         self._consumption_df: pd.DataFrame | None = None
         self._pv_series: pd.Series | None = None
-        # Hour-floored, deduped copies for `get_window_consumption`/`get_pv_for_slots`.
-        # Built once in `load()` since flooring the full history is the expensive part
-        # of `_hour_hold_reindex` and callers may query many windows over the same data.
         self._consumption_df_hourly: pd.DataFrame | None = None
         self._pv_series_hourly: pd.Series | None = None
         self._baseload_profile_stats: pd.DataFrame | None = None
@@ -123,8 +101,6 @@ class HistoricalDataCache:
         window = self._season_mirror_window
         if window is None:
             window = wall_clock_simulation_window()
-        # Windows reach past the period: the first sunrise MILP window starts at SA₀ two
-        # days before it (see `_MIRROR_MARGIN_DAYS`).
         margin = pd.Timedelta(days=_MIRROR_MARGIN_DAYS)
         return season_mirror_cons_dataframe(
             cons_df,
@@ -163,7 +139,7 @@ class HistoricalDataCache:
         *,
         flex_consumer_ids: list[str] | None = None,
     ) -> tuple[list[float], dict[str, float], list[float], list[float]]:
-        """Grundlast (CSV), Flex-Summen, Gesamtlast und stündliche Flex-Summe (kW pro Stunde)."""
+        """(Grundlast [kW], Flex-Summen je Verbraucher [kWh], Gesamtlast [kW], Flex-Summe [kW]) je Slot."""
         from data.cons_data_house_profile import (
             consumer_labels_for_ids,
             expected_cons_data_consumer_ids,
@@ -171,8 +147,6 @@ class HistoricalDataCache:
 
         self.load()
         if self._consumption_df_hourly is None:
-            # Tests/callers sometimes assign `_consumption_df` directly, bypassing
-            # `load()`'s early-return guard above.
             self._consumption_df_hourly = _floor_dedup_to_hour(self._consumption_df)
         df_window = _hold_from_hourly(self._consumption_df_hourly, slot_datetimes)
 
@@ -202,7 +176,7 @@ class HistoricalDataCache:
         slot_datetimes: list[datetime],
         consumer_ids: list[str],
     ) -> dict[str, list[float]]:
-        """kW per slot of each consumer that has a cons_data column; others are left out."""
+        """Power [kW] per slot of each consumer with a cons_data column; others are left out."""
         from data.cons_data_house_profile import consumer_labels_for_ids
 
         self.load()
@@ -216,11 +190,7 @@ class HistoricalDataCache:
         return series
 
     def get_baseload_profile_deviation_kw(self, slot_datetimes: list[datetime]) -> list[float]:
-        """Profile minus logged baseload per slot; the profile has live's month / weekday / hour key.
-
-        A slot's own day is left out of its mean: with one year of data it would be a quarter
-        of the value. A key that only that day has raises.
-        """
+        """Profile minus logged baseload [kW] per slot; a slot without comparable other day raises."""
         self.load()
         if self._baseload_profile_stats is None:
             base = self._consumption_df_hourly["BaseLoad"].astype(float)

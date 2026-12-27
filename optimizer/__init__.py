@@ -1,11 +1,5 @@
 # optimizer.py – Facade: Verbraucher-State und Re-Exports für Abwärtskompatibilität
-"""
-Öffentliche Einstiegsschnittstelle für main.py, app.py und Tests.
-
-Implementierung liegt in optimizer.battery, optimizer.milp, optimizer.simulation,
-optimizer.targets und optimizer.charging_context. Neue Aufrufer sollen diese Facade nutzen,
-nicht die Submodule direkt.
-"""
+"""Öffentliche Einstiegsschnittstelle für main.py, app.py und Tests (internal doc ``optimizer``)."""
 from datetime import datetime, timezone
 import json
 import logging
@@ -140,7 +134,6 @@ __all__ = [
 
 
 def _overlay_consumer_columns(row: dict, consumer: dict, main_state: dict) -> None:
-    """Setzt die Verbraucher-Spalten von Stunde 0 aus dem Produktiv-Durchlauf."""
     col = _consumer_column_name(consumer)
     if col in row:
         cid = consumer["id"]
@@ -235,7 +228,6 @@ def _remaining_daily_targets(
     consumer_daily_targets_kwh: dict | None,
     contexts: dict[str, dict] | None,
 ) -> dict:
-    """Tagesziele für die Restenergie: Horizont-Ziele mit Matrix, sonst Tagesziele."""
     from data import consumer_targets
 
     if optimization_matrix is None:
@@ -258,7 +250,6 @@ def _charging_session_remaining(
     live_flex_kw: dict[str, float] | None,
     trigger_snapshot: dict | None,
 ) -> float:
-    """Restenergie einer Ladesession; trägt Plausibilitäts-Hinweise in ``plausibility`` ein."""
     cid = consumer["id"]
     booked = session_delivered_kwh(sessions, cid)
     live_kw = flex_kw_lookup(live_flex_kw, consumer)
@@ -339,12 +330,7 @@ def get_generic_flex_continue_on(
     charging_contexts: dict[str, dict] | None = None,
     consumers: list | None = None,
 ) -> dict[str, bool]:
-    """Consumers that run on at the plan start (Live path).
-
-    Generic flex: an open min_on block. House heat pump: running at the cycle start
-    (``heat_pump_run_store``, HeatControl § 8.7), so the plan continues its run instead of
-    counting a new start.
-    """
+    """Consumers that run on at the plan start (Live path)."""
     from runtime_store import heat_pump_run_store
 
     from .generic_flex_run import continue_on_from_state
@@ -448,10 +434,6 @@ def _book_house_states(
     consumer_powers: dict[str, float],
     live_flex_kw: dict[str, float] | None,
 ) -> None:
-    """House temperature after this slot, where the next cycle's heat plan starts.
-
-    Always the whole slot: a second run in the same slot starts from the slot's first state again.
-    """
     from .thermal_flex_base import is_thermal_flex_consumer
     from .thermal_live_carry import STATE_KEY, next_house_states
 
@@ -482,11 +464,6 @@ def hours_to_book() -> float:
 
 
 def _hours_to_book(last_booking_at: str | None, now: datetime, interval_h: float) -> float:
-    """Hours since the last booking, one interval at most.
-
-    A second run in the same quarter hour (event, "optimise now") books only the time since the
-    first one. Without a previous booking the whole interval counts.
-    """
     if not last_booking_at:
         return interval_h
     elapsed_h = (now - datetime.fromisoformat(last_booking_at)).total_seconds() / 3600.0
@@ -531,4 +508,3 @@ def register_consumer_delivery(
     _book_house_states(state, active, consumer_powers, live_flex_kw)
     _save_consumer_state(state)
     return compliance
-

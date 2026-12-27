@@ -1,6 +1,6 @@
-"""One-off: split conversion efficiency on inverters (2.7.l follow-up).
+"""Legacy entry (inverter efficiency split): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 """
 from __future__ import annotations
 

@@ -1,8 +1,4 @@
-"""Logik- und Zustandstests Optimierer-Dienst (D1-D8), ``ui/pages/page_daemon.py``.
-
-Die Lebenszyklus-Funktionen sind durch die Fixture ``fake_daemon`` ersetzt, es startet
-nie ein echter ``main.py``-Prozess. Zustände und Texte stehen in ``states.py``.
-"""
+"""Logik- und Zustandstests Optimierer-Dienst, ``ui/pages/page_daemon.py``; kein echter ``main.py``."""
 from __future__ import annotations
 
 import json
@@ -35,7 +31,6 @@ def _markdown(at: AppTest) -> str:
 
 
 def _log_blocks(at: AppTest) -> list:
-    # Die Seite zeigt weitere Code-Blöcke (z. B. die Nutzungsstatistik als json).
     return [c for c in at.code if c.language == "log"]
 
 
@@ -43,7 +38,7 @@ def _log_text(at: AppTest) -> str:
     return "\n".join(c.value for c in _log_blocks(at))
 
 
-# --- D1: Zustand -> erlaubte Aktionen und Anzeige ---------------------------------------
+# --- Zustand -> erlaubte Aktionen und Anzeige
 
 
 @pytest.mark.parametrize("state,label,pid,start_ok,stop_ok,restart_ok", DAEMON_STATES)
@@ -64,7 +59,7 @@ def test_d1_buttons_and_status_follow_state(
     assert fake_daemon.calls == []
 
 
-# --- D2: Aktion -> Funktion genau einmal, Folgezustand ----------------------------------
+# --- Aktion -> Funktion genau einmal, Folgezustand
 
 
 @pytest.mark.parametrize("key,before,function,after,label_after", DAEMON_ACTIONS)
@@ -93,7 +88,7 @@ def test_d2_action_confirmation_is_visible(
     assert DAEMON_SUCCESS_TEXT[function] in messages(at)["success"]
 
 
-# --- D3: DaemonError wird zur Meldung ---------------------------------------------------
+# --- DaemonError wird zur Meldung
 
 
 @pytest.mark.parametrize("key,before,function,after,label_after", DAEMON_ACTIONS)
@@ -109,10 +104,10 @@ def test_d3_daemon_error_is_shown_as_error_not_as_exception(
     assert_clean(at)
     assert messages(at)["error"] == ["Lock main.lock belegt (PID 1234)"]
     assert fake_daemon.calls == [function]
-    assert fake_daemon.state == before  # fehlgeschlagene Aktion ändert den Zustand nicht
+    assert fake_daemon.state == before
 
 
-# --- D4: Silent-Schalter (Datei, Laufzeitzustand) ---------------------------------------
+# --- Silent-Schalter (Datei, Laufzeitzustand)
 
 
 @pytest.mark.parametrize("target", [True, False])
@@ -121,7 +116,7 @@ def test_d4_silent_toggle_writes_file_and_switches_runtime_state(
 ) -> None:
     at = _run()
     toggle = at.toggle(key="daemon_silent_mode")
-    if toggle.value is target:  # erst auf das Gegenteil, damit der Zielwert eine Änderung ist
+    if toggle.value is target:
         toggle.set_value(not target).run(timeout=_TIMEOUT_S)
         toggle = at.toggle(key="daemon_silent_mode")
 
@@ -151,7 +146,7 @@ def test_d4_stale_tab_does_not_switch_silent_back(fake_daemon, local_settings: P
     assert at.toggle(key="daemon_silent_mode").value is (not current)
 
 
-# --- D5: Shadow-Modus -------------------------------------------------------------------
+# --- Shadow-Modus
 
 
 def test_d5_shadow_mode_locks_toggle_shows_hint_and_writes_nothing(
@@ -161,13 +156,13 @@ def test_d5_shadow_mode_locks_toggle_shows_hint_and_writes_nothing(
 
     toggle = at.toggle(key="daemon_silent_mode")
     assert toggle.disabled
-    assert toggle.value is True  # Shadow ist immer silent
+    assert toggle.value is True
     assert any("Shadow-Modus" in c for c in messages(at)["caption"])
     assert config.is_silent_mode() is True
     assert not shadow_mode.exists()
 
 
-# --- D6: Log-Level-Filter ---------------------------------------------------------------
+# --- Log-Level-Filter
 
 
 def test_d6_default_filter_hides_debug_and_reports_counts(fake_daemon, log_file) -> None:
@@ -191,7 +186,6 @@ def test_d6_deselecting_levels_keeps_lines_without_level(fake_daemon, log_file) 
     shown = _log_text(at)
     assert "fehler eins" in shown and "kritisch eins" in shown
     assert "info eins" not in shown and "warnung eins" not in shown
-    # Die Traceback-Zeilen tragen kein [LEVEL] und bleiben sichtbar.
     assert "Traceback (most recent call last):" in shown
     assert '  File "x.py", line 1, in <module>' in shown
     assert "Anzeige: 4 von 8 Zeilen (Level-Filter)." in messages(at)["caption"]
@@ -209,7 +203,7 @@ def test_d6_all_levels_selected_shows_no_filter_hint(fake_daemon, log_file) -> N
     assert "debug eins" in _log_text(at)
 
 
-# --- D7: Logdatei fehlt / leer / sehr groß ----------------------------------------------
+# --- Logdatei fehlt / leer / sehr groß
 
 
 def test_d7_missing_log_file_shows_info(fake_daemon, log_file) -> None:
@@ -233,8 +227,6 @@ def test_d7_empty_log_file_shows_caption(fake_daemon, log_file) -> None:
 def test_d7_large_log_file_shows_only_last_lines_without_partial_first_line(
     fake_daemon, log_file
 ) -> None:
-    # 400 Zeilen à ca. 2 KB: die letzten 256 KB enthalten weniger als 200 Zeilen und beginnen
-    # mitten in einer Zeile. Die halbe erste Zeile darf nicht angezeigt werden.
     padding = "x" * 2000
     lines = [f"2026-10-22 10:00:00 [INFO] zeile {number:04d} {padding}" for number in range(400)]
     log_file("\n".join(lines) + "\n")
@@ -258,7 +250,7 @@ def test_d7_log_tail_is_limited_to_200_lines(fake_daemon, log_file) -> None:
     assert shown_lines[0].endswith("kurz 0300") and shown_lines[-1].endswith("kurz 0499")
 
 
-# --- D8: EHAL-Schreibfehler -------------------------------------------------------------
+# --- EHAL-Schreibfehler
 
 
 def _write_ehal_error(message: str, fields: list[str]) -> None:

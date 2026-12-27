@@ -1,4 +1,4 @@
-"""Topology P2: generator-side coverage and derived house-load balance."""
+"""Generator-side coverage and derived house-load balance."""
 from __future__ import annotations
 
 import logging
@@ -11,7 +11,6 @@ from ehal.required_signals import grid_tied_house_batteries  # noqa: F401  (re-e
 DEFAULT_BALANCE_TOLERANCE_PCT = 5.0
 DEFAULT_BALANCE_TOLERANCE_W = 100.0
 
-# A battery outside the Live scenario that reports more than this is running, not idle.
 LEFT_OUT_BATTERY_MIN_W = 50.0
 
 ReadEssPowerW = Callable[[str], float | None]
@@ -26,15 +25,7 @@ def plant_batteries(
     *,
     to_w: Callable[[float], float | None],
 ) -> list[dict]:
-    """``batteries`` of the Live scenario: only these are the running plant.
-
-    ``components.json`` may hold more, e.g. one to compare with in the Scenario Explorer.
-    Without a resolved Live scenario all of them count. Raises ``ValueError`` when the
-    scenario names a battery that ``batteries`` does not have.
-
-    A left-out battery that reports power is logged once: its power would count as house
-    load. ``to_w`` converts a value of the push inbox to W.
-    """
+    """Batteries of the Live scenario (all without one); an unknown id in the scenario raises."""
     from house_config.ess_bindings import live_battery_ids
 
     live_ids = live_battery_ids()
@@ -74,7 +65,7 @@ def _warn_when_running(battery_id: str, to_w: Callable[[float], float | None]) -
 def balance_tolerances_from_plant(
     plant: Mapping[str, Any] | None,
 ) -> tuple[float, float]:
-    """Return (pct, w) from plant or Topology P2 defaults."""
+    """(tolerance [%], tolerance [W]) from plant or defaults; invalid or negative raises."""
     raw = plant if isinstance(plant, Mapping) else {}
     pct = raw.get("balance_tolerance_pct")
     watts = raw.get("balance_tolerance_w")
@@ -111,11 +102,7 @@ def sum_grid_tied_house_ess_power_w(
     inverters: list[dict],
     read_power_w: ReadEssPowerW,
 ) -> float:
-    """Plant ``sens_ess_power`` = Σ grid-tied house ``ess.{id}.sens_ess_power``.
-
-    Zero eligible batteries → ``0.0``. Missing binding/value for any eligible
-    battery fails loud (same pattern as plant PV derive).
-    """
+    """Summed power [W] of the grid-tied house batteries; 0.0 without any, a missing value raises."""
     eligible = grid_tied_house_batteries(batteries, inverters)
     if not eligible:
         return 0.0
@@ -148,19 +135,12 @@ def derive_sens_power_consumers_w(
     tolerance_pct: float = DEFAULT_BALANCE_TOLERANCE_PCT,
     tolerance_w: float = DEFAULT_BALANCE_TOLERANCE_W,
 ) -> float:
-    """House load W: mapped value if present, else PV + grid + ESS with tolerance.
-
-    ``plant_pv_w`` is plant AC PV from ``derive_plant_pv_ac_w`` (not a telemetry
-    field). EHAL signs: grid ``+`` = import, ESS ``+`` = discharge.
-    Raw balance below ``-max(w, pct/100 · P_PV)`` is a telemetry error, not ``0``.
-    """
+    """House load [W, ≥ 0]: mapped value, else from the balance; a clearly negative one raises."""
     mapped = telemetry.get("sens_power_consumers")
     if mapped is not None:
         return max(0.0, float(mapped))
     pv = max(0.0, float(plant_pv_w))
     grid = float(telemetry["sens_grid_power_active"])
-    # Battery-less plants may omit ESS (→ 0). Plants with grid-tied house
-    # batteries must set sens_ess_power via sum_grid_tied_house_ess_power_w.
     ess = float(telemetry.get("sens_ess_power") or 0.0)
     raw = pv + grid + ess
     floor = -max(float(tolerance_w), float(tolerance_pct) / 100.0 * pv)

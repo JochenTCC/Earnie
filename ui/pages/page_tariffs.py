@@ -1,15 +1,9 @@
-"""Tarife: Benutzertarife mit dem eingebetteten Earnie-TarEd-Editor (epic Earnie-TarEd P7).
-
-The editor writes ``user_tariffs.json`` next to ``tariffs.json``; the house context (land,
-region, time zone, grid area) comes from a house profile and is shown read-only. Deleting a
-user tariff that a scenario uses asks first and names the scenarios; after every write the
-tariff plausibility check runs once (P7 D7). Sharing with the Earnie-TarEd tariff database needs
-Earnie's own consent (``runtime_store.tariff_share_consent``); without it the editor gets no
-exchange client and no contribution transport.
-"""
+"""Tarife: Benutzertarife mit dem eingebetteten Earnie-TarEd-Editor."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
@@ -29,10 +23,8 @@ _HELP = (
 
 KEY_PREFIX = "earnie.tariffs."
 _PROFILE_SELECT_KEY = "tariffs_page_profile"
-# Set by other pages (Szenarienkonfigurator, P7 S3) before ``st.switch_page``:
-# {"profile_id": str, "open": (direction, tariff_id) | None}.
+# {"profile_id": str | None, "open": (direction, tariff_id) | None, "fresh": bool}
 REQUEST_KEY = "tariffs_page_request"
-# Set by the editor's on_change; the next render runs the plausibility check once.
 _CHECK_KEY = "tariffs_page_check_pending"
 _SIDE_LABELS = {"import": "Bezugstarif", "export": "Einspeisetarif"}
 SHARE_CONSENT_KEY = "tariffs_page_share_consent"
@@ -62,7 +54,6 @@ def request_tariff_page(profile_id: str, open_tariff: tuple[str, str] | None = N
 
 
 def _reset_opened_tariff() -> None:
-    """Forget which tariff the editor opened last, so a new request for it opens it again."""
     from tared.ui import state as tared_state
 
     with tared_state.scope(KEY_PREFIX):
@@ -97,7 +88,6 @@ def _select_profile(profiles: dict[str, dict], request: dict | None) -> str:
 
 
 def _delete_guard(direction: str, tariff_id: str) -> str | None:
-    """Warning for the editor's delete confirmation: the scenarios that use the tariff."""
     from house_config.tariff_plausibility import scenarios_using_tariff
     from runtime_store.persist_paths import resolve_backtesting_scenarios_json_path
 
@@ -114,12 +104,17 @@ def _delete_guard(direction: str, tariff_id: str) -> str | None:
     )
 
 
+def _save_guard(direction: str, raw: Mapping[str, Any]) -> str | None:
+    from house_config.tariffs_store import user_tariff_refusal
+
+    return user_tariff_refusal(f"{direction}_tariffs", dict(raw))
+
+
 def _on_change(_action: str, _direction: str, _tariff_id: str) -> None:
     st.session_state[_CHECK_KEY] = True
 
 
 def _render_pending_check() -> None:
-    """Tariff plausibility (with Earnie-TarEd) once after the editor wrote ``user_tariffs.json``."""
     from house_config.tariff_plausibility import (
         collect_tariff_plausibility_errors,
         format_tariff_plausibility_errors,
@@ -145,7 +140,6 @@ def _render_pending_check() -> None:
 
 
 def _render_share_consent():
-    """Consent toggle for the tariff database; returns the exchange the editor may use."""
     from runtime_store.tariff_share_consent import (
         OFF_NO_CONSENT,
         exchange_for_editor,
@@ -197,12 +191,9 @@ def render() -> None:
     if not profiles:
         st.warning("Noch kein Hausprofil vorhanden. Bitte zuerst im Hauskonfigurator anlegen.")
         return
-    # Kept across reruns: the editor opens a requested tariff only once per distinct request.
     request = st.session_state.get(REQUEST_KEY)
     profile_id = _select_profile(profiles, request)
     if request is not None and request.get("fresh"):
-        # Earnie-TarEd adopts a request only when it differs from the last one; a new click on
-        # "Benutzertarif bearbeiten" for the same tariff must open it again.
         _reset_opened_tariff()
     if request is not None and (request.get("profile_id") is not None or request.get("fresh")):
         st.session_state[REQUEST_KEY] = {**request, "profile_id": None, "fresh": False}
@@ -225,11 +216,11 @@ def render() -> None:
             key_prefix=KEY_PREFIX,
             host_house=host,
             delete_guard=_delete_guard,
+            save_guard=_save_guard,
             on_change=_on_change,
             contribution_transport=exchange.transport,
             exchange=exchange.client,
         ),
-        # Earnie: nothing is selected for sharing until the user ticks it, even with consent.
         share_default=ShareDefault.OPT_IN,
         open_tariff=(request or {}).get("open"),
     )

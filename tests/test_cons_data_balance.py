@@ -30,7 +30,6 @@ def _profile(annual_kwh: float = 8760.0) -> dict:
 
 
 def test_matching_series_is_ok():
-    # 1.0 kW constant over 8760 h = 8760 kWh = annual
     result = cons_data_window_balance(_frame(1.0), _profile(), window=_WINDOW, mirror=False)
     assert result["status"] == "ok"
     assert result["message"] is None
@@ -45,7 +44,6 @@ def test_deviation_beyond_tolerance_warns_with_baseload_suggestion():
     assert result["deviation_rel"] == pytest.approx(0.2)
     assert "Grundlast" in result["message"]
     assert "neu generieren" in result["message"]
-    # suggestion removes exactly the surplus from the baseload
     assert result["suggested_baseload_kwh"] == pytest.approx(0.3 * 8760 - 0.2 * 8760)
 
 
@@ -67,7 +65,6 @@ def test_empty_cons_data_is_reported():
 
 
 def test_mirror_maps_months_before_comparing():
-    # Two source years; mirror onto the window must still sum to 365 days
     frame = _frame(1.0, start="2024-10-01", end="2026-09-30")
     result = cons_data_window_balance(frame, _profile(), window=_WINDOW, mirror=True)
     assert result["status"] == "ok"

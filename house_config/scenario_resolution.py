@@ -81,10 +81,7 @@ def resolve_scenario_settings(
     house_profiles_path: str,
     grid_fees_path: str | None = None,
 ) -> dict:
-    """
-    Löst battery_id, pv_system_ids, import/export_tariff_id
-    und house_profile_id auf. Liefert flaches Dict kompatibel mit simulation/engine.py.
-    """
+    """Flache Szenario-Parameter mit aufgelösten Komponenten, Tarifen und Hausprofil."""
     out = dict(settings)
     _migrate_legacy_battery_id(out)
     components = _scenario_components(components, components_path)
@@ -115,7 +112,6 @@ def resolve_scenario_settings(
 
 
 def _migrate_legacy_battery_id(out: dict) -> None:
-    """Tolerate on-disk legacy singular until ConfigMigration persists battery_ids[]."""
     if "battery_id" not in out:
         return
     raw = out.pop("battery_id")
@@ -137,7 +133,6 @@ def _scenario_components(components: dict | None, components_path: str | None) -
 def _resolve_scenario_profile(
     out: dict, *, components: dict, house_profiles_path: str
 ) -> dict | None:
-    """Pop ``house_profile_id`` / ``heating_system_ids``; attach the (heating-swapped) profile."""
     profile_id = out.pop("house_profile_id", None)
     heating_picks = normalize_scenario_heating_system_ids(
         out.pop(SCENARIO_HEATING_SYSTEM_IDS_KEY, None), label="Szenario"
@@ -153,7 +148,6 @@ def _resolve_scenario_profile(
         raise ValueError(f"Unbekannte house_profile_id '{profile_id}'.")
     profile = profiles[profile_id]
     if heating_picks:
-        # Swaps only the heat load; the baseload keeps the reference system.
         profile = apply_scenario_heating_systems(
             profile,
             heating_picks,
@@ -170,7 +164,6 @@ def _resolve_scenario_profile(
 
 
 def _check_import_cap(out: dict) -> None:
-    """A cap needs a grid area: only there is it known in which months it counts (plan D3)."""
     from data.tared_slot_prices import TARED_PRICING_KEY
     from house_config.import_cap import parse_import_cap, parse_import_cap_mode
 
@@ -188,7 +181,6 @@ def _pop_tariff_id(out: dict, key: str) -> str | None:
     return tariff_id or None
 
 
-# Flat feed-in keys of the pre-tariff era; the export tariff prices every slot (Earnie-TarEd P3b).
 _LEGACY_FEED_IN_KEYS = ("k_push_cent", "feed_in_mode", "monthly_fixed_feed_in_rates")
 
 
@@ -206,7 +198,6 @@ def _reject_legacy_feed_in_keys(out: dict) -> None:
 def _pop_user_fixed_cents(
     out: dict, import_tariff_id: str | None, export_tariff_id: str | None
 ) -> dict[str, float]:
-    """Cent values of *Eigener Festpreis*; the keys leave the settings in every case."""
     cents: dict[str, float] = {}
     if is_user_fixed_tariff_id(import_tariff_id):
         cents["import"] = parse_user_import_cent(out)
@@ -218,10 +209,6 @@ def _pop_user_fixed_cents(
 
 
 def _user_fixed_vat(profile: dict | None) -> float:
-    """VAT of *Eigener Festpreis* import: the profile country's rate (VAT on the net grid fee).
-
-    Without a house profile there is no grid fee, so the gross price needs no rate.
-    """
     from house_config.tared_tariffs import STANDARD_VAT_PERCENT
 
     if profile is None:
@@ -242,12 +229,6 @@ def _attach_tariffs(
     user_cents: dict[str, float],
     profile: dict | None,
 ) -> None:
-    """Pricing reference (``_tared_pricing``) plus the tariff parameters for display.
-
-    Prices come only from Earnie-TarEd through the reference (Earnie-TarEd P3b). A scenario without a
-    tariff keeps no price source: pricing it fails with ``import_tariff_id fehlt`` /
-    ``export_tariff_id fehlt`` (decision D2, no live-tariff or constant fallback).
-    """
     from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference, tariff
     from house_config.tared_tariffs import EXPORT, IMPORT, market_zone, tariff_info
     from runtime_store.persist_paths import resolve_grid_fees_json_path
@@ -275,15 +256,11 @@ def _attach_tariffs(
     if export_tariff_id:
         info = tariff_info(tariff(ref, EXPORT))
         out["_export_tariff_spec"] = info
-        # Constant of a fixed export tariff for history fallbacks (``K_PUSH_CENT``); slot
-        # prices always come from the tariff. Other export tariffs have none: a 0.0 here
-        # priced rows without ``k_push_act`` at 0 ct (review 2026-11-28 D5).
         if info.get("k_push_cent") is not None:
             out["k_push_cent"] = float(info["k_push_cent"])
 
 
 def _ensure_geo_defaults(out: dict) -> None:
-    """Fallback für Bootstrap ohne Hausprofil (bis Planung vollständig)."""
     if "latitude" not in out:
         out["latitude"] = 48.2
     if "longitude" not in out:
@@ -293,7 +270,6 @@ def _ensure_geo_defaults(out: dict) -> None:
 
 
 def _apply_profile_geo(out: dict, profile: dict) -> None:
-    """Geo/Zeitzone immer aus Hausprofil (Szenario-lat/lon/timezone werden ignoriert)."""
     out["latitude"] = float(profile["latitude"])
     out["longitude"] = float(profile["longitude"])
     out["timezone_name"] = str(profile.get("timezone_name", "") or "").strip()
@@ -306,7 +282,6 @@ def _prepare_live_scenario_settings(
     *,
     house_profiles_path: str,
 ) -> dict:
-    """Geo aus Hausprofil; Default-Hausprofil wenn leer."""
     prepared = dict(settings)
     if prepared.get(SCENARIO_HEATING_SYSTEM_IDS_KEY):
         raise ValueError(
@@ -324,7 +299,6 @@ def _prepare_live_scenario_settings(
 
 
 def _first_house_profile_id(house_profiles_path: str) -> str | None:
-    """ID of the first dict profile in house_profiles.json (key, else its ``id``)."""
     profiles_doc = load_house_profiles_document(house_profiles_path)
     for profile_id, profile in profiles_doc.get("profiles", {}).items():
         if not isinstance(profile, dict):
@@ -343,10 +317,7 @@ def resolve_live_scenario_settings(
     tariffs_path: str,
     house_profiles_path: str,
 ) -> dict:
-    """
-    Löst das Ist-Szenario (live_scenario_id) für Echtzeit und Szenario-Explorer auf.
-    Erfordert Entitäts-IDs im Szenario (keine flachen Legacy-Felder in config.json).
-    """
+    """Flache Parameter des Ist-Szenarios."""
     scenario_id = get_live_scenario_id(raw_config)
     settings = find_scenario_settings(backtesting_scenarios_path, scenario_id)
     prepared = _prepare_live_scenario_settings(

@@ -1,4 +1,3 @@
-# tests/test_optimizer_facade.py
 """Prüft, dass optimizer.py als Facade alle von main/app/Tests benötigten Symbole exportiert."""
 from __future__ import annotations
 

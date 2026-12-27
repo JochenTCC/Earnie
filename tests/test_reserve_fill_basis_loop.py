@@ -1,11 +1,4 @@
-"""Reserve P2: the fill basis in a live loop (prices that rise gradually).
-
-Slot 0 pays only through the persisted basis. ``update_reserve_fill_basis`` used to persist it
-only while the floor was held at the end of slot 0, which needs slot 1 to pay from slot 0. With a
-gradual rise (0.5 ct per quarter hour) slot 1 never exceeds the round-trip threshold of slot 0, so
-the basis was never set and the floor of a full reserve was not held inside the expensive phase.
-Now it is kept while any slot of the horizon pays from the basis or slot 0. Synthetic prices.
-"""
+"""The reserve fill basis in a live loop with gradually rising prices."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -30,10 +23,6 @@ _HORIZON = 96
 
 
 def _live_loop(store, curve: list[float], cycles: int) -> list[tuple[float, bool]]:
-    """Plan from the persisted basis, then ``update_reserve_fill_basis`` as main.py does.
-
-    Returns (slot 0 price, floor held at the end of slot 0) per cycle; the reserve stays full.
-    """
     out: list[tuple[float, bool]] = []
     for c in range(cycles):
         prices = [curve[(c + i) % len(curve)] for i in range(_HORIZON)]
@@ -54,7 +43,6 @@ def _live_loop(store, curve: list[float], cycles: int) -> list[tuple[float, bool
 
 
 def _expensive_cycles(curve: list[float], rows: list[tuple[float, bool]]) -> list[tuple[float, bool]]:
-    """Cycles whose slot 0 price is above the cheapest price of the day over the round trip."""
     limit = min(curve) / (_ETA * _ETA)
     return [r for r in rows if r[0] > limit + 1e-9]
 

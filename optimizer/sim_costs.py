@@ -65,7 +65,6 @@ def delivered_flex_kwh_from_rows(
 
 
 def _grid_kw_from_row(row: dict) -> float:
-    """Netzbezug (kW): positiv = Bezug, negativ = Einspeisung."""
     if COL_NETZBEZUG in row:
         return float(row[COL_NETZBEZUG])
     p_con = row[COL_VERBRAUCH_PROGNOSE] + flexible_consumer_power_kw(row)
@@ -80,11 +79,7 @@ def calculate_step_cost_parts_from_row(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> tuple[float, float, float, float, float]:
-    """Import/export split for one sim slot.
-
-    Returns ``(import_cost_eur, export_earn_eur, net_eur, import_kwh, export_kwh)``.
-    ``export_earn_eur`` and ``export_kwh`` are non-negative; ``net_eur = import − export``.
-    """
+    """``(import_eur, export_eur, net_eur, import_kwh, export_kwh)`` of one slot; net = import − export."""
     dt_h = validate_dt_h(dt_h)
     price_cent = row["Strompreis (Cent/kWh)"]
     sell_cent = resolve_sell_price_cent(row, sell_price_cent)
@@ -156,11 +151,7 @@ def hourly_savings_euro_from_rows(
     optimized_rows: list,
     sell_price_cent: float | None = None,
 ) -> list[float]:
-    """
-    Stündliche Einsparung vs. Ziel-Baseline (positiv = günstiger optimiert).
-    Summe entspricht savings_matched_euro in calculate_optimization_savings, solange
-    Plan und Baseline vom selben SoC starten; sonst fehlt plan_soc_correction_euro.
-    """
+    """Stündliche Einsparung vs. Ziel-Baseline (positiv = günstiger optimiert)."""
     matched = hourly_cost_euro_from_rows(matched_baseline_rows, sell_price_cent)
     optimized = hourly_cost_euro_from_rows(optimized_rows, sell_price_cent)
     hour_count = min(len(matched), len(optimized))
@@ -205,16 +196,6 @@ def build_savings_snapshot(savings_info: dict) -> dict:
 
 
 class _SavingsRows(NamedTuple):
-    """Simulationszeilen der Vergleichsläufe einer Einsparungsrechnung.
-
-    ``matched_baseline`` carries the profile fallback (config consumers with target 0
-    and profile energy) for the BL Ziel SoC in Chart 1.
-    ``matched_baseline_costed`` runs the same matched baseline on the optimizer's own
-    targets only; BL Ziel € and kWh come from it, so the optimizer is never compared
-    against energy it does not plan (savings-ledger D3). Without any fallback both
-    are the same list.
-    """
-
     optimized: list
     baseline: list
     matched_baseline: list
@@ -226,7 +207,6 @@ def _profile_fallback_kwh(
     matched_targets: dict[str, float],
     costed_targets: dict[str, float],
 ) -> dict[str, float]:
-    """Energy the matched baseline adds on top of the optimizer targets, per consumer."""
     fallback: dict[str, float] = {}
     for cid, matched_kwh in matched_targets.items():
         extra = float(matched_kwh or 0.0) - float(costed_targets.get(cid, 0.0) or 0.0)
@@ -236,7 +216,6 @@ def _profile_fallback_kwh(
 
 
 def _plan_p_ref_cent(rows: list) -> float:
-    """Reference price of a plan as in the ledger (spec § 3): import-weighted, else the time mean."""
     parts = [calculate_step_cost_parts_from_row(row) for row in rows]
     import_kwh = sum(part[3] for part in parts)
     if import_kwh > 0.0:
@@ -263,15 +242,7 @@ def soc_correction_increments_euro(
     baseline_rows: list,
     battery_params: dict,
 ) -> list[float]:
-    """Per-row change of the value of the SoC gap between plan and baseline (Ledger P11).
-
-    Same formula as the ledger's day close (spec § 3): gap in % × capacity × efficiency
-    × ``p_ref``. Their sum is the gap's value at the end minus its value at the start,
-    the same telescoping as ``saving_adjusted``: the energy the plan holds over the
-    baseline at the start is the ledger's correction already, so a plan that only uses
-    that energy saves nothing. Summing up to a slot gives the correction of a window
-    that ends there.
-    """
+    """Per-row SoC correction (€) of the savings."""
     count = min(len(optimized_rows), len(baseline_rows))
     if count == 0:
         return []
@@ -309,14 +280,6 @@ def _run_savings_horizons(
     battery_params: dict | list[dict] | None = None,
     plan_energy_ids: Collection[str] = (),
 ) -> _SavingsRows:
-    """Optimierter Open-Loop-Lauf plus freie und ziel-gematchte Baseline.
-
-    With ``horizon_schedule`` (Live) the optimized run shows that plan without a solve, and
-    the matched baselines deliver its targets ``horizon_targets_kwh`` (remaining energy).
-    ``battery_params``: the plan's batteries (live limits, reserves) for all runs; ``None``
-    reads the configured batteries. ``plan_energy_ids``: consumers the plan runs over the
-    whole window; the matched baselines may use the same window for them.
-    """
     from optimizer.charging_context import apply_horizon_charging_limits
     from optimizer.sim_baseline import (
         simulate_baseline_horizon,
@@ -332,9 +295,6 @@ def _run_savings_horizons(
     from optimizer.cbc_solver import SAVINGS_STRICT_TIME_LIMIT_SEC, strict_time_limit_at_most
     from runtime_store.cycle_timing import record_phase
 
-    # Without a given plan: one open-loop MILP solve for the display horizon (not
-    # commit_hours=1 MPC). That plan is only shown, so its strict stage gets a shorter time
-    # limit than the plan that is sent. With a given plan nothing is solved.
     savings_limit = strict_time_limit_at_most(SAVINGS_STRICT_TIME_LIMIT_SEC)
     with record_phase("savings_optimized"), savings_limit:
         optimized_rows = simulate_horizon(
@@ -375,12 +335,9 @@ def _run_savings_horizons(
             charging_contexts,
             consumers=consumers,
             battery_params=battery_params,
-            # Live: BL Ziel delivers in the plan's delivery slots (today / until deadline /
-            # whole window for store-planned consumers).
             plan_delivery_slots=horizon_schedule is not None,
             whole_window_ids=plan_energy_ids,
         )
-    # Same base as resolve_matched_baseline_horizon_targets, without the profile fallback.
     if horizon_targets_kwh is not None:
         costed_targets = remaining_horizon_targets(
             horizon_targets_kwh, _savings_consumers(consumers)
@@ -415,14 +372,12 @@ def _run_savings_horizons(
 
 
 def _savings_consumers(consumers: list | None) -> list:
-    """Flex consumers of the savings run (default: the live scenario's)."""
     if consumers is not None:
         return consumers
     return config.get_flexible_consumers(optimizer_only=True)
 
 
 def _savings_cost_block(rows: _SavingsRows) -> dict:
-    """Kosten- und Verbrauchssummen der drei Vergleichsläufe."""
     sell_price_cent = None
     optimized_cost = calculate_cost_euro_from_rows(rows.optimized, sell_price_cent)
     baseline_cost = calculate_cost_euro_from_rows(rows.baseline, sell_price_cent)
@@ -453,7 +408,6 @@ def _savings_target_block(
     consumers: list | None,
     horizon_targets_kwh: dict[str, float] | None = None,
 ) -> dict:
-    """Baseline-/angewandte Ziele und der Energievergleich je Verbraucher."""
     from optimizer.targets import (
         build_applied_targets_detail,
         build_baseline_targets_detail,
@@ -490,7 +444,6 @@ def _savings_target_block(
 
 
 def _savings_hourly_block(rows: _SavingsRows, baseline_same_flex_rows: list) -> dict:
-    """Stündliche Kosten-, Einsparungs- und Verbrauchsreihen."""
     sell_price_cent = None
     hourly_matched_cost = hourly_cost_euro_from_rows(
         rows.matched_baseline_costed, sell_price_cent
@@ -522,7 +475,6 @@ def _shadow_chain_block(
     baseline_soc: float,
     battery_params: dict | list[dict] | None = None,
 ) -> dict:
-    """Saving figures for baselines on the shadow chain: the start energy must not count (Ledger P11)."""
     from optimizer.sim_baseline import _baseline_battery_params
 
     battery = _baseline_battery_params(battery_params)
@@ -553,7 +505,6 @@ def _assemble_savings_dict(
     horizon_targets_kwh: dict[str, float] | None = None,
     battery_params: dict | list[dict] | None = None,
 ) -> dict:
-    """Fügt Kosten, Ziele, Simulationszeilen und Stundenreihen zum Payload zusammen."""
     from optimizer.charging_context import serialize_charging_contexts
     from optimizer.sim_baseline import simulate_baseline_with_optimized_flex
     from optimizer.targets import resolve_baseload_kwh
@@ -604,32 +555,7 @@ def calculate_optimization_savings(
     battery_params: dict | list[dict] | None = None,
     plan_energy_ids: list[str] | tuple[str, ...] = (),
 ) -> dict:
-    """Berechnet die Einsparung in Euro gegenüber einer nicht-optimierten Baseline-Simulation.
-
-    Live (``horizon_schedule`` given): the optimized run shows the control solve's plan
-    (``milp_plan["horizon_schedule"]``) on the control's prepared ``optimization_matrix``
-    with its ``charging_contexts``; nothing is solved or prepared again. The matched
-    baselines deliver the control solve's remaining energy ``horizon_targets_kwh``, so
-    plan and BL Ziel deliver the same energy. All three are required together.
-
-    Without a plan (UI opt-in simulation): open-loop ``commit_hours=len(matrix)`` (one
-    MILP) on a freshly prepared matrix with the daily targets.
-
-    ``battery_params``: the plan's batteries with their live limits and reserves (Live). The
-    optimized run and every baseline use them, so the saving compares like with like (a live
-    discharge limit of 0 binds the baselines too). ``None`` reads the configured batteries.
-
-    ``plan_energy_ids`` (Live): heat pumps, pools and heating rods of the Live plan
-    (``milp_plan["heat_store_planned"]``). The plan has no today-only delivery for them, so
-    their remaining kWh is no delivery; the baselines deliver the plan's energy for them,
-    in the plan's window (all slots, not only today's).
-
-    ``baseline_initial_soc`` is the savings ledger's shadow SoC (Ledger P11): the
-    baselines start there, the plan at ``initial_soc``, and the saving figures take out
-    the value of the SoC gap (``soc_correction_increments_euro``). ``None`` means no
-    chain: all runs start at ``initial_soc``, and ``baseline_start_source`` says so,
-    so the chart can leave out the baseline's SoC line.
-    """
+    """Einsparung in Euro gegenüber der Baseline."""
     from optimizer.charge_immediate import prepare_optimization_matrix
     from optimizer.filter_context import resolve_filter_contexts
 
@@ -661,8 +587,6 @@ def calculate_optimization_savings(
     if on_shadow_chain:
         baseline_soc = float(baseline_initial_soc)
     else:
-        # The baselines run the plant battery (``_baseline_battery_params``): with several
-        # house batteries they start at the plant SoC, as the open-loop run does.
         from optimizer.milp_plant import coerce_battery_params_list
         from optimizer.sim_horizon_chart_soc import plant_start_soc
 

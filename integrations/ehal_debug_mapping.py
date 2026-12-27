@@ -1,7 +1,9 @@
-"""EHAL Live-Lesen / Live-Schreiben table helpers (field ↔ backend Mapping).
+"""Table helpers of EHAL Live read / write (field ↔ backend mapping).
 
-Field tables live in ``integrations.ehal_debug_fields`` and the HA/OpenEMS mapping
-helpers in ``integrations.ehal_debug_ha``; all names stay importable from here.
+Import facade of ``ehal_debug_fields`` and ``ehal_debug_ha``. Patch points here: ``_all_live_consumers``,
+``_all_live_inverters``, ``_all_live_pv_systems``, ``_consumer_is_ev``, ``canonicalize_live_display_field``,
+``is_live_read_field``, ``live_read_consumer_field``, ``live_write_consumer_field``; calls within a sibling:
+patch the sibling.
 """
 from __future__ import annotations
 
@@ -97,7 +99,6 @@ _EV_BINDING_PREFIXES: tuple[str, ...] = ("sens_evcs_", "get_evcs_", "set_evcs_")
 
 
 def _ev_schedule_marks_ev(sched: object) -> bool:
-    """Enabled charging schedule or any EV Loxone name in it."""
     if not isinstance(sched, dict):
         return False
     if sched.get("enabled"):
@@ -107,7 +108,6 @@ def _ev_schedule_marks_ev(sched: object) -> bool:
 
 
 def _ev_bindings_mark_ev(bindings: object) -> bool:
-    """Any non-empty ``sens_evcs_*`` / ``get_evcs_*`` / ``set_evcs_*`` binding."""
     if not isinstance(bindings, dict):
         return False
     return any(
@@ -125,7 +125,6 @@ def _consumer_is_ev(consumer: dict) -> bool:
 
 
 def _consumer_type_for_qualified_id(consumer: dict) -> str:
-    """Consumer type for qualified Live-Lesen IDs (infer when bridge dropped type)."""
     ctype = str(consumer.get("type") or "").strip()
     if ctype:
         return ctype
@@ -182,7 +181,6 @@ def canonicalize_live_display_field(
 
 
 def _expand_consumer_alias_field(name: str) -> str:
-    """``{cid}:field`` → qualified consumer id (known cid) or the bare ``field``."""
     cid, rest = name.split(":", 1)
     cid = cid.strip()
     rest = rest.strip()
@@ -194,7 +192,6 @@ def _expand_consumer_alias_field(name: str) -> str:
 
 
 def _bare_grid_kind(name: str) -> str:
-    """Grid kind when ``name`` is a bare (unqualified) grid field, else ``""``."""
     from ehal.qualified_ids import GRID_KINDS, field_kind
 
     kind = field_kind(name)
@@ -214,7 +211,6 @@ def _consumer_is_filter(consumer: dict) -> bool:
 
 
 def _consumer_is_thermal(consumer: dict) -> bool:
-    """True for Pool/SwimSpa thermal_rc (or bindings with water-temp markers)."""
     if str(consumer.get("type") or "") == "thermal_rc":
         return True
     bindings = consumer.get("ehal_bindings")
@@ -238,7 +234,6 @@ def _consumer_is_thermal_annual(consumer: dict) -> bool:
 
 
 def _all_live_consumers() -> list[dict]:
-    """House-profile + flex consumers (including unmapped)."""
     import config
 
     by_id: dict[str, dict] = {}
@@ -251,7 +246,6 @@ def _all_live_consumers() -> list[dict]:
 
 
 def _add_consumers_by_id(by_id: dict[str, dict], consumers, *, replace: bool) -> None:
-    """Index dict consumers with an id; ``replace`` lets a later duplicate win."""
     for consumer in consumers:
         if not isinstance(consumer, dict):
             continue
@@ -261,7 +255,6 @@ def _add_consumers_by_id(by_id: dict[str, dict], consumers, *, replace: bool) ->
 
 
 def _all_live_batteries() -> list[dict]:
-    """EHAL-mappable batteries only (excludes virtual powerstations)."""
     try:
         from house_config.components_store import load_components_document
         from house_config.powerstation import ehal_mappable_batteries
@@ -278,7 +271,6 @@ def _all_live_batteries() -> list[dict]:
 
 
 def _all_live_inverters() -> list[dict]:
-    """Inverters from ``components.json`` (optional EHAL role)."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -300,7 +292,6 @@ def _all_live_inverters() -> list[dict]:
 
 
 def _all_live_pv_systems() -> list[dict]:
-    """PV systems from ``components.json`` (optional entity-scoped pv.*)."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -335,14 +326,12 @@ def expected_live_read_fields(*, network_backend: bool = False) -> list[str]:
 
 
 def _plant_entity_live_read_fields(batteries: list[dict]) -> list[str]:
-    """Plant, battery, inverter and PV-system Live-Lesen ids."""
     from ehal.ess_fields import ess_field
     from ehal.inverter_fields import inv_field
     from ehal.pv_fields import pv_field
     from ehal.qualified_ids import qualified_plant_id
 
     has_batteries = bool(batteries)
-    # Plant GRID_KINDS exchange as ``grid.meter.*`` (same form as Push-Inbox).
     plant_names = list(PLANT_HOUSE_LIVE_READ_FIELDS)
     if not has_batteries:
         plant_names.extend(PLANT_ESS_LIVE_READ_KINDS)
@@ -366,14 +355,13 @@ def _plant_entity_live_read_fields(batteries: list[dict]) -> list[str]:
 
 
 def consumer_live_read_kinds(consumer: dict) -> tuple[str, ...]:
-    """Field kinds Live-Lesen expects for one consumer; the Signal-list export uses the same set."""
+    """Field kinds Live read expects for one consumer."""
     from ehal.qualified_ids import field_kind
 
     return tuple(dict.fromkeys(field_kind(f) for f in _consumer_live_read_fields(consumer)))
 
 
 def _consumer_live_read_fields(consumer: dict) -> list[str]:
-    """Live-Lesen ids of one flexible consumer (EV / filter / generic / thermal)."""
     cid = str(consumer.get("id") or "").strip()
     if not cid:
         return []
@@ -449,7 +437,7 @@ def _append_standby_source_select_fields(
 
 
 def expected_live_write_fields(*, network_backend: bool = False) -> list[str]:
-    """Canonical Live-Schreiben ids (plant + batteries + inverters + EV + flex)."""
+    """Canonical Live write ids; network backend: flat setpoints and inverters, else also consumers."""
     from ehal.ess_fields import ess_field
     from ehal.qualified_ids import qualified_plant_id
 
@@ -478,7 +466,6 @@ def expected_live_write_fields(*, network_backend: bool = False) -> list[str]:
 
 
 def _append_inverter_write_fields(fields: list[str]) -> None:
-    """``inv.{id}.set_*`` ids of every inverter with an id."""
     from ehal.inverter_fields import inv_field
 
     for inverter in _all_live_inverters():
@@ -489,7 +476,6 @@ def _append_inverter_write_fields(fields: list[str]) -> None:
 
 
 def _append_consumer_write_fields(fields: list[str]) -> None:
-    """EV setpoints, else flex ``set_enable`` and the heat pump setpoints when activated."""
     from ehal.flex_fields import flex_set_enable
     from settings.ehal_marker_resolve import marker_flex_enable
 
@@ -508,7 +494,6 @@ def _append_consumer_write_fields(fields: list[str]) -> None:
 
 
 def _heat_setpoint_ios(consumer: dict) -> list[tuple[str, str]]:
-    """(qualified field, Merker or activation id) of the activated heat pump setpoints."""
     from ehal.heat_fields import HEAT_SETPOINT_KINDS
     from settings.ehal_marker_resolve import resolve_output_marker
 
@@ -548,7 +533,6 @@ def _append_plant_binding_io(
 
 
 def _battery_write_kinds(battery: dict) -> list[str]:
-    """ESS write kinds of one battery (+ source select for a physical standby powerstation)."""
     from house_config.powerstation import (
         BACKING_PHYSICAL,
         ROLE_STANDBY_BACKUP,
@@ -566,20 +550,17 @@ def _battery_write_kinds(battery: dict) -> list[str]:
 
 
 def _battery_write_io_name(bindings: dict, bid: str, kind: str, field: str) -> str:
-    """Merker of ``ess.{bid}.{kind}`` (scoped, then flat key), or ``field`` when only activated."""
     from ehal.ess_fields import binding_address
 
     io_name = binding_address(bindings, bid, kind)
     if not io_name:
         io_name = str(bindings.get(kind) or "").strip()
-    # Q8: empty Merker is an activation flag — index the qualified id.
     if not io_name and (field in bindings or kind in bindings):
         io_name = field
     return io_name
 
 
 def _append_battery_write_io(index: dict[str, str]) -> None:
-    """Entity-scoped ``ess.{slug}.set_*`` Merkers from components batteries."""
     from ehal.ess_fields import ess_field
 
     for battery in _all_live_batteries():
@@ -597,7 +578,7 @@ def _append_battery_write_io(index: dict[str, str]) -> None:
 
 
 def build_loxone_setpoint_io_index(*, include_write_aliases: bool = True) -> dict[str, str]:
-    """Merker IO-Name → EHAL write field (plant + batteries + EV + flex)."""
+    """``{Merker IO name: EHAL write field}`` of plant, batteries and consumers."""
     index: dict[str, str] = {}
     _append_plant_binding_io(
         index, field="set_grid_export_power_limit", house=_load_house_doc_or_none()
@@ -612,7 +593,6 @@ def build_loxone_setpoint_io_index(*, include_write_aliases: bool = True) -> dic
 
 
 def _load_house_doc_or_none() -> dict | None:
-    """House profiles document for plant bindings, or ``None`` when unreadable."""
     try:
         from optimizer.live_export_limit import load_house_doc
 
@@ -638,7 +618,6 @@ def _append_ev_write_io(index: dict[str, str], consumer: dict) -> None:
 
 
 def _append_consumer_write_io(index: dict[str, str]) -> None:
-    """EV setpoint Merkers, else the flex Freigabe and heat pump setpoints, per live consumer."""
     from ehal.flex_fields import flex_set_enable
     from settings.ehal_marker_resolve import marker_flex_enable
 
@@ -657,7 +636,7 @@ def _append_consumer_write_io(index: dict[str, str]) -> None:
 
 
 def loxone_write_field_to_io() -> dict[str, str]:
-    """EHAL write field → configured Merker (primary bindings only, no aliases)."""
+    """``{EHAL write field: configured Merker}``."""
     return {
         field: io
         for io, field in build_loxone_setpoint_io_index(include_write_aliases=False).items()
@@ -665,7 +644,7 @@ def loxone_write_field_to_io() -> dict[str, str]:
 
 
 def resolve_loxone_write_field(io_name: str, index: dict[str, str] | None = None) -> str:
-    """Reverse-map Merker → EHAL write field (or empty if unknown / not a write)."""
+    """EHAL write field of a Merker name; ``""`` if empty, unknown or not a write field."""
     name = str(io_name or "").strip()
     if not name:
         return _MAPPING_EMPTY
@@ -676,7 +655,6 @@ def resolve_loxone_write_field(io_name: str, index: dict[str, str] | None = None
         if canon:
             return canon
         return field
-    # Direct EHAL key / Q8 activation id stored as io
     if is_live_write_field(name):
         canon = canonicalize_live_display_field(name)
         if canon:
@@ -700,7 +678,7 @@ def resolve_loxone_write_field(io_name: str, index: dict[str, str] | None = None
 
 
 def parse_check_wert(detail: str, *, passed: bool) -> str:
-    """Extract Wert from LoxoneCheck.detail when passed (``Wert=…`` / ``raw=…``)."""
+    """The value of a passed check detail without its ``Wert=``/``raw=``/``Start=`` prefix; else ``""``."""
     text = str(detail or "")
     if not passed:
         return ""
@@ -711,7 +689,6 @@ def parse_check_wert(detail: str, *, passed: bool) -> str:
 
 
 def _canonicalize_live_union_field(field: str) -> str:
-    """Qualify bare grid / expand ``{cid}:field``; keep bare ESS (expected lists omit them)."""
     from ehal.qualified_ids import qualified_plant_id
 
     name = str(field or "").strip()

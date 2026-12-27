@@ -1,20 +1,4 @@
-"""Single entry point for Shadow Mode outside ``runtime_store/shadow/``.
-
-The package has two parts:
-
-- **Core** (always shipped): ``mode``, ``feed``, ``hooks``, ``transport``,
-  ``errors``, ``superset``. Prod uses them to record the shadow feed (off unless
-  ``shadow_feed_enabled``).
-- **Client** (``EARNIE_SHADOW=1`` only): the modules in :data:`CLIENT_FILES`.
-  The release image leaves them out (``.dockerignore``); dev builds of
-  ``scripts/build_container.py`` add them back.
-
-Code outside the package imports client functions only through this module.
-Prod answers come from here without importing the client; Shadow delegates to
-the client at call time (module attribute lookup, so tests can patch the
-client modules). Shadow without the client refuses to start
-(:func:`refuse_shadow_startup_or_exit`) instead of running as Prod.
-"""
+"""Single entry point for Shadow Mode outside ``runtime_store/shadow/``; client looked up at call time."""
 from __future__ import annotations
 
 import importlib
@@ -29,7 +13,7 @@ from runtime_store.shadow import mode as shadow_mode
 
 logger = logging.getLogger(__name__)
 
-# Repo-relative paths left out of the release image; must match ``.dockerignore``.
+# Repo-relative paths left out of the release image (``.dockerignore``).
 CLIENT_FILES: tuple[str, ...] = (
     "runtime_store/shadow/cycle.py",
     "runtime_store/shadow/ehal_overlay.py",
@@ -142,10 +126,7 @@ def after_prod_cycle() -> None:
 
 
 def prepare_shadow_cycle(next_trigger: str, *, optimize_trigger: str) -> ShadowCyclePrep:
-    """Shadow: consume optimize trigger + wait for Prod cycle.
-
-    Non-Shadow: return *next_trigger* unchanged with ``skipped=False``.
-    """
+    """Shadow: take the optimize trigger and wait for the Prod cycle; else ``next_trigger`` unchanged."""
     if not shadow_mode.is_shadow_mode():
         return ShadowCyclePrep(trigger=next_trigger, skipped=False)
     cycle = _client("cycle")
@@ -168,10 +149,7 @@ def resolve_next_trigger(
     *,
     optimize_trigger: str,
 ) -> str:
-    """Merge local early wake with Shadow feed optimize-trigger mirror.
-
-    Any local wake label (request optimize, reserve release) wins.
-    """
+    """The next trigger label: ``early``, else a Shadow feed optimize trigger, else ``next_trigger``."""
     if early is not None:
         return early
     if shadow_mode.is_shadow_mode() and _client("cycle").consume_optimize_trigger():
@@ -183,16 +161,7 @@ def resolve_next_trigger(
 
 
 def should_invoke_setpoint_writes(*, silent: bool | None = None) -> bool:
-    """
-    Whether the live cycle should call send_*/EHAL write helpers.
-
-    Plain silent skips them. Shadow implies silent but still invokes the
-    primitives so :func:`block_write_if_shadow` can append ``shadow_writes.jsonl``.
-    Startup safe setpoints stay suppressed separately.
-
-    Pass ``silent`` from the caller's config instance when available (tests
-    often patch ``main.config.is_loxone_silent_mode``).
-    """
+    """True when the live cycle calls the write helpers: always in Shadow, else when not silent."""
     if shadow_mode.is_shadow_mode():
         return True
     if silent is None:
@@ -251,7 +220,7 @@ def replay_openems_get(key: str) -> dict[str, Any] | None:
     return _client("replay").replay_openems_get(key)
 
 
-# --- EHAL overlay (Shadow with read-only shared config only) -----------------
+# --- EHAL overlay -------------------------------------------------------------
 
 
 def overlay_path():

@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
 """A/B: SE commit_hours=1 (hourly MPC) vs open-loop (commit_hours=len(matrix)).
 
-Uses offline backtesting fixtures (tests/fixtures/backtesting). Reports wall time,
-€ cost, end SoC, and flex delivery for fixed_24h and sunrise_window on a few days.
-
-Example:
-  python -m scripts.ab_se_commit_hours
-  python -m scripts.ab_se_commit_hours --days 2026-06-23,2026-06-25
+Usage: ``python -m scripts.ab_se_commit_hours [--days 2026-06-23,2026-06-25]``
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Debug dump captures the Live Sankey power read (not the legacy Loxone path)."""
+"""Debug dump captures the Live Sankey power read."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -32,7 +32,6 @@ def _push_loxone(monkeypatch):
         "flex.pool.sens_power_act": {"value": 900.0, "last_ts": _ts(1)},
     }
     monkeypatch.setattr(ehal_push_inbox, "memory_snapshot", lambda: dict(inbox))
-    # PV bound but never pushed (night): appears with its derived state.
     monkeypatch.setattr(
         "ehal.loxone_push_source.get_ehal_index",
         lambda: {_GRID: object(), _ESS: object(), _PV: object(), "flex.pool.x": object()},
@@ -56,7 +55,7 @@ def test_capture_uses_sankey_read_and_push_status(monkeypatch, _push_loxone):
     assert meta["push_signals_error"] is None
     assert meta["source"] == "ehal_live.read_live_power_kw"
     rows = {r["ehal_id"]: r for r in meta["push_signals"]}
-    assert set(rows) == {_ESS, _PV, _GRID}  # power-flow kinds only
+    assert set(rows) == {_ESS, _PV, _GRID}
     assert rows[_GRID]["state"] == ehal_push_inbox.STATE_OK
     assert rows[_GRID]["value"] == -1680.0
     assert rows[_GRID]["age_s"] == pytest.approx(2.0)
@@ -77,7 +76,7 @@ def test_capture_records_read_error_instead_of_dropping_it(monkeypatch, _push_lo
     assert out["live_power_capture"]["error"] == (
         "LoxoneAdapterError: Loxone marker read failed for sens_grid_power_active"
     )
-    assert out["live_power_capture"]["push_signals"]  # still captured for triage
+    assert out["live_power_capture"]["push_signals"]
 
 
 def test_capture_pull_backend_has_no_push_signals(monkeypatch):

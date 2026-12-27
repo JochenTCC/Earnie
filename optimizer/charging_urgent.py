@@ -9,7 +9,7 @@ from settings.flexible_consumers import target_kwh_from_rest_soc
 URGENT_PLAN_KWH_EPSILON = 0.05
 
 def hours_needed_to_deliver(remaining_kwh: float, max_kw: float) -> float:
-    """Benötigte Volllast-Stunden für verbleibende Energie (5 % Puffer)."""
+    """Benötigte Volllast-Stunden für verbleibende Energie."""
     if max_kw <= 1e-9 or remaining_kwh <= 1e-9:
         return 0.0
     return (remaining_kwh / max_kw) * 1.05
@@ -22,7 +22,7 @@ def urgent_min_kwh_from_soc(
     soc_min_immediate: float | None,
     capacity_kwh: float | None,
 ) -> float:
-    """Grid kWh needed ASAP to reach SOC-Min-Immediate; 0 if inactive or already above."""
+    """Grid energy (kWh) needed as soon as possible."""
     if soc_min_immediate is None or actual_soc is None or capacity_kwh is None:
         return 0.0
     if float(actual_soc) >= float(soc_min_immediate) - 1e-9:
@@ -44,11 +44,7 @@ def asap_indices_for_urgent_min(
     max_kw: float,
     deadline: datetime | None = None,
 ) -> list[int]:
-    """
-    Horizon slots from now until energy can be delivered at max_kw (ASAP window).
-
-    Ignores weekday charging windows; still skips slots at/after FertigUm deadline.
-    """
+    """Horizon slots for charging as soon as possible."""
     if urgent_min_kwh <= 1e-9 or max_kw <= 1e-9 or horizon <= 0 or not matrix:
         return []
     now = matrix_slot_start(matrix, 0)
@@ -73,7 +69,7 @@ def latest_start_datetime(
     remaining_kwh: float,
     max_kw: float,
 ) -> datetime:
-    """Spätester Beginn, damit remaining_kwh vor deadline bei max_kw geliefert werden kann."""
+    """Spätester Beginn vor der Deadline."""
     hours = hours_needed_to_deliver(remaining_kwh, max_kw)
     if hours <= 0:
         return deadline
@@ -87,14 +83,7 @@ def split_eligible_by_urgent_deadline(
     remaining_kwh: float,
     max_kw: float,
 ) -> tuple[list[int], list[int]]:
-    """
-    Teilt zulässige Slots in optional (vor spätestem Ladebeginn) und urgent (bis Deadline).
-
-    Optional: Laden erlaubt, aber nicht erzwungen (z. B. günstige Preise).
-    Urgent: Muss die noch offene Restenergie liefern, falls vorher nicht genug geladen wurde.
-
-    Fallback: Liegt kein Slot im urgent-Bereich, gelten alle eligible als urgent.
-    """
+    """Zulässige Slots: (optional, urgent)."""
     if not eligible_indices or remaining_kwh <= 1e-9:
         return [], []
     must_start = latest_start_datetime(deadline, remaining_kwh, max_kw)
@@ -120,7 +109,7 @@ def urgent_charging_indices(
     remaining_kwh: float,
     max_kw: float,
 ) -> list[int]:
-    """Horizont-Slots ab spätestem Ladebeginn bis Deadline (Nachhol-Fenster)."""
+    """Slots des Nachhol-Fensters."""
     _, urgent = split_eligible_by_urgent_deadline(
         matrix, eligible_indices, deadline, remaining_kwh, max_kw
     )
@@ -137,15 +126,7 @@ def summarize_urgent_rule_usage(
     deadline: datetime | None,
     must_start: datetime | None,
 ) -> dict:
-    """
-    Klassifiziert die Wirkung der urgent-Nebenbedingung im MILP-Plan.
-
-    role:
-      - nicht_aktiv: keine Deadline / kein Ladeziel / keine urgent-Slots
-      - nur_urgent_fenster: kein optionaler Vorlauf (Horizont beginnt im urgent-Fenster)
-      - nachholen: Energie wird im urgent-Fenster nachgeholt
-      - redundant: Ziel wird ohne urgent-Fenster erreicht (Nebenbedingung wirkungslos)
-    """
+    """Zusammenfassung der urgent-Regel im Plan."""
     if effective_target_kwh <= URGENT_PLAN_KWH_EPSILON or not urgent_indices:
         return {"role": "nicht_aktiv"}
 

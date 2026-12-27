@@ -1,12 +1,4 @@
-"""Chart 1 and the savings forecast show the control solve's plan (no display solve).
-
-Bug (NAS 2.8.0-dev.40, 2026-11-24): each Live cycle solved the MILP a second time for
-Chart 1 / the forecast with a shorter time limit. On a slow machine that solve stopped in
-its gap fallback and showed a different plan (all flex loads in the evening price peak)
-than the one that was sent. Now the control solve carries its whole horizon
-(``milp_plan["horizon_schedule"]``) and the chart applies it slot by slot; an Automatik
-cycle without an optimal solve shows no plan at all.
-"""
+"""Chart 1 and the savings forecast show the control solve's plan; without one no plan is shown."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -53,7 +45,6 @@ def _configured(monkeypatch):
 
 
 def _matrix(slots: int = 8) -> list[dict]:
-    """Expensive first half, cheap second half."""
     day = datetime(2025, 6, 1)
     return [
         {
@@ -71,7 +62,6 @@ def _matrix(slots: int = 8) -> list[dict]:
 
 
 def _control_plan(matrix: list[dict], remaining: dict[str, float]) -> list[dict]:
-    """The control solve's horizon, as ``milp_optimizer`` hands it to main."""
     *_controls, plan, _obs = milp_optimizer(
         matrix,
         current_hour=0,
@@ -86,7 +76,6 @@ def _control_plan(matrix: list[dict], remaining: dict[str, float]) -> list[dict]
 
 
 def _no_solve():
-    """Any MILP solve in the chart path fails the test."""
     return (
         patch("optimizer.simulation.milp_horizon_schedule", side_effect=AssertionError("solve")),
         patch("optimizer.simulation.milp_optimizer", side_effect=AssertionError("solve")),
@@ -129,7 +118,6 @@ def test_chart_rows_reproduce_the_given_plan_without_a_solve():
         [float(slot["consumer_powers"].get("swimspa", 0.0)) for slot in schedule]
     )
     assert sum(row[col] for row in rows) * 0.25 == pytest.approx(1.0)
-    # Battery action per slot is the one the open-loop path makes of the same plan.
     with patch("optimizer.simulation.milp_horizon_schedule", return_value=schedule):
         reference = simulate_horizon(
             matrix,
@@ -175,7 +163,6 @@ def test_savings_forecast_uses_the_plan_and_its_remaining_energy():
         info = sim_costs.calculate_optimization_savings(
             matrix,
             50.0,
-            # A daily target that differs from the remaining energy: BL Ziel must not use it.
             consumer_daily_targets_kwh={"swimspa": 3.0},
             consumers=[dict(SPA)],
             horizon_schedule=schedule,
@@ -251,8 +238,7 @@ def test_main_automatik_cycle_shows_no_plan_and_solves_nothing_else(monkeypatch,
 
 
 def test_main_failed_forecast_replaces_the_previous_chart_plan(monkeypatch, caplog):
-    """Review 2026-11-25: a cycle whose plan was sent but whose forecast simulation failed
-    wrote no snapshot, so Chart 1 kept showing the previous cycle's plan as current."""
+    """A failed forecast saves a snapshot without plan rows, marked as forecast failed."""
     patch_main_run(monkeypatch, silent=True)
     monkeypatch.setattr(
         main_module.optimizer,
@@ -283,8 +269,7 @@ def test_main_failed_forecast_replaces_the_previous_chart_plan(monkeypatch, capl
 
 
 def test_main_failed_snapshot_build_replaces_the_previous_chart_plan(monkeypatch, caplog):
-    """Review 2026-11-25: the forecast succeeds but building the display snapshot fails;
-    Chart 1 must not keep the previous cycle's plan either."""
+    """A failed display snapshot build still replaces the previous plan of Chart 1."""
     patch_main_run(monkeypatch, silent=True)
     monkeypatch.setattr(
         main_module.optimizer,
@@ -343,8 +328,7 @@ def _fail_run_state_save(_payload):
 def test_main_failed_run_state_save_still_replaces_the_chart_plan(
     monkeypatch, caplog, horizon, no_plan
 ):
-    """Review 2026-11-25: a raising ``save_run_state`` skipped every display snapshot, so
-    Chart 1 kept showing the previous cycle's plan as current."""
+    """A failing ``save_run_state`` still saves one display snapshot."""
     patch_main_run(monkeypatch, silent=True)
     monkeypatch.setattr(
         main_module.optimizer,
@@ -399,11 +383,10 @@ def test_main_passes_the_control_plan_to_the_forecast(monkeypatch):
     assert calls[0]["charging_contexts"] is not None
 
 
-# --- the plan's live battery limits and reserves bind the baselines ------------------------
+# --- the plan's live battery limits and reserves bind the baselines
 
 
 def _deficit_matrix(slots: int = 8) -> list[dict]:
-    """No PV: a vendor battery discharges the whole load unless a limit holds it."""
     return [{**row, "expected_p_pv": 0.0, "expected_p_act": 1.0} for row in _matrix(slots)]
 
 
@@ -412,11 +395,7 @@ def _baseline_discharge_kw(rows: list[dict]) -> float:
 
 
 def test_live_discharge_limit_zero_binds_the_baselines():
-    """Recorded live limit max_discharge_power_kw = 0 (cycle 2026-11-09 11:27 on the NAS).
-
-    The plan cannot discharge; before the fix the baselines ran the configured 5 kW battery
-    and the forecast turned negative (plan more expensive than BL Ziel).
-    """
+    """A live discharge limit of 0 kW also binds the baselines of the forecast."""
     matrix = _deficit_matrix()
     plan_battery = {**BATTERY, "max_discharge_power_kw": 0.0, "max_charge_power_kw": 5.0}
     remaining = {"swimspa": 1.0}
@@ -442,12 +421,11 @@ def test_live_discharge_limit_zero_binds_the_baselines():
     for key in ("baseline_rows", "matched_baseline_rows", "baseline_same_flex_rows"):
         assert _baseline_discharge_kw(info[key]) == pytest.approx(0.0), key
     assert _baseline_discharge_kw(info["optimized_rows"]) == pytest.approx(0.0)
-    # Same battery, same energy: the plan is never worse than BL Ziel here.
     assert info["savings_matched_euro"] >= -1e-6
 
 
 def test_baselines_do_not_hold_the_virtual_reserve_floor():
-    """Without Earnie there is no virtual reserve (decided 2026-12-23)."""
+    """The baseline simulation ignores the virtual reserve floor."""
     from optimizer.reserve_price_floor import FLOOR_SOC_KEY
     from optimizer.sim_baseline import simulate_baseline_horizon
 
@@ -488,8 +466,7 @@ def test_main_passes_the_plan_battery_to_the_forecast(monkeypatch):
 
 
 def test_store_planned_heat_pump_baselines_deliver_the_plan_energy():
-    """A store-planned heat pump's remaining kWh is no delivery for the MILP (store band and
-    terminal level only): BL Ziel delivers the plan's energy, not the daily-target rest."""
+    """BL Ziel of a store-planned heat pump delivers the plan's energy, not the daily target."""
     matrix = _matrix()
     schedule = _control_plan(matrix, {"swimspa": 1.0})
     no_horizon, no_slot = _no_solve()
@@ -499,7 +476,6 @@ def test_store_planned_heat_pump_baselines_deliver_the_plan_energy():
             50.0,
             consumers=[dict(SPA)],
             horizon_schedule=schedule,
-            # The rest of the daily target is larger than what the store plan runs.
             horizon_targets_kwh={"swimspa": 3.0},
             charging_contexts={},
             plan_energy_ids=["swimspa"],
@@ -563,7 +539,6 @@ def test_main_passes_the_store_planned_heat_pumps_to_the_forecast(monkeypatch):
 
 
 def _two_day_matrix() -> list[dict]:
-    """8 slots before midnight (expensive), 8 after (cheap)."""
     from datetime import timedelta
 
     start = datetime(2025, 6, 1, 22, 0)
@@ -586,8 +561,7 @@ def _two_day_matrix() -> list[dict]:
 
 
 def test_bl_ziel_delivers_in_the_plans_delivery_slots():
-    """The MILP delivers a consumer without deadline within the day of slot 0; BL Ziel gets
-    the same slots, not the cheap night after midnight (2026-11-24 07:29 case)."""
+    """Plan and BL Ziel deliver a consumer without deadline within the day of slot 0."""
     matrix = _two_day_matrix()
     schedule = _control_plan(matrix, {"swimspa": 1.0})
     info = sim_costs.calculate_optimization_savings(
@@ -606,9 +580,8 @@ def test_bl_ziel_delivers_in_the_plans_delivery_slots():
 
 
 def test_bl_ziel_gives_store_planned_consumers_the_whole_window():
-    """NAS 2026-12-23 23:00: the pool plan ran 17.1 kWh up to 25.12., BL Ziel had only the hour
-    before midnight and dropped 14 kWh, so the forecast saving fell to -4.28 € in the evening."""
-    matrix = _two_day_matrix()[6:]  # 2 slots before midnight, 8 after
+    """BL Ziel delivers a store-planned consumer's planned energy across midnight."""
+    matrix = _two_day_matrix()[6:]
     schedule = [{"consumer_powers": {"swimspa": 2.0 if 1 <= t <= 6 else 0.0}} for t in range(10)]
     info = sim_costs.calculate_optimization_savings(
         matrix,
@@ -623,10 +596,9 @@ def test_bl_ziel_gives_store_planned_consumers_the_whole_window():
     planned = sum(r.get(col, 0.0) for r in info["optimized_rows"]) * 0.25
     matched = sum(r.get(col, 0.0) for r in info["matched_baseline_rows"]) * 0.25
     assert planned == pytest.approx(3.0)
-    assert matched == pytest.approx(planned)  # before: 1.0 kWh, the rest was free for BL Ziel
+    assert matched == pytest.approx(planned)
 
 
 def _schedule_like(matrix: list[dict], powers: list[dict]) -> list[dict]:
-    """A control plan for ``matrix`` with the consumer powers replaced."""
     plan = _control_plan(matrix, {"swimspa": 0.0})
     return [{**slot, **power} for slot, power in zip(plan, powers)]

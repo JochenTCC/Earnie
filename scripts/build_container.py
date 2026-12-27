@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""
-build_container.py – Kanonischer Docker-Build für Synology (amd64) und LoxBerry (arm64).
+"""Kanonischer Docker-Build für Synology (amd64) und LoxBerry (arm64).
 
 Aufruf:
-  python -m scripts.build_container
-  python -m scripts.build_container --target all --push
-  python -m scripts.build_container --target all --push --versioned-only   # Release-Kandidat
-  python -m scripts.build_container --promote                              # nach Freigabe
-  .\\docker\\build-container.ps1 --target synology --push
+  python -m scripts.build_container [--target all --push [--versioned-only]]
+  python -m scripts.build_container --promote
 """
 from __future__ import annotations
 
@@ -21,9 +17,6 @@ from pathlib import Path
 
 from version import __version__, normalize_for_image_build
 
-# GitHub organisation move (Step 1): every image is also published under the
-# organisation namespace. Installed systems keep pulling the personal namespace
-# until a later release switches the default image names.
 GHCR_NAMESPACE = "ghcr.io/jochentcc"
 ORG_GHCR_NAMESPACE = "ghcr.io/earnie-hems"
 DEFAULT_REGISTRY_IMAGE = f"{GHCR_NAMESPACE}/earnie-energy"
@@ -42,13 +35,6 @@ SHADOW_CLIENT_STAGE = "shadow-client"
 
 
 def _run_deploy_tariff_gate() -> None:
-    """Deploy-Gate: gebündelter Tarifkatalog muss plausibel und vollständig sein.
-
-    Two checks: the catalog ``tariffs.json`` (schema + DACH source coverage),
-    and the example set (``backtesting_scenarios.example.json`` must reference
-    tariffs of ``tariffs.example.json``, the file it is shipped and imported
-    with — the example config pack loads as a set).
-    """
     from scripts.validate_tariffs import run_validation
 
     share_config = REPO_ROOT / "share" / "config"
@@ -109,14 +95,7 @@ def stage_shadow_client(dest: Path) -> None:
 
 
 def default_tags(version: str | None = None) -> list[str]:
-    """Default GHCR tags for *version* (defaults to ``version.__version__``).
-
-    Every release gets ``:next`` and ``:<version>`` (plus the legacy alias and
-    the organisation namespace, see ``REGISTRY_IMAGES``).
-    Official releases also get ``:latest``. Pre-releases omit ``:latest`` so
-    it stays on the last official build; ``:next`` always points at the newest
-    build (stable or pre-release).
-    """
+    """GHCR tags for ``version`` (default: current): ``:next``, ``:<version>``; releases also ``:latest``."""
     ver = __version__ if version is None else version
     include_latest = not is_prerelease_version(ver)
     tags: list[str] = []
@@ -135,11 +114,7 @@ def versioned_tags(version: str | None = None) -> list[str]:
 
 
 def floating_tags(version: str | None = None) -> list[str]:
-    """Moving ``:next`` / ``:latest`` tags — set on release approval (``--promote``).
-
-    Kept off the candidate build so an untested release never reaches users
-    who follow ``:next`` / ``:latest`` (e.g. Watchtower).
-    """
+    """Moving ``:next`` / ``:latest`` tags of ``version``, set on release approval (``--promote``)."""
     ver = __version__ if version is None else version
     return [tag for tag in default_tags(ver) if not tag.endswith(f":{ver}")]
 
@@ -158,7 +133,7 @@ def is_multiarch(platform: str) -> bool:
 
 
 def utc_build_date() -> str:
-    """UTC ISO-8601 stamp for Dockerfile ARG BUILD_DATE (H1 clock preflight)."""
+    """UTC ISO-8601 stamp for Dockerfile ARG BUILD_DATE."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -202,10 +177,8 @@ def build_command(
     stamp = build_date if build_date is not None else utc_build_date()
     build_arg = ["--build-arg", f"BUILD_DATE={stamp}"]
     if revision:
-        # Read back by scripts.release_image_gate (idempotent release re-runs).
         build_arg.extend(["--label", f"org.opencontainers.image.revision={revision}"])
     if version:
-        # Read back by the LoxBerry plugin (update check against :latest / :next).
         build_arg.extend(["--label", f"org.opencontainers.image.version={version}"])
     if ui != "streamlit":
         build_arg.extend(["--build-arg", f"EARNIE_IMAGE_UI={ui}"])

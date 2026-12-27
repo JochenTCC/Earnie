@@ -1,4 +1,4 @@
-"""Fewer SD-card writes and less RAM (review December 2026, W1 to W8, R2)."""
+"""SD-card writes and RAM use of the daemon."""
 from __future__ import annotations
 
 import gzip
@@ -28,8 +28,6 @@ _POWER = {"pv": 2.0, "grid": -0.5, "battery": 0.5, "house": 1.0}
 
 
 class _File:
-    """Counts the writes of a state file; the clock only moves when told."""
-
     def __init__(self) -> None:
         self.at = 1000.0
         self.writes = 0
@@ -52,7 +50,7 @@ def test_w1_heartbeat_once_a_minute_and_never_stale():
 def test_w2_state_waits_for_the_next_write(tmp_path):
     file, path = _File(), str(tmp_path / "state.json")
     file.state.save(path, {"n": 0}, now=False)
-    assert file.writes == 1  # the first one: a new file
+    assert file.writes == 1
     for n in range(1, 10):
         file.at += 30.0
         file.state.save(path, {"n": n}, now=False)
@@ -117,11 +115,11 @@ def test_w2_sampler_writes_a_slot_a_few_times_not_every_tick(tmp_path, sampler_w
         start, state_path=path, read_energy=lambda: None, now=start + timedelta(minutes=15)
     )
     assert closed["sample_count"] == 30
-    assert len(sampler_writes) == 2  # the closed slot is on disk at once
+    assert len(sampler_writes) == 2
     assert json.loads(Path(path).read_text(encoding="utf-8"))["samples"] == []
 
     assert tick(start + timedelta(minutes=15, seconds=10))
-    assert len(sampler_writes) == 3  # so are the counters the new slot starts with
+    assert len(sampler_writes) == 3
 
 
 def test_w2_idle_drain_writes_only_what_it_learned(tmp_path, monkeypatch):
@@ -159,7 +157,6 @@ def test_w3_push_inbox_is_written_every_ten_seconds():
     from runtime_store.push_signal_state import DEFAULT_REPEAT_S
 
     assert ehal_push_inbox.INBOX_FLUSH_INTERVAL_S == 10.0
-    # A repeated value read from the file never looks missing (limit: 3 repeats).
     assert ehal_push_inbox.INBOX_FLUSH_INTERVAL_S + DEFAULT_REPEAT_S < 3 * DEFAULT_REPEAT_S
 
 
@@ -178,7 +175,7 @@ def test_w3_callback_status_once_a_minute_and_at_once_when_it_says_something_new
         record("10.0.0.1")
         clock[0] += 5.0
     assert len(writes) == 1
-    record("10.0.0.1", status_json=True)  # first proof that the hub polls
+    record("10.0.0.1", status_json=True)
     assert len(writes) == 2
     record("10.0.0.1", status_json=True)
     newest = loxone_callback_status.load_loxone_callback_status()

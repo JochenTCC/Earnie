@@ -1,4 +1,4 @@
-"""House RC primitives: capacity, envelope H calibration, hour step (split from thermal_house)."""
+"""House RC primitives."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from house_config.profile_schema_defaults import house_thermal_default
 
+# Wh/(m²·K); building classes after DIN V 18599.
 BUILDING_MASS_C_WH_PER_M2K: dict[str, float] = {
     "leicht": 50.0,
     "mittel": 90.0,
@@ -15,20 +16,14 @@ BUILDING_MASS_C_WH_PER_M2K: dict[str, float] = {
 DEFAULT_BUILDING_MASS = str(house_thermal_default("building_mass"))
 DEFAULT_HOUSE_TOLERANCE_C = float(house_thermal_default("house_tolerance_c"))
 
-# SUSI P2 [assumption]: gains above target + this margin are vented (windows, shading); the
-# house never cools below the outdoor air that way. Without it a sunny house would overheat
-# without bound and carry the heat into the next heating period.
 VENT_MARGIN_K = 3.0
-# H calibration with gains (SUSI P2): the ideal-heater space heat (no power limit, so H stays a
-# building property) matches HWB × BGF within this share; the Grundlast ↔ heating-electric
-# fixed point within CALIBRATION_ENERGY_TOL_KWH.
 CALIBRATION_REL_TOL = 0.005
 CALIBRATION_ENERGY_TOL_KWH = 1.0
 CALIBRATION_MAX_ITER = 25
 
 
 def normalize_building_mass(raw: object | None) -> str:
-    """Return leicht|mittel|schwer; unknown → mittel."""
+    """``leicht``, ``mittel`` or ``schwer``."""
     key = str(raw or DEFAULT_BUILDING_MASS).strip().lower()
     if key not in BUILDING_MASS_C_WH_PER_M2K:
         return DEFAULT_BUILDING_MASS
@@ -36,7 +31,7 @@ def normalize_building_mass(raw: object | None) -> str:
 
 
 def house_capacity_kwh_per_k(living_area_m2: float, building_mass: str | None) -> float:
-    """Effective house heat capacity C [kWh/K] from Wohnfläche × Bauweise."""
+    """House heat capacity C [kWh/K]."""
     area = max(0.0, float(living_area_m2))
     mass = normalize_building_mass(building_mass)
     return area * BUILDING_MASS_C_WH_PER_M2K[mass] / 1000.0
@@ -49,7 +44,7 @@ def calibrate_house_heat_loss_kw_per_k(
     target_temp_c: float,
     heating_limit_c: float,
 ) -> float:
-    """Envelope H [kW/K] so annual heat ≈ HWB·area under HDD-like ambient."""
+    """Heat loss H [kW/K] of the house from its annual heat."""
     denom = 0.0
     target = float(target_temp_c)
     limit = float(heating_limit_c)
@@ -89,7 +84,7 @@ def step_house_hour(
     heat_loss_kw_per_k: float,
     gain_kw: float = 0.0,
 ) -> float:
-    """One Euler hour for indoor air / shallow mass (heating plus solar / internal gains)."""
+    """Indoor temperature after one hour."""
     if capacity_kwh_per_k <= 0:
         raise ValueError("capacity_kwh_per_k muss > 0 sein")
     loss = float(heat_loss_kw_per_k) * (float(temp_c) - float(ambient_c))
@@ -98,7 +93,7 @@ def step_house_hour(
 
 
 def vent_house_temp(temp_c: float, ambient_c: float, target_temp_c: float) -> float:
-    """Cap the indoor temperature at target + ``VENT_MARGIN_K`` (not below the outdoor air)."""
+    """Indoor temperature after airing."""
     cap = max(float(target_temp_c) + VENT_MARGIN_K, float(ambient_c))
     return min(float(temp_c), cap)
 
@@ -110,11 +105,7 @@ def cool_house_temp(
     cooling_power_kw: float,
     capacity_kwh_per_k: float,
 ) -> tuple[float, float]:
-    """Air conditioning for one hour: (indoor temp, cold kWh) after cooling down to the setpoint.
-
-    The device removes the heat above ``setpoint_c`` up to its capacity (ideal thermostat; an
-    undersized device leaves the house warmer).
-    """
+    """(indoor temperature, cold kWh) of one hour with air conditioning."""
     excess = (float(temp_c) - float(setpoint_c)) * float(capacity_kwh_per_k)
     if excess <= 0.0:
         return float(temp_c), 0.0
@@ -131,7 +122,7 @@ def house_requests_heat(
     band_min_c: float,
     gain_kw: float = 0.0,
 ) -> bool:
-    """True when projected next temp without heating (gains included) would fall below band min."""
+    """True when the house needs heat in this hour."""
     next_off = step_house_hour(
         temp_c,
         ambient_c,
@@ -145,18 +136,7 @@ def house_requests_heat(
 
 @dataclass(frozen=True)
 class HouseYearResult:
-    """Daily heat-source input energy plus hourly house (and optional store) temperatures.
-
-    Input energy = delivered heat / efficiency; it is electric for a heat pump or
-    ``electric_direct`` and fuel (final energy, kWh) for every other heat source.
-    ``house_heat_loss_kw_per_k`` is the envelope H the run used (calibrated with gains, or the
-    override); ``annual_space_heat_kwh`` the space heat delivered into the house (no warm water).
-    With air conditioning, ``hourly_cooling_electric_kw`` is its electricity per hour (never in
-    ``daily_electric_kwh``, which stays the heat source's input) and ``annual_cooling_kwh`` the
-    cold it removed. Heating not booked (switch „Heizung betrachten“ off, cooling-only run):
-    the heat source still holds the house temperature, but its input energy is 0 (its
-    ``daily_heat_kwh`` is still the heat it delivered).
-    """
+    """Daily input energy plus hourly house (and optional store) temperatures."""
 
     daily_electric_kwh: list[float]
     hourly_house_temp_c: list[float]
@@ -166,15 +146,8 @@ class HouseYearResult:
     annual_space_heat_kwh: float = 0.0
     hourly_cooling_electric_kw: list[float] = field(default_factory=list)
     annual_cooling_kwh: float = 0.0
-    # Heat the heat source delivered per day (space heat and hot water; SUSI P7). With a COP
-    # by temperature the input energy × one factor no longer gives it back.
     daily_heat_kwh: list[float] = field(default_factory=list)
-    # Heat pumps (SUSI P7): the plant's COP per hour for the heat that hour needs (space heat
-    # and hot water weighted, ``heat_pump_default_cop.hourly_cop_profile``), whether the pump
-    # runs or not. Empty for every other heat source.
     hourly_cop: list[float] = field(default_factory=list)
-    # Factor on the default curve that makes the year's SPF the JAZ; None for own COP points
-    # (absolute) and every other heat source.
     heat_pump_cop_scale: float | None = None
 
 
@@ -186,11 +159,7 @@ def ideal_space_heat_kwh(
     capacity_kwh_per_k: float,
     target_temp_c: float,
 ) -> float:
-    """Annual space heat of an ideal heater holding ``target_temp_c`` (no power limit).
-
-    Gains above the need warm the mass (vented above target + ``VENT_MARGIN_K``) and are used
-    in later hours; this is the building-only demand H is calibrated on.
-    """
+    """Annual space heat [kWh] at a constant ``target_temp_c``."""
     temp = float(target_temp_c)
     target = float(target_temp_c)
     heat = 0.0
@@ -210,7 +179,6 @@ def _bracket_heat_loss(
     target: float,
     start_h: float,
 ) -> tuple[float, float, float, float]:
-    """``(lo_h, lo_q, hi_h, hi_q)`` with ``hi_q >= target``: double H from ``start_h``."""
     lo_h, hi_h = 0.0, max(float(start_h), 1e-3)
     lo_q, hi_q = heat_at(lo_h), heat_at(hi_h)
     expansions = 0
@@ -236,11 +204,7 @@ def calibrate_house_heat_loss_with_gains(
     target_temp_c: float,
     start_h: float,
 ) -> float:
-    """H [kW/K] whose ideal-heater space heat (after gains) equals ``annual_heat_kwh``.
-
-    The heat grows monotonically with H: bracket from ``start_h`` (HDD estimate), then
-    bisection with a secant step. Fails loud when no H reaches the target.
-    """
+    """Heat loss H [kW/K] of the house from its annual heat, with gains."""
     target = float(annual_heat_kwh)
     if target <= 0.0:
         return 0.0
@@ -263,7 +227,6 @@ def calibrate_house_heat_loss_with_gains(
         span = hi_q - lo_q
         guess = lo_h + (target - lo_q) * (hi_h - lo_h) / span if span > 1e-9 else 0.0
         mid = 0.5 * (lo_h + hi_h)
-        # Secant inside the inner 80 % of the bracket, else bisection.
         width = hi_h - lo_h
         h = guess if lo_h + 0.1 * width < guess < hi_h - 0.1 * width else mid
         q = heat_at(h)

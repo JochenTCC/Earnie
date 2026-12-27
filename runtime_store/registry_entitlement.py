@@ -1,8 +1,4 @@
-"""Hardware registry entitlement load/verify (2.4.q first approach).
-
-Official path: Ed25519 with bundled public key. HMAC + ``EARNIE_REGISTRY_DEV_SECRET``
-remains a local/test fallback only. Never refuses app start.
-"""
+"""Hardware registry entitlement load and verify (Ed25519; HMAC for local tests)."""
 from __future__ import annotations
 
 import hashlib
@@ -33,11 +29,10 @@ RegistryStatus = Literal["unbound", "valid", "mismatch", "invalid_sig"]
 DEFAULT_REGISTRY_FILENAME = "earnie_registry.json"
 SIG_ALG_ED25519 = "ed25519"
 SIG_ALG_HMAC = "hmac-sha256"
-SIG_ALG = SIG_ALG_HMAC  # legacy alias for tests / HMAC helpers
+SIG_ALG = SIG_ALG_HMAC
 DEV_ISSUER = "earnie-dev"
 OFFICIAL_ISSUER = "earnie"
 BUNDLED_PUBKEY_REL = os.path.join("share", "registry", "earnie_registry_pubkey.pem")
-# Repo / image root (parent of ``runtime_store/``): the key is found from any CWD.
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -191,7 +186,7 @@ def build_entitlement_ed25519(
     expires_at: str | None = None,
     issued_at: str | None = None,
 ) -> dict[str, Any]:
-    """Build a signed entitlement dict (Ed25519 first approach)."""
+    """Build a signed entitlement dict (Ed25519)."""
     issued = issued_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sig = sign_entitlement_ed25519(
         fingerprint=fingerprint,
@@ -319,7 +314,6 @@ def _verify_sig_for_status(
     secret: str | None,
     public_key_path: str | None,
 ) -> tuple[bool, str]:
-    """Return (ok, detail_on_failure)."""
     alg = str(data.get("sig_alg") or "").strip()
     if alg == SIG_ALG_ED25519:
         return _verify_ed25519_for_status(data, public_key_path)
@@ -391,11 +385,7 @@ def registry_status(
     secret: str | None = None,
     public_key_path: str | None = None,
 ) -> RegistryReport:
-    """
-    Soft status: unbound | valid | mismatch | invalid_sig.
-
-    Never raises to stop the app.
-    """
+    """Registry check result (unbound, valid, mismatch, invalid_sig); never raises."""
     try:
         if fingerprint is None:
             _, fingerprint = collect_and_fingerprint()

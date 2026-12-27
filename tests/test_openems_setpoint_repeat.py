@@ -1,4 +1,4 @@
-"""Repeat of the OpenEMS REST setpoints between two cycles (REST timeout 60 s)."""
+"""Repeat of the OpenEMS REST setpoints between two cycles."""
 from __future__ import annotations
 
 import json
@@ -20,8 +20,6 @@ DISCHARGE = "ess0/SetActivePowerLessOrEquals"
 
 
 class _Edge:
-    """Records the POSTs; ``status`` per address, ``None`` = no answer."""
-
     def __init__(self) -> None:
         self.posts: list[tuple[str, int | None]] = []
         self.status: dict[str, int | None] = {}
@@ -112,7 +110,7 @@ def test_wallbox_limit_is_repeated(edge, adapter):
 
 
 def test_automatik_withdraws_the_forced_power_at_once(edge, adapter):
-    """An old SetActivePowerEquals beats the new limits in OpenEMS (seen 2026-12-18)."""
+    """Returning to Automatik withdraws the forced power at once, also from the repeat."""
     adapter.write_setpoints(_ess(3000.0))
     edge.take()
     assert adapter.write_setpoints(_ess(None, 1000.0)) is None
@@ -195,7 +193,7 @@ def test_a_write_waits_for_a_running_repeat(adapter):
     assert sent == [3000, 3000, -2000]
 
 
-# -- daemon wiring -----------------------------------------------------------------------
+# -- daemon wiring
 
 
 @pytest.fixture
@@ -236,7 +234,7 @@ def test_the_signal_thread_repeats_even_when_the_sample_fails(edge, adapter, bac
     assert thread._sample_interval < 60
     with patch.object(thread, "_sample", side_effect=RuntimeError("read failed")):
         thread._sample_once()
-        assert edge.take() == []  # a setup gate holds the daemon
+        assert edge.take() == []
         thread.resume_sampling()
         thread._sample_once()
     assert (EQUALS, 3000) in edge.take()
@@ -265,13 +263,12 @@ def test_switching_the_backend_away_and_back_revives_nothing(edge, adapter, back
     assert ehal_live_adapters.refresh_openems_setpoints() == 0
 
 
-# -- values the plan no longer covers ------------------------------------------------------
+# -- values the plan no longer covers
 
 EVCS = "evcs0/SetChargePowerLimit"
 
 
 def _network_cycle(monkeypatch, *, ess=None, testing=frozenset()):
-    """``_write_network_setpoints`` with only the ESS write (``None`` = read-only battery)."""
     from live_cycle import writes
 
     def write_ess(*_args, **_kwargs):
@@ -367,6 +364,6 @@ def test_a_dropped_test_charge_is_not_repeated(edge, adapter, dynamic_wallbox):
     assert eal.testing_charger_ids() == {"auto"}
     adapter.write_channel("evcs0", "SetChargePowerLimit", 4140)
     edge.take()
-    state["evs"] = []  # the last dynamic car was removed from the configuration
+    state["evs"] = []
     eal.tick()
     assert edge.take() == [(EVCS, None)]

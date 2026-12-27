@@ -1,9 +1,4 @@
-"""SoC step: the limits cut the battery action, they never create one.
-
-A start SoC outside ``min_soc`` / ``max_soc`` (a measured value below the reserve or above the
-charge limit) used to jump to the limit within one slot. The power for that jump was computed
-back from the SoC gap, without the battery's power limit, and booked as grid import or export.
-"""
+"""SoC step: the SoC limits cut the battery action, they never create one."""
 from __future__ import annotations
 
 import pytest
@@ -43,7 +38,7 @@ def test_below_min_soc_a_discharge_is_dropped_and_a_charge_is_applied():
     new_soc, action = _step(5.0, 3.0)
     assert action == 3.0
     assert new_soc == pytest.approx(5.0 + 3.0 * 0.95 * DT_H / 20.0 * 100.0)
-    assert new_soc < BATTERY["min_soc"]  # one slot does not reach the limit
+    assert new_soc < BATTERY["min_soc"]
 
 
 def test_above_max_soc_a_charge_is_dropped_and_a_discharge_is_applied():
@@ -59,7 +54,7 @@ def test_above_max_soc_a_charge_is_dropped_and_a_discharge_is_applied():
 def test_returned_power_never_exceeds_the_requested_power(start_soc, action_kw):
     _, action = _step(start_soc, action_kw)
     assert abs(action) <= abs(action_kw) + 1e-12
-    assert action * action_kw >= 0.0  # same direction, or dropped
+    assert action * action_kw >= 0.0
 
 
 def test_inside_the_limits_the_action_is_cut_at_the_limit():
@@ -88,5 +83,4 @@ def test_baseline_below_min_soc_books_no_phantom_grid_charge(monkeypatch):
 
     assert [row["Simulierter SoC (%)"] for row in rows] == [5.0] * 4
     assert [row["Geplante Batterie-Aktion (kW)"] for row in rows] == [0.0] * 4
-    # only the house load is imported
     assert [row["Netzbezug (kW)"] for row in rows] == [0.5] * 4

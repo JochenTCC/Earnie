@@ -112,7 +112,6 @@ def _network_write_mapping() -> dict[str, str]:
 
 
 def _omitted_write_caption(raw_count: int, rows: list[dict[str, str]]) -> str | None:
-    """Caption when raw traces include Merker not shown in the Live-Schreiben table."""
     shown = sum(1 for row in rows if row.get("Erfolg") in ("Ja", "Nein"))
     omitted = raw_count - shown
     if omitted <= 0:
@@ -195,7 +194,6 @@ def _render_live_reads_fragment() -> None:
 
 
 def _local_receipt_time(raw: object) -> str:
-    """Inbox ``last_ts`` (UTC ISO) as naive local ISO seconds; empty when unknown."""
     try:
         stamp = datetime.fromisoformat(str(raw))
     except (TypeError, ValueError):
@@ -208,11 +206,6 @@ def _local_receipt_time(raw: object) -> str:
 def _ha_push_read_info(
     sign: dict[str, str],
 ) -> tuple[dict[str, tuple[str, str, float | None]], dict[str, str]]:
-    """Qualified id → (push state, last receipt, value) for every activated HA read signal.
-
-    The value carries ``ehal.ha.sign`` like the live read path, so Live-Lesen shows
-    what Earnie computes with. Second map: qualified id → Detail note for signed fields.
-    """
     from integrations.ha_push_read import (
         apply_push_sign,
         load_house_components_for_ha,

@@ -62,11 +62,7 @@ def _utc_now_iso() -> str:
 
 
 def build_config_pack_bytes(*, for_support: bool = False) -> bytes:
-    """Build a zip archive of the config JSON sidecars plus uploads/.
-
-    ``for_support``: the pack goes to the support: secrets are removed
-    (``secret_redaction``) and uploads/ (consumption and PV CSVs) stay out.
-    """
+    """Zip of config JSON files and uploads/; ``for_support``: secrets redacted, no uploads/."""
     from runtime_store.secret_redaction import redact_secrets
 
     buffer = io.BytesIO()
@@ -77,7 +73,6 @@ def build_config_pack_bytes(*, for_support: bool = False) -> bytes:
             if not os.path.isfile(path):
                 continue
             doc = read_json_dict(path)
-            # Tariff-track file: never stamp earnie_data_model (ConfigMigration).
             if arcname not in TARIFF_TRACK_FILES:
                 stamp_data_model(doc)
             if for_support:
@@ -111,7 +106,6 @@ def build_config_pack_bytes(*, for_support: bool = False) -> bytes:
 def _migrate_and_validate_pack_docs(
     json_payloads: dict[str, dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
-    """Run the ConfigMigration registry chain, then ensure members are compatible."""
     from runtime_store.migration.runner import MigrationError, migrate_docs_unattended
 
     try:
@@ -121,22 +115,13 @@ def _migrate_and_validate_pack_docs(
     for name, doc in json_payloads.items():
         if name in TARIFF_TRACK_FILES:
             continue
-        # Compatibility first — never stamp before ensure (would whitewash v1/v2/untagged).
         ensure_compatible(doc, label=name)
         stamp_data_model(doc)
     return json_payloads
 
 
 def import_config_pack_bytes(payload: bytes) -> list[str]:
-    """
-    Import a config pack zip into the active config directory.
-
-    Returns the list of written relative names. Raises DataModelError / ValueError
-    on invalid packs (no partial write — uses a temp dir then replaces).
-    v3 packs are migrated to v4 before validation. After writing, the config is
-    reloaded from the live files; if it does not load, the previous files are
-    restored and a ValueError is raised (the active config stays usable).
-    """
+    """Import a pack zip and return the written names; DataModelError / ValueError keep the old config."""
     with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
         names = set(archive.namelist())
         manifest, json_payloads = _read_pack_documents(archive, names)
@@ -150,12 +135,6 @@ def import_config_pack_bytes(payload: bytes) -> list[str]:
 
 
 def _require_plain_upload_member(member: str) -> None:
-    """Reject an ``uploads/`` member whose name would leave the uploads folder.
-
-    The member name becomes a path below the staging dir and then below the live
-    uploads dir. ``..``, empty or drive parts and backslashes (a separator on
-    Windows) are refused before anything is written.
-    """
     parts = member.split("/")
     if (
         "\\" in member
@@ -171,7 +150,6 @@ def _require_plain_upload_member(member: str) -> None:
 def _read_pack_documents(
     archive: zipfile.ZipFile, names: set[str]
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
-    """Manifest and the JSON documents of a pack zip (objects only)."""
     if MANIFEST_NAME not in names:
         raise ValueError(f"Ungültiges Config-Paket: '{MANIFEST_NAME}' fehlt.")
     manifest = json.loads(archive.read(MANIFEST_NAME).decode("utf-8"))
@@ -192,7 +170,6 @@ def _read_pack_documents(
 def _migrate_pack_documents(
     manifest: dict[str, Any], json_payloads: dict[str, dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
-    """Migrate (when needed) and validate the pack documents; stamps a migrated manifest."""
     from runtime_store.data_model import MIGRATABLE_DATA_MODELS, read_data_model
 
     manifest_ver = read_data_model(manifest)
@@ -208,7 +185,6 @@ def _migrate_pack_documents(
 
 
 def _pack_target_paths(staged_root: Path) -> list[Path]:
-    """Live files the staged pack will overwrite or create (JSON sidecars + uploads)."""
     targets: list[Path] = []
     for arcname, resolver in PACK_JSON_FILES:
         if (staged_root / arcname).is_file():
@@ -223,12 +199,10 @@ def _pack_target_paths(staged_root: Path) -> list[Path]:
 
 
 def _snapshot_files(paths: list[Path]) -> dict[Path, bytes | None]:
-    """Current bytes of each path; ``None`` marks a file that does not exist yet."""
     return {path: (path.read_bytes() if path.is_file() else None) for path in paths}
 
 
 def _restore_snapshot(snapshot: dict[Path, bytes | None]) -> None:
-    """Put every snapshotted path back: rewrite old bytes, delete files the import created."""
     for path, content in snapshot.items():
         if content is None:
             if path.is_file():
@@ -239,24 +213,16 @@ def _restore_snapshot(snapshot: dict[Path, bytes | None]) -> None:
 
 
 def _reload_live_config() -> None:
-    """Load the config from the live files, exactly like ``app.py`` does on the next rerun.
-
-    Raises the config loader's errors (``FileNotFoundError``, ``ValueError``,
-    ``KeyError``) when the files do not form a loadable config.
-    """
     import sys
 
     module = sys.modules.get("config")
     if module is None:
-        # First import builds CONFIG from the live files (a failed import leaves
-        # no module behind, so the next call retries the import).
         import config  # noqa: F401
         return
     module.reinit_config()
 
 
 def _activate_or_roll_back(snapshot: dict[Path, bytes | None]) -> None:
-    """Load the just-written config; on failure restore the previous files and raise."""
     from runtime_store.config_load import _CONFIG_ERRORS
 
     try:
@@ -278,7 +244,6 @@ def _activate_or_roll_back(snapshot: dict[Path, bytes | None]) -> None:
 
 
 def _error_text(exc: BaseException) -> str:
-    """Loader message without the quotes ``str(KeyError)`` adds."""
     if isinstance(exc, KeyError) and len(exc.args) == 1:
         return str(exc.args[0])
     return str(exc)
@@ -289,12 +254,6 @@ def _write_pack_to_config_dir(
     json_payloads: dict[str, dict[str, Any]],
     upload_members: list[str],
 ) -> list[str]:
-    """Stage the pack in a temp dir, copy it into place, and keep it only if it loads.
-
-    The previous live files are copied to ``backups/pre-import-<time>`` first; when the imported set does not
-    load (cross-file refs, house profile rules, ...), they are restored and a
-    ``ValueError`` with the loader's message is raised.
-    """
     with tempfile.TemporaryDirectory(prefix="earnie_pack_") as tmp:
         tmp_root = Path(tmp)
         for arcname, doc in json_payloads.items():
@@ -328,7 +287,6 @@ def _write_pack_to_config_dir(
 
 
 def _staged_names(staged_root: Path) -> list[str]:
-    """Pack names (``config.json``, ``uploads/...``) of the staged files."""
     return [
         path.relative_to(staged_root).as_posix()
         for path in sorted(staged_root.rglob("*"))
@@ -339,7 +297,6 @@ def _staged_names(staged_root: Path) -> list[str]:
 def _copy_staged_pack(
     tmp_root: Path, json_payloads: dict[str, dict[str, Any]]
 ) -> list[str]:
-    """Copy staged JSON files and uploads into the live config dir."""
     written: list[str] = []
     for arcname, resolver in PACK_JSON_FILES:
         src = tmp_root / arcname
@@ -348,7 +305,6 @@ def _copy_staged_pack(
         dest = Path(resolver())
         dest.parent.mkdir(parents=True, exist_ok=True)
         if arcname in TARIFF_TRACK_FILES:
-            # Tariff-track file: never stamp earnie_data_model (ConfigMigration).
             write_json_atomic(str(dest), json_payloads[arcname])
         else:
             write_json_dict(str(dest), json_payloads[arcname])
@@ -358,7 +314,6 @@ def _copy_staged_pack(
 
 
 def _copy_pack_uploads(uploads_src: Path, written: list[str]) -> None:
-    """Copy staged upload files into the uploads dir; appends relative names to ``written``."""
     uploads_dest = Path(resolve_uploads_dir())
     if not uploads_src.is_dir():
         return

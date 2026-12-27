@@ -1,4 +1,4 @@
-"""Chart 2 as an account view (Account view P2, spec docs/dev/chart2-account-view.md)."""
+"""Chart 2 as an account view (internal doc chart2-account-view)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -46,7 +46,6 @@ def _slots(
     )
 
 
-# Two past slots save 0,30 €, two plan slots save 0,10 €.
 _EXAMPLE = _slots([0.1, 0.2, 0.3, 0.3], [0.3, 0.3, 0.35, 0.35], anchor=2)
 
 
@@ -67,9 +66,8 @@ def test_lines_meet_at_jetzt_and_the_gaps_are_the_savings():
     start = build_account_view(_EXAMPLE, ANCHOR_START)
 
     assert now.optimized[2] == pytest.approx(now.baseline[2])
-    # The baseline is shifted up by the saving so far, so it starts above the optimized line.
     assert now.gap[0] == pytest.approx(-0.3)
-    assert now.gap[-1] == pytest.approx(0.1)  # expected from Jetzt to the end
+    assert now.gap[-1] == pytest.approx(0.1)
     assert start.gap[0] == pytest.approx(0.0)
     assert start.gap[2] == pytest.approx(0.3)
     assert start.gap[-1] == pytest.approx(0.4)
@@ -95,7 +93,6 @@ def test_consumption_gap_is_zero_at_the_horizon_end_and_flat_left_of_jetzt():
 
     view = build_account_view(slots, ANCHOR_NOW)
 
-    # Remaining baseline minus optimized: 0.5 after the window, +0.5 and −0.5 inside it.
     assert view.consumption_gap_kwh == pytest.approx((0.5, 0.5, 0.5, 0.0, 0.5))
     assert view.plan_energy_diff_kwh == pytest.approx(0.5)
     assert view.plan_energy_kwh == pytest.approx(3.0)
@@ -121,7 +118,6 @@ def test_window_fully_in_the_past_is_anchored_at_its_end():
 
 
 def test_gap_runs_split_where_the_lines_cross():
-    # Saves 0,20 € in the first slot, loses 0,40 € in the second: the lines cross.
     view = build_account_view(_slots([0.0, 0.4], [0.2, 0.0], anchor=0), ANCHOR_START)
 
     runs = gap_runs(view)
@@ -134,11 +130,9 @@ def test_gap_runs_split_where_the_lines_cross():
 
 
 def test_gap_is_green_where_the_optimized_line_runs_on_top_in_both_modes():
-    # Decided 2026-11-17: one rule for the colour, left and right of Jetzt.
     now = gap_runs(build_account_view(_EXAMPLE, ANCHOR_NOW))
     start = gap_runs(build_account_view(_EXAMPLE, ANCHOR_START))
 
-    # "Ist bei Jetzt": the shifted baseline runs on top up to Jetzt, although Earnie saved there.
     assert [run.saving for run in now] == [False, True]
     assert now[0].positions[-1] == 2.0 and now[1].positions[0] == 2.0
     assert all(o < b for o, b in zip(now[0].optimized[:-1], now[0].baseline[:-1]))
@@ -243,7 +237,7 @@ def test_figure_marks_skipped_slots_and_keeps_ledger_labels():
     )
 
     marked = [shape for shape in fig.layout.shapes if shape.fillcolor == CHART_MISSING_SLOT_FILL]
-    assert len(marked) == 2  # one skipped slot, in both panels
+    assert len(marked) == 2
     texts = [annotation.text for annotation in fig.layout.annotations]
     assert "Ergebnis: 0,40 € mehr ausgegeben · unvollständig" in texts
     assert "SoC: 0,12 € gutgeschrieben" in texts
@@ -265,7 +259,6 @@ def test_window_without_past_reads_plan():
 
 @pytest.mark.parametrize("mode", [ANCHOR_NOW, ANCHOR_START])
 def test_bisher_label_stands_at_jetzt_inside_a_window_that_starts_within_the_first_slot(mode):
-    # The Monitor window starts at the sunrise; Plotly drops a label anchored left of the x range.
     sunrise = _START + timedelta(minutes=1)
     window = UiChartWindow(
         start=sunrise, end=_START + _QUARTER * 4, sa0=sunrise, sa1=sunrise + timedelta(days=1),
@@ -282,15 +275,13 @@ def test_bisher_label_stands_at_jetzt_inside_a_window_that_starts_within_the_fir
     label = next(a for a in fig.layout.annotations if a.text.startswith("Bisher"))
     assert label.x == _START + _QUARTER * 2
     assert fig.layout.xaxis.range[0] == sunrise < label.x
-    # "Ist bei Jetzt" has no gap at Jetzt to sit on: the label hangs at the top of the panel.
     assert (label.yref == "paper") is (mode == ANCHOR_NOW)
 
 
 @pytest.mark.parametrize("mode", [ANCHOR_NOW, ANCHOR_START])
 @pytest.mark.parametrize(("history", "xanchor"), [(1, "left"), (3, "right")])
 def test_bisher_label_runs_into_the_wider_part_of_the_window(mode, history, xanchor):
-    """Bug 2026-11-27: with Jetzt early in the window the right-anchored label ran left
-    past the plot area over the y-axis title and was cut off."""
+    """The „Bisher“ label sits at Jetzt and runs into the wider part of the window."""
     states = [SLOT_COUNTED] * history + [SLOT_PLAN] * (4 - history)
     view_data = _savings_view(states)
     slots = account_slots(view_data, history_slot_count=history, slot_count=4)
@@ -305,7 +296,7 @@ def test_bisher_label_runs_into_the_wider_part_of_the_window(mode, history, xanc
     assert label.xanchor == xanchor
 
 
-# --- Account view P3: the analysis page's 7 / 28-day window -----------------------------
+# --- the analysis page's 7 / 28-day window
 
 
 def _period_ledger(states, with_eur, without_eur, closed_days=()):
@@ -379,6 +370,5 @@ def test_period_figure_has_the_saving_panel_and_marks_only_incomplete_days():
     saving = next(trace for trace in fig.data if trace.name == "Ersparnis seit Fensterstart")
     assert list(saving.y) == pytest.approx([0.0, 0.0, 0.0, 0.2, -0.1])
     assert not any(str(trace.name).startswith("Verbrauch ") for trace in fig.data)
-    # Two skipped slots in a row are one orange area per panel.
     marked = [shape for shape in fig.layout.shapes if shape.fillcolor == CHART_MISSING_SLOT_FILL]
     assert len(marked) == 2

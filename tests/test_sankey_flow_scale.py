@@ -17,11 +17,10 @@ def _fig(height: int = 400) -> go.Figure:
     return fig
 
 
-# --- pure scale functions -------------------------------------------------------------
+# --- pure scale functions
 
 
 def test_source_flow_sums_only_the_sources():
-    # Export (grid < 0) and charging (battery < 0) are sinks, not sources.
     assert power_flow_peak.source_flow_kw(5.0, -2.0, -1.0) == 5.0
     assert power_flow_peak.source_flow_kw(1.0, 2.0, 3.0) == 6.0
 
@@ -32,7 +31,6 @@ def test_low_flow_is_clamped_to_the_floor():
 
 def test_mid_flow_is_proportional_in_steps():
     assert sankey_scale.flow_fraction(6.0, 12.0, floor=0.3) == 0.5
-    # 6.2 / 12 = 0.517 → same step as 6.0: small changes do not move the figure.
     assert sankey_scale.flow_fraction(6.2, 12.0, floor=0.3) == 0.5
 
 
@@ -55,7 +53,7 @@ def test_reference_must_be_positive():
         sankey_scale.flow_fraction(1.0, 0.0, floor=0.3)
 
 
-# --- 7-day peak from the Produktiv-Log --------------------------------------------------
+# --- 7-day peak from the Produktiv-Log
 
 
 def _entry(pv: float, grid: float, battery: float, *, closed: dict | None = None) -> dict:
@@ -95,7 +93,7 @@ def test_no_history_gives_no_reference(monkeypatch):
     assert power_flow_peak.peak_source_flow_kw() is None
 
 
-# --- applied to the figure ----------------------------------------------------------------
+# --- applied to the figure
 
 
 _LIVE = {"pv": 3.0, "grid": 3.0, "battery": -1.0, "house": 5.0}
@@ -105,7 +103,6 @@ def test_desktop_returns_the_share_for_the_box_and_leaves_the_trace_full():
     fig = _fig(400)
     caption, fraction = sankey._apply_flow_scale(fig, _LIVE, reference_kw=12.0, consumer_count=2, phone=False)
     assert fraction == 0.5
-    # The trace fills its box; the box itself shrinks (no empty space below the Sankey).
     assert fig.data[0].domain.y is None
     assert fig.layout.height == 400
     assert "Gesamtleistung 6,00 kW" in caption
@@ -145,7 +142,7 @@ def test_unreadable_log_shows_the_error_and_keeps_the_full_height(monkeypatch):
     assert shown and "kaputt" in shown[0]
 
 
-# --- through the Monitor fragment body ---------------------------------------------------
+# --- through the Monitor fragment body
 
 
 class _FakeSt:
@@ -192,8 +189,6 @@ def test_monitor_shrinks_the_sankey_box_to_the_current_flow(monkeypatch):
     sankey._render_live_power_flow_body(current_soc=50.0)
 
     assert len(fake.charts) == 1
-    # Half the peak flows: the box is half as high (2:1 → 4:1, min height 300 → 150 px)
-    # and the trace fills it, so nothing stays empty below the Sankey.
     assert fake.charts[0].data[0].domain.y is None
     box_css = [text for text in fake.markdowns if "aspect-ratio" in text]
     assert box_css and "aspect-ratio: 4 / 1" in box_css[0]

@@ -10,7 +10,7 @@ paths:
 
 # User docs — writing style
 
-Applies when writing or editing German user docs (scope: `german-user-docs.md`). Reference example: [`docs/user-manual/Benutzer-Handbuch-Earnie.md`](../../docs/user-manual/Benutzer-Handbuch-Earnie.md) (edited pilot, 2026-10-17). `docs/ui/ehal-com.md` stays English; `docs/workflow/`, `docs/referenz/` (English), `docs/entwicklung/` and `docs/dev/` are out of scope.
+Applies when writing or editing German user docs (scope: `german-user-docs.md`). Reference example: [`docs/user-manual/Benutzer-Handbuch-Earnie.md`](../../docs/user-manual/Benutzer-Handbuch-Earnie.md) (edited pilot, 2026-10-17). `docs/ui/ehal-com.md` stays English; `docs/workflow/`, `docs/referenz/` (English), `docs/entwicklung/` are out of scope.
 
 ## Address and tone
 

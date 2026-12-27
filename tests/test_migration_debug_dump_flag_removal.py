@@ -15,7 +15,7 @@ def test_detects_and_removes_flag_keeps_other_ui_keys():
     result = STEP.apply(docs, {})
     assert result.changed_files == ("config.json",)
     assert result.docs["config.json"]["ui"] == {"chart_debug_capture_dir": "x"}
-    assert "chart_debug_capture_enabled" in docs["config.json"]["ui"]  # input untouched
+    assert "chart_debug_capture_enabled" in docs["config.json"]["ui"]
     assert not STEP.detect(result.docs)
 
 

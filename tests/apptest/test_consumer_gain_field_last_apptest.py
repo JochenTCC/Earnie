@@ -10,7 +10,6 @@ _LABEL = "Interner Gewinn (Wärme)"
 
 
 def _inputs(node) -> list:
-    """Input widgets below ``node`` in render order (buttons and containers skipped)."""
     out = []
     children = getattr(node, "children", None)
     for child in (children.values() if isinstance(children, dict) else []):
@@ -32,4 +31,4 @@ def test_gain_field_is_last_input_of_each_consumer() -> None:
             continue
         assert labels[-1] == _LABEL, (expander.label, labels[-3:])
         checked += 1
-    assert checked == 3  # Allgemein, E-Auto, Temperatur (RC)
+    assert checked == 3

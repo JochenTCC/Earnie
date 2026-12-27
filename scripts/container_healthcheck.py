@@ -19,15 +19,15 @@ def _served_port() -> str:
     try:
         return served_port_path().read_text(encoding="utf-8").strip()
     except OSError:
-        return ""  # Not started yet.
+        return ""
 
 
 def _ui_port() -> str:
-    """The variable, else the port the UI was started on (config.json, ``.env``), else 8501."""
     return os.environ.get("EARNIE_UI_STREAMLIT_PORT", "").strip() or _served_port() or "8501"
 
 
 def streamlit_health_url() -> str:
+    """Health URL; port from ``EARNIE_UI_STREAMLIT_PORT``, else the served UI port, else 8501."""
     return f"http://127.0.0.1:{_ui_port()}/_stcore/health"
 
 
@@ -46,7 +46,7 @@ def web_health_url() -> str:
 
 
 def check_daemon_heartbeat_if_running(*, now_ts: float | None = None) -> bool:
-    """If optimizer daemon PID is alive, require a fresh heartbeat file."""
+    """True if the optimizer daemon is not running or its heartbeat file is fresh."""
     if daemon_status().state != "running":
         return True
     return heartbeat_is_fresh(now_ts=now_ts, stale_after_sec=STALE_AFTER_SEC)

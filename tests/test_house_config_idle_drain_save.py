@@ -1,4 +1,4 @@
-"""Hauskonfigurator keeps the battery's idle drain (Reserve P4) on save."""
+"""Hauskonfigurator keeps the battery's idle drain on save."""
 from __future__ import annotations
 
 import json

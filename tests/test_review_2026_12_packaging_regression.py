@@ -1,4 +1,4 @@
-"""Regression tests for the packaging findings of the December 2026 review (HA add-on, LoxBerry)."""
+"""HA add-on and LoxBerry packaging: config copy, IPv6 and image cleanup."""
 from __future__ import annotations
 
 import os
@@ -22,7 +22,7 @@ def _shell(script: str, **env: str) -> subprocess.CompletedProcess:
     )
 
 
-# --- HAOE-11: the add-on copies the old config directory ---
+# --- the add-on copies the old config directory
 
 
 def _migrate(old: Path, new: Path, path: str | None = None) -> subprocess.CompletedProcess:
@@ -45,7 +45,6 @@ def test_haoe11_an_interrupted_copy_is_repeated(tmp_path) -> None:
     files = {"config.json": "{}", "zz_profiles.json": "[1]", ".env": "A=1", "uploads/a.csv": "x"}
     for name, content in files.items():
         (old / name).write_text(content, encoding="utf-8")
-    # The add-on is stopped after config.json (alphabetical order) was copied.
     real_cp = "/bin/cp" if Path("/bin/cp").exists() else "/usr/bin/cp"
     _stub(
         tmp_path / "bin",
@@ -60,7 +59,7 @@ def test_haoe11_an_interrupted_copy_is_repeated(tmp_path) -> None:
     assert not (new / "config.json.part").exists()
 
 
-# --- HAOE-8: kernel without IPv6 ---
+# --- kernel without IPv6
 
 
 @pytest.mark.parametrize("ipv6", [True, False])
@@ -83,21 +82,106 @@ def test_both_addon_channels_use_the_same_start_script() -> None:
     assert other.read_bytes() == RUN_SH.read_bytes()
 
 
-# --- HAOE-10: nightly image check on LoxBerry ---
+# --- nightly image check on LoxBerry
+
+
+_REPO = "ghcr.io/jochentcc/earnie-energy"
+# Docker CLI stub; files "container" (reference, image id) and "local" (image id of the tag)
+_DOCKER = r"""
+echo "docker $*" >> "$S/calls"
+case "$1 $2" in
+  "inspect -f") [ -f "$S/container" ] && cat "$S/container" || exit 1 ;;
+  "image inspect") [ -f "$S/local" ] && [ "$5" = "$REPO:latest" ] && cat "$S/local" || exit 1 ;;
+  "image rm") [ ! -f "$S/rm_fails" ] ;;
+  "compose pull") [ ! -f "$S/pull_fails" ] ;;
+  "compose up") [ -f "$S/up_fails" ] && exit 1; echo "$REPO:latest $NEW" > "$S/container" ;;
+esac
+"""
+
+
+def _run_script(tmp_path: Path, source: Path, *args: str, new: str = "sha256:new") -> None:
+    _stub(tmp_path / "bin", "docker", _DOCKER)
+    _stub(tmp_path / "bin", "systemctl", 'echo "systemctl $*" >> "$S/calls"')
+    script = source.read_text(encoding="utf-8").replace("/usr/bin/docker", "docker")
+    script = script.replace("/var/lib/earnie", str(tmp_path / "state"))
+    script = script.replace("REPLACELBPDATADIR", str(tmp_path)).replace("REPLACELBPCONFIGDIR", str(tmp_path))
+    (tmp_path / "docker").mkdir(exist_ok=True)
+    copy = tmp_path / source.name
+    copy.write_text(script, encoding="utf-8")
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "S": str(tmp_path), "REPO": _REPO, "NEW": new}
+    subprocess.run(["bash", str(copy), *args], env={**os.environ, **env}, check=True)
+
+
+def _run_ctl(tmp_path: Path, action: str, *, new: str = "sha256:new") -> list[str]:
+    _run_script(tmp_path, CTL, action, new=new)
+    lines = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if "inspect" not in line]
+
+
+_UPDATE = ["docker compose pull", "docker compose up -d --remove-orphans"]
 
 
 @pytest.mark.parametrize(("action", "restarts"), [("auto-pull", 0), ("pull", 1)])
 def test_haoe10_only_the_manual_pull_restarts_earnie(tmp_path, action, restarts) -> None:
-    calls = tmp_path / "calls"
-    for name in ("docker", "systemctl"):
-        _stub(tmp_path / "bin", name, f'echo "{name} $*" >> {calls}')
-    script = CTL.read_text(encoding="utf-8").replace("/usr/bin/docker", "docker")
-    script = script.replace("REPLACELBPDATADIR", str(tmp_path)).replace("REPLACELBPCONFIGDIR", str(tmp_path))
-    (tmp_path / "docker").mkdir()
-    ctl = tmp_path / "ctl.sh"
-    ctl.write_text(script, encoding="utf-8")
-    path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
-    subprocess.run(["bash", str(ctl), action], env={**os.environ, "PATH": path}, check=True)
-    lines = calls.read_text(encoding="utf-8").splitlines()
-    assert lines[:2] == ["docker compose pull", "docker compose up -d --remove-orphans"]
-    assert lines[2:] == ["systemctl restart earnie"] * restarts
+    assert _run_ctl(tmp_path, action) == _UPDATE + ["systemctl restart earnie"] * restarts
+
+
+# --- LoxBerry: removal of the replaced image
+
+
+def test_update_removes_only_the_replaced_earnie_image(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+def test_update_of_a_stopped_earnie_removes_the_image_it_ran_last(tmp_path) -> None:
+    """Updating a stopped Earnie removes the image it ran last."""
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "stop") == ["systemctl stop earnie"]
+    (tmp_path / "container").unlink()
+    (tmp_path / "local").write_text("sha256:stale-next\n", encoding="utf-8")
+    (tmp_path / "calls").unlink()
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+def test_update_of_a_stopped_earnie_without_a_record_removes_nothing(tmp_path) -> None:
+    (tmp_path / "local").write_text("sha256:stale-next\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "auto-pull") == _UPDATE
+
+
+def test_plugin_upgrade_remembers_the_image_before_it_stops_earnie(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    _run_script(tmp_path, CTL.parents[1] / "preroot.sh")
+    (tmp_path / "container").unlink()
+    (tmp_path / "calls").unlink()
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+@pytest.mark.parametrize("case", ["unchanged", "failed_start", "foreign_image"])
+def test_update_keeps_every_image_without_a_replacement(tmp_path, case) -> None:
+    repo = "example.org/other" if case == "foreign_image" else _REPO
+    (tmp_path / "container").write_text(f"{repo}:latest sha256:old\n", encoding="utf-8")
+    if case == "failed_start":
+        (tmp_path / "up_fails").touch()
+    new = "sha256:old" if case == "unchanged" else "sha256:new"
+    assert _run_ctl(tmp_path, "auto-pull", new=new) == _UPDATE
+
+
+def test_a_failed_pull_removes_nothing(tmp_path) -> None:
+    """A failed pull removes no image."""
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:newer\n", encoding="utf-8")
+    (tmp_path / "pull_fails").touch()
+    assert _run_ctl(tmp_path, "auto-pull", new="sha256:stale-next") == _UPDATE
+
+
+def test_a_refused_removal_does_not_stop_the_update(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    (tmp_path / "rm_fails").touch()
+    assert _run_ctl(tmp_path, "pull")[-1] == "systemctl restart earnie"
+
+
+def test_plugin_install_updates_through_the_control_script(tmp_path) -> None:
+    """The plugin install script pulls through the control script."""
+    text = (CTL.parents[1] / "postroot.sh").read_text(encoding="utf-8")
+    assert 'bash "$PBIN/earnie_ctl.sh" pull' in text
+    assert "docker compose pull" not in text

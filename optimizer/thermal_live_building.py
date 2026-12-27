@@ -1,25 +1,4 @@
-"""Live: the building as a store beside the heat store (HeatControl P6, design § 8.8).
-
-The house level enters the Live MILP only when all of this holds:
-
-- the house has a comfort band for Earnie (``comfort_below_k`` / ``comfort_above_k``,
-  ``optimizer.building_store``);
-- the EHAL function ``building_store`` is available: ``sens_temperature_room`` and
-  ``set_temperature_room_offset`` are mapped on the ``thermal_annual`` consumer;
-- the heat pump has a heat store (P6 plans the house beside the store; a house without a store
-  in Live is a separate item);
-- the room sensor sent a plausible value in this cycle (``ROOM_PLAUSIBLE_C``).
-
-Otherwise the house stays passive as before, with one log line per cycle saying why when the
-user started the function (offset mapped). A mapped sensor without a value is a warning and
-``building_source = "room_no_value"`` in ``thermal_observability``; no room temperature is
-assumed (decided 2026-12-15).
-
-The level starts at the measured room temperature. Its need per hour is the heat that holds the
-participating rooms at the target in normal operation: ``share × max(0, H × (target − T_out) −
-gains)`` below the heating limit, else 0. The offset sent is the planned room temperature at the
-end of the next hour minus the target, inside the band (``room_offset_k``).
-"""
+"""Live: the building beside the heat store."""
 from __future__ import annotations
 
 import logging
@@ -40,22 +19,19 @@ logger = logging.getLogger(__name__)
 BUILDING_FUNCTION_ID = "building_store"
 BUILDING_KINDS: tuple[str, ...] = (KIND_ROOM_TEMP, KIND_SET_ROOM_OFFSET)
 
-BUILDING_SOURCE_OFF = "off"  # no comfort band configured
-BUILDING_SOURCE_NOT_MAPPED = "not_mapped"  # offset not mapped (function not started)
-BUILDING_SOURCE_INCOMPLETE = "incomplete"  # offset mapped, room sensor not
-BUILDING_SOURCE_NO_STORE = "no_store"  # house without a heat store: not in P6
-BUILDING_SOURCE_ROOM_NO_VALUE = "room_no_value"  # mapped, the sensor sent nothing
-BUILDING_SOURCE_ROOM_IMPLAUSIBLE = "room_implausible"  # a value outside ROOM_PLAUSIBLE_C
+BUILDING_SOURCE_OFF = "off"
+BUILDING_SOURCE_NOT_MAPPED = "not_mapped"
+BUILDING_SOURCE_INCOMPLETE = "incomplete"
+BUILDING_SOURCE_NO_STORE = "no_store"
+BUILDING_SOURCE_ROOM_NO_VALUE = "room_no_value"
+BUILDING_SOURCE_ROOM_IMPLAUSIBLE = "room_implausible"
 
+# °C
 ROOM_PLAUSIBLE_C = (5.0, 35.0)
-"""A room temperature outside this range is a broken or unset sensor (e.g. a hub default of 0),
-not a house to plan from: the house stays passive in that cycle, with a warning, like the
-store's bottom sensor outside 0–95 °C."""
-BUILDING_SOURCE_MEASURED = "measured"  # planned from the measured room temperature
+BUILDING_SOURCE_MEASURED = "measured"
 
+# h
 OFFSET_LOOKAHEAD_H = 1.0
-"""The offset sent is the planned room temperature this far ahead minus the target: a room
-controller reacts slowly, so the end of the present slot alone would hardly move it."""
 
 
 @dataclass(frozen=True)
@@ -81,7 +57,7 @@ class LiveBuilding:
         return self.bottom_c + float(level_kwh) / self.capacity_kwh_per_k
 
     def level_model(self, hours: list[int], dt_h: float) -> BuildingLevelModel:
-        """The level over the matrix (``hours``: plan hour per slot); it ends at the target."""
+        """The building level over the matrix."""
         from optimizer.building_store import building_leak_per_slot
 
         per_k = self.capacity_kwh_per_k
@@ -90,7 +66,6 @@ class LiveBuilding:
             capacity_kwh=per_k * self.band.width_k,
             start_kwh=self.level_kwh(self.room_temp_c),
             target_kwh=target,
-            # ``heat_loss_kw_per_k`` is the whole house's H; the leak scales it by the share.
             leak_per_slot=building_leak_per_slot(self.heat_loss_kw_per_k, per_k, dt_h, self.band),
             need_kwh=[float(self.need_kw_by_hour[hour]) * dt_h for hour in hours],
             charge_max_kwh=[self.charge_max_kw * dt_h] * len(hours),
@@ -122,7 +97,7 @@ def need_kw_by_hour(
     ambient_c: list[float],
     gain_kw_by_hour: list[float] | None,
 ) -> list[float]:
-    """Heat [kW] per hour that holds the participating rooms at the target."""
+    """Heat need [kW] per hour of the participating rooms."""
     gains = list(gain_kw_by_hour or [])
     out: list[float] = []
     for hour, ambient in enumerate(ambient_c):
@@ -232,10 +207,7 @@ def _log_once(key: tuple, level: int, msg: str, *args) -> None:
 
 
 def room_offset_k(building: LiveBuilding, level_vars, book: list[int], dt_h: float) -> float:
-    """Offset [K] to send: planned room temperature ``OFFSET_LOOKAHEAD_H`` ahead minus the target.
-
-    Inside the comfort band; 0.1 K resolution like the store target.
-    """
+    """Room offset [K] to send."""
     if not book:
         return 0.0
     steps = max(1, int(round(OFFSET_LOOKAHEAD_H / float(dt_h))))

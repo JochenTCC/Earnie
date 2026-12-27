@@ -1,10 +1,4 @@
-"""Derivation of the EV (step E-Auto) → ``ev`` consumer and its wallbox (design § 5.4).
-
-Size class (or own values) gives the usable battery and the consumption; the daily distances
-give the rest SoC on arrival; „weg ab“ / „zurück um“ give the weekday charging window; the
-connection gives phases, current and charging losses. A distance the usable band cannot cover
-is a conflict with the numbers, never trimmed.
-"""
+"""Derivation of the EV (step E-Auto) → ``ev`` consumer and its wallbox."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -52,7 +46,6 @@ def _car(values: dict[str, Any], ev: dict[str, Any]) -> _Car:
             "eigene Werte",
         )
     rules = ev["sizes"][size]
-    # ADAC values include the wallbox losses; the car's own consumption is what leaves the battery.
     consumption = float(rules["adac_kwh_100km"]) * float(ev["adac_wallbox_efficiency"])
     return _Car(
         float(rules["usable_capacity_kwh"]),
@@ -135,7 +128,6 @@ def derive_ev(answers: dict[str, dict[str, Any]], defaults: dict[str, Any]) -> E
                 "daily_rest_soc": _rest_soc(km_weekend, car, target),
             },
         },
-        # ``apply`` points this to the wallbox id it writes.
         "wallbox_assignment": {"mode": "fixed", "wallbox_id": wallbox["id"]},
     }
     annual = float(estimate_ev_annual_kwh(consumer))

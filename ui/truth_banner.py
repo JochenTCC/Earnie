@@ -12,9 +12,6 @@ from version import display_version
 from ui.frontend import st
 
 OFFICIAL_REPO_URL = "https://github.com/JochenTCC/Earnie"
-# GitHub organisation move, Step 1: the repo moves to the organisation after the
-# 2.8 release; installed systems must accept both identities before the transfer.
-# OFFICIAL_REPO_URL stays the one displayed and linked until the move is done.
 ORG_REPO_URL = "https://github.com/Earnie-HEMS/Earnie"
 OFFICIAL_REPO_URLS = (OFFICIAL_REPO_URL, ORG_REPO_URL)
 REQUIRED_PHRASE_NONCOMMERCIAL = "nicht-kommerziell"
@@ -25,7 +22,6 @@ SITE_URL = "https://earnie-hems.com"
 
 
 def _normalize_repo_identity(raw: str) -> str:
-    """Normalize git/HTTPS remote URLs to ``host/owner/repo`` (lowercase)."""
     text = raw.strip().rstrip("/")
     if text.endswith(".git"):
         text = text[:-4]
@@ -126,12 +122,7 @@ def colored_attribution_html(report: RegistryReport) -> str:
 
 
 def soft_registry_caption(report: RegistryReport | None = None) -> str | None:
-    """
-    Soft status caption for Info / About (never refuse-to-start).
-
-    Short fingerprint for the caption; full FP is shown separately via
-    ``render_registry_status_caption``.
-    """
+    """Status caption with the short fingerprint for Info / About; None when the status cannot be read."""
     try:
         status_report = report if report is not None else registry_status()
     except Exception:  # noqa: BLE001 — soft path
@@ -233,7 +224,6 @@ def render_registry_status_caption() -> None:
 
 
 def _registry_status_line_html(report: RegistryReport) -> str:
-    """Colored HTML line with only the registry suffix (for unofficial builds)."""
     color = _BOUND_COLOR if registry_is_bound(report) else _UNBOUND_COLOR
     suffix = attribution_registry_suffix(report).lstrip("· ").strip()
     return (
@@ -242,7 +232,6 @@ def _registry_status_line_html(report: RegistryReport) -> str:
 
 
 def _render_attribution_to(target) -> None:
-    """Render colored attribution (+ registry) into ``target`` or active container."""
     unofficial = is_unofficial_origin(resolve_build_origin())
     report = _safe_registry_report()
     if unofficial:
@@ -264,5 +253,4 @@ def render_truth_banner(*, where: Literal["sidebar", "main", "inline"]) -> None:
     if where == "sidebar":
         _render_attribution_to(st.sidebar)
         return
-    # "main" and "inline" use the active Streamlit container (page or expander).
     _render_attribution_to(st)

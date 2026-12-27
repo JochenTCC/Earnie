@@ -19,7 +19,7 @@ from scripts.export_historical_test_csvs import (
     export_historical_test_csvs,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# wall-clock zone of the test CSVs
 TZ = "Europe/Vienna"
 
 
@@ -59,7 +59,6 @@ def test_export_round_trip_energiemonitor_and_pv(tmp_path: Path) -> None:
     assert paths["energiemonitor"].is_file()
 
     pv_rows = load_and_normalize_profile_csv(str(paths["pv_ertrag"]), timezone_name=TZ)
-    # 2023-03-26 02:00 does not exist in TZ: one row less than the naive hours.
     assert len(pv_rows) >= MIN_HOURS_FULL_YEAR - 1
     assert pv_rows[12][1] == pytest.approx(2.0, abs=0.01)
 

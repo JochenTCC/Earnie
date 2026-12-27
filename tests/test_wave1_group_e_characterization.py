@@ -1,7 +1,4 @@
-"""Characterization tests for the wave-1 complexity splits (group E).
-
-Inputs -> output as the code behaved before the split (docs/dev/complexity-gate-15.md § 3.4).
-"""
+"""Characterization tests of ``ui`` helpers; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -17,7 +14,7 @@ from ui import chart_consumer_stack as ccs
 _TZ = ZoneInfo("Europe/Vienna")
 
 
-# --- ui.chart_consumer_stack -------------------------------------------------------------
+# --- ui.chart_consumer_stack
 
 
 def _window() -> UiChartWindow:
@@ -40,7 +37,7 @@ _FLEX = [
     {"id": "car", "name": "Car", "chart_color_index": 2},
 ]
 _APPLIANCES = [
-    {"id": "spa", "name": "Spa dup"},  # same id as flex -> not a recommendation appliance
+    {"id": "spa", "name": "Spa dup"},
     {"id": "wash", "name": "Wash", "chart_color_index": 5},
     {"id": "dry", "name": "Dry", "chart_color_index": "bad"},
     {"id": "dish", "name": "Dish"},
@@ -78,17 +75,16 @@ def test_appliance_energy_from_matrix_and_schedules(stack_env, monkeypatch):
     monkeypatch.setattr(ccs, "appliance_kw_for_slot", _kw)
     matrix = [
         {"slot_datetime": window.sa0},
-        {"slot_datetime": window.sa0 - timedelta(hours=1)},  # before horizon
+        {"slot_datetime": window.sa0 - timedelta(hours=1)},
         {"slot_datetime": "not a datetime"},
         {"slot_datetime": window.sa2},
-        {"slot_datetime": window.sa2 + timedelta(hours=1)},  # after horizon
+        {"slot_datetime": window.sa2 + timedelta(hours=1)},
     ]
     result = ccs._appliance_horizon_energy_kwh(matrix, window, pd.DataFrame())
     assert result == {"wash": 3.0, "dry": 0.0, "dish": 0.0, "ghost": 0.5}
     assert list(result) == ["wash", "dry", "dish", "ghost"]
     assert calls == [window.sa0, window.sa2]
 
-    # No chart window: every datetime row counts.
     calls.clear()
     result = ccs._appliance_horizon_energy_kwh(matrix, None, pd.DataFrame())
     assert result["wash"] == 6.0
@@ -134,14 +130,14 @@ def test_active_consumer_bar_columns_order_and_discovered_colors(stack_env):
     df = pd.DataFrame(
         {
             "Spa (kW)": [0.0, 1.0],
-            "Car (kW)": [0.0, 0.0],  # zero -> inactive
+            "Car (kW)": [0.0, 0.0],
             "Wash (kW)": [1.0, None],
             "Dry (kW)": [2.0, 0.0],
             "Dish (kW)": [0.0, 0.3],
             "TV (kW)": [0.1, 0.0],
             "Fridge (kW)": [None, None],
-            "Sauna (kW)": [3.0, 0.0],  # discovered fallback column
-            "Netzbezug (kW)": [5.0, 5.0],  # reserved
+            "Sauna (kW)": [3.0, 0.0],
+            "Netzbezug (kW)": [5.0, 5.0],
             "Other": [1.0, 1.0],
         }
     )
@@ -157,7 +153,6 @@ def test_active_consumer_bar_columns_order_and_discovered_colors(stack_env):
     assert active[1][0]["chart_kind"] == active[2][0]["chart_kind"]
     discovered = active[-1][0]
     assert discovered == {"id": "sauna", "name": "Sauna", "chart_color_index": discovered["chart_color_index"]}
-    # Used indices: flex 0, 2; wash 5 ("bad" skipped); known 7, 8.
     from house_config.planning_flex_bridge import _allocate_chart_color_index
 
     assert discovered["chart_color_index"] == _allocate_chart_color_index({0, 2, 5, 7, 8}, "sauna")
@@ -179,7 +174,7 @@ def test_known_energy_from_df_branches():
     assert ccs._known_energy_from_df(df, None, known) == {"tv": 5.0, "fridge": 0.0}
 
 
-# --- ui.house_config_battery_io ---------------------------------------------------------
+# --- ui.house_config_battery_io
 
 from ui import house_config_battery_io as bio  # noqa: E402
 
@@ -388,7 +383,6 @@ def test_merge_existing_battery_fields_cases():
         "battery_wear",
     ]
 
-    # Switch to powerstation drops regulates_on; spec values win; raw wear / bindings win.
     spec = {"id": "b1", "type": "Powerstation", "control": "mine", "idle_drain_kw": 0.0}
     bio._merge_existing_battery_fields(
         spec, {"battery_wear": {"w": 1}, "ehal_bindings": {"b": 1}}, stored, "b1"
@@ -404,7 +398,6 @@ def test_merge_existing_battery_fields_cases():
         "ehal_bindings": {"b": 1},
     }
 
-    # Unknown id / empty lookup: only the wear default.
     for lookup in ("missing", ""):
         spec = {"id": "x"}
         bio._merge_existing_battery_fields(spec, {"ehal_bindings": None}, stored, lookup)
@@ -499,7 +492,7 @@ def test_inverter_ownership_errors(spec, batteries, message):
     assert data["inverters"] == _invs()
 
 
-# --- ui.loxone_debug_rows.build_read_rows ------------------------------------------------
+# --- ui.loxone_debug_rows.build_read_rows
 
 from integrations.loxone_connectivity import LoxoneCheck  # noqa: E402
 import ui.loxone_debug  # noqa: E402, F401  (first: breaks the loxone_debug_rows import cycle)
@@ -592,7 +585,7 @@ def test_build_read_rows_default_expected_fields(read_rows_env, monkeypatch):
     assert [row["field"] for row in rows] == ["f_mapped", "f_new"]
 
 
-# --- ui.planning_battery_fields._manual_consumer_options --------------------------------
+# --- ui.planning_battery_fields._manual_consumer_options
 
 from ui import planning_battery_fields as pbf  # noqa: E402
 
@@ -672,7 +665,7 @@ def test_manual_consumer_options_odd_profiles_and_errors(monkeypatch):
     assert fake.calls == [("error", "Hausprofile nicht lesbar — Verbraucher-Auswahl leer: kaputt")]
 
 
-# --- ui.planning_battery_form -------------------------------------------------------------
+# --- ui.planning_battery_form
 
 from ui import planning_battery_form as pbform  # noqa: E402
 
@@ -891,7 +884,7 @@ def test_battery_tab_new_blockers_and_entity_id(tab_env, fields, blockers, entit
     assert tab_env["delete"] == []
 
 
-# --- ui.scenario_form_helpers.build_scenario_settings ------------------------------------
+# --- ui.scenario_form_helpers.build_scenario_settings
 
 from house_config.tariffs_store import USER_FIXED_TARIFF_ID  # noqa: E402
 from ui.scenario_form_helpers import build_scenario_settings  # noqa: E402

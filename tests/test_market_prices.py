@@ -116,7 +116,7 @@ def test_resolve_market_slots_supports_variable_length():
 
 
 def test_mirror_takes_an_hourly_sample_of_an_earlier_day():
-    """Hourly history (old CSV / CH) fills all four quarter-hours of its hour as mirror source."""
+    """An hourly price of an earlier day is mirrored onto a quarter hour of that hour."""
     market_data = [_market_entry(datetime(2026, 6, 23, 20, 0, 0), 7.0)]
     targets = [datetime(2026, 6, 25, 20, 45, tzinfo=VIENNA)]
 
@@ -191,7 +191,7 @@ def test_hourly_market_expands_onto_quarter_hour_targets():
 
 
 def test_resolve_market_slots_leaves_retail_price_to_the_tariff():
-    """Since Earnie-TarEd P3b the slots carry only market prices; k_act is priced per list."""
+    """Resolved market slots carry ``price_buy`` but no ``k_act``."""
     slot = normalize_price_slot(datetime(2026, 9, 29, 10, 0, tzinfo=VIENNA))
     out = resolve_market_slots([{"timestamp": slot, "price_buy": 12.5}], [slot])
     assert out[0]["price_buy"] == 12.5
@@ -218,7 +218,6 @@ def test_predicted_and_day_ahead_slots_carry_same_fields():
             missing_price_strategy="forecast",
             forecast_model=model,
             forecast_feature_frame=feature_frame,
-            # Live bias fetches Open-Meteo archive weather (network, minutes).
             live_bias_enabled=False,
         )
     by_src = {row["price_source"]: row for row in out}
@@ -272,11 +271,10 @@ def test_resolve_market_slots_applies_live_bias_to_predicted_only():
     assert by_src[PRICE_SOURCE_PREDICTED]["live_bias_cent_kwh"] == pytest.approx(1.25)
 
 
-# --- epex_prices_for_slots: bounded gap rule ---------------------------------------------------
+# --- epex_prices_for_slots: gap rule
 
 
 def _qh_frame(start: str, end: str, *, drop: tuple[str, ...] = ()) -> pd.DataFrame:
-    """Quarter-hour series, price = minutes since ``start`` / 15, without the ``drop`` stamps."""
     idx = pd.date_range(start, end, freq="15min")
     frame = pd.DataFrame({"price_cent_kwh": [float(i) for i in range(len(idx))]}, index=idx)
     return frame.drop(index=pd.DatetimeIndex(list(drop))) if drop else frame
@@ -304,7 +302,7 @@ def test_epex_prices_for_slots_fills_a_hole_up_to_an_hour_and_warns(caplog):
     prices = _qh_frame("2026-06-01 10:00", "2026-06-01 13:00", drop=hole)
     with caplog.at_level("WARNING", logger="data.market_prices"):
         out = epex_prices_for_slots(prices, [_naive(stamp) for stamp in hole])
-    assert out == [3.0] * 4  # 10:45, the last price before the hole
+    assert out == [3.0] * 4
     assert "4 Slot(s) ohne Preis" in caplog.text
 
 
@@ -358,7 +356,6 @@ def test_epex_prices_for_slots_does_not_stretch_a_quarter_hour_over_its_hour():
     from data.market_prices import epex_prices_for_slots
 
     prices = _qh_frame("2026-06-01 10:00", "2026-06-01 12:00", drop=("2026-06-01 11:15",))
-    # 11:15 is a 15-min hole (filled with 11:00); 12:15 lies after the series.
     assert epex_prices_for_slots(prices, [_naive("2026-06-01 11:15")]) == [4.0]
     with pytest.raises(ValueError, match="liegt nach den Preisdaten"):
         epex_prices_for_slots(prices, [_naive("2026-06-01 12:15")])

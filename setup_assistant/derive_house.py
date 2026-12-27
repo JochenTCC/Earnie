@@ -1,4 +1,4 @@
-"""Derivation of the house profile from the steps Haus and Haushalt (design § 5.1, § 5.2)."""
+"""Derivation of the house profile from the steps Haus and Haushalt."""
 from __future__ import annotations
 
 from typing import Any
@@ -23,7 +23,6 @@ DEFAULT_HOUSE_LABEL = "Mein Haus"
 def house_label(haus: dict[str, Any]) -> str:
     """„Haus <Ort>“ from the chosen place; „Mein Haus“ when the coordinates were typed in."""
     place = str(haus.get("place_label") or "").split(",")[0].strip()
-    # „6850 Dornbirn“ → „Dornbirn“
     words = place.split()
     if len(words) > 1 and words[0].isdigit():
         place = " ".join(words[1:])
@@ -33,7 +32,6 @@ def house_label(haus: dict[str, Any]) -> str:
 def _annual_kwh(
     haushalt: dict[str, Any], ev_kwh: float, heating_kwh: float
 ) -> tuple[float, Item, str | None]:
-    """Bill value, or the household reference plus the EV and the electric heating."""
     persons = int(haushalt["persons"])
     household = household_reference_kwh(persons)
     reference = household + ev_kwh + heating_kwh
@@ -75,11 +73,7 @@ def derive_house(
     ev_annual_kwh: float = 0.0,
     heating_annual_kwh: float = 0.0,
 ) -> tuple[dict[str, Any], tuple[Card, Card]]:
-    """House profile (stored format, without consumers) and the cards Haus and Haushalt.
-
-    ``ev_annual_kwh`` (EV charged at home) and ``heating_annual_kwh`` (electric heating) are
-    added to the household reference when no bill value is given; a bill value contains them.
-    """
+    """``(profile, (card Haus, card Haushalt))``; the profile is in stored format, without consumers."""
     haus = answers[STEP_HAUS]
     haushalt = answers[STEP_HAUSHALT]
     label = house_label(haus)
@@ -88,7 +82,6 @@ def derive_house(
     netznutzung = default_netznutzung_config()
     own_grid = haus["grid_area_id"] == OWN_GRID_AREA
     if own_grid:
-        # Resolved to the user grid area ``user_<profile id>`` by ``apply`` (id known there).
         netznutzung["area_id"] = OWN_AREA
         netznutzung[OWN_BASE_KEY] = float(haus["grid_own_cent_kwh"])
     else:

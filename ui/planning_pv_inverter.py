@@ -21,7 +21,6 @@ from ui.label_select import label_select_choices, resolve_label_select
 from ui.planning_pv_persist import _SESSION_FILE_STAMP_KEY, _config_file_stamp
 
 def _hidden_battery_inverter_labels() -> list[str]:
-    """Labels of battery inverters, which the PV form does not offer (no PV input)."""
     labels: list[str] = []
     for item in list_inverters():
         if not isinstance(item, dict):
@@ -47,7 +46,6 @@ def hidden_battery_inverter_caption(labels: Sequence[str]) -> str | None:
 
 
 def _create_inverter_for_pv(select_key: str) -> None:
-    """Button: a new hybrid inverter with default values, chosen for this PV field."""
     try:
         inverter_id = upsert_inverter(
             {
@@ -65,8 +63,6 @@ def _create_inverter_for_pv(select_key: str) -> None:
     except ValueError as exc:
         st.error(str(exc))
         return
-    # The inverter write changes components.json: take over the new stamp so the PV draft
-    # (label, kWp, ... the user already entered) is not reseeded from the file.
     st.session_state[_SESSION_FILE_STAMP_KEY] = _config_file_stamp()
     st.session_state[f"{select_key}__pending"] = inverter_id
     st.rerun()
@@ -91,8 +87,6 @@ def _render_pv_inverter_choice(
             raise ValueError(f"Neu angelegter Wechselrichter `{pending}` fehlt in der Auswahl.")
         st.session_state[key] = display_by_id[pending]
     current = str(current_id or "").strip()
-    # A stored inverter that is not offered (removed or no longer PV-capable) is not
-    # silently replaced by the first option: the select stays empty until the user picks.
     missing = bool(current) and current not in inv_map
     if key not in st.session_state:
         if current in inv_map:

@@ -18,11 +18,6 @@ _LOXONE_WEEKDAY_NAMES = {
 }
 
 def _wall_time_like(reference: datetime, wall: datetime) -> datetime:
-    """Local clock time ``wall`` as an instant.
-
-    Matrix slots carry the fixed UTC offset of their own instant. Another day can have another
-    one (clock change), so the time zone of the plan decides, not the offset of ``reference``.
-    """
     from data.eu_market_time import planning_timezone
     from optimizer.slot_duration import fixed_offset_local
 
@@ -34,7 +29,6 @@ def _wall_time_like(reference: datetime, wall: datetime) -> datetime:
 
 
 def _align_like(reference: datetime, dt: datetime) -> datetime:
-    """Vergleichbare Datetimes: naive Config-Zeiten an reference (z. B. Matrix-Slot) anpassen."""
     if reference.tzinfo is None:
         if dt.tzinfo is None:
             return dt
@@ -47,11 +41,7 @@ def _align_like(reference: datetime, dt: datetime) -> datetime:
 
 
 def matrix_slot_start(matrix: list, index: int) -> datetime:
-    """Start time of a matrix slot, to the quarter hour.
-
-    For every comparison with a moment (deadline, arrival, latest start). A row without
-    ``slot_datetime`` knows only its hour.
-    """
+    """Start time of a matrix slot, to the quarter hour."""
     slot = matrix[index].get("slot_datetime")
     if isinstance(slot, datetime):
         return slot
@@ -59,10 +49,7 @@ def matrix_slot_start(matrix: list, index: int) -> datetime:
 
 
 def matrix_slot_datetime(matrix: list, index: int) -> datetime:
-    """Full hour of a matrix slot: the plan hour of thermal plans and hourly windows.
-
-    Not for comparisons with a deadline or an arrival: use ``matrix_slot_start``.
-    """
+    """Full hour of a matrix slot."""
     row = matrix[index]
     slot = row.get("slot_datetime")
     if isinstance(slot, datetime):
@@ -159,18 +146,15 @@ def _deadline_from_unix(unix_ts: float, from_dt: datetime) -> datetime:
     return _align_like(from_dt, parsed)
 
 
-# Numbers from here up to the Unix range are Loxone time (seconds since 2009-01-01; the bound is
-# early 2012). Smaller ones above HHMM name no time.
+# Loxone time: seconds since 2009-01-01.
 _LOXONE_SECONDS_MIN = 100_000_000
 
 
 def _unix_from_epoch_seconds(v: float) -> float | None:
-    """Unix time of a Unix or Loxone timestamp, ``None`` for any other number."""
     return ehal_live.normalize_loxone_time_to_unix(v) if v >= _LOXONE_SECONDS_MIN else None
 
 
 def _strip_short_weekday_prefix(text: str) -> str:
-    """Legacy 'Mo, 12:34' → '12:34' when the prefix isn't a full weekday/heute/morgen token."""
     if ", " not in text:
         return text
     prefix, remainder = text.split(", ", 1)
@@ -183,7 +167,6 @@ def _strip_short_weekday_prefix(text: str) -> str:
 
 
 def _parse_loxone_ready_by_text(text: str, from_dt: datetime) -> datetime | None:
-    # Prefer a numeric timestamp (SpecialState10 path may arrive as str).
     try:
         as_num = float(text.replace(",", "."))
     except ValueError:
@@ -192,7 +175,6 @@ def _parse_loxone_ready_by_text(text: str, from_dt: datetime) -> datetime | None
     if unix is not None:
         return _deadline_from_unix(unix, from_dt)
 
-    # Backup: AlarmClock Tna relative/absolute text (Heute/Morgen/Wochentag).
     relative = parse_loxone_relative_ready_by(text, from_dt)
     if relative is not None:
         return relative
@@ -247,12 +229,7 @@ def parse_loxone_ready_by_time(value: str | float | None, from_dt: datetime) -> 
 
 
 def charging_deadline_after(available_from: datetime, consumer: dict) -> datetime | None:
-    """Next ready-by time of the house profile after ``available_from``.
-
-    ``ready_by_hour`` belongs to the day of the departure: on a Sunday evening the weekday time
-    of Monday counts. A departure day without a ready-by time uses the one of the day of
-    ``available_from``; ``None`` if that day has none either (no plan on this day type).
-    """
+    """Next ready-by time of the house profile after ``available_from``."""
     own_hour = config_day_schedule(consumer, available_from).get("ready_by_hour")
     if own_hour is None:
         return None
@@ -267,12 +244,6 @@ def charging_deadline_after(available_from: datetime, consumer: dict) -> datetim
 
 
 def _loxone_ready_raw(consumer: dict) -> str | float | None:
-    """Fertig-Uhrzeit roh: Unix (SpecialState10) oder Tna-/Merker-Text.
-
-    A Cockpit exception that wins this tick (rule D4, ``runtime_store.cockpit_inputs``) comes
-    first, as a Unix time, so every path that parses the raw value sees it; also without a
-    binding.
-    """
     from runtime_store.cockpit_inputs import KIND_READY_BY, ev_override
 
     override = ev_override(consumer, KIND_READY_BY)
@@ -286,7 +257,7 @@ def _loxone_ready_raw(consumer: dict) -> str | float | None:
 
 
 def _facade_loxone_ready_raw(consumer: dict) -> str | float | None:
-    """Lookup via charging_context so tests can patch cc._loxone_ready_raw."""
+    # Patch point: charging_context._loxone_ready_raw.
     from optimizer import charging_context as cc
 
     return cc._loxone_ready_raw(consumer)
@@ -298,7 +269,6 @@ def _loxone_ready_deadline(
     *,
     ready_raw: str | float | None = None,
 ) -> datetime | None:
-    """Fertig-Uhrzeit aus Loxone, falls konfiguriert und parsebar."""
     if ready_raw is None:
         ready_raw = _facade_loxone_ready_raw(consumer)
     return parse_loxone_ready_by_time(ready_raw, parse_reference)
@@ -311,14 +281,7 @@ def resolve_charging_deadline(
     *,
     ready_raw: str | float | None = None,
 ) -> tuple[datetime | None, bool]:
-    """
-    Deadline für einen Ladezyklus: Loxone FertigUm vor Config ready_by_hour.
-
-    parse_reference: Bezugszeitpunkt zum Parsen von FertigUm (z. B. Horizont- oder Fensterstart).
-
-    Returns:
-        (deadline, from_loxone) — from_loxone=True wenn FertigUm verwendet wurde.
-    """
+    """``(deadline, from_loxone)`` für einen Ladezyklus."""
     loxone_deadline = _loxone_ready_deadline(
         consumer, parse_reference, ready_raw=ready_raw
     )
@@ -362,19 +325,13 @@ def hour_in_charging_window(hour: int, available_from_h: int, ready_by_h: int) -
 
 
 def _slot_in_day_window(slot_dt: datetime, consumer: dict, deadline: datetime | None) -> bool:
-    """Window of the slot's own day: the evening opens with the arrival day, the morning closes
-    with the departure day.
-
-    A departure day with an arrival but no ready-by time closes at ``deadline``, which then comes
-    from the previous day type (:func:`charging_deadline_after`).
-    """
     day_sched = config_day_schedule(consumer, slot_dt)
     from_h = day_sched.get("car_available_from_hour")
     until_h = day_sched.get("ready_by_hour")
     if from_h is None and until_h is None:
         return True
     if until_h is None and deadline is not None and slot_dt.date() == deadline.date():
-        return True  # the caller already closed the slots from the deadline on
+        return True
     from_h = int(from_h) if from_h is not None else 0
     until_h = int(until_h) if until_h is not None else 24
     return hour_in_charging_window(slot_dt.hour, from_h, until_h)
@@ -395,8 +352,6 @@ def _is_slot_charging_eligible(
         return False
     if deadline is not None and slot_dt >= deadline:
         return False
-    # Unplugged anticipated plan may reserve future slots, but never the live
-    # current slot — the car is not here to take charge now.
     if (
         t == 0
         and ctx.get("anticipated")
@@ -411,11 +366,6 @@ def _is_slot_charging_eligible(
 def _immediate_minimum_slots(
     matrix: list, consumer: dict, ctx: dict, deadline: datetime | None
 ) -> set[int]:
-    """Slots of the immediate minimum charge: open regardless of the house profile's window.
-
-    The car is plugged in, so its usual arrival time does not matter. Without these slots the
-    immediate energy would not count towards the charge target and be planned twice.
-    """
     urgent_min_kwh = float(ctx.get("urgent_min_kwh") or 0.0)
     if urgent_min_kwh <= 1e-9:
         return set()
@@ -439,7 +389,7 @@ def consumer_charging_eligible_indices(
     schedule_indices: list[int],
     charging_context: dict | None = None,
 ) -> list[int]:
-    """Stunden im Horizont, in denen der Verbraucher laden darf (vor Deadline / im Zeitfenster)."""
+    """Slots im Horizont, in denen der Verbraucher laden darf."""
     if not schedule_indices:
         return []
     if charging_context is not None and not charging_context.get("active", True):
@@ -482,7 +432,7 @@ def apply_charging_window_constraints(
     consumer_power_vars: dict[str, list] | None = None,
     consumer_pv_follow_vars: dict[str, list] | None = None,
 ) -> list[int]:
-    """Setzt MILP-Nebenbedingungen für Ladezeitfenster; liefert die zulässigen Stunden."""
+    """Setzt MILP-Nebenbedingungen für Ladezeitfenster."""
     cid = consumer["id"]
     eligible = consumer_charging_eligible_indices(
         matrix, consumer, schedule_indices, charging_context
@@ -504,12 +454,7 @@ def contexts_within_book(
     charging_contexts: dict[str, dict],
     book_indices: list[int] | None,
 ) -> dict[str, dict]:
-    """Bind deadline consumers to an explicit book slice (SE sunrise [SA₁, SA₂)).
-
-    Without it a deadline (EV ready_by) opens every horizon slot before the
-    deadline, including the SA₀→SA₁ part of the SE MILP that is never booked.
-    ``book_indices=None`` (Live: no explicit flex slice) leaves contexts as-is.
-    """
+    """Bind deadline consumers to an explicit book slice (SE sunrise [SA₁, SA₂))."""
     if book_indices is None:
         return charging_contexts
     allowed = list(book_indices)
@@ -526,10 +471,7 @@ def schedule_indices_for_consumer(
     consumer: dict,
     charging_context: dict | None,
 ) -> list[int]:
-    """Tages- oder Deadline-Horizont: bei Fertigstellungszeit alle Slots bis Deadline.
-
-    With ``BOOK_INDICES_KEY`` in the context only book slots are candidates.
-    """
+    """Planungs-Slots des Verbrauchers."""
     ctx = charging_context or {}
     deadline = ctx.get("deadline")
     if ctx.get("active", True) and isinstance(deadline, datetime):

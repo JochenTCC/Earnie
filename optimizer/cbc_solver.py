@@ -1,4 +1,4 @@
-"""MILP solver options (HiGHS default; optional CBC). Two-stage: strict → gapRel."""
+"""MILP solver options."""
 from __future__ import annotations
 
 import logging
@@ -18,10 +18,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CBC_GAP_REL = 0.10
 DEFAULT_CBC_STRICT_TIME_LIMIT_SEC = 5.0
-# Wall clock. The solve runs in the live cycle, so a stage without a limit could block it for good.
 GAP_STAGE_TIME_LIMIT_SEC = 15.0
-# Strict limit of the savings forecast (``optimizer.sim_costs``): its plan is only shown, the
-# cycle's setpoints are already sent.
 SAVINGS_STRICT_TIME_LIMIT_SEC = 3.0
 DEFAULT_MILP_SOLVER: Literal["cbc", "highs"] = "highs"
 VALID_MILP_SOLVERS = frozenset({"cbc", "highs"})
@@ -53,8 +50,6 @@ _milp_solver_override: ContextVar[str | None] = ContextVar(
     "milp_solver_override",
     default=None,
 )
-# Per-solve records of ``solve_with_strict_fallback`` while a caller collects them (live cycle,
-# recorder replay); ``None`` = not collecting.
 _solve_log: ContextVar[list[dict[str, Any]] | None] = ContextVar("milp_solve_log", default=None)
 
 
@@ -77,21 +72,12 @@ def _append_solve_record(record: dict[str, Any]) -> None:
 
 
 def stopped_at_limit(prob: pulp.LpProblem) -> bool:
-    """True when the solver returned a solution it did not prove optimal (time or iteration limit).
-
-    PuLP reports such a stop as ``Optimal`` for HiGHS and CBC; only the solution status tells
-    it apart (``LpSolutionIntegerFeasible`` instead of ``LpSolutionOptimal``).
-    """
+    """True when the solver returned a solution it did not prove optimal (time or iteration limit)."""
     return prob.status == pulp.LpStatusOptimal and prob.sol_status == pulp.LpSolutionIntegerFeasible
 
 
 def incumbent_gap(prob: pulp.LpProblem, backend: str) -> float | None:
-    """Relative MIP gap of the solution a stopped solve left in ``prob``; None when unknown.
-
-    ``|objective − best bound| / |objective|`` from the HiGHS model, the measure HiGHS itself
-    stops on (``mip_rel_gap``). Unknown for CBC (PuLP does not hand its bound back) and for an
-    objective of 0 that the bound does not meet.
-    """
+    """Relative MIP gap of the solution a stopped solve left in ``prob``."""
     if backend != "highs":
         return None
     solver_model = getattr(prob, "solverModel", None)
@@ -101,9 +87,7 @@ def incumbent_gap(prob: pulp.LpProblem, backend: str) -> float | None:
     return relative_gap(float(info.objective_function_value), float(info.mip_dual_bound))
 
 
-# Strict-stage status of a solve stopped at its time limit (PuLP calls it ``Optimal``).
 STRICT_STATUS_TIME_LIMIT = "TimeLimit"
-# ``stage`` of a solve whose plan is the strict stage's solution at its time limit.
 STAGE_STRICT_INCUMBENT = "strict_incumbent"
 STATUS_INFEASIBLE = pulp.LpStatus[pulp.LpStatusInfeasible]
 
@@ -127,7 +111,7 @@ def _is_strict_cbc_mode() -> bool:
 
 
 def resolve_cbc_gap_rel() -> float:
-    """Relativer MIP-Gap für Stufe 2 (und Default ohne Strict-Versuch)."""
+    """Relativer MIP-Gap."""
     if _is_strict_cbc_mode():
         return DEFAULT_CBC_GAP_REL
     env_gap = _read_optional_float_env("CBC_GAP_REL")
@@ -140,7 +124,7 @@ def resolve_cbc_gap_rel() -> float:
 
 
 def resolve_cbc_strict_time_limit_sec() -> float:
-    """Zeitlimit für Strict-Stufe; 0 = Strict-Versuch überspringen."""
+    """Zeitlimit (s) der Strict-Stufe; 0 = keine begrenzte Strict-Stufe."""
     if _is_strict_cbc_mode():
         return 0.0
     env_limit = _read_optional_float_env("CBC_STRICT_TIME_LIMIT_SEC")
@@ -170,11 +154,7 @@ def reset_cbc_strict_time_limit_override(token: Token) -> None:
 
 @contextmanager
 def strict_time_limit_at_most(seconds: float) -> Iterator[None]:
-    """Cap the strict limit of the solves inside at ``seconds``; a shorter limit in force stays.
-
-    ``EARNIE_CBC_STRICT_TIME_LIMIT_SEC`` and strict mode (``EARNIE_CBC_STRICT``) take precedence,
-    as for every override of the strict limit.
-    """
+    """Cap the strict limit of the solves inside at ``seconds``."""
     token = set_cbc_strict_time_limit_override(
         min(float(seconds), resolve_cbc_strict_time_limit_sec())
     )
@@ -228,7 +208,7 @@ def build_highs_solver_cmd(
     gap_rel: float | None = None,
     time_limit: float | None = None,
 ) -> pulp.LpSolver:
-    """Build PuLP HiGHS (highspy) solver; threads=1 for fair SE multi-worker runs."""
+    """Build PuLP HiGHS (highspy) solver."""
     _require_highs_available()
     kwargs: dict[str, Any] = {"msg": msg, "threads": HIGHS_THREADS}
     if time_limit is not None and time_limit > 0:
@@ -276,7 +256,7 @@ def build_cbc_solver_cmd(
 
 
 def cbc_solver_settings_resolved() -> dict[str, Any]:
-    """Effektive Einstellungen für Stufe 2 inkl. Strict-Zeitlimit."""
+    """Effektive Solver-Einstellungen."""
     settings: dict[str, Any] = {
         "gapRel": resolve_cbc_gap_rel(),
         "strict_time_limit_sec": resolve_cbc_strict_time_limit_sec(),
@@ -335,32 +315,7 @@ def solve_with_strict_fallback(
     msg: bool = False,
     verbose: bool = False,
 ) -> str:
-    """
-    Zweistufig: kurzer Strict-Lauf, bei fehlender Optimalität Fallback auf gapRel.
-    EARNIE_CBC_STRICT=1: nur Strict ohne Limit (Benchmarks).
-    Backend: resolve_milp_solver() → highs (default) or cbc.
-
-    A strict stage stopped at its time limit is not proven optimal, although PuLP reports it
-    as ``Optimal`` (``stopped_at_limit``). Its solution is used when its gap to the best bound
-    is within ``gapRel`` (``incumbent_gap``; stage ``strict_incumbent``, event ``strict_slow``):
-    that is the gap stage's own criterion, and the gap stage would start from nothing and
-    return the first solution inside it, usually a worse one. Such a plan depends on CPU speed
-    and load; the solve log marks it (``strict_time_limit_hit``, ``strict_incumbent_gap``).
-
-    Without a solution inside ``gapRel`` at the limit (none, a wider gap, or a gap that is not
-    known, as with CBC) the gap stage solves again with ``gapRel`` (``strict_fallback``,
-    ``strict_status`` ``TimeLimit``) and its plan is used; it ends on the gap, so the plan is
-    reproducible unless the gap stage itself reaches ``GAP_STAGE_TIME_LIMIT_SEC``
-    (``gap_time_limit_hit`` in the solve log). Without any solution within that limit the status
-    is not ``Optimal``.
-
-    A strict stage that proves the model ``Infeasible`` ends the solve: the gap stage could not
-    find a solution either.
-
-    The Live cycle solves in one run instead (``optimizer.live_solve``). The two stages remain
-    for CBC, whose run PuLP cannot end on a rule, and for an explicit strict limit
-    (``EARNIE_CBC_STRICT_TIME_LIMIT_SEC``).
-    """
+    """Solve ``prob``; returns the solver status."""
     backend = resolve_milp_solver()
     record: dict[str, Any] = {"backend": backend}
 
@@ -401,7 +356,6 @@ def solve_with_strict_fallback(
 def _solve_strict_unlimited(
     prob: pulp.LpProblem, backend: str, msg: bool, record: dict[str, Any]
 ) -> str:
-    """``EARNIE_CBC_STRICT=1``: one strict solve without a time limit (benchmarks)."""
     t0 = time.perf_counter()
     prob.solve(_build_solver_cmd(backend=backend, msg=msg, strict=True))
     status = pulp.LpStatus[prob.status]
@@ -424,7 +378,6 @@ def _solve_strict_stage(
     strict_limit: float,
     gap_rel: float,
 ) -> str | None:
-    """Strict stage with time limit; the final status, or ``None`` when the gap stage must run."""
     t0 = time.perf_counter()
     prob.solve(
         _build_solver_cmd(
@@ -450,7 +403,6 @@ def _solve_strict_stage(
             None if gap_at_limit is None else round(gap_at_limit, 5)
         )
     if status == STATUS_INFEASIBLE:
-        # Proven: a wider gap cannot make the model feasible, a second solve only costs time.
         record.update(stage="strict", final_status=status, objective=None)
         _append_solve_record(record)
         return status
@@ -482,7 +434,6 @@ def _solve_strict_stage(
 def _solve_gap_stage(
     prob: pulp.LpProblem, backend: str, msg: bool, record: dict[str, Any], *, gap_rel: float
 ) -> str:
-    """Gap stage: solve with ``gapRel`` up to ``GAP_STAGE_TIME_LIMIT_SEC``."""
     t0 = time.perf_counter()
     prob.solve(
         _build_solver_cmd(

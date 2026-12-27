@@ -1,9 +1,4 @@
-"""Hauskonfigurator: section „Kühlung“ with the switch „Kühlung betrachten“.
-
-The fixture house ``test_home`` has heating on and a „Haus Wärme“ consumer, so the switch is
-available. Turning it on shows the device fields; every change is auto-saved into
-``house_profiles.json`` (``cooling_enabled`` on the profile, ``cooling`` on the heating consumer).
-"""
+"""Hauskonfigurator: section „Kühlung“ with the switch „Kühlung betrachten“."""
 from __future__ import annotations
 
 import json
@@ -36,7 +31,6 @@ def _isolated(_isolated_backtesting_config, monkeypatch):
     clear_components_doc_cache()
     clear_house_profiles_doc_cache()
     _reinit_config_offline()
-    # The offline climate has no hourly archive: a fixed cooling year (8 h × 0.5 kW).
     year = [0.0] * 8760
     for hour in range(5000, 5008):
         year[hour] = 0.5
@@ -80,7 +74,6 @@ def test_cooling_switch_shows_device_and_saves_it() -> None:
         "cooling_power_kw": 5.0,
         "setpoint_c": 26.0,
     }
-    # Switch off: the device stays stored.
     at.checkbox(key=_ENABLED).set_value(False)
     at = _run(at)
     raw = _raw_profile()

@@ -1,10 +1,9 @@
-"""OeMAG-/RefMarkt-Referenzkurven und Katalog-Seed-Skalierung (Wartung)."""
+"""OeMAG- und RefMarkt-Referenzkurven und Skalierung der Katalog-Seeds (Wartung)."""
 from __future__ import annotations
 
 from data.feed_in_prices import validate_fixed_monthly_feed_in_rates
 
 MIN_OEMAG_MONTHS = 12
-# Backwards-compatible alias (tests / callers may still import the old name).
 MIN_REFMARKT_MONTHS = 12
 
 
@@ -64,12 +63,7 @@ def build_monthly_float_lookup(
     reference_cent_kwh: float,
     tariff: dict,
 ) -> tuple[tuple[int, int, float], ...]:
-    """
-    Skaliert OeMAG-Monatspreise proportional zu arbeitspreis_kwh_cent.
-    Abzug: settlement_fee_cent_kwh (min. 0 ct/kWh).
-
-    Nur noch Katalog-Wartung / Seeds — Runtime nutzt owned ``monthly_rates``.
-    """
+    """(Jahr, Monat, [ct/kWh]) je Monat: OeMAG skaliert, minus Abwicklungsgebühr, ≥ 0 (Wartung)."""
     if "arbeitspreis_kwh_cent" not in tariff:
         raise ValueError(
             "OeMAG-Skalierung erfordert arbeitspreis_kwh_cent am Seed-Tarif."
@@ -104,7 +98,7 @@ def build_refmarkt_minus_fee_lookup(
 SEED_CURVE_OEMAG = "oemag"
 SEED_CURVE_REFMARKT_PV = "econtrol_refmarkt_pv"
 
-# monthly_seed.curve → Shared-Kurve in tariffs.json
+# monthly_seed.curve -> shared curve in tariffs.json
 SEED_CURVE_KEYS = {
     SEED_CURVE_OEMAG: "oemag_monthly_feed_in_rates",
     SEED_CURVE_REFMARKT_PV: "econtrol_referenzmarktwert_pv_monthly",
@@ -131,15 +125,7 @@ def build_seeded_monthly_rates(
     tariffs_doc: dict,
     tariff: dict,
 ) -> tuple[tuple[int, int, float], ...]:
-    """
-    Monatswerte eines Katalog-Tarifs aus seinem ``monthly_seed`` (Wartung).
-
-    - ``oemag``: OeMAG × arbeitspreis_kwh_cent / monthly_float_reference_cent_kwh − settlement_fee
-    - ``econtrol_refmarkt_pv``: RefMarkt PV − settlement_fee
-
-    Werte ≤ 0 bleiben 0.0 im Ergebnis; ``monthly_rates`` erlaubt nur > 0, der
-    Aufrufer entscheidet über Sonderbehandlung.
-    """
+    """Monatswerte (Jahr, Monat, [ct/kWh], ≥ 0) eines Katalog-Tarifs aus seinem ``monthly_seed``."""
     curve = monthly_seed_curve(tariff)
     if curve is None:
         raise ValueError(f"Tarif '{tariff.get('id')}' hat kein monthly_seed.")

@@ -9,10 +9,7 @@ def pv_kw_from_weather(
     cloud_coverage_pct: float,
     elevation_deg: float,
 ) -> float:
-    """Scale clear-sky sin(elevation) by cloud cover.
-
-    Full cloud reduces output by up to 75%. Below-horizon sun → 0 kW.
-    """
+    """PV power [kW] from kWp, cloud cover [%] and sun elevation [°]; 0 below the horizon."""
     kwp = float(pv_kwp)
     if kwp < 0:
         raise ValueError("pv_kwp must be >= 0")

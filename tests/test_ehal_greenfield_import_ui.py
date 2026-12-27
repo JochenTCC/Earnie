@@ -26,7 +26,6 @@ def test_import_saved_flash_points_to_hk_consumers_and_ehal_com():
     assert "Hauskonfigurator" in _IMPORT_SAVED_FLASH
     assert "Verbraucher" in _IMPORT_SAVED_FLASH
     assert "EHAL-Com" in _IMPORT_SAVED_FLASH
-    # The old "Signal-Mapping" section is gone; EHAL-Com has the Signalliste.
     assert "Signalliste" in _IMPORT_SAVED_FLASH
     assert "Signal-Mapping" not in _IMPORT_SAVED_FLASH
 

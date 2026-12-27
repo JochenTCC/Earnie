@@ -1,12 +1,4 @@
-"""Savings ledger files and log pairing (spec ``docs/dev/savings-ledger.md`` § 4).
-
-- ``savings_ledger.jsonl``: append-only, one row per closed SA-day.
-- ``savings_ledger_slots.jsonl``: append-only, the slot series of one closed SA-day per line.
-- ``savings_ledger_state.json``: shadow chain and the open day, written atomically.
-
-The engine itself is ``runtime_store.savings_ledger`` (pure). This module reads and
-writes the files and turns production-log entries into ``LedgerInput`` slots.
-"""
+"""Savings ledger files and pairing of log entries to ledger slots (internal doc ``savings-ledger``)."""
 from __future__ import annotations
 
 import json
@@ -62,15 +54,7 @@ class LoadedState:
 
 
 def load_state(path: str | None = None, *, now: datetime | None = None) -> LoadedState:
-    """Read the ledger state.
-
-    Missing file → new chain (``first_run``). A file of another ``savings_v`` → new
-    chain (``savings_v_changed``). A file with broken content is moved aside
-    to ``<path>.broken-<timestamp>`` with a warning and a new chain starts
-    (``state_unreadable``); the first row of that chain carries the reason.
-    An ``OSError`` while reading (e.g. a network mount that is briefly away) is
-    raised: the file may be intact, so the caller tries again on the next cycle.
-    """
+    """Ledger state, or the reason for a new chain; moves a broken file aside, ``OSError`` is raised."""
     path = path or savings_ledger_state_file()
     if not os.path.isfile(path):
         return LoadedState(None, CHAIN_FIRST_RUN)
@@ -101,11 +85,7 @@ def load_state(path: str | None = None, *, now: datetime | None = None) -> Loade
 
 
 def peek_state(path: str | None = None) -> LoadedState:
-    """Read the state without touching the file, for readers other than the daemon.
-
-    Same reasons as :func:`load_state`, but an unreadable file stays in place: moving
-    it aside starts a new chain, and that is the daemon's call alone.
-    """
+    """Like :func:`load_state`, but changes no file; an unreadable file (also ``OSError``) is only reported."""
     path = path or savings_ledger_state_file()
     if not os.path.isfile(path):
         return LoadedState(None, CHAIN_FIRST_RUN)
@@ -123,7 +103,7 @@ def peek_state(path: str | None = None) -> LoadedState:
 
 
 def current_shadow_soc(path: str | None = None) -> float | None:
-    """Where the shadow chain stands now, or ``None`` without a readable chain."""
+    """SoC of the shadow chain [%], or ``None`` without a readable chain or shadow battery."""
     state = peek_state(path).state
     return state.shadow_soc if state is not None else None
 
@@ -148,12 +128,7 @@ def append_row(row: dict[str, Any], path: str | None = None) -> None:
 
 
 def last_line_has_day(path: str, day_start: str, chain_start: str) -> bool:
-    """True when the last line of the JSONL file ``path`` is the record of that day and chain.
-
-    The daemon asks before it appends a closed day: after a stop between the append and
-    the state save, the restarted daemon closes the same day again. A last line that is
-    not JSON (torn write) counts as another day, with a warning; readers fail loud on it.
-    """
+    """True when the last line of the JSONL file ``path`` records that day and chain; a torn line is False."""
     if not os.path.isfile(path):
         return False
     last = ""
@@ -276,19 +251,14 @@ def closed_day_slots(
     rows: list[dict[str, Any]],
     path: str | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Slot series of the given closed-day ledger rows, by ``day_start``, for readers such as the chart.
-
-    Without rows there is nothing to read (no day has closed yet, so no file is
-    expected). With rows, a missing or broken file, a missing day or slots that do
-    not add up to the row raise ``SlotFileError``.
-    """
+    """Slots of the rows by ``day_start`` (no rows: ``{}``); bad or mismatching slot file: ``SlotFileError``."""
     if not rows:
         return {}
     return check_rows_against_slots(rows, read_day_slots(path))
 
 
 def sunrise_day_bounds(latitude: float, longitude: float, timezone_name: str) -> DayBounds:
-    """SA-day containing a moment: last sunrise at or before it → next sunrise after it."""
+    """Function of a moment returning (last sunrise at or before it, next sunrise after it)."""
 
     def bounds(moment: datetime) -> tuple[datetime, datetime]:
         return (
@@ -308,7 +278,6 @@ def _planned_flex_kw(entry: dict[str, Any]) -> dict[str, float]:
 
 
 def _filter_native_windows(entry: dict[str, Any]) -> dict[str, dict[str, float]]:
-    """Native filter window per consumer the entry's cycle used (``filter_contexts``), when complete."""
     windows: dict[str, dict[str, float]] = {}
     for cid, ctx in (entry.get("filter_contexts") or {}).items():
         if not isinstance(ctx, dict):
@@ -322,7 +291,6 @@ def _filter_native_windows(entry: dict[str, Any]) -> dict[str, dict[str, float]]
 
 
 def _plugged_in_by_consumer(entry: dict[str, Any]) -> dict[str, bool]:
-    """Plug state per EV the entry's cycle read (``charging_contexts``), where it is a boolean."""
     states: dict[str, bool] = {}
     for cid, ctx in (entry.get("charging_contexts") or {}).items():
         if isinstance(ctx, dict) and isinstance(ctx.get("plugged_in"), bool):
@@ -331,7 +299,6 @@ def _plugged_in_by_consumer(entry: dict[str, Any]) -> dict[str, bool]:
 
 
 def _shadow_limits(entry: dict[str, Any]) -> dict[str, float] | None:
-    """Plan battery limits the entry's cycle logged (``shadow_battery_limits``, v4); ``None`` before."""
     limits = entry.get("shadow_battery_limits")
     if limits is None:
         return None
@@ -368,11 +335,7 @@ def ledger_input_from_pending(
     *,
     batteries: list[dict],
 ) -> LedgerInput:
-    """``LedgerInput`` for a closed slot; prices only when ``pending`` belongs to that slot.
-
-    ``batteries`` are the house-balance batteries: the slot's SoC becomes the plant SoC
-    (``savings_ledger.with_plant_soc``).
-    """
+    """``LedgerInput`` of a closed slot; prices and plan only when ``pending`` belongs to that slot."""
     closed = with_plant_soc(closed, batteries)
     if pending is None or pending.get("slot_start") != slot_start.isoformat():
         return LedgerInput(slot_start, closed, None, None)
@@ -395,31 +358,15 @@ def ledger_input(
     *,
     batteries: list[dict],
 ) -> LedgerInput:
-    """Pair a slot's ``closed_interval`` with the prices and plan of the slot's own entry.
-
-    The ``closed_interval`` of a slot arrives with the next cycle's entry; prices and
-    the slot-0 plan come from the entry written in the slot itself (as the history
-    chart pairs them). Without that entry, or without ``k_push_act`` in it, the
-    prices are ``None`` and the ledger skips the slot (``no_price``).
-    """
+    """``LedgerInput`` from a slot's ``closed_interval`` and its own log entry; no usable entry: no prices."""
     return ledger_input_from_pending(
         slot_start, closed, pending_slot_from_entry(slot_start, slot_entry), batteries=batteries
     )
 
 
 def host_planning_moment(moment: datetime, timezone_name: str) -> datetime:
-    """A host clock time as planning-local aware time (live hook and rebuild alike).
-
-    Naive times (``datetime.now()``, the sampler's ``interval_start``, the log's
-    ``written_at`` / ``completed_at``) are host-local, not planning-local: on a ``TZ=UTC``
-    host (HA add-on) for a plant in Europe/Vienna they are 1-2 h off otherwise. A rebuild
-    on a machine in another zone than the one that wrote the log stays off by that offset
-    for entries without ``written_at_utc``.
-
-    Returns a fixed-offset time: the two passes of the repeated autumn hour stay two slots
-    (``ZoneInfo`` datetimes of one zone compare by wall clock and ignore ``fold``).
-    """
-    # Imported here and called through the module so tests can patch ``host_aware``.
+    """Fixed-offset planning-local time of ``moment``; a naive time is read as host-local."""
+    # Patch point: ``capacity_peak_store.host_aware``.
     from runtime_store import capacity_peak_store
 
     if moment.tzinfo is None:
@@ -428,16 +375,13 @@ def host_planning_moment(moment: datetime, timezone_name: str) -> datetime:
 
 
 def log_entry_time(entry: dict[str, Any]) -> datetime | None:
-    """The entry's instant (aware UTC, ``log_slot_time.log_entry_instant``): ``written_at_utc``
-    first, as the history chart reads it; ``None`` without a clear time (also an old naive
-    time inside the repeated autumn hour)."""
+    """The entry's instant (aware UTC), or ``None`` without a clear time."""
     return log_entry_instant(entry)
 
 
 def _entries_by_host_slot(
     entries: list[dict[str, Any]], timezone_name: str
 ) -> dict[datetime, dict[str, Any]]:
-    """Newest log entry per planning slot, entry times read as host clock times."""
     by_slot: dict[datetime, tuple[datetime, dict[str, Any]]] = {}
     for entry in entries:
         raw = log_entry_time(entry)
@@ -457,13 +401,12 @@ def ledger_inputs_from_entries(
     *,
     batteries: list[dict],
 ) -> list[LedgerInput]:
-    """Every closed slot in ``entries`` as ``LedgerInput``, oldest first (``batteries``: see
-    ``ledger_input_from_pending``)."""
+    """Every closed slot in ``entries`` as ``LedgerInput``, oldest first."""
     entries = list(entries)
     closed_by = index_closed_intervals_by_start(entries)
     by_slot = _entries_by_host_slot(entries, timezone_name)
     inputs: list[LedgerInput] = []
-    # Keys are naive host clock times (older logs) or aware instants (``interval_start_utc``).
+    # keys: naive host clock times or aware instants
     starts = sorted(
         (quarter_hour_slot_start(host_planning_moment(key, timezone_name)), key)
         for key in closed_by
@@ -475,16 +418,10 @@ def ledger_inputs_from_entries(
     return inputs
 
 
-# --- v2 day replay inputs (Ledger P9c) -----------------------------------------
+# --- v2 day replay inputs -----------------------------------------------------
 
 
 def _model_shape_kw(house_consumer: dict, slot_starts_local: list[datetime]) -> list[float]:
-    """kW per slot of the consumer's modeled usual timing (house profile, D8).
-
-    The Scenario Explorer's L1 shape (``modeled_consumer_kw_for_slots``, no climate context: the
-    year model). Only the timing matters, the replay scales it to the delivered energy, so a
-    generic consumer gets one run at its configured start on every day, whatever its runs per week.
-    """
     from data.consumption_profiles import modeled_consumer_kw_for_slots
 
     consumer = house_consumer
@@ -500,20 +437,7 @@ def flex_day_inputs(
     house_consumers: list[dict] | None,
     timezone_name: str,
 ) -> FlexDayInputs:
-    """Reference shapes and windows of the flex consumers for the day ``state`` holds open (plan § 4.1).
-
-    Shapes come from the house profile's model of each consumer (D8, the Scenario Explorer's
-    L1), not from measured profiles: those were learned while Earnie already shifted the
-    consumers. ``house_consumers`` are the consumers of the active house profile, matched by
-    id; a planning consumer without one (e.g. a heating rod part) has no shape. EVs need none
-    (plug-in rule). Slot starts are converted to naive local times of ``timezone_name``.
-
-    A filter's native window is the one its cycles logged (first counted slot of the day),
-    else its configured ``config_fallback``; the row records which.
-
-    No house profile (``None``) or a model that fails gives ``profiles_kw=None``: no consumer is
-    re-timed that day (``profile_error``), and a warning names the cause.
-    """
+    """Reference shapes [kW] and windows of the flex consumers for the open day; failure: ``profiles_kw=None``."""
     from runtime_store.savings_ledger_flex import is_ev_consumer
 
     zone = ZoneInfo(timezone_name)
@@ -537,8 +461,6 @@ def flex_day_inputs(
                 if str(c["id"]) in by_id and not is_ev_consumer(c)
             }
         except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-            # A broken configuration or an unreachable weather archive must not stop the day
-            # close (it would close the day again on every slot): recorded as profile_error.
             logger.warning(
                 "savings ledger: consumer model failed (%r); day %s keeps the logged timing.",
                 exc,
@@ -553,7 +475,6 @@ def flex_day_inputs(
 
 
 def _logged_native_window(state: LedgerState, cid: str) -> dict[str, float] | None:
-    """Native filter window of ``cid`` from the first counted slot of the day that logged one."""
     for slot in state.slots:
         if slot["counted"] and cid in (slot.get("filter_native") or {}):
             return dict(slot["filter_native"][cid])
@@ -561,10 +482,7 @@ def _logged_native_window(state: LedgerState, cid: str) -> dict[str, float] | No
 
 
 def flex_day_provider(timezone_name: str) -> sl.DayFlex:
-    """``DayFlex`` from the current configuration: the consumers Earnie controls and the house profile.
-
-    Reads the configuration only when a v2 day closes; v1 never calls it.
-    """
+    """``DayFlex`` from the current configuration: the controlled consumers and the house profile."""
 
     def provide(state: LedgerState) -> FlexDayInputs:
         import config

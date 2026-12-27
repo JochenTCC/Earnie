@@ -34,7 +34,6 @@ _CONFIG_ENV_KEYS = (
 
 @contextmanager
 def _chart_debug_config(tmp_path, monkeypatch):
-    """Mini-Config für Tests; stellt danach Projekt-Config wieder her."""
     prev = {key: os.environ.get(key) for key in _CONFIG_ENV_KEYS}
     monkeypatch.setenv("EARNIE_OFFLINE", "1")
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
@@ -158,7 +157,6 @@ def test_write_capture_zip_contains_manifest(tmp_path, monkeypatch):
         assert "manifest.json" in names
         assert "README.txt" in names
         assert "runtime/optimization_history.jsonl" in names
-        # June month file lies outside the 7-day window of 2026-07-05.
         assert "runtime/optimization_history.jsonl.2026-06-01_00-00-00" not in names
         assert "runtime/optimization_history_window.jsonl" not in names
         manifest = json.loads(archive.read("manifest.json"))

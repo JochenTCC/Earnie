@@ -1,7 +1,4 @@
-"""ui/ review 2026-11-28 (docs/dev/code-review-2026-11-28/ui.md): logic fixes without AppTest.
-
-Each test names its finding number.
-"""
+"""UI logic without AppTest (internal doc ``code-review-2026-11-28/ui``)."""
 from __future__ import annotations
 
 import sys
@@ -14,8 +11,6 @@ import pytest
 
 
 class _FakeSt:
-    """Records the Streamlit calls the tested helpers make."""
-
     def __init__(self) -> None:
         self.session_state: dict = {}
         self.messages: list[tuple[str, str]] = []
@@ -39,7 +34,7 @@ class _Rerun(Exception):
     pass
 
 
-# --- 18: live "wait for main.py" clears a stale "kein Plan" ------------------------------
+# --- live "wait for main.py" clears a stale "kein Plan"
 
 
 @pytest.fixture
@@ -87,7 +82,7 @@ def test_18_waiting_for_the_first_run_drops_the_stale_no_plan(live_fragment, rea
     assert live_mode.SESSION_LIVE_NO_PLAN not in fake.session_state
 
 
-# --- 19: a slot without any Ist measurement is not costed as actual ----------------------
+# --- a slot without any Ist measurement is not costed as actual
 
 
 def test_19_slot_without_ist_is_left_out_and_counted(monkeypatch) -> None:
@@ -124,7 +119,7 @@ def test_19_slot_without_ist_is_left_out_and_counted(monkeypatch) -> None:
     assert series.slots_without_ist == (second,)
 
 
-# --- 20: Produktiv overlay shows "—" for missing values, not 0 % / Normal ---------------
+# --- Produktiv overlay shows "—" for missing values, not 0 % / Normal
 
 
 def _produktiv_state(**fields) -> dict:
@@ -165,7 +160,7 @@ def test_20_complete_state_keeps_the_values() -> None:
     assert "Soll: Zwangsladen (2.5 kW) → 85 % SoC" in label
 
 
-# --- 21: jump to KW 53 of a year without one -------------------------------------------
+# --- jump to KW 53 of a year without one
 
 
 def test_21_jump_to_a_missing_week_53_names_it_without_crashing(monkeypatch) -> None:
@@ -194,7 +189,7 @@ def test_21_existing_week_53_outside_the_data_keeps_its_date_label(monkeypatch) 
     )
 
 
-# --- 22: growing data keeps the rolling window the user looks at ------------------------
+# --- growing data keeps the rolling window the user looks at
 
 
 def _rolling_windows(end: datetime, count: int):
@@ -230,7 +225,7 @@ def test_22_new_window_keeps_an_older_page_at_its_distance(monkeypatch) -> None:
     end = datetime(2026, 11, 20, 12, 0)
     kwargs = dict(key_prefix="ca", token="t:rolling_7", default_to_latest=True)
     navigation._sync_period_index(windows=_rolling_windows(end, 3), **kwargs)
-    fake.session_state["ca_period_idx"] = 1  # one page back
+    fake.session_state["ca_period_idx"] = 1
     later = end + timedelta(days=1)
     assert navigation._sync_period_index(windows=_rolling_windows(later, 4), **kwargs) == 2
 
@@ -266,7 +261,7 @@ def test_22_iso_weeks_keep_their_index_when_a_week_is_added(monkeypatch) -> None
     assert navigation._sync_period_index(windows=more, **kwargs) == 1
 
 
-# --- 23: heat-content read error is not "no data" ---------------------------------------
+# --- heat-content read error is not "no data"
 
 
 @pytest.mark.parametrize("loader", ["_load_entries_by_hour", "_load_horizons_by_hour"])
@@ -286,9 +281,7 @@ def test_23_history_read_error_surfaces(monkeypatch, loader) -> None:
 
 @pytest.mark.parametrize("loader", ["_load_entries_by_hour", "_load_horizons_by_hour"])
 def test_23_unreadable_history_file_reaches_the_page(tmp_path, monkeypatch, loader) -> None:
-    """Review 2026-11-30: the JSONL reader swallowed the OSError and returned no rows, so the
-    page said "no data" although the docs promise the cause. A path that cannot be opened as
-    a file (a directory) must raise up to the page loader."""
+    """An unreadable history file raises OSError up to the heat content loader."""
     from runtime_store import optimization_history
     from ui.consumption_display import heat_content_history
 
@@ -303,7 +296,7 @@ def test_23_unreadable_history_file_reaches_the_page(tmp_path, monkeypatch, load
         optimization_history._clear_jsonl_history_cache()
 
 
-# --- 24: a second Szenario-Explorer run on the same machine is refused -------------------
+# --- a second Szenario-Explorer run on the same machine is refused
 
 
 def _fake_command(monkeypatch, code: str) -> None:
@@ -340,7 +333,6 @@ def test_24_second_run_is_refused_while_the_first_runs(tmp_path, monkeypatch) ->
             runner.start_backtesting_subprocess(
                 progress_file=progress, output_dir=str(tmp_path), references=()
             )
-        # The refused start must not touch the running run's cancel marker.
         assert not marker.exists()
     finally:
         runner.cancel_backtesting_run(first)
@@ -365,14 +357,13 @@ def test_24_stale_lock_of_a_dead_run_is_taken_over(tmp_path, monkeypatch) -> Non
     assert not lock.exists()
 
 
-# --- 25: date jump picks the window holding most of the day ------------------------------
+# --- date jump
 
 
 def test_25_date_at_a_window_boundary_goes_to_the_window_with_most_of_the_day() -> None:
     from ui.consumption_display.period import window_containing_date
 
     windows = _rolling_windows(datetime(2026, 11, 20, 1, 0), 2)
-    # 13.11.: older window holds 00:00-01:00, newer one 01:00-24:00.
     assert window_containing_date(windows, date(2026, 11, 13)) is windows[1]
 
 
@@ -383,7 +374,7 @@ def test_25_date_outside_all_windows_is_none() -> None:
     assert window_containing_date(windows, date(2026, 12, 24)) is None
 
 
-# --- 27: silent fallbacks in the consumption adapters / SE result helpers ----------------
+# --- consumption adapters and SE result helpers
 
 
 def _bundle(hours: int = 3):
@@ -444,7 +435,7 @@ def test_27_old_se_log_without_live_id_does_not_take_the_current_one(monkeypatch
     assert helpers._resolve_live_scenario_id({"live_scenario_id": "live_then"}) == "live_then"
 
 
-# --- review of cc8a5969 (2026-11-30): pages show an unreadable Produktiv-Log ----------------
+# --- pages show an unreadable Produktiv-Log
 
 
 def _history_error():

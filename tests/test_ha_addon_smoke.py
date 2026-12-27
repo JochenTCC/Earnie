@@ -1,4 +1,3 @@
-# tests/test_ha_addon_smoke.py
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,7 +44,6 @@ def test_parse_default_options_matches_shipped_addon_schema():
         schema_entries[key.strip()] = typ.strip().strip('"').strip("'")
     schema_keys = set(schema_entries)
     assert set(options) <= schema_keys
-    # Optional schema keys (suffix ?) may be omitted from options so absent = no change.
     missing = schema_keys - set(options)
     assert missing <= {
         key for key, typ in schema_entries.items() if typ.endswith("?")
@@ -165,7 +163,7 @@ def test_release_workflow_addon_lint_checks_out_publish_source():
 
 
 def test_official_addon_manifest_omits_default_stage():
-    """The add-on linter rejects default values; ``stage: stable`` failed the 2.7.0 lint."""
+    """The official add-on manifest has no ``stage`` key."""
     manifest = REPO_ROOT / "packaging" / "homeassistant-addon" / "earnie" / "config.yaml"
     keys = [line.split(":", 1)[0] for line in manifest.read_text(encoding="utf-8").splitlines()]
     assert "stage" not in keys
@@ -193,7 +191,7 @@ def test_release_workflow_targets_select_docker_or_ha():
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
     assert "      targets:\n" in text.split("\njobs:\n", 1)[0]
     gate = text.split("- name: Version gate", 1)[1].split("- name:", 1)[0]
-    assert "scripts.release_targets" in gate  # tag push → targets line of the tag message
+    assert "scripts.release_targets" in gate
     assert 'echo "targets=${TARGETS}" >> "$GITHUB_OUTPUT"' in gate
     release_job = text.split("\n  release:\n", 1)[1].split("\n  addon_smoke:\n", 1)[0]
     addon_build = release_job.split("- name: Build and push HA add-on images", 1)[1].split("- name:", 1)[0]
@@ -206,7 +204,7 @@ def test_release_workflow_targets_select_docker_or_ha():
     floating = promote.split("- name: Promote floating tags", 1)[1].split("- name:", 1)[0]
     assert "if: needs.release.outputs.targets != 'ha'" in floating
     publish = promote.split("- name: Publish GitHub Release", 1)[1].split("run:", 1)[0]
-    assert "if:" not in publish  # the GitHub Release is always published
+    assert "if:" not in publish
 
 
 def test_release_workflow_builds_are_idempotent():

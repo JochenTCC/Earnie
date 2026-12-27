@@ -1,4 +1,4 @@
-"""Debounced auto-persist helper for Streamlit editors."""
+"""Auto-persist helper for Streamlit editors."""
 from __future__ import annotations
 
 import hashlib
@@ -13,12 +13,7 @@ SHADOW_READONLY_CAPTION = "Shadow-Modus: Konfiguration schreibgeschützt — nic
 
 
 class PersistRejected(Exception):
-    """Raised by a ``save`` callback that refused the write.
-
-    The callback has already shown why (``st.error``); ``auto_persist`` then
-    neither records the payload as saved nor flashes ``Gespeichert``, and
-    returns False so callers do not ``st.rerun()`` the message away.
-    """
+    """Raised by a ``save`` callback that refused the write."""
 
 
 def require_saved(result: Any) -> Any:
@@ -48,23 +43,12 @@ def persisted_state_known(state_key: str) -> bool:
 
 
 def seed_persisted(state_key: str, payload: Any) -> None:
-    """Record ``payload`` as the saved state without writing.
-
-    For a form whose widgets were just seeded from disk and whose file already
-    holds what a save would write: the next ``auto_persist`` then writes only
-    after a real edit. Callers must have checked the file (dry run) first — a
-    seed from widget values alone would swallow an edit made during the first run.
-    """
+    """Record ``payload`` as the saved state of ``state_key`` without writing."""
     st.session_state[f"_auto_persist_fp::{state_key}"] = payload_fingerprint(payload)
 
 
 def new_draft_unchanged(state_key: str, payload: Any) -> bool:
-    """True while a "— neu —" draft still equals its first render: nothing to create yet.
-
-    The first call records ``payload`` as the draft baseline. Editors call
-    ``forget_new_draft_baseline`` whenever they reseed the draft widgets, so the next
-    draft (other default label, other template) gets its own baseline.
-    """
+    """True while a "— neu —" draft equals the first payload recorded for ``state_key`` (records it on first call)."""
     fingerprint = payload_fingerprint(payload)
     baseline = st.session_state.setdefault(f"_draft_baseline::{state_key}", fingerprint)
     return baseline == fingerprint
@@ -88,20 +72,7 @@ def auto_persist(
     success_caption: str = "Gespeichert",
     rerun_follows: bool = True,
 ) -> bool:
-    """
-    Persist ``payload`` when it differs from the last saved fingerprint.
-
-    Returns True when a write was performed. Skips when ``ready`` is False
-    (incomplete / invalid form). A ``save`` callback that raises
-    ``PersistRejected`` leaves the fingerprint untouched and returns False. When Shadow shares Prod config (read-only),
-    skips writes without crashing.
-
-    Success captions survive one ``st.rerun()`` via a session flash key so
-    callers that rerun after write still show ``Gespeichert``. A caller that does
-    **not** rerun after the write passes ``rerun_follows=False``: the caption is
-    shown in this run only, and no flash is left for the next run (which may be
-    a different user action, e.g. a rejected edit).
-    """
+    """Save ``payload`` via ``save`` when changed and ``ready``; True when a write was performed."""
     flash_key = f"_auto_persist_flash::{state_key}"
     pending_flash = st.session_state.pop(flash_key, None)
     if pending_flash:
@@ -129,7 +100,6 @@ def auto_persist(
     except PersistRejected:
         return False
     st.session_state[last_key] = fingerprint
-    # Flash for post-rerun; caption now for callers that do not rerun.
     if rerun_follows:
         st.session_state[flash_key] = success_caption
     st.caption(success_caption)

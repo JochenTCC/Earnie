@@ -1,14 +1,4 @@
-"""HouseSim multi-EV M3: dynamic EV ↔ wallbox assignment end to end over the HA push path.
-
-Fixture ``evcc_multi_ev``: two evcc loadpoints ``lp1`` / ``lp2`` and three cars; ``car_a``
-and ``car_b`` report their own plug state and charge power, ``car_c`` has no such sensors.
-All three may use both wallboxes (``wallbox_assignment.mode: dynamic``).
-
-Earnie reads the wallbox and car sensors from its push inbox, the assignment driver
-(``integrations.ev_assignment_live``) runs the state machine and writes the test charge and
-the ``unknown_vehicle`` policy, the planned current of an assigned car goes to its wallbox
-(``evcs.<Wallbox>.*``). The bridge plays the HA carrier automations.
-"""
+"""HouseSim multi-EV: dynamic EV ↔ wallbox assignment end to end over the HA push path."""
 from __future__ import annotations
 
 import json
@@ -46,7 +36,7 @@ from runtime_store import loxone_push_inbox as inbox
 
 TOKEN = "contract-test-token"
 T0 = datetime(2026, 11, 9, 18, 0, 0)
-DT_H = 10.0 / 3600.0  # one HouseSim tick = 10 s
+DT_H = 10.0 / 3600.0  # [h], one HouseSim tick of 10 s
 PLUGGED = {"active": True, "plugged_in": True}
 
 
@@ -70,7 +60,6 @@ def _wallbox(wallbox_id: str, policy: str) -> dict:
 
 
 def _ev(ev_id: str, *, phases: int, sensors: bool, wallboxes: dict) -> dict:
-    """Dynamic EV as the loader hands it to the runtime (no wallbox of its own)."""
     spec = {
         "id": ev_id,
         "name": ev_id,
@@ -138,7 +127,6 @@ class Bench:
         )
         monkeypatch.setattr(ehal_live, "is_ha_backend", lambda: True)
         monkeypatch.setattr(ehal_live, "get_network_adapter", lambda: self.adapter)
-        # The bench writes setpoints (loud); the fixture config is silent.
         from runtime_store.shadow import hooks
 
         monkeypatch.setattr(hooks, "should_invoke_setpoint_writes", lambda **_kw: True)
@@ -210,7 +198,6 @@ def _start(bench: Bench) -> None:
 
 
 def _pools() -> dict[str, list[str]]:
-    """Pool wallboxes of every planned dynamic EV that is not assigned."""
     return {
         str(c["id"]): c[VIEW_POOL_KEY]
         for c in config.get_flexible_consumers()
@@ -222,7 +209,6 @@ def test_plug_match_assigns_and_the_plan_follows_the_wallbox(monkeypatch):
     bench = Bench(monkeypatch, policies={"lp1": "off", "lp2": "off"})
     _start(bench)
     assert bench.current(1) == pytest.approx(0.0)
-    # No car assigned: every car is planned against the pool of free wallboxes (M4, D8).
     assert _pools() == {"car_a": ["lp1", "lp2"], "car_b": ["lp1", "lp2"], "car_c": ["lp1", "lp2"]}
 
     bench.overlay.car_arrives(wallbox="lp1", ev="car_a")
@@ -240,10 +226,9 @@ def test_plug_match_assigns_and_the_plan_follows_the_wallbox(monkeypatch):
         ("car_c", None),
     ]
     assert _pools() == {"car_b": ["lp2"], "car_c": ["lp2"]}
-    rows = bench.cycle_writes({"car_a": 6.9})  # 10 A × 230 V × 3
+    rows = bench.cycle_writes({"car_a": 6.9})
     fields = {row["field"]: row["value"] for row in rows}
     assert fields["evcs.lp1.set_evcs_max_current"] == pytest.approx(10.0)
-    # lp2 is free and follows its policy "off".
     assert fields["evcs.lp2.set_evcs_max_current"] == pytest.approx(0.0)
     bench.sim()
     assert bench.current(1) == pytest.approx(10.0)
@@ -271,10 +256,9 @@ def test_ambiguous_plug_goes_to_the_test_charge_and_restart_rebinds(monkeypatch)
     bench.sim()
     eal.tick(T0 + timedelta(seconds=10))
     eal.tick(T0 + timedelta(seconds=311))
-    # Both cars plugged at the same time: no plug match; one test at a time, lp1 first.
     assert bench.state("lp1").status == STATUS_TESTING
     assert bench.state("lp2").status == STATUS_PLUGGED_UNKNOWN
-    assert bench.current(1) == pytest.approx(0.0)  # test current is published, not yet applied
+    assert bench.current(1) == pytest.approx(0.0)
     bench.sim()
     assert bench.current(1) == pytest.approx(6.0)
     eal.tick(T0 + timedelta(seconds=321))
@@ -284,21 +268,19 @@ def test_ambiguous_plug_goes_to_the_test_charge_and_restart_rebinds(monkeypatch)
     )
     assert bench.state("lp2").status == STATUS_TESTING
     bench.sim()
-    assert bench.current(1) == pytest.approx(0.0)  # test ended
+    assert bench.current(1) == pytest.approx(0.0)
     eal.tick(T0 + timedelta(seconds=331))
     assert (bench.state("lp2").ev_id, bench.state("lp2").evidence) == (
         "car_a",
         EVIDENCE_TEST_CHARGE,
     )
 
-    # Daemon restart: assignments are dropped and found again (D7).
     bench.sim()
     eal.start()
-    # After a start nothing is known: no assignment and no wallbox known to be free.
     assert _pools() == {"car_a": [], "car_b": [], "car_c": []}
     eal.tick(T0 + timedelta(seconds=400))
     assert bench.state("lp1").status == STATUS_TESTING
-    assert bench.state("lp1").plugged_at is None  # plugged before the start: no plug edge
+    assert bench.state("lp1").plugged_at is None
     bench.sim()
     eal.tick(T0 + timedelta(seconds=410))
     assert bench.state("lp1").ev_id == "car_b"
@@ -321,7 +303,6 @@ def test_car_without_sensors_charges_by_policy_until_the_user_picks_it(monkeypat
     state = bench.state("lp2")
     assert state.status == STATUS_PLUGGED_UNKNOWN
     assert state.note == "Probeladung nicht möglich (kein Auto mit Ladeleistungs-Sensor)"
-    # The unknown car charges as the wallbox's policy says: immediate = maximum current.
     rows = {r["field"]: r["value"] for r in bench.cycle_writes()}
     assert rows["evcs.lp2.set_evcs_max_current"] == pytest.approx(16.0)
     bench.sim()

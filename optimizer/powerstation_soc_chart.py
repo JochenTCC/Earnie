@@ -159,12 +159,6 @@ def _apply_slot_to_entry(
     charged_kwh: float = 0.0,
     discharged_kwh: float = 0.0,
 ) -> None:
-    """In-memory forward step of a reserve for the SoC chart (no store I/O).
-
-    Follows ``advance_reserve_after_slot`` except the run end after a pause gap
-    (``RESERVE_RUN_GAP_MIN``): the forecast has no future run signals, so a drained reserve ends
-    here and the projected line refills earlier than the live state.
-    """
     target = max(0.0, float(entry.get("target_kwh") or 0.0))
     stored = max(0.0, float(entry.get("stored_kwh") or 0.0))
     state = str(entry.get("state") or STATE_EMPTY)
@@ -227,7 +221,6 @@ def _discharge_virtual_reserves(
     discharge_kwh: float,
     dt_h: float,
 ) -> None:
-    """Split the plan's discharge over running reserves; without one, drain by runtime."""
     if not discharging:
         return
     if discharge_kwh > 1e-9:
@@ -248,10 +241,7 @@ def simulate_virtual_reserve_soc_after_slot(
     dt_h: float,
     virtual_entries: list[dict[str, Any]],
 ) -> dict[str, float]:
-    """Advance in-memory virtual reserves one slot; return SoC % by id.
-
-    Attribution mirrors ``advance_virtual_reserves_from_plan``.
-    """
+    """Advance in-memory virtual reserves one slot."""
     if not virtual_entries:
         return {}
     charge_kwh = max(0.0, float(battery_plan_kw)) * float(dt_h)

@@ -1,21 +1,4 @@
-"""Compact form of the cycle recorder inside a debug dump.
-
-Config snapshots: each ``recorder/configs/<hash>.json`` (``.json.gz`` in the runtime folder) carries every input file in
-full, including ``inputs/cons_data.csv`` (~2 MB) that changes on every snapshot only
-at its end. A dump of 150 snapshots therefore held ~300 MB of nearly identical text.
-The dump stores one ``recorder/configs.pack.json`` instead: a shared table of unique
-lines and, per snapshot, its JSON skeleton plus runs of line indices per file.
-``expand_packed_configs`` rebuilds byte-identical snapshot files (checked by
-SHA-256), so replays, case fingerprints and goldens see the same files as before.
-
-Cycle segments: ``cycles_<date>.jsonl.gz`` repeat large blocks from cycle to cycle,
-which gzip's 32 KB window does not see. The dump stores them as
-``cycles_<date>.jsonl.xz`` (same JSONL text, about a sixth of the gzip size);
-``expand_xz_segments`` writes the ``.jsonl.gz`` files back. Their JSONL text is
-identical; the gzip bytes are not (gzip header and level), and nothing hashes them.
-
-``expand_recorder_dump`` does both; it is what extraction and intake call.
-"""
+"""Compact form of the cycle recorder (config snapshots, cycle segments) inside a debug dump."""
 from __future__ import annotations
 
 import gzip
@@ -33,11 +16,9 @@ PACK_FORMAT = 1
 
 SEGMENT_GZ_SUFFIX = ".jsonl.gz"
 SEGMENT_XZ_SUFFIX = ".jsonl.xz"
-# Preset 3: 0.93 MB for 49 MB of cycles in 0.4 s; preset 6 gives 0.80 MB in 2.2 s
-# (measured 2026-11-19 on the maintainer dump). The dump is built on small NAS CPUs.
 SEGMENT_XZ_PRESET = 3
 
-# Snapshot names are config hashes (hex); letters, digits, ``_`` and ``-`` cover test names too.
+# Snapshot names: letters, digits, ``_`` and ``-``.
 _SNAPSHOT_NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -50,7 +31,7 @@ def _sha256(data: bytes) -> str:
 
 
 def find_snapshot(configs: Path, config_hash: str) -> Path | None:
-    """Snapshot file of ``config_hash``: ``.json.gz``, or ``.json`` (older, or from a dump)."""
+    """Snapshot file of ``config_hash`` (``.json.gz`` or ``.json``), or ``None``."""
     for suffix in (".json.gz", ".json"):
         path = configs / f"{config_hash}{suffix}"
         if path.is_file():
@@ -68,11 +49,7 @@ _GZIP_MAGIC = b"\x1f\x8b\x08"
 
 
 def read_gzip_members(data: bytes) -> tuple[bytes, int]:
-    """``(text of all intact members, number of damaged parts)`` of a gzip file.
-
-    The recorder appends one member per cycle. A member cut by a power loss would make
-    ``gzip`` refuse the whole file; here only that member is left out.
-    """
+    """``(text of all intact members, number of damaged parts)`` of gzip data."""
     parts: list[bytes] = []
     damaged = 0
     in_damage = False
@@ -97,10 +74,6 @@ def read_gzip_members(data: bytes) -> tuple[bytes, int]:
 
 
 def _redacted_original(original: bytes) -> bytes | None:
-    """Snapshot bytes without secrets; ``None`` when the snapshot is not readable JSON.
-
-    Snapshots written before the recorder removed secrets still hold them.
-    """
     from runtime_store.secret_redaction import redact_file_text
 
     try:
@@ -118,7 +91,6 @@ def _redacted_original(original: bytes) -> bytes | None:
 
 
 def _serialize_snapshot(doc: dict[str, Any]) -> bytes:
-    # Same call as cycle_recorder._ensure_config_snapshot (json.dump, ensure_ascii=False).
     return json.dumps(doc, ensure_ascii=False).encode("utf-8")
 
 
@@ -152,12 +124,7 @@ def _text_from_runs(lines: list[str], runs: list[list[int]]) -> str:
 
 
 def build_config_pack(snapshot_paths: Iterable[Path | str]) -> tuple[bytes, dict[str, Any]]:
-    """Pack snapshot files; returns (pack JSON bytes, summary for the manifest).
-
-    Secrets are removed first. A snapshot whose rebuild would not match its bytes is then
-    stored verbatim (``raw``) and counted in the summary. One that is not readable JSON
-    cannot be checked for secrets: it is left out and counted.
-    """
+    """(pack JSON bytes, summary) of the snapshot files, secrets removed; unreadable ones left out."""
     table = _LineTable()
     snapshots: dict[str, Any] = {}
     raw_count = 0
@@ -220,12 +187,7 @@ def _rebuild_snapshot_bytes(name: str, entry: dict[str, Any], lines: list[str]) 
 
 
 def expand_packed_configs(recorder_root: Path | str) -> int:
-    """Rebuild ``configs/<hash>.json`` from ``configs.pack.json`` and remove the pack.
-
-    Returns the number of snapshots written; 0 when there is no pack. Raises
-    ``ConfigPackError`` on an unknown format, a checksum mismatch, or an existing
-    snapshot file with different content (nothing is overwritten).
-    """
+    """Write the snapshots of configs.pack.json and remove it; returns their number, 0 without pack."""
     root = Path(recorder_root)
     pack_path = root / PACK_FILENAME
     if not pack_path.is_file():
@@ -241,7 +203,6 @@ def expand_packed_configs(recorder_root: Path | str) -> int:
     if not isinstance(lines, list) or not isinstance(snapshots, dict):
         raise ConfigPackError(f"invalid config pack shape: {pack_path}")
     for name in snapshots:
-        # The name becomes ``configs/<name>.json``; a dump is foreign input.
         if not _SNAPSHOT_NAME_RE.fullmatch(str(name)):
             raise ConfigPackError(f"snapshot name {name!r} in {pack_path} is not a plain file stem")
     rebuilt = {name: _rebuild_snapshot_bytes(name, entry, lines) for name, entry in snapshots.items()}
@@ -253,7 +214,6 @@ def expand_packed_configs(recorder_root: Path | str) -> int:
 
 
 def _write_snapshot_files(configs: Path, rebuilt: dict[str, bytes]) -> None:
-    """Write ``configs/<name>.json``; an existing equal file is kept, a different one raises."""
     for name, data in rebuilt.items():
         target = configs / f"{name}.json"
         if target.is_file():
@@ -273,21 +233,13 @@ def segment_xz_arcname(arcname: str) -> str:
 
 
 def compress_segment_xz(gz_path: Path | str) -> tuple[bytes, int]:
-    """Re-compress one gzip segment with xz; returns (xz bytes, JSONL text length).
-
-    Damaged entries are left out; the dump manifest names their number.
-    """
+    """(xz bytes, JSONL text length [bytes]) of a gzip segment; damaged members are left out."""
     text, _damaged = read_gzip_members(Path(gz_path).read_bytes())
     return lzma.compress(text, preset=SEGMENT_XZ_PRESET), len(text)
 
 
 def expand_xz_segments(recorder_root: Path | str) -> int:
-    """Rewrite ``cycles_*.jsonl.xz`` as ``cycles_*.jsonl.gz`` and remove the ``.xz`` files.
-
-    Returns the number of segments written; 0 when there are none. Raises
-    ``ConfigPackError`` on a damaged xz file (xz checks its own CRC) or an existing
-    ``.jsonl.gz`` with different JSONL text (nothing is overwritten).
-    """
+    """Rewrite ``cycles_*.jsonl.xz`` as ``.jsonl.gz``, removing the ``.xz``; returns their number."""
     root = Path(recorder_root)
     if not root.is_dir():
         return 0

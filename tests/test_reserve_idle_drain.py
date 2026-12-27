@@ -1,7 +1,4 @@
-"""Reserve P4: idle drain of the house battery in the model and learned from the SoC reading.
-
-Spec: ``docs/dev/virtual-reserve-price-aware.md`` § Design 4.
-"""
+"""Idle drain of the house battery, modelled and learned (internal doc ``virtual-reserve-price-aware``)."""
 from __future__ import annotations
 
 import json
@@ -29,11 +26,11 @@ BATTERY = {
     "threshold_power": 0.02,
 }
 DRAINING = {**BATTERY, bat.IDLE_DRAIN_KEY: DRAIN_KW}
-DRAIN_PCT_PER_SLOT = DRAIN_KW * DT_H / 15.0 * 100.0  # 0.2083 %
-SOC_TOLERANCE = 0.11  # planned SoC is rounded to 0.1 %
+DRAIN_PCT_PER_SLOT = DRAIN_KW * DT_H / 15.0 * 100.0  # [%] per slot
+SOC_TOLERANCE = 0.11  # [%]
 
 
-# --- battery parameter and simulation step -------------------------------------------------
+# --- battery parameter and simulation step
 
 
 def test_apply_soc_change_without_drain_is_unchanged():
@@ -88,7 +85,7 @@ def test_plant_battery_sums_the_drain():
     assert bat.IDLE_DRAIN_KEY not in plant_battery_params([BATTERY, {**BATTERY, "id": "zwei"}])
 
 
-# --- house config -----------------------------------------------------------------------------
+# --- house config
 
 
 def _raw_battery(**extra) -> dict:
@@ -124,7 +121,7 @@ def test_components_battery_invalid_drain_fails_loud(value):
         normalize_battery(_raw_battery(idle_drain_kw=value), 0)
 
 
-# --- MILP -------------------------------------------------------------------------------------
+# --- MILP
 
 
 def _matrix(prices: list[float], *, load_kw: float = 0.0) -> list[dict]:
@@ -161,7 +158,6 @@ def _drain_vars(battery: dict, soc: float) -> list:
 
 
 def _simulate_plan(schedule: list[dict], soc: float, battery: dict) -> list[float]:
-    """SoC after each slot when the plan's battery power runs through the simulation step."""
     out = []
     for slot in schedule:
         action = slot["milp_plan"]["p_charge"] - slot["milp_plan"]["p_discharge"]
@@ -171,10 +167,6 @@ def _simulate_plan(schedule: list[dict], soc: float, battery: dict) -> list[floa
         )
         out.append(soc)
     return out
-
-
-# The MILP leaves the drain out (2026-11-24: per-slot binaries pushed the slow production solve
-# into the gap stage); simulation, setpoint and reserve band keep it.
 
 
 def test_milp_has_no_drain_variables_with_or_without_drain():
@@ -202,7 +194,6 @@ def test_milp_holds_a_reserve_floor_without_charging_and_the_simulation_drains_t
     reserved = {**DRAINING, "min_soc": 12.4, VIRTUAL_RESERVE_BASE_MIN_SOC_KEY: 5.0}
     schedule = _schedule(_matrix([30.0] * 8), 12.4, reserved)
     assert all(slot["milp_plan"]["p_charge"] <= 1e-6 for slot in schedule)
-    # The held floor sinks with the drain in the plan as in the simulation (no top-up).
     assert schedule[-1]["planned_soc_percent"] == pytest.approx(
         12.4 - 8 * DRAIN_PCT_PER_SLOT, abs=SOC_TOLERANCE
     )
@@ -210,7 +201,7 @@ def test_milp_holds_a_reserve_floor_without_charging_and_the_simulation_drains_t
     assert simulated[-1] == pytest.approx(12.4 - 8 * DRAIN_PCT_PER_SLOT)
 
 
-# --- setpoint from the plan ---------------------------------------------------------------------
+# --- setpoint from the plan
 
 
 def _row(load_kw: float) -> dict:
@@ -235,17 +226,15 @@ def test_setpoint_charge_power_includes_the_drain():
         plan, _row(0.0), 0.0, 50.0, planned, {**DRAINING, "control": "full"}, dt_h=DT_H
     )
     assert mode == bat.MODE_ZWANGS_LADEN
-    # the planned SoC is rounded to 0.1 % (= 0.06 kW on 15 kWh)
     assert power == pytest.approx(p_charge, abs=0.07)
 
 
-# --- learner ------------------------------------------------------------------------------------
+# --- learner
 
 T0 = datetime(2026, 11, 21, 18, 0)
 
 
 def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="haus", floor=5.0):
-    """Feed (minute, soc) readings every 30 s between the given points; returns episodes."""
     episodes = []
     for index, (minute, soc) in enumerate(readings):
         kw = 0.0 if battery_kw is None else battery_kw(minute)
@@ -268,7 +257,6 @@ def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="hau
 
 
 def _steps(changes: list[tuple[float, float]], end_minute: float) -> list[tuple[float, float]]:
-    """30-s samples of a reading that changes at the given (minute, soc) points."""
     out = []
     minute = 0.0
     while minute <= end_minute:
@@ -280,12 +268,10 @@ def _steps(changes: list[tuple[float, float]], end_minute: float) -> list[tuple[
 
 def test_learner_drain_between_two_drops_of_the_reading(tmp_path):
     path = tmp_path / "learner.json"
-    # 12 % from the start, drops at 10 min and at 82 min: 1 % of 15 kWh in 1.2 h = 0.125 kW
     episodes = _feed(path, _steps([(0, 12.0), (10, 11.0), (82, 10.0)], 90))
     assert len(episodes) == 1
     assert episodes[0]["drain_kw"] == pytest.approx(0.125)
     assert episodes[0]["hours"] == pytest.approx(1.2)
-    # the first observed drop has no known start: no episode at 10 min
     assert episodes[0]["start"] == (T0 + timedelta(minutes=10)).isoformat(timespec="seconds")
 
 
@@ -313,11 +299,10 @@ def test_learner_starts_over_after_a_gap_in_the_samples(tmp_path):
 
 def test_learned_value_is_the_median_after_enough_episodes(tmp_path):
     path = tmp_path / "learner.json"
-    # drops every 72 min (0.125 kW), one at 60 min (0.15 kW)
     readings = _steps([(0, 20.0), (10, 19.0), (82, 18.0), (154, 17.0), (214, 16.0)], 220)
     split = readings.index((160.0, 17.0))
     _feed(path, readings[:split])
-    assert learner.learned_idle_drain(str(path))["drain_kw"] is None  # 2 episodes
+    assert learner.learned_idle_drain(str(path))["drain_kw"] is None
     _feed(path, readings[split:])
     result = learner.learned_idle_drain(str(path))
     assert result["episodes"] == 3
@@ -355,7 +340,6 @@ def test_live_hook_feeds_the_newest_sampler_sample(tmp_path, monkeypatch):
 
 def test_learner_counts_only_drops_above_the_minimum_soc(tmp_path):
     path = tmp_path / "learner.json"
-    # floor 11 %: the drop to 11 % ends at the floor (inverter holds there), 12 → 11 is no episode
     readings = _steps([(0, 13.0), (10, 12.0), (82, 11.0), (154, 10.0)], 160)
     assert _feed(path, readings, floor=11.0) == []
     episodes = _feed(tmp_path / "other.json", readings, floor=10.0)

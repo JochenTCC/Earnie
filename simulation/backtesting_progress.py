@@ -73,11 +73,7 @@ def build_progress_display_rows(
     snapshot: Mapping[str, Mapping[str, object]],
     labels: Mapping[str, str],
 ) -> list[dict]:
-    """
-    Fixed-order progress rows for preferred result ids.
-
-    Missing snapshot entries become placeholders (Wartend…, progress 0).
-    """
+    """Progress rows in the order of ``preferred_ids``; missing entries become placeholders."""
     rows: list[dict] = []
     for result_id in preferred_ids:
         progress = snapshot.get(result_id)
@@ -176,7 +172,6 @@ class ProgressEtaTracker:
                 self._samples[result_id] = (current, now_monotonic)
                 self._eta[result_id] = eta
                 self._eta_at[result_id] = now_monotonic
-            # else: keep anchor so elapsed time can accumulate across fast steps
 
         stored = self._eta.get(result_id)
         stored_at = self._eta_at.get(result_id)
@@ -192,11 +187,7 @@ def ordered_backtesting_result_ids(
     extra_ref_ids: Iterable[str],
     historical_id: str = HISTORICAL_REFERENCE_ID,
 ) -> list[str]:
-    """
-    Canonical SE result order:
-
-    historical → Live ref → other refs → Live optimized → other optimized.
-    """
+    """Result ids: historical, Live ref, other refs, Live optimized, other optimized."""
     extra = list(dict.fromkeys(extra_ref_ids))
     ordered: list[str] = [historical_id]
     live_ref = (
@@ -245,7 +236,7 @@ def sort_progress_snapshot_keys(
     live_scenario_label: str | None = None,
     preferred_order: list[str] | None = None,
 ) -> list[str]:
-    """Sort progress bar labels by preferred_order, else legacy Live-first ranks."""
+    """Sorted unique progress labels: by ``preferred_order``, else Live-first."""
     present = list(dict.fromkeys(labels))
     if preferred_order is not None:
         order_index = {lab: i for i, lab in enumerate(preferred_order)}
@@ -296,8 +287,7 @@ def worker_progress_path(progress_path: str | None, worker_key: str) -> str | No
 
 
 def prepare_progress_dir(progress_path: str | None) -> None:
-    """Fresh worker snapshots for a new run. Keeps the cancel marker: a cancel the UI wrote
-    before the script got here still applies (the UI clears the marker before it starts a run)."""
+    """Create the worker snapshot directory and delete old snapshots; the cancel marker stays."""
     progress_dir = resolve_progress_dir(progress_path)
     if progress_dir is None:
         return
@@ -317,10 +307,10 @@ def clear_progress_dir(progress_path: str | None) -> None:
     clear_cancel_request(progress_path)
 
 
-# --- Cancel (SE run aborted from the UI) ---------------------------------------------------
+# --- Cancel
 
 CANCEL_MARKER_NAME = "cancel.flag"
-# Exit code of ``scripts/run_backtesting.py`` after a cancel (like SIGINT); no log is written.
+# exit code of scripts/run_backtesting.py after a cancel
 EXIT_CANCELLED = 130
 
 

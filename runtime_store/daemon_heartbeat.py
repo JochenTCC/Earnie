@@ -1,4 +1,4 @@
-"""Optimizer daemon heartbeat for container HEALTHCHECK (2.6.m / H4)."""
+"""Optimizer daemon heartbeat for the container HEALTHCHECK."""
 from __future__ import annotations
 
 import json

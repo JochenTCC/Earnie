@@ -1,7 +1,6 @@
-"""Prepare phase of the cycle (P10): prepared matrix, consumer contexts, telemetry, batteries.
+"""Prepare phase of the cycle: matrix, consumer contexts, telemetry, batteries.
 
-Module attributes are looked up at call time (``optimizer.prepare_optimization_matrix``,
-``ehal_live.get_adapter``, ``cycle_recorder.record_*``): tests patch them there.
+Patch points: ``optimizer.prepare_optimization_matrix``, ``ehal_live.get_adapter``, ``cycle_recorder.record_*``.
 """
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ from integrations import ehal_live
 from live_cycle.context import ConsumerSetup, CycleInputs, PreparedPlan
 from runtime_store import cycle_recorder
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 
@@ -24,12 +22,7 @@ def plan_device_min_soc(
     current_soc: float,
     telemetry: dict | None,
 ):
-    """``set_ess_min_soc`` decision of this cycle and the battery params marked with it.
-
-    Not in silent / shadow mode (``plan_cycle`` returns ``None`` there: nothing is written,
-    the old reserve hold applies). A failure here is logged as an error and the cycle runs with
-    the old reserve hold (Entladesperre / discharge cap) — the device keeps its last value.
-    """
+    """``(min_soc_cycle, battery_params)``; cycle ``None`` and params unchanged when not used or on error."""
     from integrations.ehal_live_ess_min_soc import plan_cycle
     from optimizer.ess_min_soc import apply_device_min_soc
 
@@ -49,7 +42,7 @@ def plan_device_min_soc(
 def prepare_plan_inputs(
     inputs: CycleInputs, consumers: ConsumerSetup, current_soc, recorder_token
 ) -> PreparedPlan:
-    """P10: prepared matrix, consumer contexts, telemetry, batteries, reserves, grid caps."""
+    """``PreparedPlan``: matrix, consumer contexts, telemetry, batteries, reserves and grid caps."""
     live_consumers = consumers.live_consumers
     optimization_matrix, charging_contexts, targets = optimizer.prepare_optimization_matrix(
         inputs.optimization_matrix,
@@ -114,7 +107,6 @@ def _prepare_consumer_contexts(
     live_consumers: list,
     flex_kw_for_matrix: dict[str, float],
 ) -> tuple[Any, dict, dict]:
-    """``(filter_contexts, consumer_remaining, delivery_plausibility)`` of the prepared matrix."""
     delivery_plausibility: dict = {}
     filter_contexts = optimizer.resolve_filter_contexts(optimization_matrix, live_consumers)
     consumer_remaining = optimizer.get_consumer_remaining_kwh(
@@ -149,7 +141,6 @@ def _log_live_nominal_power(live_consumers: list) -> None:
 
 
 def _read_export_telemetry() -> dict | None:
-    """Adapter telemetry enriched with the ESS live limits; failures are logged."""
     telemetry_for_export = None
     try:
         telemetry_for_export = ehal_live.get_adapter().read_telemetry()
@@ -169,7 +160,6 @@ def _read_export_telemetry() -> dict | None:
 
 
 def _effective_battery_params(telemetry_for_export: dict | None):
-    """Battery params with the effective (HK ∩ live) ESS limits; a list for several ESS."""
     from settings.ess_limits_resolve import apply_effective_ess_limits
 
     get_battery_list = getattr(config, "get_battery_params_list", None)
@@ -195,11 +185,6 @@ def _apply_reserves_and_standby(
     absent_active: bool,
     recorder_token,
 ) -> tuple:
-    """Reserves, device min SoC and standby packs of this cycle.
-
-    ``(battery_params, active_reserves, min_soc_cycle, standby_packs, standby_plans,
-    optimization_matrix)``; the matrix carries the standby load relief.
-    """
     from optimizer.powerstation_live import (
         apply_reserves_to_battery_params,
         load_cycle_reserves,
@@ -219,8 +204,6 @@ def _apply_reserves_and_standby(
     battery_params = ehal_live.filter_planning_batteries_with_soc(
         battery_params, current_soc_by_id
     )
-    # Device minimum SoC (set_ess_min_soc): decided before the solve, so the plan knows
-    # which floor the device holds (design ess-min-soc-reserve-hold).
     min_soc_cycle, battery_params = plan_device_min_soc(
         battery_params, active_reserves, float(current_soc), telemetry_for_export
     )

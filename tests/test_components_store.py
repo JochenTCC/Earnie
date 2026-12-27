@@ -1,4 +1,3 @@
-# tests/test_components_store.py
 """Tests für config/components.json Sidecar."""
 from __future__ import annotations
 
@@ -230,7 +229,7 @@ def test_reject_pre_inverter_topology(tmp_path):
     ],
 )
 def test_load_rejects_id_outside_ehal_slug(tmp_path, section, bad_id):
-    """An id the inbox would refuse as Kennung is a load error, not a silent signal loss."""
+    """Loading a component id that is not an allowed EHAL Kennung raises."""
     import json
 
     from house_config.components_store import clear_components_doc_cache

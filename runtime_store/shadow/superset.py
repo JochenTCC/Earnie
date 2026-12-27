@@ -1,4 +1,4 @@
-"""§5.3 soft-fail superset reads after Prod cycle writes."""
+"""Soft-fail extra reads for the feed after the Prod cycle writes."""
 from __future__ import annotations
 
 import logging
@@ -47,13 +47,11 @@ def _house_profiles_doc() -> dict[str, Any]:
 
 
 def _superset_loxone(seen: frozenset[str], deadline: float) -> None:
-    """No Merker HTTP: Loxone live reads are VO push only (recorded on the cycle path)."""
     del seen, deadline
     return
 
 
 def _superset_ha(seen: frozenset[str], deadline: float) -> None:
-    """No REST pull: HA live reads are push-only (Binding P5e), like Loxone VO."""
     del seen, deadline
     return
 

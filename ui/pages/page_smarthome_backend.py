@@ -1,9 +1,6 @@
-"""Smarthome-Backend (SB): discover, select, and configure the live-environment hub.
+"""Smarthome-Backend: discover, select and configure the live-environment hub.
 
-Runs both as a normal nav page (Daemon Control → Smarthome-Backend) and as the
-blocking first-run screen (``ui.setup_dotenv.render_ehal_setup_page``) once
-planning is complete and no backend is configured yet — same implementation,
-one place to pick/verify a backend. See docs/dev/done/smarthome-backend-page.md.
+See internal doc smarthome-backend-page.
 """
 from __future__ import annotations
 
@@ -106,7 +103,6 @@ _SESSION_DISCOVERED_LOXONE_HOST = "sb_discovered_loxone_host"
 
 
 def _run_scan(*, active: bool) -> list[DiscoveredBackend]:
-    """Targeted scan first (install context); widen to full passive if empty."""
     if active:
         return scan_for_backends("full_active")
     kinds = install_context_target_kinds()
@@ -139,7 +135,6 @@ def _persist_lan_subnet(cidr: str) -> None:
 
 
 def _render_lan_subnet_prompt() -> None:
-    """H9: ask for LAN CIDR when active scan would hit a Docker subnet."""
     if resolve_scan_hosts() is not None:
         return
     st.warning(LAN_SUBNET_HINT)
@@ -166,14 +161,12 @@ def _render_lan_subnet_prompt() -> None:
 
 
 def _offer_ha_on_bridge() -> bool:
-    """H8: Docker bridge + not HA add-on → offer Home Assistant without manual pick."""
     if is_homeassistant_addon_context():
         return False
     return is_bridge_network_without_lan_subnet()
 
 
 def _render_backend_import_section(backend: str) -> None:
-    """Automated consumer/EHAL import for the connected backend (Loxone today)."""
     if backend == BACKEND_LOXONE:
         from ui.ehal_greenfield_import import render_greenfield_import_section
 
@@ -183,7 +176,6 @@ def _render_backend_import_section(backend: str) -> None:
 
 
 def _credentials_expander_expanded(backend: str) -> bool:
-    """Open Zugangsdaten when Loxone auth recovery needs a credential fix."""
     if backend != BACKEND_LOXONE:
         return False
     from runtime_store.loxone_auth_error import needs_loxone_auth_recovery
@@ -192,17 +184,11 @@ def _credentials_expander_expanded(backend: str) -> bool:
 
 
 def _render_configured_summary(*, allow_change: bool = True) -> None:
-    """Show connected backend. When ``allow_change`` is False (Shadow), skip
-    discovery / greenfield — those probe the live hub and raise
-    ``ShadowBackendAccessError`` (spec shadow-mode §6.3).
-    """
     backend = active_ehal_backend()
     st.success(f"Smarthome-Backend verbunden: **{backend_label(backend)}**")
     st.caption(RELEASED_CAPTION)
     if backend == BACKEND_LOXONE:
         _render_miniserver_callback_caption()
-    # Top-level Anbindung is only for first-run credentials; after connect, keep
-    # re-entry under a collapsed expander so the chapter does not stay open.
     with st.expander(
         "Zugangsdaten",
         expanded=_credentials_expander_expanded(backend),
@@ -220,7 +206,6 @@ def _render_configured_summary(*, allow_change: bool = True) -> None:
 
 
 def _loxone_host_for_credentials(hit: DiscoveredBackend) -> str:
-    """IP (and non-default HTTP port) for the Loxone credentials form."""
     host = str(hit.host or "").strip()
     if not host:
         return ""
@@ -235,15 +220,11 @@ def _loxone_host_for_credentials(hit: DiscoveredBackend) -> str:
 
 
 def _apply_discovered_loxone_host(hit: DiscoveredBackend) -> str:
-    """Persist discovered Miniserver address into session + credential form widgets."""
     host = _loxone_host_for_credentials(hit)
     if not host:
         st.session_state.pop(_SESSION_DISCOVERED_LOXONE_HOST, None)
         return ""
     st.session_state[_SESSION_DISCOVERED_LOXONE_HOST] = host
-    # The Zugangsdaten expander may already have created its IP widget in this
-    # run; writing that key now would raise StreamlitWidgetAlreadyInstantiatedError.
-    # Queue the value; render_loxone_credentials_form applies it before the widget.
     st.session_state[LOXONE_IP_PENDING_KEY] = dict.fromkeys(
         ("sb_loxone_form", "sb_anbindung_loxone_form", "loxone_setup_form"), host
     )
@@ -298,8 +279,6 @@ def _render_manual_selection() -> None:
 def _render_credentials_step(backend: str) -> None:
     st.markdown(f"**Zugangsdaten: {backend_label(backend)}**")
     if backend == BACKEND_LOXONE:
-        # ehal.backend switches to Loxone only on a successful save, so picking
-        # Loxone and then "Andere Auswahl" leaves an HA/OpenEMS setup untouched.
         render_loxone_credentials_form(form_key="sb_loxone_form", select_loxone_backend=True)
         render_loxone_verify_results(button_key="sb_loxone_verify_button")
         _render_miniserver_callback_caption()
@@ -315,13 +294,11 @@ def _render_credentials_step(backend: str) -> None:
 
 
 def _render_bridge_ha_shortcut() -> None:
-    """H8: empty mDNS on Docker bridge → offer Home Assistant without Manuelle Auswahl."""
     st.info(BRIDGE_HA_HINT)
     render_ha_connection_form(form_key="sb_ha_bridge_form")
 
 
 def _initial_scan(*, auto_scan: bool) -> bool:
-    """First passive scan; False when the page waits for the scan button instead."""
     if not auto_scan:
         if st.button("Im Netzwerk nach Backends suchen", key="sb_start_scan_button"):
             with st.spinner("Suche nach Loxone / Home Assistant im Netzwerk…"):
@@ -335,7 +312,6 @@ def _initial_scan(*, auto_scan: bool) -> bool:
 
 
 def _render_active_scan_offer() -> None:
-    """Empty passive scan: offer the active OpenEMS port scan (needs a LAN subnet)."""
     can_active = resolve_scan_hosts() is not None
     st.caption(ACTIVE_SCAN_HINT)
     if can_active and st.button(
@@ -352,12 +328,6 @@ def _render_active_scan_offer() -> None:
 
 
 def _render_discovery_flow(*, auto_scan: bool = True) -> None:
-    """Scan + pick a backend.
-
-    ``auto_scan=False`` (configured page, inside the collapsed "Backend ändern"):
-    Streamlit renders expander bodies even when collapsed, so the network scan
-    waits for an explicit button instead of running on every first page visit.
-    """
     chosen = st.session_state.get(_SESSION_CHOSEN_BACKEND)
     if chosen:
         _render_credentials_step(chosen)

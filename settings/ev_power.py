@@ -1,4 +1,4 @@
-"""Shared EV nominal-power helpers (A→kW conversion for live and planning)."""
+"""Shared EV nominal-power helpers (A↔kW conversion for live and planning)."""
 from __future__ import annotations
 
 DEFAULT_EV_NOMINAL_VOLTAGE_V = 230.0
@@ -28,7 +28,7 @@ def merge_ev_power_conversion_fields(base: dict, raw: dict | None) -> dict:
 
 
 def ev_nominal_power_conversion(consumer: dict) -> tuple[float, int]:
-    """Spannung (V) und Phasenzahl für A→kW-Umrechnung (Default 230 V / 1 Phase)."""
+    """Spannung [V] und Phasenzahl für die A→kW-Umrechnung (Default 230 V, 1 Phase)."""
     sched = consumer.get("charging_schedule") or {}
     lox = sched.get("loxone") or {}
 
@@ -47,7 +47,7 @@ def ev_nominal_power_conversion(consumer: dict) -> tuple[float, int]:
 
 
 def kw_from_nominal_reading(value: float, unit: str | None, consumer: dict) -> float:
-    """Wandelt einen Loxone-Nennleistungswert (kW oder A) in kW um."""
+    """Loxone-Nennleistungswert als Leistung [kW]; Einheit ``a`` wird umgerechnet."""
     if unit == "a":
         voltage_v, phases = ev_nominal_power_conversion(consumer)
         return ampere_to_kw(value, voltage_v=voltage_v, phases=phases)

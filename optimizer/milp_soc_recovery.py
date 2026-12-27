@@ -1,23 +1,4 @@
-"""Start SoC outside the battery's limits: the plan leads it back, it does not jump.
-
-A measured SoC below ``min_soc`` or above ``max_soc`` used to leave the model one slot to
-reach the limit: forced grid charging or export in slot 0, or no solution at all (Automatik,
-plan lost) when the battery's power did not cover the gap.
-
-Now the energy may stay where it starts and return when the prices suit. Until it is back
-inside the limits it only moves towards them (below ``min_soc`` no discharge, above ``max_soc``
-no charge), and once inside it stays inside.
-
-The virtual reserve of a powerstation raises the lower bound only in the slots where it pays
-(Reserve P2, ``reserve_price_floor``); those bounds are per slot. A start between the configured
-``min_soc`` and the reserve floor needs no recovery: the floor is only due in paying slots and
-is capped to what the battery can reach. A start below ``min_soc`` is led back to each slot's
-own bound, and ``recovered`` is forced in the first slot whose bound lies above ``min_soc`` (a
-reserve floor): otherwise the solver could charge without setting it and skip the floor. That
-bound is reachable from the start, because ``reachable_floor_kwh`` lowers an unreachable floor
-to what the battery can reach, and never above ``min_soc`` while ``min_soc`` itself is out of
-reach.
-"""
+"""Start SoC outside the battery's limits."""
 from __future__ import annotations
 
 import pulp
@@ -39,13 +20,6 @@ def _add_one_sided_recovery(
     below: bool,
     due_slot: int | None = None,
 ) -> None:
-    """Relax the limit to the start energy and lock the power that leads away from it.
-
-    ``recovered[t]`` = 1 says the energy is back inside the limit at the end of slot ``t``;
-    it never falls back to 0. ``locked_power`` (discharge below the limit, charge above it)
-    needs ``recovered`` at the start of its slot. ``due_slot``: the energy must be back by the
-    end of this slot (``recovered`` = 1 there).
-    """
     side = "low" if below else "high"
     recovered = [
         pulp.LpVariable(f"soc_recovered_{side}_{slug}_{t}", cat=pulp.LpBinary)
@@ -83,12 +57,7 @@ def add_soc_recovery_constraints(
     grid_vars: _GridBatteryVars,
     e_init_by_ess: dict[str, float],
 ) -> dict[str, tuple[float, float]]:
-    """Recovery constraints for every battery that starts outside its limits.
-
-    Returns per such battery the SoC range in % its plan can take: the configured limits,
-    widened to the start SoC. Empty when every battery starts inside its limits; the model
-    then has no extra variables.
-    """
+    """Add the recovery constraints; returns (lowest, highest) SoC (%) per battery outside its limits."""
     widened: dict[str, tuple[float, float]] = {}
     for ess_id in grid_vars.ess_ids:
         params = grid_vars.battery_params_by_id[ess_id]
@@ -101,8 +70,6 @@ def add_soc_recovery_constraints(
         lows = [float(e.lowBound) for e in energy]
         highs = [float(e.upBound) for e in energy]
         e_max = max(highs)
-        # Per-slot lower bounds (virtual reserve floor): recovery is about the configured
-        # min_soc only; the floor is capped to what the battery can reach from the start.
         base_min_soc = params.get(VIRTUAL_RESERVE_BASE_MIN_SOC_KEY)
         e_min = (
             float(base_min_soc) / 100.0 * capacity if base_min_soc is not None else min(lows)
@@ -110,7 +77,6 @@ def add_soc_recovery_constraints(
         e_start = float(e_init_by_ess[ess_id])
         slug = ess_id.replace("-", "_")
         if e_start < e_min - _ENERGY_TOLERANCE_KWH:
-            # Reserve floor (per-slot bound above min_soc): due in its first slot.
             due_slot = next(
                 (t for t, low in enumerate(lows) if low > e_min + _ENERGY_TOLERANCE_KWH),
                 None,

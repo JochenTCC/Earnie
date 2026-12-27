@@ -310,7 +310,7 @@ class TestLocalIpv4HostsForScan:
         assert "192.168.178.254" in hosts
 
     def test_docker_bridge_ip_scans_docker_subnet_not_lan(self):
-        """H9 verify: bridge container IP → OpenEMS /24 is the Docker net."""
+        """A bridge container IP yields the Docker subnet hosts, not the LAN."""
         fake_probe = MagicMock()
         fake_probe.getsockname.return_value = ("172.17.0.2", 12345)
         with patch("socket.socket", return_value=fake_probe):
@@ -377,7 +377,7 @@ class TestScanForBackends:
         lox_mock.assert_called_once()
 
     def test_targeted_openems_not_run_even_if_requested(self):
-        """OpenEMS is active-only — targeted mode must never trigger a port scan."""
+        """Targeted mode never runs the OpenEMS discovery."""
         with patch.object(scanner, "discover_openems") as openems_mock:
             scanner.scan_for_backends("targeted", only_kinds=["openems"])
         openems_mock.assert_not_called()

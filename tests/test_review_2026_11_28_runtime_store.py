@@ -1,7 +1,4 @@
-"""Regression tests for the runtime_store code review of 2026-11-28 (findings 3 and 4).
-
-See ``docs/dev/code-review-2026-11-28/runtime_store.md``.
-"""
+"""Usage ping state, ping lock and registry public key (internal doc ``code-review-2026-11-28/runtime_store``)."""
 from __future__ import annotations
 
 import os
@@ -23,7 +20,6 @@ def runtime_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("EARNIE_SHADOW", raising=False)
     monkeypatch.delenv("EARNIE_CLOUD_DEMO", raising=False)
     monkeypatch.setattr(up, "spawn_maybe_send_ping", lambda: False)
-    # Points are not under test here: a fixed breakdown keeps set_consent("on") offline.
     monkeypatch.setattr(pts, "compute_live_points", lambda: {"total": 7})
     monkeypatch.setattr(pts, "config_stamp", lambda: {"config": 1})
     up.reset_send_in_flight_for_tests()
@@ -41,7 +37,7 @@ def _send_with(side_effect, status: int = 204):
     return _transport
 
 
-# --- Finding 3: usage_ping lost update -----------------------------------------------
+# --- usage ping state
 
 
 def test_opt_out_during_ping_post_is_not_overwritten(runtime_dir: Path) -> None:
@@ -69,7 +65,6 @@ def test_reopt_in_during_ping_post_keeps_new_id_without_sent_marker(runtime_dir:
     state = up.load_state()
     assert state["consent"] == "on"
     assert state["install_id"] == new_ids[0]
-    # The ping went out with the old id: the new id has not been sent today.
     assert "last_sent_date" not in state
     assert "last_attempt_at" not in state
 
@@ -155,7 +150,7 @@ def test_state_update_waits_for_cross_process_lock_and_fails_loud(
     assert up.load_state()["consent"] == "off"
 
 
-# --- Finding 4: bundled registry pubkey independent of the CWD --------------------------
+# --- bundled registry public key
 
 
 def test_bundled_pubkey_path_does_not_depend_on_cwd(
@@ -171,8 +166,7 @@ def test_bundled_pubkey_path_does_not_depend_on_cwd(
 
 
 def test_usage_ping_lock_without_lock_support_fails_at_once(tmp_path, monkeypatch):
-    """Review 2026-11-30: a mount without locks (ENOLCK) waited 10 s and then reported a
-    busy lock; it must raise the real error at once."""
+    """Without lock support (ENOLCK) the usage ping lock raises that error, not a timeout."""
     import errno
 
     from runtime_store import usage_ping

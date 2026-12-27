@@ -14,7 +14,7 @@
 # Ports published on the host: HA 8123, Earnie UI 8506, Earnie daemon (push) 8541.
 # HA reaches Earnie as earnie-testbed:8541 (containerized) or host.docker.internal:8541 (native).
 #
-# Plan: docs/dev/ha-contract-testbed.md
+# Plan: internal doc ha-contract-testbed
 
 name: earnie-ha-testbed
 

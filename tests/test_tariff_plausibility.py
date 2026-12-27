@@ -1,4 +1,3 @@
-# tests/test_tariff_plausibility.py
 from __future__ import annotations
 
 import json

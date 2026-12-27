@@ -135,16 +135,6 @@ def _battery_for_flow_balance(
     row: Mapping[str, Any],
     battery_plan_kw: float,
 ) -> tuple[float, float, float, bool]:
-    """
-    Batterieleistung für die Flusszuordnung.
-
-    Produktiv-Log (grau): ``CHART_IST_BATTERY_KW_COLUMN`` aus Loxone-Snapshot.
-    MILP/neutral: geplanter Wert, ggf. SoC-Rand-Korrektur.
-
-    Returns
-    -------
-    battery_kw, charge_skipped_kw, discharge_skipped_kw, uses_logged_ist
-    """
     ist = _optional_column_float(row, CHART_IST_BATTERY_KW_COLUMN)
     if ist is not None:
         return ist, 0.0, 0.0, True
@@ -158,14 +148,6 @@ def _soc_capped_battery_plan(
     row: Mapping[str, Any],
     battery_kw: float,
 ) -> tuple[float, float, float]:
-    """
-    Begrenzt Batterieleistung nur am SoC-Rand (volle/leere Batterie) — nur MILP/neutral,
-    nicht wenn ``CHART_IST_BATTERY_KW_COLUMN`` aus dem Produktiv-Log gesetzt ist.
-
-    Returns
-    -------
-    capped_kw, charge_skipped_kw, discharge_skipped_kw
-    """
     soc = _optional_soc_percent(row)
     if soc is None:
         return battery_kw, 0.0, 0.0
@@ -185,7 +167,7 @@ def _safe_int_flag(value: Any) -> int:
 
 @dataclass(frozen=True)
 class FlowBalanceSegment:
-    """Ein sichtbares Stack-Segment (kW-Magnitude immer >= 0)."""
+    """Ein sichtbares Stack-Segment (Betrag [kW], >= 0)."""
 
     kind: str
     label: str
@@ -198,7 +180,7 @@ class FlowBalanceSegment:
 
 @dataclass(frozen=True)
 class FlowBalanceSlot:
-    """Energiebilanz eines Chart-Slots."""
+    """Energiebilanz eines Chart-Slots [kW]; ``offset_kw`` > 0 Überschuss, < 0 Defizit."""
 
     up: tuple[FlowBalanceSegment, ...]
     down: tuple[FlowBalanceSegment, ...]
@@ -320,7 +302,6 @@ def _segments_from_allocation(
             direction="up",
             color=MUTED_BATTERY_LOAD,
         ),
-        # Source side of „Einspeisung (Batterie)“: same kW, keeps up == down.
         _muted_segment(
             kind=KIND_BATTERY_DISCHARGE_EXPORT,
             label="Batterie entladen (Einspeisung)",
@@ -338,7 +319,6 @@ def _segments_from_allocation(
     return up, down
 
 def _pv_kw_from_row(row: Mapping[str, Any]) -> float:
-    """PV für Flow-Balance: Ist aus Log-Snapshot, sonst Prognose."""
     if PV_IST_COLUMN in row:
         ist = _safe_float(row.get(PV_IST_COLUMN), default=float("nan"))
         if not math.isnan(ist):
@@ -419,14 +399,10 @@ def _assemble_balanced_slot(
     surplus_export_pv = 0.0
     surplus_curtail_pv = 0.0
     if forbid_export:
-        # ``offset_kw`` already holds the whole surplus (skipped charge included).
-        # What the row reports as export stays Einspeisung; only the rest is curtailed.
         surplus_curtail_pv = max(offset_kw - powers["grid_export"], 0.0)
     elif powers["grid_export"] < 1e-9 and offset_kw > 1e-9:
         surplus_export_pv = offset_kw
 
-    # Pay-to-export: shrink the PV up-bar (curtailed kW never enters the house
-    # balance) instead of drawing Einspeisung / Abregelung down-bars.
     effective_pv = nameplate_pv
     if surplus_curtail_pv > 1e-9:
         effective_pv = max(0.0, nameplate_pv - surplus_curtail_pv)
@@ -476,7 +452,6 @@ def _assemble_balanced_slot(
 
 
 def _row_pay_to_export(row: Mapping[str, Any]) -> bool:
-    """True when Einspeisevergütung is negative (hard export cap 0)."""
     for key in ("k_push_act", "Einspeisevergütung (Cent/kWh)"):
         if key not in row:
             continue
@@ -495,28 +470,7 @@ def build_flow_balance_segments(
     *,
     flex_consumers: Sequence[tuple[Mapping[str, Any], str]] | None = None,
 ) -> FlowBalanceSlot:
-    """
-    Berechnet Quellen-, Senken- und Offset-Segmente für eine Chart-Zeile.
-
-    Parameters
-    ----------
-    row:
-        Chart-/Simulationszeile mit ``PV-Prognose (kW)``, ``Verbrauch-Prognose (kW)``,
-        ``Geplante Batterie-Aktion (kW)``, ``Netzbezug (kW)``, optional
-        ``CHART_IST_BATTERY_KW_COLUMN`` (Produktiv-Log) und Flex-Spalten.
-    flex_consumers:
-        ``(consumer_cfg, spaltenname)`` in Stapelreihenfolge unten→oben
-        (wie ``ordered_active_consumers_for_stack``). Fehlt die Liste, werden alle
-        konfigurierten Optimizer-Verbraucher mit Wert > 0 in Config-Reihenfolge genutzt.
-
-    Returns
-    -------
-    FlowBalanceSlot
-        ``offset_kw``: externe Bilanz (PV + Netzbezug − Grundlast − Flex − Laden),
-        vor Ausgleich. ``offset_kw > 0`` → Überschuss (gedämpft ↓), ``< 0`` → Defizit
-        (Entladen gedämpft ↑). ``is_visually_balanced`` ist bei konsistenten Zeilen
-        immer wahr.
-    """
+    """Segmente [kW] einer Zeile (Batterie-Aktion > 0 lädt, Netzbezug > 0 Bezug) als ``FlowBalanceSlot``."""
     pv = _pv_kw_from_row(row)
     baseload = _safe_float(row.get("Verbrauch-Prognose (kW)"))
     battery_raw = _safe_float(row.get("Geplante Batterie-Aktion (kW)"))
@@ -528,8 +482,6 @@ def build_flow_balance_segments(
     )
     forbid_export = _row_pay_to_export(row)
     grid_import = max(grid, 0.0) + discharge_skipped
-    # Pay-to-export: skipped charge must not become "Einspeisung" (it is curtailed);
-    # export the row itself reports is real and stays Einspeisung.
     grid_export = max(-grid, 0.0)
     if not forbid_export:
         grid_export += charge_skipped
@@ -561,11 +513,7 @@ def build_flow_balance_slots_from_df(
     ]
 
 def energy_balance_residual_kw(row: Mapping[str, Any]) -> float:
-    """
-    Prüfgröße: Abweichung von der Energiebilanz (sollte ≈ 0 sein).
-
-    PV + Netz_import + Batt_entladen − Grundlast − Flex − Batt_laden − Einspeisung
-    """
+    """Prüfgröße [kW]: Angebot minus Bedarf der Zeile, sollte ≈ 0 sein."""
     pv = _pv_kw_from_row(row)
     baseload = _safe_float(row.get("Verbrauch-Prognose (kW)"))
     battery = _safe_float(row.get("Geplante Batterie-Aktion (kW)"))

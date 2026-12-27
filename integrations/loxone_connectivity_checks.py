@@ -1,4 +1,4 @@
-"""Per-entity Loxone live-read checks (split from loxone_connectivity)."""
+"""Per-entity Loxone live-read checks."""
 from __future__ import annotations
 
 from integrations.loxone_connectivity_base import (
@@ -61,7 +61,6 @@ def _append_ev_read_checks(
         marker_sens_evcs_soc_act,
     )
 
-    # Force EV namespace when type was dropped by the planning bridge.
     ev = dict(consumer)
     if not str(ev.get("type") or "").strip():
         ev["type"] = "ev"
@@ -221,7 +220,6 @@ def _append_plant_energy_read_checks(
     checks: list[tuple[str, str, dict]],
     house_doc: dict | None,
 ) -> None:
-    """Activated plant energy counters (push-only; Merker may be empty)."""
     from ehal.loxone_push_source import is_pushable_kind
     from ehal.qualified_ids import qualified_plant_id
     from integrations.loxone_meter_energy import (
@@ -244,7 +242,6 @@ def _append_plant_energy_read_checks(
 
 
 def _load_components_doc_for_checks() -> tuple[bool, object]:
-    """``(True, doc)`` from ``components.json``; ``(False, None)`` when unresolved / unreadable."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -264,7 +261,6 @@ def _append_entity_scoped_read_checks(
     field_fn,
     address_fn,
 ) -> None:
-    """Read checks for one entity; empty Merker falls back to the pushable EHAL id."""
     from ehal.loxone_push_source import is_pushable_kind
 
     eid = str(entity.get("id") or "").strip()
@@ -287,7 +283,6 @@ def _components_entity_list(doc: object, key: str) -> list | None:
 
 
 def _append_pv_system_read_checks(checks: list[tuple[str, str, dict]]) -> None:
-    """Per-PV-system entity-scoped reads from ``components.json``."""
     from ehal.pv_fields import binding_address, pv_field
     from integrations.ehal_debug_mapping import PV_LIVE_READ_KINDS
 
@@ -305,7 +300,6 @@ def _append_pv_system_read_checks(checks: list[tuple[str, str, dict]]) -> None:
 
 
 def _append_inverter_read_checks(checks: list[tuple[str, str, dict]]) -> None:
-    """Per-inverter entity-scoped reads from ``components.json`` (2.7.l P4)."""
     from ehal.inverter_fields import binding_address, inv_field
     from integrations.ehal_debug_mapping import INVERTER_LIVE_READ_KINDS
 
@@ -323,7 +317,6 @@ def _append_inverter_read_checks(checks: list[tuple[str, str, dict]]) -> None:
 
 
 def _append_battery_ess_read_checks(checks: list[tuple[str, str, dict]]) -> None:
-    """Per-battery entity-scoped ESS reads from ``components.json`` (2.7.m)."""
     from ehal.ess_fields import binding_address, ess_field
     from integrations.ehal_debug_mapping import BATTERY_ESS_LIVE_READ_KINDS
 

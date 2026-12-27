@@ -1,4 +1,4 @@
-"""Unit tests for Home Assistant push adapter helpers (Binding P5e)."""
+"""Unit tests for Home Assistant push adapter helpers."""
 from __future__ import annotations
 
 import pytest
@@ -29,7 +29,6 @@ def _isolate_topology_house(monkeypatch):
         "integrations.pv_attribution.load_house_for_attribution",
         lambda: empty_house,
     )
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -103,7 +102,7 @@ def test_write_setpoints_publishes(monkeypatch):
 
 
 def test_ha_ess_force_enables_capability_without_rest_write():
-    """Vendor force still enables ess_active; writes go to status.json (YAML owns REST)."""
+    """With vendor force, ESS write is supported and the force power is published."""
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()
@@ -148,8 +147,6 @@ def test_ha_ess_force_enables_capability_without_rest_write():
 
 
 def test_export_limit_is_published_when_only_activated():
-    # Regression: push bindings are activation flags (empty values); the export limit
-    # was skipped as "function not available" because the check tested the value.
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()
@@ -216,8 +213,6 @@ def _write_mode(adapter: HaAdapter, mode: float):
     ],
 )
 def test_ess_mode_is_published_when_only_activated(key, qid):
-    # Same family as the export limit: the mode (0 = automatic, releases a sticky force)
-    # was skipped for every push pack because the check tested the empty binding value.
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()

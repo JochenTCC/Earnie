@@ -1,9 +1,4 @@
-"""Selectbox options keyed by live Bezeichnung so Streamlit refreshes labels.
-
-Streamlit tracks selectbox identity by visible option text. Using stable IDs with
-``format_func`` leaves the closed dropdown stale after Bezeichnung changes.
-Pass Bezeichnung strings as the options themselves instead.
-"""
+"""Selectbox options keyed by the live Bezeichnung."""
 from __future__ import annotations
 
 from typing import Any
@@ -55,8 +50,6 @@ def align_label_select_session(
             st.session_state[selected_id_key] = mapped
         return
 
-    # Pending select may store a stable entity id (not a Bezeichnung). Prefer that
-    # over selected_id_key, which can still point at the previously edited entity.
     if current is not None and str(current) in entity_ids:
         st.session_state[selected_id_key] = str(current)
         st.session_state[select_key] = entity_display_label(entity_map, str(current))
@@ -76,11 +69,7 @@ def refresh_label_select_display(
     id_by_display: dict[str, str],
     new_option: str | None = NEW_OPTION,
 ) -> None:
-    """Rewrite stale widget text from ``selected_id`` without changing the id store.
-
-    Use when the stable id must stay unchanged until after the selectbox (e.g. dirty
-    switch guards in the scenario editor).
-    """
+    """Rewrite stale widget text from ``selected_id``; the stored id stays unchanged."""
     current = st.session_state.get(select_key)
     if current is not None and str(current) in id_by_display:
         return

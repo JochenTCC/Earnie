@@ -1,4 +1,4 @@
-"""Peak of the total power flow in the Produktiv-Log (reference for the Monitor Sankey height)."""
+"""Peak of the total power flow in the Produktiv-Log."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,12 +15,11 @@ PEAK_WINDOW_DAYS = 7
 
 
 def source_flow_kw(pv_kw: float, grid_kw: float, battery_kw: float) -> float:
-    """Total flow = sum of the sources: PV + grid import + battery discharge (kW, each ≥ 0)."""
+    """Total flow [kW] of PV, grid import and battery discharge; negative inputs count as 0."""
     return max(0.0, float(pv_kw)) + max(0.0, float(grid_kw)) + max(0.0, float(battery_kw))
 
 
 def _entry_flows_kw(entry: dict[str, Any]) -> list[float]:
-    """Flows of one log entry: the closed interval's mean and the snapshot at the decision."""
     snapshots = [decision_snapshot(entry)]
     closed = entry.get("closed_interval")
     if closed_interval_usable(closed):
@@ -33,10 +32,7 @@ def _entry_flows_kw(entry: dict[str, Any]) -> list[float]:
 
 
 def peak_source_flow_kw(*, now: datetime | None = None, days: int = PEAK_WINDOW_DAYS) -> float | None:
-    """Highest total flow logged in the last ``days`` days; ``None`` without a usable entry.
-
-    Raises ``optimization_history.HistoryReadError`` when the log cannot be read.
-    """
+    """Highest total flow [kW] logged in the last ``days`` days, else None; may raise HistoryReadError."""
     end = now or datetime.now(timezone.utc)
     entries = optimization_history.load_replay_entries_between(end - timedelta(days=days), end)
     flows = [flow for entry in entries for flow in _entry_flows_kw(entry)]

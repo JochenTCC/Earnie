@@ -37,11 +37,6 @@ _FUEL_UNIT_LABELS = {
 
 
 def _heat_source_select_start(existing: dict) -> tuple[str, str]:
-    """Start values ``(type, heat_pump_type)`` of the heat-source selectboxes.
-
-    The expander preview uses the same values: on the switch to "Haus Wärme" it runs
-    before the selectboxes exist and must compute with what the form is about to show.
-    """
     from house_config.heat_source import HEAT_PUMP_TYPES, HEAT_SOURCE_TYPES
 
     source_type = str(existing.get("type") or "heat_pump")
@@ -61,7 +56,6 @@ def _render_fuel_price_field(
     same_type: bool,
     session_scope: str,
 ) -> None:
-    """Optional own fuel price of a fuel heat source (written into ``heat_source``)."""
     from house_config.heat_source import fuel_price_in_unit, fuel_unit, heat_source_defaults
 
     source_type = heat_source["type"]
@@ -84,7 +78,6 @@ def _render_fuel_price_field(
 
 
 def _render_heat_source_fields(thermal: dict, index: int, *, session_scope: str) -> dict:
-    """Heat source (SUSI P1): type, heat-pump kind, optional efficiency / fuel price."""
     from house_config.heat_source import (
         HEAT_PUMP_TYPES,
         HEAT_SOURCE_TYPES,
@@ -110,15 +103,12 @@ def _render_heat_source_fields(thermal: dict, index: int, *, session_scope: str)
             format_func=lambda key: _HEAT_PUMP_LABELS.get(key, key),
             key=_scoped_key(session_scope, f"hc_wp_{index}"),
         )
-        # COP points (HeatControl P5) have no editor yet: they are kept as stored.
         if existing.get("cop_points"):
             heat_source["cop_points"] = [dict(point) for point in existing["cop_points"]]
             st.caption(
                 f"COP-Kennlinie: {len(heat_source['cop_points'])} Punkte aus `components.json` "
                 "(`heat_source.cop_points`). Live plant den Wärmespeicher damit statt mit der JAZ."
             )
-    # The own values are keyed per source type: Streamlit ignores ``value=`` once a key
-    # holds state, so a shared key kept the old type's JAZ / price after a switch.
     same_type = existing.get("type") == source_type
     default_eff = default_efficiency(heat_source)
     eff_label = "JAZ" if source_type == "heat_pump" else "Nutzungsgrad"
@@ -150,16 +140,7 @@ def render_generation_power_fields(
     min_on_key: str,
     heat_load_hint=None,
 ) -> dict:
-    """Heizleistung (thermal kW, every heat source); Mindestlaufzeit only for electric sources.
-
-    ``heat_load_hint``: renders the heat-load hint of the house below the heating power
-    (SUSI P7, reference system only); None shows none.
-
-    Returns the catalog fields (``heating_power_kw``, ``min_on_quarterhours``). For an
-    electric source the derived electric power (heating power / JAZ or Nutzungsgrad, what the
-    optimizer plans with) is shown below the field. There is no start default: an entry
-    without heating power shows 0 and saving asks for a value.
-    """
+    """Render heating power [kW thermal] and, for electric sources, min. run time; returns the catalog fields."""
     from house_config.heat_source import heat_source_efficiency, heat_source_is_electric
     from house_config.heating_systems import HEATING_POWER_KEY, heating_input_power_kw
 
@@ -216,7 +197,6 @@ HEATING_SURFACE_HELP = (
 
 
 def _suggested_heating_surface(existing: dict) -> float:
-    """Richtwert by the house's building class (normalized consumer), else class 3."""
     from house_config.heating_surface import SURFACE_BY_BUILDING_CLASS
     from house_config.profile_schema_defaults import house_thermal_default
 
@@ -227,7 +207,6 @@ def _suggested_heating_surface(existing: dict) -> float:
 
 
 def _existing_heating_surface(existing: dict) -> float | None:
-    """Catalog entry: top level; normalized consumer: next to the heat source in ``thermal``."""
     from house_config.heating_systems import HEATING_SURFACE_KEY
 
     if existing.get(HEATING_SURFACE_KEY) not in (None, ""):
@@ -239,11 +218,6 @@ def _existing_heating_surface(existing: dict) -> float | None:
 
 
 def _render_heating_surface_field(existing: dict, *, key: str) -> dict:
-    """Heizflächenleistung of a heat pump (SUSI P7).
-
-    Without a stored value the field starts at the Richtwert of the building class and says
-    so; the value is written only when the user saves the form.
-    """
     from house_config.heating_systems import HEATING_SURFACE_KEY
     from optimizer.heat_pump_default_cop import flow_temperature_c
 
@@ -280,10 +254,7 @@ HEATING_ROD_HINT = (
 
 
 def render_heat_load_hint(thermal: dict, *, location: dict) -> None:
-    """Heizlast-Richtwert next to the heating power (SUSI P7): a hint, never written.
-
-    An archive that cannot be reached is shown as a message (no invented value).
-    """
+    """Show the heat-load guide value [kW] of the house, or why it is unavailable; writes nothing."""
     from data.heat_load import KW_PER_PERSON, heat_load_hint
 
     if float(thermal.get("living_area_m2", 0.0) or 0.0) <= 0.0:
@@ -292,7 +263,7 @@ def render_heat_load_hint(thermal: dict, *, location: dict) -> None:
     house_profile = {"latitude": location["latitude"], "longitude": location["longitude"]}
     try:
         hint = heat_load_hint(thermal, house_profile=house_profile)
-    except Exception as exc:  # archive unreachable or incomplete: shown, never a default value
+    except Exception as exc:
         logging.getLogger(__name__).warning("Heizlast-Richtwert nicht verfügbar: %s", exc)
         st.info(
             "Heizlast-Richtwert nicht verfügbar: das Open-Meteo-Archiv der letzten 10 Jahre "
@@ -314,7 +285,6 @@ def render_heat_load_hint(thermal: dict, *, location: dict) -> None:
 def _render_heating_rod_fields(
     consumer: dict, index: int, *, session_scope: str
 ) -> list[dict]:
-    """Heating rod part (only with heat storage); η = 1 into the store, planned by the MILP."""
     from house_config.heat_source import (
         HEATING_ROD_PART_ID,
         HEATING_ROD_PART_TYPE,
@@ -352,7 +322,6 @@ def _render_heating_rod_fields(
 
 
 def _render_wp_annual_metric(item: dict, *, location: dict) -> None:
-    """Heat demand (kWh_th/a) as the main figure, below it electricity / fuel of the system."""
     from data.modeled_climate import (
         thermal_annual_fuel_kwh_from_archive,
         thermal_annual_heat_kwh_from_archive,
@@ -365,11 +334,8 @@ def _render_wp_annual_metric(item: dict, *, location: dict) -> None:
 
     from data.solar_horizon import stored_horizon_fields
 
-    # The horizon of the form shades collector and windows of the estimate (SUSI P3a).
     horizon_fields = stored_horizon_fields(location)
     thermal_preview = {**item, "latitude": latitude, "longitude": longitude, **horizon_fields}
-    # The item carries the collector's tilt and azimuth (form fields), so the profile's PV
-    # suggestion values are not needed for the collector surface.
     house_profile = {"latitude": latitude, "longitude": longitude, **horizon_fields}
     heat_annual, ref_year = thermal_annual_heat_kwh_from_archive(
         thermal_preview, house_profile=house_profile
@@ -403,7 +369,6 @@ def _render_thermal_storage_fields(
     *,
     session_scope: str,
 ) -> dict | None:
-    """Optional heat storage; volume 0 disables coupled path (legacy open-loop)."""
     existing = thermal.get("heat_storage") if isinstance(thermal.get("heat_storage"), dict) else {}
     volume = labeled_number_input(
         "Wärmespeicher Volumen (Liter)",
@@ -471,16 +436,27 @@ def _render_thermal_storage_fields(
             ratios=WIDE_LABEL_RATIOS,
             key=_scoped_key(session_scope, f"hc_storage_boost_{index}"),
         ),
+        "low_sensor_share": labeled_number_input(
+            "Wärmespeicher Anteil am untersten Fühler",
+            min_value=0.05,
+            max_value=1.0,
+            value=float(
+                existing.get("low_sensor_share", heat_storage_default("low_sensor_share"))
+            ),
+            step=0.05,
+            help=(
+                "Um wie viel K sich die äquivalente Speichertemperatur ändert, wenn der "
+                "unterste Fühler um 1 K fällt oder steigt. Beispiel: Fühler −2 K, Speicher "
+                "−0,8 K ergibt 0,4. 1 = beide ändern sich gleich schnell. Wirkt nur im "
+                "Live-Betrieb, wenn beide Temperaturen gemessen werden."
+            ),
+            ratios=WIDE_LABEL_RATIOS,
+            key=_scoped_key(session_scope, f"hc_storage_low_share_{index}"),
+        ),
     }
 
 
 def _reference_system_heading(consumer: dict, *, session_scope: str) -> str:
-    """Section heading of the generation fields; names the referenced catalog entry.
-
-    The form consumer carries the generation fields inline, not ``heating_system_id``; the
-    reference comes from the saved house file, as on save (``merge_inline_heating_systems``).
-    ``session_scope`` is the profile id (``__new__`` for an unsaved profile).
-    """
     from house_config.heating_systems import (
         HEATING_SYSTEM_ID_KEY,
         load_heating_systems_for_house,
@@ -501,7 +477,6 @@ def _reference_system_heading(consumer: dict, *, session_scope: str) -> str:
 
 
 def _preview_input_power_kw(item: dict) -> float:
-    """Input power of the edited system for previews; 0 while the heating power is missing."""
     from house_config.heating_systems import HEATING_POWER_KEY, heating_input_power_kw
 
     power = float(item.get(HEATING_POWER_KEY) or 0.0)
@@ -519,12 +494,6 @@ def _render_reference_system_fields(
     session_scope: str,
     location: dict | None = None,
 ) -> None:
-    """Generation fields; saving moves them into the referenced ``heating_systems[]`` entry.
-
-    With ``location`` the heat-load hint of the house sits below the heating power. The
-    heading „Heizsystem (Referenzsystem …)“ renders above the block
-    (``ui.house_config_profile_heating_system``).
-    """
     item["heat_source"] = _render_heat_source_fields(
         thermal, index, session_scope=session_scope
     )
@@ -545,15 +514,12 @@ def _render_reference_system_fields(
         )
     )
     if item["heat_source"]["type"] != "heat_pump":
-        # The heating-surface power belongs to a heat pump (SUSI P7): after a switch to another
-        # source the loaded value must not travel into the new catalog entry.
         from house_config.heating_systems import HEATING_SURFACE_KEY
 
         item.pop(HEATING_SURFACE_KEY, None)
         thermal.pop(HEATING_SURFACE_KEY, None)
         if isinstance(item.get("thermal"), dict):
             item["thermal"].pop(HEATING_SURFACE_KEY, None)
-    # Form preview only (expander kWh/a, CSV scaling); saving drops it, the loader derives it.
     item["nominal_power_kw"] = _preview_input_power_kw(item)
     storage = _render_thermal_storage_fields(
         thermal, index, session_scope=session_scope
@@ -569,8 +535,6 @@ def _render_reference_system_fields(
 
 
 def _heating_surface_ready(item: dict) -> bool:
-    """A heat pump needs its heating-surface power (> 0) before the year estimate can run;
-    the field above already warns while it is 0 (SUSI P7)."""
     from house_config.heating_systems import HEATING_SURFACE_KEY
 
     if item["heat_source"].get("type") != "heat_pump":
@@ -596,12 +560,6 @@ def _render_thermal_annual_fields(
     session_scope: str,
     location: dict,
 ) -> dict:
-    """„Haus Wärme“ (block „Heizsystem“ of the group „Heizung“): heating system, collector
-    and consumption estimate.
-
-    The building fields come from the same group; the returned item holds only the
-    consumer's own fields, collector first (the key order of the saved row).
-    """
     from ui.house_config_profile_house_thermal import (
         house_heating_state,
         thermal_preview_fields,
@@ -627,7 +585,6 @@ def _render_thermal_solar_fields(
     *,
     session_scope: str,
 ) -> dict:
-    """Collector fields; a new collector starts from the consumer defaults."""
     tilt_fallback = int(
         thermal.get("solar_thermal_tilt_deg", consumer_default("solar_thermal_tilt_deg"))
     )
@@ -667,7 +624,6 @@ def _render_thermal_solar_fields(
 
 
 def _profile_geo_from_session(session_scope: str) -> tuple[float | None, float | None, str | None]:
-    """Live Standort widgets — form edit drops lat/lon from thermal_rc until save."""
     lat_key = _scoped_key(session_scope, "house_profile_latitude")
     lon_key = _scoped_key(session_scope, "house_profile_longitude")
     land_key = _scoped_key(session_scope, "house_profile_land")
@@ -682,7 +638,6 @@ def _profile_geo_from_session(session_scope: str) -> tuple[float | None, float |
 
 
 def _overlay_session_fields(target: dict, session_scope: str, fields) -> None:
-    """Copy live widget values (``(field, key_suffix, cast)``) into ``target``."""
     for field, key_suffix, cast in fields:
         key = _scoped_key(session_scope, key_suffix)
         if key in st.session_state:
@@ -756,10 +711,6 @@ def _live_consumer_for_annual(
     *,
     session_scope: str,
 ) -> dict:
-    """Overlay live widget values onto consumer so expander kWh/a matches edits.
-
-    „Haus Wärme“ has no consumer expander (block „Heizsystem“ of the group „Heizung“).
-    """
     preview = dict(consumer)
     nom_key = _scoped_key(session_scope, f"hc_nom_{index}")
     if nom_key in st.session_state:

@@ -1,10 +1,4 @@
-"""``set_ess_target_soc``: the optimizer's target SoC goes out again as an optional setpoint.
-
-Removed in 2.4.j; back on 2026-11-09 for the hold test on the maintainer's plant. Earnie
-keeps ``set_ess_mode`` 1 during Entladesperre and adds the target SoC (= current SoC);
-the Huawei then leaves the forced charge at that SoC instead of charging ~0.2 kW from the
-grid. Written only where the battery maps the field.
-"""
+"""``set_ess_target_soc``: the optimizer's target SoC as an optional setpoint."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -61,7 +55,7 @@ def _snapshot(
 
 
 def test_hold_sends_mode_1_and_the_current_soc_as_target() -> None:
-    snap = _snapshot(ESS_NAMES, mode=2, target_soc=63.44)  # MODE_ENTLADESPERRE
+    snap = _snapshot(ESS_NAMES, mode=2, target_soc=63.44)
     assert snap["Earnie_Steuerbefehl"] == 1.0
     assert snap["Earnie_Ziel_SOC"] == 63.4
 
@@ -114,11 +108,6 @@ def test_target_soc_nan_fails_loud() -> None:
         lw.ess_target_soc_percent(
             float("nan"), mode=0, target_power_kw=0.0, battery_params=BATTERY
         )
-
-
-# Huawei reports whole-percent SoC: forced modes get a buffer beyond the slot-end SoC,
-# 1 % reporting step + 25 % of the slot's SoC change at the target power.
-# 5 kW on 15 kWh for 15 min = 8.33 % slot change -> buffer 3.08 %.
 
 
 def test_forced_discharge_target_soc_gets_power_dependent_buffer() -> None:
@@ -231,7 +220,7 @@ def test_ha_skips_the_target_soc_when_not_activated(ha) -> None:
 
 
 def test_startup_safe_push_sends_the_automatik_target_soc(monkeypatch) -> None:
-    """The safe push at daemon start must not send target SoC 0 (seen on dev.12)."""
+    """The safe push at daemon start sends the Automatik target SoC, not 0."""
     calls: list[tuple] = []
     monkeypatch.setattr(
         ehal_live.config, "get_battery_params", lambda: {"limits_from_live": False}
@@ -245,13 +234,11 @@ def test_startup_safe_push_sends_the_automatik_target_soc(monkeypatch) -> None:
     assert calls == [(0, 0.0, 99.0)]
 
 
-# --- Reserve P5 (review 2026-11-30): the buffer is not clamped at the device minimum SoC ---
+# --- discharge buffer and device minimum SoC
 
 
 def test_discharge_buffer_reaches_below_the_device_minimum_soc() -> None:
-    """The inverter stops a forced discharge when its whole-percent reading reaches the
-    target; a target clamped at the device minimum SoC (12.3 %) stopped it up to one step
-    early. The device stops at its own minimum anyway, so the buffer stays as without it."""
+    """The forced discharge target may lie below the device minimum SoC."""
     from optimizer.ess_min_soc import apply_device_min_soc
 
     held = apply_device_min_soc(dict(BATTERY), 59.0)

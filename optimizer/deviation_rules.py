@@ -1,4 +1,4 @@
-"""Laden und Validierung von config/deviation_rules.json (Epic Soll-Ist)."""
+"""Laden und Validierung von config/deviation_rules.json."""
 from __future__ import annotations
 
 import json
@@ -42,7 +42,6 @@ def _validate_categories(categories: Any, source: str) -> None:
 
 
 def _validate_rule(index: int, rule: Any, seen_ids: set[str], source: str) -> None:
-    """Prüft eine Regel; trägt ihre ID in ``seen_ids`` ein."""
     if not isinstance(rule, dict):
         raise ValueError(
             f"Abweichungsregeln '{source}': rules[{index}] muss ein Objekt sein."
@@ -70,7 +69,7 @@ def _validate_rule(index: int, rule: Any, seen_ids: set[str], source: str) -> No
 
 
 def validate_deviation_rules_document(data: dict[str, Any], *, source: str) -> dict[str, Any]:
-    """Prüft Pflichtfelder; wirft ValueError bei ungültiger Struktur."""
+    """Validiert die Regeldatei."""
     missing = [key for key in _REQUIRED_ROOT_KEYS if key not in data]
     if missing:
         raise ValueError(

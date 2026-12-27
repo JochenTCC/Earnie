@@ -1,11 +1,4 @@
-"""Szenarienkonfigurator: open and save keep what the form does not show (UI review slice 4c).
-
-- Opening a scenario writes nothing; settings the form does not show (flat overrides such as
-  ``pv_kwp``) survive a save.
-- References to entries that do not exist (deleted tariff) stay until the user removes them.
-- An unsaveable form asks before switching, and the discard button switches.
-- A deleted scenario's id can be created again.
-"""
+"""Szenarienkonfigurator: open and save keep what the form does not show."""
 from __future__ import annotations
 
 import json
@@ -92,7 +85,6 @@ def test_editing_a_scenario_with_a_deleted_tariff_keeps_the_reference():
 
 def test_unsaveable_form_asks_before_switching_and_discard_switches():
     at = _session(_ENTITY_RADIO)
-    # An empty label cannot be saved: the edit stays in the form.
     at.text_input(key=f"{_ENTITY}__scenario_label").set_value("").run(timeout=_TIMEOUT_S)
     open_scenario(at, _FLAT_RADIO, timeout=_TIMEOUT_S)
     assert not at.exception
@@ -118,7 +110,6 @@ def test_new_scenario_is_saved_again_after_deleting_the_same_one():
     assert not at.exception
     assert new_id not in _stored()
 
-    # Duplicate entity_test again: the copy gets the deleted id back.
     open_scenario(at, _ENTITY_RADIO, timeout=_TIMEOUT_S)
     at.button(key="scenario_duplicate").click().run(timeout=_TIMEOUT_S)
     assert not at.exception

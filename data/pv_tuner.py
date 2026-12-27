@@ -1,4 +1,3 @@
-# pv_tuner.py — PV interval energy via ∫ sens_pv_production_active × Δt
 from __future__ import annotations
 
 import json
@@ -19,15 +18,14 @@ from runtime_store.persist_paths import pv_counter_state_file
 logger = logging.getLogger(__name__)
 
 STATE_FILE = pv_counter_state_file()
-# Schema 2: last_ts + last_power_w (W). Schema 1 was cumulative last_total_pv (kWh).
+# Schema 2: last_ts + last_power_w [W]
 _PV_INTEGRAL_SCHEMA = 2
-# Longest sample gap (in daemon cycles) the trapezoid integral still bridges.
+# [daemon cycles]
 _MAX_INTEGRAL_GAP_CYCLES = 2
 _GAP_SLACK_H = 60.0 / 3600.0
 
 
 def _save_state_atomic(file_path: str, data: dict) -> None:
-    """Write JSON in place (Docker bind-mount compatible)."""
     payload = stamp_payload(strip_metadata(data), schema_version=_PV_INTEGRAL_SCHEMA)
     try:
         with open(file_path, "w", encoding="utf-8") as f:
@@ -67,7 +65,6 @@ def _read_pv_power_w() -> float | None:
 def _delta_kwh_from_state(
     power_w: float, now: datetime, state: dict
 ) -> float | None:
-    """Trapezoid ∫ over [last_ts, now]; None if state lacks integral fields."""
     last_ts = state.get("last_ts")
     last_power = state.get("last_power_w")
     if last_ts is None or last_power is None:
@@ -83,10 +80,8 @@ def _delta_kwh_from_state(
         return 0.0
     if dt_h == 0:
         return 0.0
-    # One missed cycle is bridged; the slack covers a cycle that starts a little late.
     max_gap_h = _MAX_INTEGRAL_GAP_CYCLES * optimization_interval_hours() + _GAP_SLACK_H
     if dt_h > max_gap_h:
-        # The trapezoid of two samples cannot stand for hours without data (daemon down).
         logger.warning(
             "PV-Integral: Lücke von %.2f h seit dem letzten Sample (%s, > %.2f h) — kein "
             "Delta für dieses Intervall, State wird neu aufgebaut.",
@@ -107,7 +102,7 @@ def _new_integral_state(power_w: float, now: datetime) -> dict:
 
 
 def get_pv_delta_peek() -> Optional[float]:
-    """PV interval energy (kWh) without updating state (event runs)."""
+    """PV interval energy [kWh] without updating state; None if not available."""
     power_w = _read_pv_power_w()
     if power_w is None:
         return None
@@ -129,10 +124,7 @@ def get_pv_delta_peek() -> Optional[float]:
 
 
 def get_pv_delta_and_update() -> Optional[float]:
-    """
-    Integrate live PV power over Δt since last sample; persist timestamp/power.
-    First sample (or legacy counter-only state) returns None and seeds state.
-    """
+    """PV energy [kWh] since last sample, stores the new one; None without PV power or usable old sample."""
     power_w = _read_pv_power_w()
     if power_w is None:
         return None

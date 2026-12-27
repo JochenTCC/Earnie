@@ -1,4 +1,4 @@
-"""STORE-1 and STORE-4 (review December 2026): a controlled consumer's power is not base load."""
+"""A controlled consumer's power is not base load."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -62,7 +62,6 @@ def test_store1_cons_data_gets_the_car_in_its_own_column(ha_with_charging_car):
     measured = live_writes.measure_live_flex(dict(POWER), _setup(EV), solved, _prepared())
     assert measured.flex_kw == {"car": 11.0}
     assert measured.measured_ids == {"car"}
-    # The booking stays as it was: the plan's power, not once more the quarter hour just ended.
     assert measured.booking_kw == {"car": 0.0}
 
 
@@ -72,7 +71,7 @@ def test_store1_a_silent_sensor_is_named(ha_with_charging_car, caplog):
     assert "'car'" in caplog.text and "spueler" not in caplog.text
 
 
-# --- STORE-4: Loxone consumer without a meter ---
+# --- Loxone consumer without a meter
 
 
 def _loxone(monkeypatch, *, last_kw: float | None, age: timedelta = timedelta(minutes=15), silent=False):

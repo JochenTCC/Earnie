@@ -1,9 +1,4 @@
-"""AppTest: Analyse Verbrauch & Kosten with a synthetic cost-analysis series.
-
-The page smoke covers only the empty state. Here the series builder, the clock,
-the account chart and the Live heat-content source are replaced, so window
-selection, cost charts / KPIs and the heat-content section render.
-"""
+"""AppTest: Analyse Verbrauch & Kosten with a synthetic cost-analysis series."""
 from __future__ import annotations
 
 import json
@@ -26,7 +21,7 @@ from ui.pages import page_consumer_analysis
 _SCRIPT = Path(__file__).parent / "scripts" / "run_cov_consumer_analysis.py"
 _NOW = datetime(2026, 9, 20, 12, 0)
 _FIRST = datetime(2026, 9, 8, 0, 0)
-_SLOT_COUNT = 12 * 24 + 12  # hourly 08.09. 00:00 … 20.09. 11:00
+_SLOT_COUNT = 12 * 24 + 12
 
 
 def _series() -> CostAnalysisSeries:
@@ -157,12 +152,10 @@ def test_cost_section_charts_kpis_and_table(page):
     assert f"Kosten (nur Netzanteil) — {_LATEST_LABEL}" in titles
     assert f"Batterie-Energieflüsse — {_LATEST_LABEL}" in titles
 
-    # 7 days × 24 h of hourly slots in the window; per slot 0.25 h (QH weight).
     mix = _chart(at, "Herkunft je Verbraucher")
     bars = {trace["name"]: trace for trace in mix["data"]}
     assert list(bars) == ["PV", "Batterie", "Netz"]
     assert bars["PV"]["x"] == ["Grundlast", "Wärmepumpe"]
-    # Wärmepumpe has 3× the baseload share of every source.
     assert bars["Netz"]["y"][1] == pytest.approx(3 * bars["Netz"]["y"][0])
     assert sum(bars["Batterie"]["y"]) == pytest.approx(0.0)
 

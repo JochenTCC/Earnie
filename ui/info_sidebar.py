@@ -20,7 +20,7 @@ from version import __version__
 logger = logging.getLogger(__name__)
 
 def build_mailto_url(topic: str, description: str) -> str:
-    """Build a private-support mailto (Layer C); reminder to attach the support package."""
+    """Private-support mailto URL with a reminder to attach the support package."""
     subject = (topic or "").strip() or "Earnie Support"
     body_parts = [
         (description or "").strip(),
@@ -65,7 +65,6 @@ PRIVATE_CAPTION = (
 
 
 def _render_contact_inputs() -> tuple[str, str, str]:
-    """Art / Thema / Beschreibung; returns them in that order."""
     st.markdown("#### Kontakt")
     st.caption(CONTACT_CAPTION)
     kind = st.selectbox(

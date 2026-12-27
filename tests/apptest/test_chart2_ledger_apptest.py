@@ -1,4 +1,4 @@
-"""AppTest: Chart 2 account view with a ledger state file and without one, anchor switch (Account view P2)."""
+"""AppTest: Chart 2 account view with and without a ledger state file, anchor switch."""
 from __future__ import annotations
 
 from datetime import datetime

@@ -1,4 +1,4 @@
-"""2.6.n — battery control levels + Huawei HA force services."""
+"""Battery control levels and the Huawei HA force services."""
 from __future__ import annotations
 
 import pytest
@@ -151,7 +151,6 @@ def test_limits_only_milp_constraints_forbid_charge_while_importing():
         max_power=5.0,
         big_m_grid=50.0,
     )
-    # Force import + charge → infeasible under limits_only
     prob += delta_import == 1
     prob += p_charge == 2
     status = prob.solve(pulp.PULP_CBC_CMD(msg=False))
@@ -185,7 +184,7 @@ def test_control_capability_warns_full_without_ess_active():
 
 
 def test_ha_adapter_ha_ess_force_publishes_active_power():
-    """Binding P5e: ha_ess_force enables ess_active; Earnie publishes to status.json."""
+    """With ``ha_ess_force`` the HA adapter supports and publishes ESS active power."""
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()

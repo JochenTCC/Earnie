@@ -1,4 +1,4 @@
-"""Earnie House Simulator — Home Assistant custom integration (HouseSim S4)."""
+"""Earnie House Simulator, a Home Assistant custom integration."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -28,7 +28,6 @@ PLATFORMS = [
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    # Fixture JSON is read from disk: not in the event loop (HA warns about blocking I/O).
     external_dir = Path(hass.config.path(*EXTERNAL_ARCHETYPES_PARTS))
     package = await hass.async_add_executor_job(
         lambda: load_archetype_from_roots(
@@ -69,11 +68,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _coordinator(hass: HomeAssistant, call: ServiceCall) -> HouseSimCoordinator:
-    """The simulator a service call targets.
-
-    With one config entry that entry; with several the call must name the
-    archetype (``archetype`` field), so a call never lands on a guessed house.
-    """
     entries: dict[str, HouseSimCoordinator] = hass.data.get(DOMAIN) or {}
     if not entries:
         raise vol.Invalid("earnie_house_sim is not configured")
@@ -90,12 +84,10 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> HouseSimCoordinator:
 
 
 def _with_archetype(fields: dict) -> vol.Schema:
-    """Service schema plus the optional ``archetype`` selector."""
     return vol.Schema({**fields, vol.Optional("archetype"): cv.string})
 
 
 def _overlay_car_arrives(coord: HouseSimCoordinator, call: ServiceCall) -> None:
-    """``car_arrives`` on the overlay: wallbox + ev with a wallbox model, else ``power_w``."""
     wallbox = call.data.get("wallbox")
     ev = call.data.get("ev")
     if not coord.has_wallbox_model:
@@ -115,7 +107,6 @@ def _overlay_car_arrives(coord: HouseSimCoordinator, call: ServiceCall) -> None:
 
 
 def _overlay_car_leaves(coord: HouseSimCoordinator, call: ServiceCall) -> None:
-    """``car_leaves`` on the overlay: named wallbox with a wallbox model, else the single car."""
     wallbox = call.data.get("wallbox")
     if not coord.has_wallbox_model:
         if wallbox:

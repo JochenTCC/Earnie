@@ -1,4 +1,4 @@
-"""commit_hours / open-loop schedule extraction for SE (2.3.c.0a)."""
+"""commit_hours and open-loop schedule extraction for the scenario explorer."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -64,7 +64,6 @@ def test_extract_horizon_schedule_t0_matches_t0_helpers():
         consumers=[],
     )
     assert len(schedule) == len(matrix)
-    # The control solve carries its whole plan; slot 0 of it is the plan it sent.
     horizon = plan.pop(HORIZON_SCHEDULE_KEY)
     assert horizon == schedule
     assert schedule[0]["milp_plan"] == plan
@@ -159,7 +158,7 @@ def test_extract_horizon_schedule_length_matches_model_horizon():
 
 
 def test_calculate_optimization_savings_uses_open_loop_commit():
-    """Live savings must not re-solve MILP per QH slot (commit_hours=1)."""
+    """Live savings simulate the horizon with commit_hours equal to the matrix length."""
     from optimizer.simulation import calculate_optimization_savings
 
     matrix = _small_matrix(4)

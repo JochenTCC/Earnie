@@ -1,10 +1,4 @@
-"""Late-bound access to the ``integrations.ehal_live`` façade.
-
-Code split out of ``ehal_live`` resolves shared names (``config``, adapter getters,
-backend checks, ...) through ``live`` at call time. That keeps
-``patch("integrations.ehal_live.<name>")`` effective exactly like before the split
-and avoids a circular import at module load.
-"""
+"""Late-bound access to the ``integrations.ehal_live`` facade."""
 from __future__ import annotations
 
 import importlib

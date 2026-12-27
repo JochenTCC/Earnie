@@ -1,4 +1,4 @@
-"""Fixes of the ``ui/`` code review (2026-11-22)."""
+"""UI behaviour: ZIPs on request, config import, Hausprofil, scenario editor, shadow overlay."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -9,11 +9,10 @@ from streamlit.testing.v1 import AppTest
 _TIMEOUT = 30
 
 
-# --- Sidebar "Sichern & Übertragen": ZIPs only on request ---------------------------------
+# --- Sidebar „Sichern & Übertragen“: ZIPs only on request
 
 
 def _count_pack_builds(monkeypatch, calls: list[bool]) -> None:
-    """Both import paths: ``ui.config_pack`` binds the builder at import time."""
     import ui.config_pack  # noqa: F401 — bind first, then patch both names
 
     def _build(for_support: bool = False) -> bytes:
@@ -64,7 +63,7 @@ def test_support_config_pack_is_built_when_asked(monkeypatch):
 
 
 def test_config_pack_import_success_survives_the_rerun(monkeypatch):
-    """``st.success`` right before ``st.rerun()`` was never shown; a flash is."""
+    """The config import success message is flashed before the rerun."""
     import streamlit as st
 
     from ui import config_pack
@@ -91,7 +90,7 @@ def test_config_pack_import_success_survives_the_rerun(monkeypatch):
     assert flashed == [("success", "Importiert: 2 Datei(en).")]
 
 
-# --- Hausprofil: absent-mode read error ------------------------------------------------------
+# --- Hausprofil: absent-mode read error
 
 
 def _absent_status_app():
@@ -114,7 +113,7 @@ def test_absent_mode_read_crash_is_not_readable_not_unbound(monkeypatch):
     assert "nicht gebunden" not in text
 
 
-# --- Scenario: own fixed price has no invented default -------------------------------------
+# --- Scenario: own fixed price
 
 
 def test_user_fixed_price_blockers():
@@ -150,7 +149,7 @@ def test_unsaved_user_prices_start_empty():
     assert at.session_state[scoped_widget_key("scope_x", "scenario_user_export_cent")] is None
 
 
-# --- Shadow overlay on battery rename ---------------------------------------------------------
+# --- Shadow overlay on battery rename
 
 
 def _shadow_overlay(monkeypatch, *, write):
@@ -182,7 +181,7 @@ def test_shadow_overlay_rename_moves_bindings(monkeypatch):
     assert list(written[0]["battery_bindings"]) == ["new"]
 
 
-# --- Hausprofil save: grid fee only after the checks -------------------------------------------
+# --- Hausprofil save: grid fee
 
 
 def test_rejected_profile_save_writes_no_grid_fee(monkeypatch):

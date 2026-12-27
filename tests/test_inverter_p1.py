@@ -1,4 +1,4 @@
-"""2.7.l Inverter P1: schema resolution, migrate, fail-fast."""
+"""Inverter schema resolution, migration and fail-fast behaviour."""
 from __future__ import annotations
 
 import json

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Konvertiert DACH-Prototyp-JSONs in config/tariffs.json (Version 1.24.f P3)."""
+"""Konvertiert DACH-Prototyp-JSONs in config/tariffs.json."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +17,6 @@ from house_config.tariffs_store import resolve_supplier_id, slugify_tariff_id
 LEGACY_IMPORT_IDS = {
     ("aWATTar", "HOURLY", "AT"): ("awattar_at", "spot_hourly"),
 }
-# Stable catalog id for aWATTar SUNNY SPOT; type is always spot_hourly.
 LEGACY_EXPORT_IDS = {
     ("aWATTar", "SUNNY", "AT"): "dynamic_epex",
     ("aWATTar", "SUNNY SPOT", "AT"): "dynamic_epex",
@@ -118,13 +117,11 @@ def convert_export(entry: dict) -> dict:
     if tariff_type == "fixed":
         item["k_push_cent"] = float(entry["arbeitspreis_kwh_cent"])
     elif tariff_type == "monthly_table" and entry.get("tarif_typ") == "monthly_float":
-        # Owned rates live in share/config/tariffs.json; DACH source only has scale params.
         item["notes"] = (
             str(item.get("notes") or "")
             + " (monthly_table: monthly_rates im Katalog pflegen; DACH-Quelle hatte monthly_float)."
         ).strip()
     elif item["id"] == "dynamic_epex" and str(entry.get("tarifname", "")).upper() == "SUNNY SPOT":
-        # Preserve legacy 19% |EPEX| haircut; do not also apply DACH settlement fee.
         item["settlement_fee_cent_kwh"] = 0.0
         item["feed_in_fee_factor"] = SUNNY_SPOT_FEE_FACTOR
         item["feed_in_fix_cent"] = 0.0

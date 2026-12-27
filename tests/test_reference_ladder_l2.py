@@ -1,4 +1,4 @@
-"""RuleRef P2: L2 rules on top of the L1 profile (spec § 4)."""
+"""L2 rules on top of the L1 profile."""
 from __future__ import annotations
 
 import os
@@ -207,7 +207,7 @@ def test_available_prices_stop_at_the_last_published_day():
 
 
 def test_unpublished_price_does_not_change_the_lock_before_the_publication_hour():
-    """10:00 is ranked against today only; a very expensive tomorrow would unlock it."""
+    """Tomorrow's prices do not change the lock of a morning slot."""
     today = {40: 30.0}
     tomorrow = {t: 90.0 for t in range(SLOTS_PER_DAY, 2 * SLOTS_PER_DAY)}
     shape = {40: 1.0}
@@ -217,7 +217,7 @@ def test_unpublished_price_does_not_change_the_lock_before_the_publication_hour(
 
 
 def test_published_price_changes_the_lock_after_the_publication_hour():
-    """The same 13:00 price: locked on today's prices, free once a dear tomorrow is known."""
+    """A 13:00 slot is not locked when tomorrow's prices are dear."""
     slot = 52
     tomorrow = {t: 90.0 for t in range(SLOTS_PER_DAY, 2 * SLOTS_PER_DAY)}
     result = _build(HEAT_PUMP, 0.25, {slot: 1.0}, prices=_prices({slot: 30.0, **tomorrow}))
@@ -307,7 +307,7 @@ def test_battery_first_leaves_the_surplus_to_a_battery_with_room():
 
 
 def test_battery_first_takes_what_a_full_battery_would_export():
-    """PV covers the load up to slot 40, so the battery is still full there."""
+    """With battery first and a full battery the EV takes the PV surplus."""
     params = {**DEFAULT_RULE_PARAMS, "surplus_priority": SURPLUS_BATTERY_FIRST}
     pv = {**{t: 1.0 for t in range(40)}, 40: 3.0}
     result = _build(
@@ -375,7 +375,6 @@ def test_cheapest_block_without_a_published_start_keeps_the_timing_and_reports_i
 
 
 def test_cheapest_block_prices_the_spring_gap_slots_like_the_market_data():
-    # The SE grid keeps the wall-clock slots 02:00-02:45 of the spring day; they have no market price.
     gap_day = datetime(2026, 3, 29)
     matrix = [
         {"slot_datetime": gap_day + timedelta(minutes=15 * t), "expected_p_pv": 0.0, "expected_p_act": 1.0}
@@ -387,9 +386,7 @@ def test_cheapest_block_prices_the_spring_gap_slots_like_the_market_data():
         if not 8 <= t < 12
     }
     window = {**WINDOW_GENERIC, "generic_flex_window": {"start_hour": 2, "start_shift_h": 2.0, "duration_h": 2.0}}
-    # The run starts at 01:30 and lies over the gap; 01:00-01:45 is the cheapest hour.
     result = _build(window, 2.0, {t: 1.0 for t in range(6, 14)}, list(range(0, 20)), matrix=matrix, prices=prices)
-    # A gap slot takes 01:45's price (12 ct), so 01:00-02:45 wins over any start at 30 ct.
     assert _running(result, "spueler") == {t: 1.0 for t in range(4, 12)}
 
 
@@ -476,14 +473,12 @@ def test_l2_passes_the_plausibility_check_and_books_the_same_slots_as_l1(ladder_
 
 
 def _spot_tariff_env(env: dict) -> dict:
-    """The fixture scenario has a fixed tariff, on which the lock never fires."""
     tariffs = fixture_tariff_params("de_spot_test", "fixed_37ct", timezone_name="Europe/Berlin")
     return {**env, "scenario": {**env["scenario"], **tariffs}}
 
 
 def test_rules_move_energy_on_a_spot_tariff_and_keep_it_per_window(ladder_env):
     env = _spot_tariff_env(ladder_env)
-    # The fixture's flex runs in the morning; a morning peak is what the lock must avoid.
     env["prices"] = build_synthetic_prices_df(
         pd.Timestamp("2024-07-01"), pd.Timestamp("2026-06-26"), peak_hour=10, peak_cent=80.0
     )
@@ -492,12 +487,11 @@ def test_rules_move_energy_on_a_spot_tariff_and_keep_it_per_window(ladder_env):
     assert l2.frame["k_act"].nunique() > 1
     assert l2.plausibility.failed == []
     assert l2.frame["consumption_kw"].to_numpy() != pytest.approx(l1.frame["consumption_kw"].to_numpy())
-    # Chart rows round flex to 0.01 kW per slot; the builder tests check the exact energy.
     assert l2.frame["consumption_kw"].sum() == pytest.approx(l1.frame["consumption_kw"].sum(), abs=0.1)
 
 
 def test_fixed_tariff_never_locks_on_the_fixture(ladder_env):
-    """Only the SwimSpa has a target that day and only the lock applies to it."""
+    """On a fixed tariff L2 equals L1 on the fixture."""
     l1 = _run_step(ladder_env, "l1", LOW_EAUTO_DAY, LOW_EAUTO_DAY)
     l2 = _run_step(ladder_env, "l2", LOW_EAUTO_DAY, LOW_EAUTO_DAY)
     for column in ("consumption_kw", "import_kwh", "export_kwh", "sim_cost", "sim_soc"):
@@ -547,7 +541,6 @@ def test_market_data_ending_after_the_book_shortens_the_lock_horizon_and_reports
         "l2",
         LOW_EAUTO_DAY,
         LOW_EAUTO_DAY,
-        # The plan's look-ahead needs prices until about noon; the lock needs the whole day.
         prices=_prices_until(ladder_env, last_booked + pd.Timedelta(hours=12)),
     )
     assert short.truncated_lock_slots > 0
@@ -557,7 +550,6 @@ def test_market_data_ending_after_the_book_shortens_the_lock_horizon_and_reports
 
 def test_market_data_ending_inside_the_book_fails_loud(ladder_env):
     last_booked = _run_step(ladder_env, "l2", LOW_EAUTO_DAY, LOW_EAUTO_DAY).frame.index[-1]
-    # The planning matrix needs these prices first and names the missing slot.
     with pytest.raises(ValueError, match="liegt nach den Preisdaten"):
         _run_step(
             ladder_env,
@@ -589,7 +581,7 @@ def test_series_end_shortens_the_available_prices_but_a_gap_raises():
 
 
 def test_l1_does_not_need_prices_past_the_window(ladder_env):
-    """The lock's range is an L2 requirement; L1 keeps running on what the matrix needs."""
+    """L1 gets a cost in every slot on the fixture day."""
     assert _run_step(ladder_env, "l1", LOW_EAUTO_DAY, LOW_EAUTO_DAY).frame["sim_cost"].notna().all()
 
 

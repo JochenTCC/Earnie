@@ -1,8 +1,7 @@
-"""
-history_timeline.py – Ist-Historie aus optimization_history.jsonl (Viertelstunden-Slots).
+"""history_timeline.py – Ist-Historie aus optimization_history.jsonl (Viertelstunden-Slots).
 
-Rekonstruiert das tatsächliche Produktiv-Verhalten für ein Chart-Fenster
-(`build_chart_history`): fehlende Slots bleiben leer.
+Import facade of ``history_chart_rows``. Patch points here: ``_flex_dict_has_consumer``; calls within
+a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -138,11 +137,7 @@ def build_chart_history(
     window_start: datetime,
     window_end_exclusive: datetime,
 ) -> ChartHistoryResult:
-    """
-    Rekonstruiert 15-Min-Ist-Daten für [window_start, window_end_exclusive).
-
-    Fensterende exklusiv = history_boundary_exclusive(now) (Spec ui-sunset2sunset v0.6 §6).
-    """
+    """15-Min-Ist-Daten für [window_start, window_end_exclusive); ohne Zeitzone ``ValueError``."""
     if window_start.tzinfo is None or window_end_exclusive.tzinfo is None:
         raise ValueError("window_start und window_end_exclusive müssen timezone-aware sein.")
     if window_end_exclusive <= window_start:

@@ -1,4 +1,4 @@
-"""RC-Modell Jahresprofil für thermal_rc-Verbraucher (z. B. SwimSpa)."""
+"""Jahresprofil für thermal_rc-Verbraucher (z. B. SwimSpa)."""
 from __future__ import annotations
 
 from optimizer.thermal_model import (
@@ -25,10 +25,7 @@ def thermal_rc_hourly_kw_and_temp_from_ambient(
     *,
     start_temp_c: float | None = None,
 ) -> tuple[list[float], list[float]]:
-    """Stündliches Heizprofil (kW) und Wassertemperatur (°C) aus RC + Außenluft.
-
-    Memoized on RC params, ``nominal_power_kw``, ambient content and start temp.
-    """
+    """Heizleistung [kW elektrisch] und Wassertemperatur [°C] je Stunde."""
     from optimizer.thermal_year_cache import (
         THERMAL_RC_YEAR_CACHE,
         fingerprint_json,
@@ -106,7 +103,7 @@ def thermal_rc_hourly_kw_from_ambient(
     *,
     start_temp_c: float | None = None,
 ) -> list[float]:
-    """Stündliches Heizprofil (kW) aus RC-Modell und Außentemperatur-Reihe."""
+    """Heizleistung [kW elektrisch] je Stunde."""
     hourly_kw, _temps = thermal_rc_hourly_kw_and_temp_from_ambient(
         consumer,
         ambient_c,
@@ -134,11 +131,7 @@ def estimate_thermal_rc_annual_kwh(
     *,
     reference_year: int | None = None,
 ) -> tuple[float, int]:
-    """
-    Jahresenergie (kWh/a) aus RC-Simulation am Standort (Open-Meteo-Archiv).
-
-    Returns (annual_kwh, reference_year).
-    """
+    """(Jahresenergie [kWh/a], Referenzjahr)."""
     from data.open_meteo_solar_archive import (
         build_open_meteo_climate_bundle_for_year,
         last_full_archive_year,

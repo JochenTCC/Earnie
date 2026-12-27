@@ -1,23 +1,9 @@
-"""Subprocess runner for the EarlyStart equivalence test.
-
-Runs one full ``main.main()`` cycle offline on the backtesting fixture config
-with a globally frozen clock (``time_machine``) and dumps everything the cycle
-planned and wrote as JSON. A fresh interpreter per run keeps process-wide
-caches (forecasts, thermal memo, config documents) from leaking between the
-runs that are compared.
+"""Subprocess runner for the EarlyStart equivalence test: one offline ``main.main()`` cycle, dumped as JSON.
 
 Usage::
 
     python -m tests.early_start_runner --runtime DIR --frozen ISO [--tick ISO] --out FILE
         [--trigger NAME] [--cycle-capture]
-
-``--tick`` set: early-started cycle for that tick (``main.main(tick=…)``); the
-hold moves the frozen clock to the tick, as the real wait would.
-``--trigger``: run trigger of the cycle (default the regular quarter hour).
-``--cycle-capture``: also capture log lines, timer phase names, the recorder line and
-``_last_closed_interval`` (``tests/main_cycle_capture.py``).
-Inputs are deterministic and depend only on absolute time, never on "now":
-telemetry is fixed, network is blocked (fixture config is offline).
 """
 from __future__ import annotations
 
@@ -36,12 +22,6 @@ _BT = ROOT / "tests" / "fixtures" / "backtesting"
 
 
 def _private_config(runtime: Path) -> Path:
-    """Per-run copy of the fixture config with cons_data inside the runtime.
-
-    The fixture's ``path_cons_data`` points at the committed CSV, which the
-    cycle appends to — parallel runs would race on it and dirty the fixture.
-    The copy lives inside the runtime, so seed copies carry it along.
-    """
     config_dir = runtime / "_config"
     config_path = config_dir / "config.json"
     if not config_path.is_file():
@@ -66,8 +46,6 @@ def _configure_env(runtime: Path) -> None:
     os.environ["EARNIE_RUNTIME_PATH"] = str(runtime)
     os.environ.pop("EARNIE_CYCLE_TIMING", None)
     os.environ.pop("EARNIE_CYCLE_PROFILE", None)
-    # Fake Open-Meteo payloads must not land in the repo's data/cache/open_meteo_utc
-    # (cwd = repo root): scripts.run_regression reads the same cache keys.
     from data import open_meteo_solar_archive as archive
 
     archive.OPEN_METEO_CACHE_DIR = runtime / "_open_meteo_cache"
@@ -121,8 +99,6 @@ def run(
 
             main_cycle_capture.install(main_module, capture)
         if prefetch_at is not None:
-            # Daemon order: prefetch in the idle time, then the cycle — same process,
-            # so the in-process caches carry over as in production.
             from data.live_prefetch import prefetch_live_inputs
 
             traveller.move_to(prefetch_at)
@@ -143,13 +119,10 @@ def run(
     return _jsonable(capture)
 
 
-# Day-ahead results appear at this local time (D+1 prices); away from any tick
-# within the lead, so A and B runs see the same published data.
 _PUBLISH_HOUR, _PUBLISH_MINUTE = 12, 52
 
 
 def _price_cent(slot: datetime) -> float:
-    """Deterministic QH price from absolute time only."""
     import math
 
     hour = slot.hour + slot.minute / 60.0
@@ -157,7 +130,6 @@ def _price_cent(slot: datetime) -> float:
 
 
 def _energy_charts_payload(params: dict) -> dict:
-    """Like Energy-Charts ``/price``: QH series up to the last published day as of the (frozen) clock."""
     from datetime import UTC, timedelta
     from zoneinfo import ZoneInfo
 
@@ -212,16 +184,13 @@ def _weather_value(var: str, moment: datetime, lat: float) -> float:
 
 
 def _open_meteo_payload(params: dict, lat: float) -> dict:
-    """Like Open-Meteo /v1/forecast: hourly from real today 00:00 for forecast_days."""
     from datetime import timedelta
 
     if params.get("start_date"):
-        # Archive request: hourly for start_date..end_date (UTC), like the real endpoint.
         first = datetime.fromisoformat(str(params["start_date"]))
         last = datetime.fromisoformat(str(params["end_date"]))
         times = [first + timedelta(hours=h) for h in range(int((last - first).days + 1) * 24)]
     elif params.get("timezone") == "UTC":
-        # Forecast in UTC: ``past_days`` + ``forecast_days`` whole UTC days from the real UTC today.
         from datetime import timezone
 
         past = int(params.get("past_days") or 0)
@@ -241,12 +210,6 @@ def _open_meteo_payload(params: dict, lat: float) -> dict:
 
 
 def _forecast_solar_payload() -> dict:
-    """Hourly watts from real yesterday to real today + 3 days.
-
-    The real API covers only today and tomorrow of the *request* date, so a
-    cycle at 23:58 lacks the day after the tick (an availability difference,
-    not an anchoring one). The wider window keeps this test about anchoring.
-    """
     import math
     from datetime import timedelta
 
@@ -358,7 +321,7 @@ def _install_stubs(main_module, capture: dict, traveller) -> None:
     optimizer_pkg._load_consumer_state = load_state
 
     def hold(tick, **_k):
-        sys.setprofile(None)  # end of the planning phase for _trace_clock_reads
+        sys.setprofile(None)
         capture["hold_from"] = datetime.now().isoformat()
         traveller.move_to(tick.astimezone() if tick.tzinfo is None else tick)
 
@@ -385,11 +348,6 @@ _CLOCK_FUNCS = frozenset({"now", "today", "utcnow", "time", "localtime", "time_n
 
 
 def _trace_clock_reads(capture: dict) -> None:
-    """Diagnostics: record project call sites reading the wall clock directly.
-
-    Active until the hold (planning phase); ``planning_clock`` itself is skipped.
-    Set ``EARLY_START_TRACE_CLOCK=1``; result in ``capture["clock_reads"]``.
-    """
     seen: dict[str, int] = {}
     capture["clock_reads"] = seen
     root = str(ROOT)

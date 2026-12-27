@@ -1,4 +1,4 @@
-"""Market-price cache folder after the rename Edibert -> Earnie-TarEd: ``runtime/edibert_market`` moves once."""
+"""Market-price cache folder: an old ``runtime/edibert_market`` is moved once."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def test_old_cache_folder_is_moved_once(runtime, caplog):
     assert (target / "market_archive" / "AT-2026-11.json").is_file()
     assert not (runtime / "edibert_market").exists()
     assert "umbenannt" in caplog.text
-    assert tared_market_range.market_cache_dir() == target  # second call: nothing left to move
+    assert tared_market_range.market_cache_dir() == target
 
 
 def test_new_cache_folder_wins_and_old_one_is_reported(runtime, caplog):
@@ -38,4 +38,4 @@ def test_new_cache_folder_wins_and_old_one_is_reported(runtime, caplog):
 
 def test_no_cache_yet(runtime):
     assert tared_market_range.market_cache_dir() == runtime / "tared_market"
-    assert not (runtime / "tared_market").exists()  # MarketArchive creates it on first write
+    assert not (runtime / "tared_market").exists()

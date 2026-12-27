@@ -20,8 +20,6 @@ _TIMING_SHIFT_HOURLY_L1_KWH = 5.0
 
 
 def _profile_consumer_ids(profile: dict) -> list[str]:
-    """Series ids of a profile: its consumers plus the air conditioning (``<heating>_cooling``),
-    which is no consumer of the profile but a column of the synthesis (review data 18)."""
     ids = [
         _consumer_id(consumer, index) for index, consumer in enumerate(profile.get("consumers", []))
     ]
@@ -208,7 +206,6 @@ def detect_period_timing_shift(
 
 
 def _climate_for_overlay(settings: dict, profile: dict):
-    """Open-Meteo-Klima nur wenn Hausprofil Koordinaten hat."""
     if profile.get("latitude") is None or profile.get("longitude") is None:
         return None
     from data.modeled_climate import ModeledClimateContext
@@ -223,7 +220,6 @@ def _split_optimized_baseload_for_overlay(
     *,
     climate,
 ) -> dict[str, list[float]]:
-    """Trennt flache Grundlast von thermischem Overlay für den SE-Vergleichschart."""
     from datetime import datetime
 
     from house_config.planning_flex_bridge import profile_flat_baseload_kw
@@ -275,7 +271,7 @@ def build_baseline_optimized_overlay(
     timestamps: list[str],
     hourly_df: pd.DataFrame,
 ) -> BaselineOptimizedOverlay | None:
-    """Profil-Baseline (Spec) und optimierter Verbrauch für ein Szenario."""
+    """Profil-Baseline und optimierter Verbrauch eines Szenarios; ``None`` ohne Profil oder Verbrauchsspalten."""
     settings = scenarios.get(scenario_id)
     if not isinstance(settings, dict):
         return None

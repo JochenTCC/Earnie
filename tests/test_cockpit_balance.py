@@ -25,7 +25,7 @@ def _after(first: field.EnergyNow, then: field.EnergyNow, seconds: float = 30) -
 
 
 def test_a_car_that_starts_before_the_meter_follows():
-    """Readings of the live site: car 1.49 kW, grid still 0.66 kW, then 2.21 kW."""
+    """A grid value lagging behind a starting car is estimated until the meter follows."""
     before = None
     grids = []
     for i, (grid, car) in enumerate([(0.66, 0.0), (0.66, 0.13), (0.66, 1.49), (2.21, 1.49)]):
@@ -46,10 +46,10 @@ def test_a_start_is_seen_although_the_house_stays_above_zero():
 
 
 @pytest.mark.parametrize("then", [
-    _now(2.2, 1.5),  # the grid followed at once
-    _now(0.7, 1.5, battery=1.5),  # the battery supplies the car
-    _now(3.0, 0.0),  # the house itself takes more
-    _now(0.7, 0.3),  # a small change
+    _now(2.2, 1.5),
+    _now(0.7, 1.5, battery=1.5),
+    _now(3.0, 0.0),
+    _now(0.7, 0.3),
 ])
 def test_readings_that_fit_stay_as_measured(then):
     assert _after(_now(0.7, 0.0), then) == then

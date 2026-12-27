@@ -17,7 +17,7 @@ def test_snapshot_cache_key_includes_s2_navigation():
 
 
 def test_snapshot_cache_key_changes_when_the_ledger_books_a_slot(monkeypatch):
-    """main.py writes the snapshot before booking the ledger slot; the key must follow the ledger."""
+    """The snapshot cache key changes when the ledger books a slot."""
     from datetime import datetime
     from types import SimpleNamespace
 

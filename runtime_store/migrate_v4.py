@@ -1,4 +1,4 @@
-"""Migrate Earnie config documents from earnie_data_model 3 → 4 (2.7.c multi-ESS)."""
+"""Migrate Earnie config documents from earnie_data_model 3 to 4."""
 from __future__ import annotations
 
 from typing import Any
@@ -12,7 +12,6 @@ from runtime_store.data_model import (
 )
 
 LEGACY_DATA_MODEL = 3
-# Target of this module; later models (dm5+) are reached by registry steps that run after it.
 V4_DATA_MODEL = 4
 
 
@@ -21,7 +20,6 @@ class MigrateV4Error(ValueError):
 
 
 def _migrate_scenario_settings(settings: dict) -> bool:
-    """battery_id → battery_ids. Returns True if changed."""
     if not isinstance(settings, dict):
         return False
     if "battery_id" not in settings:
@@ -39,7 +37,7 @@ def _migrate_scenario_settings(settings: dict) -> bool:
 
 
 def migrate_scenarios_doc(doc: dict[str, Any]) -> dict[str, Any]:
-    """Upgrade backtesting_scenarios.json in place (idempotent)."""
+    """Upgraded copy of backtesting_scenarios.json (idempotent); nested settings change in place."""
     out = dict(doc)
     changed = False
     scenarios = out.get("scenarios")
@@ -58,7 +56,7 @@ def migrate_scenarios_doc(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def migrate_components_doc(doc: dict[str, Any]) -> dict[str, Any]:
-    """Ensure ehal_bindings; run inverter migrate (2.7.l) when still on kind."""
+    """Shallow copy with battery ehal_bindings (also set in ``doc``), migrated inverters, model stamp."""
     from house_config.migrate_inverters import migrate_components_inverters
 
     out = dict(doc)
@@ -79,7 +77,6 @@ def _target_battery_for_plant_ess(
     *,
     label: str,
 ) -> str:
-    """Pick unambiguous battery id for plant ESS migrate; raise if ambiguous."""
     batteries = []
     if isinstance(components_doc, dict):
         raw = components_doc.get("batteries")
@@ -100,12 +97,10 @@ def _target_battery_for_plant_ess(
 
 
 _SOURCE_SELECT_KIND = "set_ess_source_select"
-# Phase-1 (single-battery ESS move) skips Quellenwahl; phase-2 targets standby_backup.
 _PLANT_ESS_PHASE2_ONLY = frozenset({_SOURCE_SELECT_KIND})
 
 
 def _iter_plants(house_doc: dict[str, Any]) -> list[dict]:
-    """Top-level plant plus legacy nested ``profiles[].plant``."""
     plants: list[dict] = []
     top = house_doc.get("plant")
     if isinstance(top, dict):
@@ -124,11 +119,6 @@ def _iter_plants(house_doc: dict[str, Any]) -> list[dict]:
 def _collect_plants_with_flat_ess(
     house_doc: dict[str, Any],
 ) -> list[tuple[dict, dict[str, str]]]:
-    """Find plant dicts that still hold phase-1 movable flat ESS bindings.
-
-    Supports live top-level ``house["plant"]`` and legacy nested
-    ``profiles[].plant`` (list-shaped profiles). Quellenwahl is phase-2 only.
-    """
     found: list[tuple[dict, dict[str, str]]] = []
     for plant in _iter_plants(house_doc):
         bindings = plant.get("ehal_bindings")
@@ -142,7 +132,6 @@ def _collect_plants_with_flat_ess(
 def _collect_plants_with_any_flat_ess(
     house_doc: dict[str, Any],
 ) -> list[tuple[dict, dict[str, str]]]:
-    """All plant-flat ESS keys including Quellenwahl (residual checks)."""
     found: list[tuple[dict, dict[str, str]]] = []
     for plant in _iter_plants(house_doc):
         bindings = plant.get("ehal_bindings")
@@ -190,11 +179,7 @@ def migrate_plant_source_select_to_standby(
     *,
     label: str = "house_profiles.json",
 ) -> tuple[dict[str, Any], dict[str, Any], bool]:
-    """Move plant ``set_ess_source_select`` onto the physical standby_backup battery.
-
-    Requires exactly one physical ``role: standby_backup`` when plant still owns
-    the binding. Idempotent when plant has no Quellenwahl.
-    """
+    """(house, components, changed) with ``set_ess_source_select`` moved to the standby_backup battery."""
     house_out = dict(house_doc)
     comp_out = dict(components_doc)
     plants_with = [
@@ -241,7 +226,6 @@ def migrate_plant_source_select_to_standby(
 
 
 def _battery_by_id(batteries: Any, target_id: str, *, label: str) -> dict[str, Any]:
-    """The battery dict with ``target_id``; ``MigrateV4Error`` when missing."""
     if not isinstance(batteries, list):
         raise MigrateV4Error(f"{label}: components.batteries missing.")
     for bat in batteries:
@@ -251,11 +235,6 @@ def _battery_by_id(batteries: Any, target_id: str, *, label: str) -> dict[str, A
 
 
 def _take_plant_binding(merged: dict[str, str], key: str, address: Any) -> bool:
-    """Move one plant address to the battery ``key``; True when ``merged`` changed.
-
-    An empty battery key only marks the signal as active and takes the plant's name. Two
-    different names cannot be decided here: ``MigrateV4Error`` (a blocker in the wizard).
-    """
     moved = str(address or "").strip()
     held = str(merged.get(key) or "").strip()
     if held and moved and held != moved:
@@ -276,7 +255,6 @@ def _move_flat_ess(
     target_id: str,
     merged: dict[str, str],
 ) -> None:
-    """Add flat plant ESS addresses to ``merged`` and strip them from the plants."""
     for plant, flat in flat_plants:
         for kind, address in flat.items():
             _take_plant_binding(merged, ess_field(target_id, kind), address)
@@ -292,7 +270,7 @@ def migrate_plant_ess_to_components(
     *,
     label: str = "house_profiles.json",
 ) -> tuple[dict[str, Any], dict[str, Any], bool]:
-    """Move plant flat ESS bindings onto the single battery's ehal_bindings."""
+    """(house, components, changed) with flat plant ESS bindings moved to the only battery."""
     house_out = dict(house_doc)
     comp_out = dict(components_doc)
     flat_plants = _collect_plants_with_flat_ess(house_out)
@@ -320,7 +298,7 @@ def residual_plant_flat_ess_keys(house_doc: dict[str, Any] | None) -> list[str]:
     for plant, flat in _collect_plants_with_any_flat_ess(
         house_doc if isinstance(house_doc, dict) else {}
     ):
-        del plant  # only need keys
+        del plant
         keys.extend(sorted(flat))
     return sorted(set(keys))
 
@@ -330,7 +308,7 @@ def needs_ess_bindings_migration(
     components_doc: dict[str, Any] | None = None,
 ) -> bool:
     """True when plant still holds phase-1 flat ESS or Quellenwahl."""
-    del components_doc  # reserved for future multi-battery detect
+    del components_doc
     house = house_doc if isinstance(house_doc, dict) else {}
     if _collect_plants_with_flat_ess(house):
         return True
@@ -342,7 +320,6 @@ def migrate_document(doc: dict[str, Any], *, kind: str) -> dict[str, Any]:
     version = read_data_model(doc)
     if version is not None and version >= V4_DATA_MODEL:
         if kind == "scenarios":
-            # Still normalize battery_id if a v4 doc was hand-edited wrongly
             out = migrate_scenarios_doc(dict(doc))
             return out
         if kind == "components":
@@ -366,7 +343,7 @@ def migrate_document(doc: dict[str, Any], *, kind: str) -> dict[str, Any]:
 def migrate_pack_docs(
     docs: dict[str, dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
-    """Migrate a pack mapping filename → doc. Mutates copies; returns new map."""
+    """Migrated ``{filename: doc}`` map; non-dict entries are dropped, nested input objects may change."""
     out: dict[str, dict[str, Any]] = {}
     components = docs.get("components.json")
     house = docs.get("house_profiles.json")

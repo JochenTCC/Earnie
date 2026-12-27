@@ -30,13 +30,11 @@ def _entity_domain(entity_id: str) -> str:
 def _apply_select_option(
     current: dict[str, Any], entity_id: str, data: dict[str, Any]
 ) -> tuple[int, str]:
-    """``select.select_option`` on the stored state object (caller holds the lock)."""
     attrs = current.get("attributes") or {}
     option = data.get("option")
     if option is None:
         return 400, "Missing option"
     options = attrs.get("options")
-    # Like HA: an option outside the entity's list is rejected.
     if isinstance(options, list) and str(option) not in [str(o) for o in options]:
         return 400, f"Invalid option {option!r} for {entity_id}"
     current["state"] = str(option)
@@ -46,11 +44,9 @@ def _apply_select_option(
 def _apply_set_value(
     current: dict[str, Any], entity_id: str, data: dict[str, Any]
 ) -> tuple[int, str]:
-    """``number`` / ``input_number`` ``set_value`` on the stored state (caller holds the lock)."""
     attrs = current.get("attributes") or {}
     if "value" not in data:
         return 400, "Missing value"
-    # Like HA: number/input_number reject values outside min/max.
     try:
         value = float(data["value"])
     except (TypeError, ValueError):
@@ -122,7 +118,7 @@ class StateStore:
             return self._force_service_status
 
     def huawei_force_active_w(self) -> float | None:
-        """Signed EHAL active power from last huawei_solar force service, or None."""
+        """Active power [W] of the last huawei_solar force service (+ discharge), or None."""
         with self._lock:
             return self._huawei_force_active_w
 

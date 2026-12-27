@@ -1,7 +1,4 @@
-"""Opt-in raw sample log of the power interval sampler (field test against the meter, P5c).
-
-Split from ``runtime_store.power_interval_sampler`` (pure move).
-"""
+"""Opt-in raw sample log of the power interval sampler."""
 from __future__ import annotations
 
 import json
@@ -13,7 +10,6 @@ from typing import Any
 from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.power_sampler_samples import _iso
 
-# Same logger name as before the split: log records keep their source.
 logger = logging.getLogger("runtime_store.power_interval_sampler")
 
 SAMPLE_LOG_DIRNAME = "power_samples"
@@ -46,14 +42,6 @@ def _log_raw_sample(
     readings: dict[str, Any] | None,
     log_dir: str | None = None,
 ) -> None:
-    """Opt-in raw log for the field test against the meter (max-power tariff P5c).
-
-    One JSON line per sample with the grid power, the grid counters read at the same moment,
-    when each of these values arrived as a push (``*_pushed_at``) and the clock offset estimate.
-    In Shadow mode the values come through Prod's feed, up to one feed flush late; the push
-    times are Prod's, so the analysis can take that delay out. One file per day; files older
-    than the configured days go. A failure is logged and never stops the sampler.
-    """
     try:
         days = sample_log_days()
         if days == 0:

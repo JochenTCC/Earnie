@@ -1,4 +1,4 @@
-"""Savings ledger v2, Ledger P9b: reference timing of flex consumers for one SA-day."""
+"""Savings ledger: reference timing of flex consumers for one SA-day."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -20,7 +20,6 @@ def _starts() -> list[datetime]:
 
 
 def _rows(delivered_kw: dict[str, dict[int, float]], *, skipped: set[int] = frozenset(), meters: set[str] | None = None):
-    """Slot rows as ``LedgerState.slots`` holds them; ``delivered_kw`` per consumer and slot index."""
     meters = set(delivered_kw) if meters is None else meters
     rows = []
     for i in range(N):
@@ -54,12 +53,10 @@ HP = {"id": "wp", "nominal_power_kw": 3.0, "daily_target_source": "thermal_annua
 
 
 def _evening_profile() -> list[float]:
-    """1 kW 18:00–21:00 local (slots 48–59), else 0."""
     return [1.0 if 48 <= i < 60 else 0.0 for i in range(N)]
 
 
 def test_energy_parity_full_coverage_follows_profile():
-    # Earnie ran the heat pump at noon (PV); the profile puts it into the evening.
     rows = _rows({"wp": {i: 2.0 for i in range(24, 32)}})
     result = slf.retime_flex_day(rows, [HP], {"wp": _evening_profile()}, _no_windows("wp"), dt_h=DT)
     assert result.timing == {"wp": slf.TIMING_PROFILE}
@@ -77,12 +74,10 @@ def test_energy_parity_partial_coverage_places_only_counted_slots():
     assert _energy(result, "wp") == pytest.approx(_logged_energy(rows, "wp"))
     for i in skipped:
         assert result.per_slot_kw[i]["wp"] == 0.0
-    # the energy goes into the six counted profile slots 54–59
     assert result.per_slot_kw[55]["wp"] == pytest.approx(4.0 / (6 * DT))
 
 
 def test_cap_at_nominal_power_spills_to_next_eligible_slots():
-    # 6 kWh into a 3-slot profile at 3 kW nominal: 0.75 h · 3 kW = 2.25 kWh fit, the rest spills on.
     profile = [1.0 if 48 <= i < 51 else 0.0 for i in range(N)]
     rows = _rows({"wp": {i: 3.0 for i in range(24, 32)}})
     result = slf.retime_flex_day(rows, [HP], {"wp": profile}, _no_windows("wp"), dt_h=DT)
@@ -118,9 +113,8 @@ def test_filter_without_profile_uses_native_window_and_spills_after_it():
         "filter_schedule": {"enabled": True, "config_fallback": {"native_start_hour": 10, "native_duration_hours": 2}},
     }
     windows = {"pool": slf.consumer_windows(flt, _starts(), logged_native=None)}
-    assert windows["pool"].native_slots == frozenset(range(16, 24))  # 10:00–12:00
+    assert windows["pool"].native_slots == frozenset(range(16, 24))
     assert windows["pool"].native_source == slf.NATIVE_SOURCE_CONFIG
-    # 0.6 kWh: the native window holds 8 · 0.25 · 0.2 = 0.4 kWh, the rest follows from 12:00.
     rows = _rows({"pool": {i: 0.2 for i in range(60, 72)}})
     result = slf.retime_flex_day(rows, [flt], {}, windows, dt_h=DT)
     assert result.timing["pool"] == slf.TIMING_NATIVE_WINDOW
@@ -130,7 +124,7 @@ def test_filter_without_profile_uses_native_window_and_spills_after_it():
 
 
 def test_filter_native_window_comes_before_its_model():
-    """D8: the filter's own schedule is its usual timing; the model only without a native window."""
+    """The filter's native window takes precedence over its model."""
     flt = {
         "id": "pool",
         "nominal_power_kw": 0.2,
@@ -141,7 +135,7 @@ def test_filter_native_window_comes_before_its_model():
     model = [1.0 if 40 <= i < 44 else 0.0 for i in range(N)]
     result = slf.retime_flex_day(rows, [flt], {"pool": model}, windows, dt_h=DT)
     assert result.timing["pool"] == slf.TIMING_NATIVE_WINDOW
-    assert result.per_slot_kw[16]["pool"] == pytest.approx(0.1)  # 0.2 kWh flat over 10:00–12:00
+    assert result.per_slot_kw[16]["pool"] == pytest.approx(0.1)
     assert result.per_slot_kw[40]["pool"] == 0.0
 
 
@@ -155,7 +149,7 @@ def test_no_shape_and_no_window_keeps_logged_timing_with_reason():
 
 def test_energy_beyond_eligible_slots_keeps_logged_timing_with_reason():
     windows = {"wp": slf.ConsumerWindows(enable_slots=frozenset(range(8, 10)), native_slots=None)}
-    rows = _rows({"wp": {i: 3.0 for i in range(24, 32)}})  # 6 kWh, window holds 1.5 kWh
+    rows = _rows({"wp": {i: 3.0 for i in range(24, 32)}})
     result = slf.retime_flex_day(rows, [HP], {"wp": [1.0] * N}, windows, dt_h=DT)
     assert result.timing["wp"] == slf.TIMING_LOGGED
     assert result.logged_reasons == {"wp": slf.REASON_EXCEEDS_ELIGIBLE}
@@ -201,8 +195,6 @@ def test_missing_windows_or_wrong_profile_length_raise():
 def test_consumer_windows_thermal_and_generic():
     hp = HP | {"thermal_flex_window": {"start_hour": 22, "duration_h": 4}}
     windows = slf.consumer_windows(hp, _starts(), logged_native=None)
-    # 22:00 + 4 h: the MILP's window rule keeps the run inside the calendar day
-    # (``generic_allowed_slot_hours``), so only 22:00–24:00 = slots 64–71 of a day from 06:00.
     assert windows.enable_slots == frozenset(range(64, 72))
     assert windows.native_slots is None
     generic = {"id": "spuel", "nominal_power_kw": 2.0, "generic_flex_window": {"start_hour": 12, "start_shift_h": 1, "duration_h": 1}}
@@ -219,12 +211,12 @@ def test_logged_native_window_wins_over_the_configured_one():
     }
     logged = {"native_start_hour": 14.0, "native_duration_hours": 1.0}
     windows = slf.consumer_windows(flt, _starts(), logged_native=logged)
-    assert windows.native_slots == frozenset(range(32, 36))  # 14:00–15:00
+    assert windows.native_slots == frozenset(range(32, 36))
     assert windows.native_source == slf.NATIVE_SOURCE_LOG
     assert slf.consumer_windows(HP, _starts(), logged_native=None).native_source is None
 
 
-# --- slot rows carry pv_kwh and k_push_cent ----------------------------------
+# --- slot rows carry pv_kwh and k_push_cent
 
 
 def _closed(pv_kw: float) -> dict:
@@ -271,7 +263,7 @@ def test_slot_rows_carry_pv_and_sell_price():
 
 
 def test_state_without_new_slot_fields_still_loads():
-    """A state file written before P9b has slot rows without ``pv_kwh`` / ``k_push_cent``."""
+    """A state whose slot rows lack ``pv_kwh`` / ``k_push_cent`` still loads."""
     raw = {
         "savings_v": 1,
         "chain_start": "2026-07-14T06:00:00+02:00",

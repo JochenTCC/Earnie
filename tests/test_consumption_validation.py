@@ -1,4 +1,3 @@
-# tests/test_consumption_validation.py
 """Tests für Ist-vs-Modell-Verbrauchsvergleich."""
 from __future__ import annotations
 

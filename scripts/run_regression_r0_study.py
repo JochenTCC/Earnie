@@ -1,15 +1,6 @@
-"""Regression R0 — HiGHS determinism / tolerance study on recorder cycles.
+"""HiGHS determinism and tolerance study on recorder cycles.
 
-Reduced 2.7 scope (spec §16): 2–3 full 96-slot cases, production vs
-EARNIE_CBC_STRICT, idle vs parallel load, HiGHS only.
-
-  python -m scripts.run_regression_r0_study --recorder-dir PATH
-  python -m scripts.run_regression_r0_study --seed --env-path earnie_env
-
-Prefer ``--recorder-dir`` pointing at live ``runtime/recorder/`` once it has
-full 96-slot cycles. ``--seed`` (historical backtesting windows rewritten into
-recorder format) is a bootstrap only — substitute with newer live recordings
-as soon as they exist (spec §16 R0 follow-up).
+python -m scripts.run_regression_r0_study --recorder-dir PATH
 """
 from __future__ import annotations
 
@@ -123,11 +114,6 @@ def _seed_recorder(
     hour_offsets: list[int],
     min_slots: int,
 ) -> Path:
-    """Write 2–3 full-horizon cycles via the live recorder API, then copy to ``copy_to``.
-
-    Uses the env's natural ``runtime/`` (needs cons_data.csv). Does **not** redirect
-    ``EARNIE_RUNTIME_PATH``, so historical cache and config sidecars keep working.
-    """
     import pandas as pd
     import shutil
 
@@ -152,7 +138,6 @@ def _seed_recorder(
     cycle_recorder.reset_for_tests()
 
     sim_cfg = config.get_scenario_explorer_conf()
-    # Window must overlap cons_data (this env: 2025-10 … 2026-09).
     start, end = resolve_backtesting_window(
         pd.Timestamp(2025, 10, 1),
         pd.Timestamp(2026, 3, 1),
@@ -190,7 +175,6 @@ def _seed_recorder(
         if len(matrix) < min_slots:
             print(f"skip {anchor}: only {len(matrix)} slots")
             continue
-        # Segment day must be "today" or prune_old_segments deletes historical anchors.
         seed_ts = datetime.now().replace(microsecond=0)
         token = cycle_recorder.begin_cycle(
             optimization_matrix=matrix,
@@ -248,7 +232,6 @@ def _case_id(entry: dict[str, Any], index: int) -> str:
 def _worker_run(
     payload: dict[str, Any],
 ) -> StudyRun:
-    """Process entry point: replay one (case, mode, rep) under controlled env."""
     from runtime_store.recorder_replay import replay_recorded_cycle
 
     result = replay_recorded_cycle(
@@ -388,7 +371,6 @@ def _recommend_tolerances(summary: list[dict[str, Any]]) -> dict[str, Any]:
         if r["cost_spread_pct"] is not None
     ]
     max_strict_spread = max(strict_cost_spreads) if strict_cost_spreads else 0.0
-    # Headroom: 2× measured spread, floor 0.05 % when bit-stable under strict.
     if strict_stable:
         tol = max(0.05, min(0.5, 2.0 * max_strict_spread)) if max_strict_spread else 0.05
     else:

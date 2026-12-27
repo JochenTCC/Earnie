@@ -1954,11 +1954,11 @@
             "type": "spot_hourly",
             "land": "AT",
             "currency": "EUR",
-            "settlement_fee_cent_kwh": 0.6,
+            "settlement_fee_cent_kwh": 0.62,
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 0.0,
-            "notes": "Vorarlberg. EPEX Spot AT Day-Ahead − 0,60 ct, ohne USt. Viertelstundenpreise der EPEX Spot; Energiepreise aendern sich alle 15 Minuten gemaess Day-Ahead-Preisen. Quelle: vkw.at/pv-einspeisetarif-dynamisch",
+            "notes": "Vorarlberg. EPEX Spot AT Day-Ahead − 0,62 ct, ohne USt. Viertelstundenpreise der EPEX Spot; Energiepreise aendern sich alle 15 Minuten gemaess Day-Ahead-Preisen. Quelle: vkw.at/pv-einspeisetarif-dynamisch",
             "settlement_mtu": "15min",
             "supplier_id": "vkw"
         },
@@ -1968,7 +1968,7 @@
             "type": "monthly_table",
             "land": "AT",
             "currency": "EUR",
-            "settlement_fee_cent_kwh": 0.6,
+            "settlement_fee_cent_kwh": 0.62,
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 0.0,
@@ -1979,175 +1979,175 @@
                 {
                     "year": 2023,
                     "month": 12,
-                    "tariff_cent_kwh": 6.88
+                    "tariff_cent_kwh": 6.86
                 },
                 {
                     "year": 2024,
                     "month": 1,
-                    "tariff_cent_kwh": 7.43
+                    "tariff_cent_kwh": 7.41
                 },
                 {
                     "year": 2024,
                     "month": 2,
-                    "tariff_cent_kwh": 5.58
+                    "tariff_cent_kwh": 5.56
                 },
                 {
                     "year": 2024,
                     "month": 3,
-                    "tariff_cent_kwh": 4.02
+                    "tariff_cent_kwh": 4.0
                 },
                 {
                     "year": 2024,
                     "month": 4,
-                    "tariff_cent_kwh": 2.52
+                    "tariff_cent_kwh": 2.5
                 },
                 {
                     "year": 2024,
                     "month": 5,
-                    "tariff_cent_kwh": 2.74
+                    "tariff_cent_kwh": 2.72
                 },
                 {
                     "year": 2024,
                     "month": 6,
-                    "tariff_cent_kwh": 3.64
+                    "tariff_cent_kwh": 3.62
                 },
                 {
                     "year": 2024,
                     "month": 7,
-                    "tariff_cent_kwh": 3.67
+                    "tariff_cent_kwh": 3.65
                 },
                 {
                     "year": 2024,
                     "month": 8,
-                    "tariff_cent_kwh": 5.15
+                    "tariff_cent_kwh": 5.13
                 },
                 {
                     "year": 2024,
                     "month": 9,
-                    "tariff_cent_kwh": 5.26
+                    "tariff_cent_kwh": 5.24
                 },
                 {
                     "year": 2024,
                     "month": 10,
-                    "tariff_cent_kwh": 5.59
+                    "tariff_cent_kwh": 5.57
                 },
                 {
                     "year": 2024,
                     "month": 11,
-                    "tariff_cent_kwh": 11.48
+                    "tariff_cent_kwh": 11.46
                 },
                 {
                     "year": 2024,
                     "month": 12,
-                    "tariff_cent_kwh": 12.72
+                    "tariff_cent_kwh": 12.7
                 },
                 {
                     "year": 2025,
                     "month": 1,
-                    "tariff_cent_kwh": 12.55
+                    "tariff_cent_kwh": 12.53
                 },
                 {
                     "year": 2025,
                     "month": 2,
-                    "tariff_cent_kwh": 11.92
+                    "tariff_cent_kwh": 11.9
                 },
                 {
                     "year": 2025,
                     "month": 3,
-                    "tariff_cent_kwh": 5.81
+                    "tariff_cent_kwh": 5.79
                 },
                 {
                     "year": 2025,
                     "month": 4,
-                    "tariff_cent_kwh": 2.03
+                    "tariff_cent_kwh": 2.01
                 },
                 {
                     "year": 2025,
                     "month": 5,
-                    "tariff_cent_kwh": 0.89
+                    "tariff_cent_kwh": 0.87
                 },
                 {
                     "year": 2025,
                     "month": 6,
-                    "tariff_cent_kwh": 1.01
+                    "tariff_cent_kwh": 0.99
                 },
                 {
                     "year": 2025,
                     "month": 7,
-                    "tariff_cent_kwh": 5.31
+                    "tariff_cent_kwh": 5.29
                 },
                 {
                     "year": 2025,
                     "month": 8,
-                    "tariff_cent_kwh": 2.61
+                    "tariff_cent_kwh": 2.59
                 },
                 {
                     "year": 2025,
                     "month": 9,
-                    "tariff_cent_kwh": 4.24
+                    "tariff_cent_kwh": 4.22
                 },
                 {
                     "year": 2025,
                     "month": 10,
-                    "tariff_cent_kwh": 8.25
+                    "tariff_cent_kwh": 8.23
                 },
                 {
                     "year": 2025,
                     "month": 11,
-                    "tariff_cent_kwh": 9.64
+                    "tariff_cent_kwh": 9.62
                 },
                 {
                     "year": 2025,
                     "month": 12,
-                    "tariff_cent_kwh": 10.66
+                    "tariff_cent_kwh": 10.64
                 },
                 {
                     "year": 2026,
                     "month": 1,
-                    "tariff_cent_kwh": 13.35
+                    "tariff_cent_kwh": 13.33
                 },
                 {
                     "year": 2026,
                     "month": 2,
-                    "tariff_cent_kwh": 7.56
+                    "tariff_cent_kwh": 7.54
                 },
                 {
                     "year": 2026,
                     "month": 3,
-                    "tariff_cent_kwh": 5.34
+                    "tariff_cent_kwh": 5.32
                 },
                 {
                     "year": 2026,
                     "month": 4,
-                    "tariff_cent_kwh": 1.1
+                    "tariff_cent_kwh": 1.08
                 },
                 {
                     "year": 2026,
                     "month": 5,
-                    "tariff_cent_kwh": 3.16
+                    "tariff_cent_kwh": 3.14
                 },
                 {
                     "year": 2026,
                     "month": 6,
-                    "tariff_cent_kwh": 4.95
+                    "tariff_cent_kwh": 4.93
                 },
                 {
                     "year": 2026,
                     "month": 7,
-                    "tariff_cent_kwh": 6.25
+                    "tariff_cent_kwh": 6.23
                 },
                 {
                     "year": 2026,
                     "month": 8,
-                    "tariff_cent_kwh": 8.82
+                    "tariff_cent_kwh": 8.8
                 },
                 {
                     "year": 2026,
                     "month": 9,
-                    "tariff_cent_kwh": 9.93
+                    "tariff_cent_kwh": 9.91
                 }
             ],
-            "notes": "Vorarlberg, bis 100 kWp. RefMarkt PV (§13 EAG) − 0,60 ct, ohne USt. Seed aus econtrol_referenzmarktwert_pv_monthly. Quelle: vkw.at/pv-einspeisetarif-flex",
+            "notes": "Vorarlberg, bis 100 kWp. RefMarkt PV (§13 EAG) − 0,62 ct, ohne USt. Seed aus econtrol_referenzmarktwert_pv_monthly. Quelle: vkw.at/pv-einspeisetarif-flex",
             "supplier_id": "vkw"
         }
     ],

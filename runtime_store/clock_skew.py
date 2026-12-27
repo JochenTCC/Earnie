@@ -1,21 +1,4 @@
-"""Host clock-skew diagnostics from HTTP ``Date`` headers (spec early-start-scheduling §7).
-
-No extra request: a hook on ``requests.Session.send``
-(installed once by the daemon, :func:`install_requests_hook`) reads the
-``Date`` header of every HTTPS response from a public host the cycle already
-receives (ENTSO-E, Energy-Charts, Open-Meteo, forecast.solar …).
-
-One sample = server time − local time at the request/response midpoint:
-
-    offset = (Date + 0.5 s) − (received − elapsed / 2)
-
-``Date`` has 1 s resolution (truncated, hence +0.5 s); ``elapsed`` is the time
-to the response headers. The estimate is the median of recent samples; each
-sample's uncertainty is 0.5 s + elapsed / 2, and slow responses are dropped.
-
-Diagnostics only — no gate: the hold writes at the system-clock tick either
-way, and the punctuality log measures against the same clock.
-"""
+"""Host clock-skew diagnostics from HTTP ``Date`` headers. Details: internal doc ``early-start-scheduling``."""
 from __future__ import annotations
 
 import ipaddress
@@ -34,9 +17,7 @@ WARN_ABOVE_SEC = 2.0
 MIN_SAMPLES = 3
 MAX_SAMPLES = 30
 SAMPLE_MAX_AGE_SEC = 3600.0
-# Responses slower than this give too wide a window for a 1 s-resolution clock.
 MAX_ELAPSED_SEC = 2.0
-# Repeat an unchanged warning at most this often.
 WARN_REPEAT_SEC = 3600.0
 
 
@@ -62,7 +43,6 @@ _hook_installed = False
 
 
 def _public_https_host(url: str) -> str | None:
-    """Host of an HTTPS URL on the public internet, else None (LAN devices have own clocks)."""
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
         return None
@@ -133,7 +113,7 @@ def current_estimate(now_epoch: float | None = None) -> SkewEstimate | None:
 
 
 def maybe_warn(estimate: SkewEstimate | None, now_epoch: float | None = None) -> bool:
-    """Log a warning when |offset| > ``WARN_ABOVE_SEC`` (at most hourly). Returns True if logged."""
+    """Log a clock-skew warning when the estimate calls for one; returns True if logged."""
     global _last_warned_at
     if estimate is None or abs(estimate.offset_sec) <= WARN_ABOVE_SEC:
         return False
@@ -163,12 +143,7 @@ def reset() -> None:
 
 
 def install_requests_hook() -> None:
-    """Observe ``Date`` headers of all ``requests`` responses (idempotent).
-
-    Wraps ``requests.Session.send`` (``requests.get`` goes through it too);
-    ``Response.elapsed`` is set there. A failure inside the observer never
-    affects the response.
-    """
+    """Observe ``Date`` headers of all ``requests`` responses (idempotent)."""
     global _hook_installed
     if _hook_installed:
         return

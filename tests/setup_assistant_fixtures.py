@@ -11,7 +11,6 @@ from setup_assistant.answers import empty_answers
 
 SHARE_CONFIG = Path(__file__).resolve().parents[1] / "share" / "config"
 
-# Grid area of the shipped catalog for Vorarlberg (AT region 8).
 GRID_AREA = "AT-VBG"
 IMPORT_TARIFF = "awattar_at"
 EXPORT_TARIFF = "dynamic_epex"
@@ -116,7 +115,6 @@ def complete_answers(
 TARIFF_LABELS = {
     ("import", IMPORT_TARIFF): "aWATTar — HOURLY",
     ("export", EXPORT_TARIFF): "aWATTar — SUNNY SPOT",
-    # dynamic tariffs of the type defaults (comparison „mit dynamischem Tarif“)
     ("import", "de_tibber_tibber_dynamic"): "Tibber — Tibber Dynamic",
     (
         "import",

@@ -1,4 +1,3 @@
-# tests/test_dotenv_io.py
 from __future__ import annotations
 
 import os
@@ -103,11 +102,7 @@ def test_require_loxone_credentials_for_prod_without_onboarding(tmp_path, monkey
 
 
 def test_loxone_push_only_daemon_needs_no_credentials(tmp_path, monkeypatch):
-    """Loxone is push-only (VO inbox, VI status.json): no LOXONE_* gate for the daemon.
-
-    Regression: main.py waited for LOXONE_* (logged once at INFO) and never ran a
-    cycle, although the live path does not call the Miniserver.
-    """
+    """A Loxone backend needs no LOXONE_* credentials for the daemon."""
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     monkeypatch.chdir(tmp_path)
@@ -335,7 +330,7 @@ def test_loxone_dotenv_conflict_skips_unreadable_canonical(monkeypatch, tmp_path
 
 
 def test_dotenv_roundtrip_keeps_password_literal(tmp_path):
-    """``${...}``, edge spaces and quotes survive write and read (UI review 4d)."""
+    """``${...}``, edge spaces and quotes in a password survive write and read."""
     from runtime_store.dotenv_io import _merge_dotenv_content, read_loxone_dotenv_file
 
     password = r' p${HOME}a"ss\x '

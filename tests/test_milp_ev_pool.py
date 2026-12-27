@@ -1,4 +1,4 @@
-"""Pool constraints of dynamic EVs that are not assigned (multi-EV M4, D8)."""
+"""Pool constraints of dynamic EVs that are not assigned."""
 from __future__ import annotations
 
 import os
@@ -51,7 +51,6 @@ DT_H = 0.25
 
 
 def _matrix(hour_prices: list[float]) -> list[dict]:
-    """Quarter-hour rows, four per price hour."""
     rows = []
     for t in range(4 * len(hour_prices)):
         slot = START + timedelta(minutes=15 * t)
@@ -116,10 +115,10 @@ def _charging(powers: list[float]) -> list[bool]:
     return [p > 1e-6 for p in powers]
 
 
-# Cheap hours 1–3 (slots 4–15), expensive otherwise.
+# one price per hour
 PRICES = [30.0, 10.0, 10.0, 10.0] + [30.0] * 8
 CHEAP = slice(4, 16)
-TARGET = 2 * CAR_KW  # two hours at full power = 8 quarter hours
+TARGET = 2 * CAR_KW
 
 
 def test_two_cars_one_wallbox_never_charge_together_and_tight_deadline_wins():
@@ -129,14 +128,13 @@ def test_two_cars_one_wallbox_never_charge_together_and_tight_deadline_wins():
     plan = _plan(cars, contexts, PRICES)
     for t, (a, b) in enumerate(zip(_charging(plan["car_a"]), _charging(plan["car_b"]))):
         assert not (a and b), f"both cars charge in slot {t}"
-    # car_a must finish by hour 4: it takes two of the three cheap hours, car_b the third.
     assert _kwh(plan["car_a"][CHEAP]) == pytest.approx(TARGET, abs=0.01)
     assert _kwh(plan["car_b"]) == pytest.approx(TARGET, abs=0.01)
     assert _kwh(plan["car_b"][CHEAP]) == pytest.approx(CAR_KW, abs=0.01)
 
 
 def test_without_pool_both_cars_take_the_cheap_hours():
-    """Control: the same cars without pool keys charge in the same slots."""
+    """Without pool keys both cars charge in some of the same slots."""
     wb = [_wallbox("wb1")]
     cars = [_pool_ev("car_a", ["wb1"], wb), _pool_ev("car_b", ["wb1"], wb)]
     for car in cars:
@@ -159,8 +157,7 @@ def test_three_cars_two_wallboxes_at_most_two_charge():
 
 
 def test_cars_with_different_wallbox_lists_keep_distinct_wallboxes():
-    """car_c may use only wb2: with car_a / car_b on {wb1, wb2}, no slot has three cars and
-    no slot has car_c with both others (Hall's condition per wallbox subset)."""
+    """At most two cars charge per slot, never all three, with different wallbox lists."""
     wbs = [_wallbox("wb1"), _wallbox("wb2")]
     cars = [
         _pool_ev("car_a", ["wb1", "wb2"], wbs),
@@ -195,7 +192,7 @@ def test_pool_view_takes_smallest_free_pair_and_lists_free_wallboxes():
     assert none_free[VIEW_POOL_KEY] == []
 
 
-# --------------------------------------------------------------------------- charging context
+# --- charging context
 
 
 def _context_ev(pool: list[str], *, forecast: bool) -> dict:
@@ -212,7 +209,6 @@ def _context_ev(pool: list[str], *, forecast: bool) -> dict:
             "weekend": dict(day),
         }
     )
-    # A plug binding the pool view must never read (it is at no wallbox yet).
     ev["ehal_bindings"] = {"sens_evcs_connected": "Plug_Marker"}
     return ev
 

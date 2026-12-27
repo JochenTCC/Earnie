@@ -1,10 +1,4 @@
-"""House-profile group „Heizung“ with the switch „Heizung betrachten“: building, heating
-system („Haus Wärme“), control, gains; the absence setback renders in the group „Abwesenheit“.
-
-The building's thermal properties belong to the house (``house_config.house_thermal``). Off
-(default for a new house): the section's fields and the „Haus Wärme“ row are hidden and not
-planned; the stored values are kept and come back when the switch is turned on again.
-"""
+"""House-profile group „Heizung“ with the switch „Heizung betrachten“ and the absence setback."""
 from __future__ import annotations
 
 from typing import Callable
@@ -40,7 +34,6 @@ from ui.form_layout import (
 )
 from ui.house_config_profile_session import _scoped_key
 
-# Run-local copy of the section's values for the consumer forms rendered after it.
 _STATE_KEY = "house_heating_state"
 _HEAT_LOSS_KEY = "house_heat_loss_kw_per_k"
 _ABSENT_USE_KEY = "absent_mode_enabled"
@@ -65,7 +58,7 @@ def house_heating_state(session_scope: str) -> dict:
 
 
 def thermal_preview_fields(state: dict) -> dict:
-    """Building fields of a „Haus Wärme“ preview (kWh/a), as the loader places them."""
+    """Building fields of a „Haus Wärme“ annual-energy preview, as the loader places them."""
     from house_config.house_thermal import consumer_thermal_from_house
 
     thermal = state.get(HOUSE_THERMAL_KEY) or default_house_thermal()
@@ -162,7 +155,6 @@ def _render_gross_floor_area(stored: dict, out: dict, *, session_scope: str) -> 
 
 
 def _render_solar_gain_fields(stored: dict, out: dict, *, session_scope: str) -> None:
-    """Fenster und solare Gewinne (SUSI P2); bei „aus“ bleiben die Werte gespeichert."""
     block = dict(stored[SOLAR_GAINS_KEY])
     windows = dict(block["window_area_m2"])
     enabled = bool(
@@ -247,7 +239,6 @@ def _render_baseload_gain(value: float, *, session_scope: str) -> float:
 
 
 def _render_heat_loss_override(stored: dict, out: dict, *, session_scope: str) -> None:
-    """Expert override of H; fills the slot ``_render_comfort_fields`` left (or drops it)."""
     h_value = float(stored.get(_HEAT_LOSS_KEY) or 0.0)
     h_input = labeled_number_input(
         "Haus-Verlustkoeffizient H (kW/K, 0 = auto aus HWB)",
@@ -264,7 +255,6 @@ def _render_heat_loss_override(stored: dict, out: dict, *, session_scope: str) -
 
 
 def _render_building_store_fields(stored: dict, out: dict, *, session_scope: str) -> None:
-    """Comfort band of the building as a store (HeatControl P6); defaults are not written."""
     from house_config.house_thermal import COMFORT_AREA_SHARE_MIN, COMFORT_MAX_K
     from house_config.profile_schema_defaults import house_thermal_default
 
@@ -350,11 +340,7 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
         )
     )
     _render_building_store_fields(stored, out, session_scope=session_scope)
-    # Rendered last (group „Experte“, ``_render_heat_loss_override``); the slot keeps the
-    # key order of the saved block.
     out[_HEAT_LOSS_KEY] = None
-    # Rendered in the group „Abwesenheit“ (``render_absence_setback``). The slots keep the key
-    # order of the saved block and hold this run's values until then.
     out[_ABSENT_USE_KEY] = bool(
         st.session_state.get(
             _scoped_key(session_scope, "house_thermal_absent_use"),
@@ -370,10 +356,7 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
 
 
 def render_absence_setback(state: dict, *, session_scope: str) -> None:
-    """Heating setback during absence (group „Abwesenheit“); only with the heating on.
-
-    Writes into the ``thermal`` block of ``state`` (slots set by the group „Heizung“).
-    """
+    """Render the heating setback during absence into ``state`` (in place); nothing when heating is off."""
     if not state[HEATING_ENABLED_KEY]:
         return
     thermal = state[HOUSE_THERMAL_KEY]
@@ -408,19 +391,7 @@ def render_house_heating_section(
     annual_kwh: float,
     render_system: Callable[[], tuple[int | None, dict | None]],
 ) -> tuple[dict, tuple[int | None, dict | None]]:
-    """Switch, building fields, heating system, control, gains; returns the state and the
-    result of ``render_system`` (index and edited item of the „Haus Wärme“ row).
-
-    State: ``heating_enabled``, ``persons``, ``thermal`` (``None`` for a house that never had
-    the section on; with the switch off the stored block passes through unchanged), the
-    profile's ``baseload_internal_gain_factor`` and the internal-gain inputs of the „Haus
-    Wärme“ preview (SUSI P2; other consumers as stored, they are auto-saved on every change).
-    ``persons`` comes from the field „Personen im Haushalt“ (SUSI P6).
-
-    ``render_system`` renders the block „Heizsystem“ below the building fields; it runs after
-    the state is stored, because its heat-load hint and year estimate read the building,
-    control and gain fields rendered below it. With the switch off it does not run.
-    """
+    """Render the heating group; returns ``(state, render_system() result or (None, None) when off)``."""
     from ui.house_config_profile_heating_system import on_heating_switch
 
     enabled = bool(
@@ -456,7 +427,6 @@ def render_house_heating_section(
     else:
         stored = stored_thermal
         if stored is None:
-            # New building block: solar gains start on with the SUSI window suggestion.
             stored = default_house_thermal()
             stored[SOLAR_GAINS_KEY] = default_solar_gains_for_new_house(
                 float(stored["living_area_m2"])

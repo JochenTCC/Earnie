@@ -1,7 +1,4 @@
-"""EHAL-Com Schreibtest: multi-field table + one-shot batch write/roundtrip.
-
-``probe_input`` and ``run_action`` hold the rules for both UIs; the rest renders with Streamlit.
-"""
+"""EHAL-Com write test: table of fields with one batch write and roundtrip."""
 from __future__ import annotations
 
 from typing import Any
@@ -128,12 +125,6 @@ def force_warning(lines: str) -> str:
 
 
 def _keep_open() -> None:
-    """Remember the user is working in the expander (widget callback, runs before the rerun).
-
-    ``st.expander`` has no state of its own: an element that Streamlit remounts (the page
-    above it changed between runs) would come back collapsed. The next run renders it with
-    ``expanded=True`` instead (B2).
-    """
     st.session_state[_SESSION_OPEN] = True
 
 
@@ -280,7 +271,6 @@ def _render_probe_table(
     force_ess_active: bool,
     disabled: bool,
 ) -> dict[str, Any]:
-    """Render include+value rows; return selected field→value map."""
     hdr = st.columns([0.8, 2.4, 2.8, 2.0])
     hdr[0].markdown("**Senden**")
     hdr[1].markdown("**EHAL-Feld**")
@@ -363,8 +353,6 @@ def _render_row_value(
 
 
 def _unit_note(field: str, *, max_power_kw: float, kind: str) -> str:
-    """Unit of a numeric probe (the value input has no visible label) and, for power
-    limits, which entity the upper bound comes from."""
     if kind in LIMIT_FIELDS:
         _bound_kw, source = limit_power_bound_kw(field, max_power_kw)
         return f"W · max aus {source}"
@@ -476,11 +464,6 @@ def _render_execute_confirm(
 
 
 def _discard_pending() -> None:
-    """Dialog closed with X / Esc / click outside: drop the queued write.
-
-    Without this the pending action survives and the dialog reopens with the old
-    values (and an already given force confirmation) on the next rerun.
-    """
     st.session_state.pop(_SESSION_PENDING, None)
 
 
@@ -574,7 +557,6 @@ def run_action(
     except WriteTestClampError as exc:
         return {"kind": "clamp", "message": str(exc)}
     except (ValueError, OSError, TypeError, RuntimeError) as exc:
-        # RuntimeError: hub errors (HaHttpError, OpenemsHttpError, LoxoneAdapterError).
         return {"kind": "error", "message": str(exc)}
 
 

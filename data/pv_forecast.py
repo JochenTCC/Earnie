@@ -1,12 +1,4 @@
-# pv_forecast.py
-"""PV forecast per PV system: forecast.solar and Open-Meteo tilted irradiance.
-
-Order per system (``plant.pv_forecast_source``, default forecast.solar first): the primary
-source, then the other one, then :class:`PvForecastUnavailableError` (the cycle aborts; no
-invented curve). forecast.solar: API, in-memory cache, disk cache across restarts, Shadow:
-Prod feed. Open-Meteo: irradiance forecast of the site (model ``best_match``),
-computed for the system's tilt and azimuth (``data.tilted_irradiance``).
-"""
+"""PV forecast per PV system (forecast.solar, Open-Meteo). Import facade of ``pv_forecast_curve``."""
 import json
 import os
 import requests
@@ -21,7 +13,6 @@ from runtime_store.cycle_duration_stats import (
 from runtime_store.persist_paths import runtime_path
 from runtime_store.planning_clock import planning_now
 
-# Pure helpers live in ``data.pv_forecast_curve``; re-exported (tests call ``pf.<name>``).
 from data.pv_forecast_curve import (  # noqa: F401
     _as_naive_local,
     _as_planning_naive,
@@ -37,23 +28,16 @@ SOURCE_FORECAST_SOLAR = "forecast_solar"
 SOURCE_OPEN_METEO = "open_meteo"
 SOURCE_NONE = "none"
 
-# Prod records the forecast.solar feed only on a real API call (15-min guard, longer under
-# a rate limit); the Shadow default of 120 s would discard it between two calls.
 SHADOW_FEED_MAX_AGE_SEC = 3 * 3600
 DISK_CACHE_FILENAME = "pv_forecast_cache.json"
 DISK_CACHE_MAX_AGE = timedelta(hours=6)
 
-# =========================================================================
-# GLOBALE CACHE-VARIABLEN (Für Rate-Limiting & API-Schonung)
-# =========================================================================
-# Per URL (one per PV system): a shared stamp let the first fetched system starve the others.
 _LAST_API_CALL_BY_URL: dict[str, datetime] = {}
 _CACHED_HOURLY_WATTS_BY_URL: dict[str, dict] = {}
 _DISK_CACHE_CHECKED_URLS: set[str] = set()
 _RATE_LIMIT_RETRY_AT: Optional[datetime] = None
 _LAST_FETCH_SOURCE: str = "api"
 _SOURCE_BY_SYSTEM: dict[str, str] = {}
-# Primary source of the last multi-system call (``plant.pv_forecast_source``).
 _PRIMARY_SOURCE: str = SOURCE_FORECAST_SOLAR
 
 
@@ -70,7 +54,6 @@ def get_api_status() -> dict:
         "cache_available": bool(_CACHED_HOURLY_WATTS_BY_URL),
         "source_by_system": dict(_SOURCE_BY_SYSTEM),
         "primary_source": _PRIMARY_SOURCE,
-        # Systems planned with the substitute because the primary source had no data.
         "substituted_systems": sorted(
             sid
             for sid, src in _SOURCE_BY_SYSTEM.items()
@@ -97,7 +80,6 @@ def _read_disk_cache_file() -> dict:
 
 
 def _save_disk_cache(url: str, hourly_watts: dict, fetched_at: datetime) -> None:
-    """Persist the last successful forecast.solar answer per URL (survives restarts)."""
     data = _read_disk_cache_file()
     data[url] = {"fetched_at": fetched_at.isoformat(), "watts": hourly_watts}
     path = _disk_cache_path()
@@ -112,7 +94,6 @@ def _save_disk_cache(url: str, hourly_watts: dict, fetched_at: datetime) -> None
 
 
 def _load_disk_cache(url: str, now_time: datetime) -> Optional[dict]:
-    """Disk entry for *url* if at most ``DISK_CACHE_MAX_AGE`` old; seeds the API guard."""
     entry = _read_disk_cache_file().get(url)
     if not isinstance(entry, dict):
         return None
@@ -140,11 +121,6 @@ def _load_disk_cache(url: str, now_time: datetime) -> Optional[dict]:
 
 
 def _fresh_memory_cache(url: str, now_time: datetime) -> Optional[dict]:
-    """In-memory forecast.solar answer for *url*, dropped once older than ``DISK_CACHE_MAX_AGE``.
-
-    After API errors the cache is reused; without an age limit a forecast from days ago
-    would keep covering only its own days, and the slots after it would get 0 kW.
-    """
     cached = _CACHED_HOURLY_WATTS_BY_URL.get(url)
     fetched_at = _LAST_API_CALL_BY_URL.get(url)
     if cached is None or fetched_at is None:
@@ -171,7 +147,6 @@ def _return_cached_or_none(
     reason: str,
     empty_source: str = "error_no_cache",
 ) -> Optional[dict]:
-    """Bei Abruf-Fehler Cache behalten (kein saisonaler Fallback trotz Warm-Cache)."""
     if cached:
         _set_fetch_source("cache_after_error")
         print(
@@ -189,7 +164,6 @@ def _pre_fetch_cached_or_none(
     now_time: datetime,
     cached: Optional[dict],
 ) -> tuple[bool, Optional[dict]]:
-    """Rate-limit (per IP) / 15-min cooldown (per URL). Returns (should_return, value)."""
     global _RATE_LIMIT_RETRY_AT
 
     now_cmp = _as_naive_local(now_time)
@@ -227,7 +201,6 @@ def _store_hourly_watts_from_response(
     cached: Optional[dict],
     now_time: datetime,
 ) -> Optional[dict]:
-    """Parse API response, update URL cache on success, else fall back to cache."""
     global _RATE_LIMIT_RETRY_AT
 
     feed_key = f"ext:pv_forecast:{_shadow_url_hash(url)}"
@@ -298,10 +271,8 @@ def _record_fetch_failure_and_cache(
 
 
 def _replay_pv_feed(feed_key: str) -> dict | None:
-    """Shadow: the PV feed recorded by Prod (never call forecast.solar from Shadow)."""
     from runtime_store.shadow.hooks import replay_ext_payload
 
-    # Never call forecast.solar from Shadow (shared IP rate limit with Prod).
     data = replay_ext_payload(feed_key, max_age_s=SHADOW_FEED_MAX_AGE_SEC)
     if isinstance(data, dict):
         hourly_watts = data.get("result", {}).get("watts", {})
@@ -311,7 +282,6 @@ def _replay_pv_feed(feed_key: str) -> dict | None:
 
 
 def _live_pv_fetch(url: str, now_time: datetime, cached: Optional[dict]) -> Optional[dict]:
-    """Prod: fetch forecast.solar unless the cache or the rate-limit guard answers."""
     should_return, early = _pre_fetch_cached_or_none(url, now_time, cached)
     if should_return:
         return early
@@ -349,7 +319,6 @@ def _live_pv_fetch(url: str, now_time: datetime, cached: Optional[dict]) -> Opti
 
 
 def _shadow_pv_result(url: str, hit: Optional[dict], cached: Optional[dict]) -> Optional[dict]:
-    """Shadow: the replayed feed, else the cache, else ``None`` (sets the fetch source)."""
     if hit is not None:
         _CACHED_HOURLY_WATTS_BY_URL[url] = hit
         _set_fetch_source("shadow_feed")
@@ -362,14 +331,12 @@ def _shadow_pv_result(url: str, hit: Optional[dict], cached: Optional[dict]) -> 
 
 
 def _check_and_fetch_api_data(url: str, kwp: float) -> Optional[dict]:
-    """Prüft Cache-Gültigkeit und holt ggf. neue API-Daten (Cache pro URL)."""
     now_time = datetime.now()
 
     from runtime_store.shadow.mode import is_shadow_mode
     from runtime_store.shadow.transport import ext_get
 
     cached = _fresh_memory_cache(url, now_time)
-    # Prod only: Shadow reads the Prod feed and must not seed Prod's API guard.
     if cached is None and not is_shadow_mode() and url not in _DISK_CACHE_CHECKED_URLS:
         _DISK_CACHE_CHECKED_URLS.add(url)
         cached = _load_disk_cache(url, now_time)
@@ -415,15 +382,6 @@ def _open_meteo_pv_vector(
     target_hours: list,
     shading,
 ) -> list[float]:
-    """PV DC kW per target slot from the Open-Meteo irradiance forecast on the surface.
-
-    Same orientation convention as forecast.solar (azimuth 0° = south, -90° = east).
-    Hourly irradiance is the mean of the preceding hour, so slot hour ``h`` takes the value
-    stamped ``h + 1`` (as ``scripts/pv_forecast_compare.py``) with the air temperature
-    stamped ``h``. Conversion ``irradiance_wm2_to_pv_kw`` (SUSI temperature model and
-    ``dc_loss_fraction``), the same as the Open-Meteo archive path.
-    ``shading``: the Live profile's manual horizon (SUSI P3a) or None.
-    """
     from data.open_meteo_solar_archive import irradiance_wm2_to_pv_kw
     from data.outdoor_forecast import get_hourly_tilted_pv_forecast_inputs
     from optimizer.slot_duration import floor_to_hour_slot
@@ -453,13 +411,12 @@ def _open_meteo_pv_vector(
 
 
 class _SourceFailed(Exception):
-    """One source delivered nothing usable for a PV system; the message says why."""
+    """One source delivered nothing usable for a PV system."""
 
 
 def _forecast_solar_vector(
     *, lat: float, lon: float, tilt: float, azimuth: float, kwp: float, target_hours: list, shading
 ) -> list[float]:
-    """forecast.solar kW per target hour; :class:`_SourceFailed` when it has no usable data."""
     url = _forecast_solar_url(
         lat=lat, lon=lon, tilt=tilt, azimuth=azimuth, kwp=kwp, shading=shading
     )
@@ -488,8 +445,8 @@ def _open_meteo_attempt(**kwargs) -> list[float]:
     try:
         return _open_meteo_pv_vector(**kwargs)
     except RecordedIrradianceMissing:
-        raise  # replay of a recording that lacks this series: fail loud, no source switch
-    except Exception as exc:  # any failure of the substitute is reported, never swallowed
+        raise
+    except Exception as exc:
         raise _SourceFailed(str(exc)) from exc
 
 
@@ -508,19 +465,6 @@ def _forecast_one_system(
     shading,
     primary: str,
 ) -> tuple[list[float], str]:
-    """Returns (vector, source); raises :class:`PvForecastUnavailableError`.
-
-    ``primary`` (``plant.pv_forecast_source``) is asked first, the other source only when
-    it delivers nothing usable for this system.
-
-    ``shading``: the Live profile's manual horizon or None. Without it forecast.solar uses
-    its own PVGIS terrain horizon and the URL is the one from before SUSI P3a-2; with it the
-    URL carries ``?horizon=`` (which replaces that terrain horizon) and Open-Meteo shades
-    the beam with the same line.
-
-    ``dc_loss_fraction`` acts on the Open-Meteo path only: forecast.solar returns power from
-    its own model and gets no loss of Earnie's on top.
-    """
     from house_config.pv_forecast_source import substitute_source
 
     if kwp <= 0.0:
@@ -573,7 +517,6 @@ def _forecast_solar_url(
 
 
 def _primary_pv_source() -> str:
-    """``plant.pv_forecast_source`` of the house file (absent → forecast.solar)."""
     from house_config.pv_forecast_source import plant_pv_forecast_source
     from optimizer.live_export_limit import load_house_doc
 
@@ -581,7 +524,6 @@ def _primary_pv_source() -> str:
 
 
 def _live_profile_horizon():
-    """Manual horizon of the Live house profile (SUSI P3a), or None."""
     from data.solar_horizon import horizon_from_profile
 
     return horizon_from_profile(config.get_resolved_runtime_settings().get("_house_profile"))
@@ -596,8 +538,6 @@ def _sum_vectors(vectors: list[list[float]], length: int) -> list[float]:
 
 
 def _system_dc_loss_fraction(system: dict) -> float:
-    """``dc_loss_fraction`` of a resolved PV system; the documented default for the scalar
-    ``PV_KWP`` system, which has no component."""
     from house_config.pv_losses import validate_dc_loss_fraction
 
     sid = str(system.get("id") or "pv")
@@ -618,7 +558,6 @@ def _planning_pv_systems_for_forecast() -> list[dict]:
             "pv_kwp": kwp,
             "pv_tilt": float(config.get("PV_TILT", cast=float) or 0.0),
             "pv_azimuth": float(config.get("PV_AZIMUTH", cast=float) or 0.0),
-            # No PV component: the documented default (SUSI P3b).
             "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
         }
     ]
@@ -627,13 +566,7 @@ def _planning_pv_systems_for_forecast() -> list[dict]:
 def get_hourly_pv_forecast_by_system_for_hours(
     target_hours: list,
 ) -> dict[str, List[float]]:
-    """Per-PV-system forecast (kW) keyed by system id (Inverter P3 pass-through).
-
-    Raises :class:`PvForecastUnavailableError` when a system has neither
-    forecast.solar nor Open-Meteo data; the source per system is in
-    :func:`get_api_status` (``source_by_system``). The order follows
-    ``plant.pv_forecast_source``.
-    """
+    """PV forecast [kW] per slot by system id; empty without system, PvForecastUnavailableError without data."""
     from house_config.pv_forecast_source import substitute_source
 
     global _SOURCE_BY_SYSTEM, _PRIMARY_SOURCE
@@ -689,7 +622,7 @@ def sum_pv_forecast_by_system(
     by_system: dict[str, List[float]],
     length: int,
 ) -> List[float]:
-    """Sum per-system PV series into one plant vector (kW)."""
+    """Sum per-system PV series into one plant vector [kW]; zeros without systems."""
     if length < 0:
         raise ValueError("sum_pv_forecast_by_system: length muss ≥ 0 sein.")
     if not by_system:
@@ -698,10 +631,7 @@ def sum_pv_forecast_by_system(
 
 
 def get_hourly_pv_forecast_for_hours(target_hours: list) -> List[float]:
-    """
-    PV-Prognose (kW) für die übergebenen Stunden-Slots.
-    Summiert forecast.solar-Abrufe über alle Ist-Szenario-PV-Anlagen.
-    """
+    """PV-Prognose [kW] je Slot, Summe aller PV-Anlagen; ohne Zielstunden ValueError."""
     if not target_hours:
         raise ValueError("get_hourly_pv_forecast_for_hours erfordert mindestens eine Zielstunde.")
 
@@ -710,17 +640,13 @@ def get_hourly_pv_forecast_for_hours(target_hours: list) -> List[float]:
 
 
 def get_hourly_pv_forecast() -> List[float]:
-    """
-    Holt die stündliche PV-Prognose für die nächsten 24 Stunden (ab der aktuellen Stunde).
-    Schützt die forecast.solar API durch ein integriertes 15-Minuten-Caching.
-    """
+    """PV-Prognose [kW] für die 24 Stunden ab der aktuellen Stunde."""
     now = planning_now().replace(minute=0, second=0, microsecond=0)
     target_hours = [now + timedelta(hours=i) for i in range(24)]
     return get_hourly_pv_forecast_for_hours(target_hours)
 
 
 if __name__ == "__main__":
-    # Schneller Integrationstest
     print("Starte Testabruf PV-Forecast...")
     res = get_hourly_pv_forecast()
     print(f"Vektor-Länge: {len(res)} Elemente.")

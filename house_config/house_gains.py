@@ -1,16 +1,4 @@
-"""SUSI P2 — solar and internal gains of the house: data model (normalize, defaults, suggestion).
-
-Fields (raw ``house_profiles.json``):
-
-- profile ``baseload_internal_gain_factor`` (share of the Grundlast that ends up as heat in the
-  heated volume),
-- consumer ``internal_gain_factor`` (per electrical unit, D1; type defaults in the schema),
-  heating-rod part ``internal_gain_factor`` (always 0, its heat goes into the store),
-- house block ``thermal.gross_floor_area_m2`` (BGF, HWB area basis) and ``thermal.solar_gains``.
-
-A missing field means the documented schema default; the migration ``dm5.house_gains`` writes
-them explicitly. The physics (hourly gain series) lives in ``optimizer.house_gains``.
-"""
+"""Solar and internal gains of the house: data model."""
 from __future__ import annotations
 
 from typing import Any
@@ -25,17 +13,14 @@ BASELOAD_GAIN_FACTOR_KEY = "baseload_internal_gain_factor"
 INTERNAL_GAIN_FACTOR_KEY = "internal_gain_factor"
 GROSS_FLOOR_AREA_KEY = "gross_floor_area_m2"
 SOLAR_GAINS_KEY = "solar_gains"
-# Normalized thermal_annual ``thermal`` only: what the year model needs for internal gains.
 INTERNAL_GAINS_KEY = "internal_gains"
 
-# SUSI: BGF / WNF (Bruttogrundfläche / Wohnnutzfläche).
+# SUSI: BGF / WNF
 GROSS_TO_LIVING_AREA_FACTOR = 1.25
 WINDOW_DIRECTIONS: tuple[str, ...] = ("s", "e", "w", "n")
-# Consumer types whose electric energy must not count as internal gain (the heat is the model).
 ZERO_GAIN_CONSUMER_TYPES: frozenset[str] = frozenset({"thermal_annual"})
 
-# SUSI cuboid for the window suggestion (design § P2): side ratio, storey height, storeys,
-# window share of the façade per direction.
+# SUSI cuboid
 SUGGEST_SIDE_RATIO = 1.5
 SUGGEST_STOREY_HEIGHT_M = 2.6
 SUGGEST_STOREYS = 2
@@ -60,12 +45,11 @@ def normalize_baseload_gain_factor(raw: Any, *, label: str) -> float:
     return _fraction(raw, where=f"{label}: {BASELOAD_GAIN_FACTOR_KEY}")
 
 
-# The pool filter pump is a generic consumer but stands outside like the pool heating.
 OUTDOOR_CONSUMER_IDS: frozenset[str] = frozenset({"pool_filter"})
 
 
 def default_consumer_gain_factor(consumer_type: str, consumer_id: str | None = None) -> float:
-    """Schema type default; the pool filter (generic, outdoors) gets 0."""
+    """Default ``internal_gain_factor`` of a consumer type."""
     if consumer_id is not None and str(consumer_id).strip() in OUTDOOR_CONSUMER_IDS:
         return 0.0
     return float(consumer_default(INTERNAL_GAIN_FACTOR_KEY, consumer_type=consumer_type))
@@ -74,7 +58,7 @@ def default_consumer_gain_factor(consumer_type: str, consumer_id: str | None = N
 def normalize_consumer_gain_factor(
     raw: Any, *, consumer_type: str, label: str, consumer_id: str | None = None
 ) -> float:
-    """``internal_gain_factor`` of a consumer (missing = type default from the schema)."""
+    """``internal_gain_factor`` of a consumer; the type default when missing."""
     where = f"{label}: {INTERNAL_GAIN_FACTOR_KEY}"
     if raw is None or raw == "":
         return default_consumer_gain_factor(consumer_type, consumer_id)
@@ -88,7 +72,7 @@ def normalize_consumer_gain_factor(
 
 
 def normalize_part_gain_factor(raw: Any, *, label: str) -> float:
-    """``internal_gain_factor`` of a heating-rod part: always 0 (heat goes into the store)."""
+    """``internal_gain_factor`` of a heating-rod part (always 0)."""
     if raw is None or raw == "":
         return float(schema_default("consumer_part", INTERNAL_GAIN_FACTOR_KEY))
     value = _fraction(raw, where=f"{label}: {INTERNAL_GAIN_FACTOR_KEY}")
@@ -112,7 +96,6 @@ def _window_default(direction: str) -> float:
 
 
 def _normalize_window_areas(windows_raw: Any, *, where: str) -> dict[str, float]:
-    """``window_area_m2`` per direction (s, e, w, n); missing = schema default."""
     if not isinstance(windows_raw, dict):
         raise ValueError(f"{where}.window_area_m2 muss ein Objekt sein.")
     unknown = sorted(set(windows_raw) - set(WINDOW_DIRECTIONS))
@@ -174,7 +157,7 @@ def normalize_gross_floor_area(raw: Any, *, label: str) -> float | None:
 
 
 def hwb_reference_area_m2(thermal: dict[str, Any]) -> float:
-    """Bezugsfläche des HWB: explizite BGF, sonst Wohnfläche × 1,25 (SUSI)."""
+    """Bezugsfläche des HWB [m² BGF]."""
     explicit = thermal.get(GROSS_FLOOR_AREA_KEY)
     if explicit not in (None, "") and float(explicit) > 0.0:
         return float(explicit)
@@ -187,11 +170,7 @@ def suggested_window_areas_m2(
     gross_floor_area_m2: float | None = None,
     storeys: int = SUGGEST_STOREYS,
 ) -> dict[str, float]:
-    """Window areas per direction after the SUSI cuboid (rounded to 0.5 m²).
-
-    BGF = WNF × 1.25 (or explicit), footprint = BGF / storeys with side ratio 1.5 (long side
-    facing south/north), façade height = storeys × 2.6 m, window share S 20 %, E/W 10 %, N 6 %.
-    """
+    """Window areas per direction [m²], rounded to 0.5 m² (SUSI)."""
     import math
 
     if storeys < 1:
@@ -215,7 +194,7 @@ def suggested_window_areas_m2(
 
 
 def default_solar_gains_for_new_house(living_area_m2: float) -> dict[str, Any]:
-    """Seed of a new house: enabled, SUSI-cuboid window areas, schema g-value / shading."""
+    """Seed of a new house: solar gains enabled, with suggested window areas."""
     block = normalize_solar_gains({}, label="Hausprofil")
     block["enabled"] = True
     block["window_area_m2"] = suggested_window_areas_m2(living_area_m2)
@@ -235,11 +214,7 @@ def internal_gain_descriptor(
     baseload_factor: float,
     consumers: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """What the year model needs for internal gains (placed into the heating consumer's thermal).
-
-    ``consumers`` are the other planned consumers of the house (not the heating consumer): their
-    annual kWh feed the Grundlast, their hourly series × factor the gains.
-    """
+    """Input of the year model for internal gains."""
     stripped = []
     for consumer in consumers:
         if consumer.get("type") in ZERO_GAIN_CONSUMER_TYPES:

@@ -1,9 +1,4 @@
-"""Shadow Mode (S1 recorder + S2/S3 client).
-
-Re-exports the core only (always shipped). Client functions are reached through
-:mod:`runtime_store.shadow.hooks`, which the release image needs without the
-client modules; see its docstring.
-"""
+"""Shadow Mode: import facade of the core only; client functions come through ``shadow.hooks``."""
 from __future__ import annotations
 
 from runtime_store.shadow.errors import (

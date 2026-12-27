@@ -1,9 +1,4 @@
-"""SE: an EV that only the scenario's house profile has gets its charging target.
-
-``historical_charging_context`` looks up the consumer's horizon target. Without the consumer
-in the call, the helper fell back to the Live profile's consumers: a second EV of a scenario
-on another house profile (multi-EV) got target 0 and never charged.
-"""
+"""SE: an EV that only the scenario's house profile has gets its charging target."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -27,7 +22,6 @@ SECOND_EV = {
 
 
 def test_scenario_only_ev_gets_its_target(monkeypatch) -> None:
-    # Live knows only another EV.
     monkeypatch.setattr(
         "config.get_flexible_consumers",
         lambda optimizer_only=False, **_kw: [{**SECOND_EV, "id": "e_auto"}],

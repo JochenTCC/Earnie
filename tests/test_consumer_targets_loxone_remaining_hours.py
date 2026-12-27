@@ -1,4 +1,4 @@
-"""Tests für daily_target_source=loxone_remaining_hours (SwimSpa Filter, Phase 1)."""
+"""Tests für daily_target_source=loxone_remaining_hours (SwimSpa Filter)."""
 from __future__ import annotations
 
 from datetime import date, datetime

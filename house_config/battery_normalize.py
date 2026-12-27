@@ -1,4 +1,4 @@
-"""Battery entity normalization (split from entity_resolution)."""
+"""Battery entity normalization."""
 from __future__ import annotations
 
 import math
@@ -22,7 +22,6 @@ def _optional_kw(value: object) -> float | None:
 def _parse_battery_power_fields(
     raw: dict, *, battery_id: str, index: int
 ) -> tuple[float | None, float | None, float | None]:
-    """(charge, discharge, legacy) as floats or ``None``; invalid values fail loud."""
     try:
         legacy = _optional_kw(raw.get("battery_max_power_kw"))
     except (TypeError, ValueError) as exc:
@@ -48,7 +47,6 @@ def _fill_missing_battery_power(
     battery_id: str,
     index: int,
 ) -> tuple[float | None, float | None]:
-    """A missing side takes the other side, else the legacy value."""
     if charge is None and discharge is None:
         if legacy is None:
             raise ValueError(
@@ -57,7 +55,6 @@ def _fill_missing_battery_power(
                 "(oder legacy battery_max_power_kw) fehlt."
             )
         return legacy, legacy
-    # Here at least one side is set, so the missing side mirrors the given one.
     if charge is None:
         return discharge, discharge
     if discharge is None:
@@ -66,7 +63,7 @@ def _fill_missing_battery_power(
 
 
 def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int = 0) -> tuple[float, float]:
-    """Resolve charge/discharge max kW; migrate legacy ``battery_max_power_kw``."""
+    """Max. (charge, discharge) power [kW]."""
     charge, discharge, legacy = _parse_battery_power_fields(
         raw, battery_id=battery_id, index=index
     )
@@ -82,8 +79,6 @@ def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int =
             f"batteries[{index}] ('{battery_id}'): "
             "battery_max_charge/discharge_power_kw muss >= 0 sein."
         )
-    # Zero battery / reference strip: both may be 0. Positive house configs need
-    # both > 0. Powerstations (2.7.g) may charge-only (discharge 0 = no house feed).
     bat_type = str(raw.get("type") or BATTERY_TYPE_HOUSE).strip().lower()
     if bat_type != BATTERY_TYPE_POWERSTATION and bool(charge) != bool(discharge):
         raise ValueError(
@@ -96,7 +91,6 @@ def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int =
 def _resolve_battery_regulates_on(
     raw: dict, bat_type: str, *, battery_id: str, index: int
 ) -> str | None:
-    """``regulates_on`` for house batteries; forbidden on Powerstations."""
     from house_config.topology_regulates import normalize_regulates_on
 
     if bat_type == BATTERY_TYPE_POWERSTATION and "regulates_on" in raw:
@@ -124,14 +118,12 @@ def _validated_battery_discharge_kw(
     battery_id: str,
     index: int,
 ) -> float:
-    """Check charge/discharge limits against capacity; return the effective discharge kW."""
     if bat_type == BATTERY_TYPE_POWERSTATION:
         if capacity > 0.0 and charge_kw <= 0.0:
             raise ValueError(
                 f"batteries[{index}] ('{battery_id}'): "
                 "powerstation battery_max_charge_power_kw muss > 0 sein."
             )
-        # Physical one-way packs cannot feed the house grid; discharge may be 0.
         return max(0.0, discharge_kw)
     if capacity > 0.0 and (charge_kw <= 0.0 or discharge_kw <= 0.0):
         raise ValueError(
@@ -155,7 +147,6 @@ def _raw_battery_ehal_bindings(raw: dict, *, battery_id: str, index: int) -> dic
 def _apply_battery_inverter_id(
     out: dict, inverter_id: str, *, battery_id: str, index: int
 ) -> None:
-    """Virtual Powerstations carry no inverter_id; every other battery requires one."""
     if is_virtual_powerstation(out):
         if inverter_id:
             raise ValueError(
@@ -236,7 +227,6 @@ def normalize_battery(raw: dict, index: int) -> dict:
         "battery_capacity_kwh": capacity,
         "battery_max_charge_power_kw": charge_kw,
         "battery_max_discharge_power_kw": discharge_kw,
-        # Legacy alias = max(charge, discharge) for threshold / straggler callers.
         "battery_max_power_kw": max(charge_kw, discharge_kw),
         "battery_efficiency": float(raw["battery_efficiency"]),
         "battery_min_soc": min_soc,
@@ -245,9 +235,6 @@ def normalize_battery(raw: dict, index: int) -> dict:
         "standby_power_kw": standby,
         "control": control,
         "limits_from_live": bool(raw.get("limits_from_live", False)),
-        # Q8: empty string values are Loxone activation flags — keep the keys
-        # (same as components_store). Stripping empties breaks PS writes via
-        # _planning_powerstations → _binding_for_ps.
         "ehal_bindings": {
             str(k): "" if v is None else str(v).strip()
             for k, v in ehal_bindings.items()
@@ -268,8 +255,7 @@ def normalize_battery(raw: dict, index: int) -> dict:
     return out
 
 
-# Optional DC self-drain of the battery in kW (Reserve P4); missing = 0. Same key as in the
-# optimizer params (``optimizer.battery.IDLE_DRAIN_KEY``).
+# kW, DC; missing = 0
 IDLE_DRAIN_FIELD = "idle_drain_kw"
 
 
@@ -331,7 +317,7 @@ def _normalize_battery_wear(raw: object, battery_id: str, index: int) -> dict | 
 
 
 def battery_wear_cent_per_kwh(battery: dict, capacity_kwh: float | None = None) -> float:
-    """Verschleiß ct/kWh aus batteries[]-Eintrag (kein globaler Fallback)."""
+    """Verschleiß [ct/kWh] eines batteries[]-Eintrags."""
     from optimizer.battery_wear import battery_wear_cent_per_kwh_from_config
 
     wear_raw = battery.get("battery_wear")

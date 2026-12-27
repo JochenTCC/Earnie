@@ -1,7 +1,6 @@
-"""Resolve Merker addresses from ``ehal_bindings`` (§C / entity-scoped keys only).
+"""Resolve Merker addresses from ``ehal_bindings``.
 
-Read and write fields: Merker name if set, else qualified EHAL ID when the binding
-key is present (Q8 activation flag; empty Merker is allowed for Loxone push-only).
+Merker name if set, else the qualified EHAL ID when the binding key is present.
 """
 from __future__ import annotations
 
@@ -28,7 +27,6 @@ def _consumer_pilot_id(consumer: dict, ehal_field: str) -> str:
 
 
 def _resolve_binding_key(consumer: dict, ehal_field: str) -> str:
-    """Merker if set; else qualified ID when ``ehal_field`` key is present."""
     from ehal.qualified_ids import field_kind, parse_qualified_id
 
     bindings = ehal_bindings(consumer)
@@ -57,7 +55,6 @@ def resolve_lox_marker(consumer: dict, ehal_field: str) -> str:
     merker = _first_nonempty(bindings.get(ehal_field))
     if merker:
         return merker
-    # Prefer a stored qualified key (correct namespace even if MILP shape lost ``type``).
     for key, value in bindings.items():
         if field_kind(str(key)) != ehal_field:
             continue
@@ -79,12 +76,7 @@ def resolve_output_marker(consumer: dict, ehal_field: str) -> str:
 
 
 def marker_flex_power(consumer: dict) -> str:
-    """Consumer Messwert power from ``ehal_bindings`` (entity-scoped).
-
-    Accepts ``flex.{id}.sens_power_act`` and Live/exchange qids
-    (``consumer|pool|heatpump.{id}.sens_power_act``), including empty Merker
-    activation flags (push-only).
-    """
+    """Power read address of a consumer: Merker or qualified ID; ``""`` without binding key."""
     from ehal.flex_fields import KIND_SENS_POWER_ACT, binding_address, flex_field
     from ehal.qualified_ids import field_kind
 
@@ -142,28 +134,28 @@ def marker_flex_enable(consumer: dict) -> str:
 
 
 def marker_set_sg_ready_state(consumer: dict) -> str:
-    """Heat pump operating state (HeatControl P2): Merker or qid when the key is present."""
+    """Heat pump operating state: Merker or qualified ID when the key is present."""
     from ehal.heat_fields import KIND_SET_SG_READY_STATE
 
     return resolve_output_marker(consumer, KIND_SET_SG_READY_STATE)
 
 
 def marker_set_store_target(consumer: dict) -> str:
-    """Store charge target (HeatControl P3): Merker or qid when the key is present."""
+    """Store charge target: Merker or qualified ID when the key is present."""
     from ehal.heat_fields import KIND_SET_STORE_TARGET
 
     return resolve_output_marker(consumer, KIND_SET_STORE_TARGET)
 
 
 def marker_set_room_offset(consumer: dict) -> str:
-    """Room offset (HeatControl P6): Merker or qid when the key is present."""
+    """Room offset: Merker or qualified ID when the key is present."""
     from ehal.heat_fields import KIND_SET_ROOM_OFFSET
 
     return resolve_output_marker(consumer, KIND_SET_ROOM_OFFSET)
 
 
 def marker_sens_consumer_active(consumer: dict) -> str:
-    """Digital Gerät-läuft Merker (2.7.p) from entity-scoped bindings."""
+    """Read address of the digital device-running signal; ``""`` without binding."""
     from ehal.flex_fields import (
         KIND_SENS_CONSUMER_ACTIVE,
         binding_address,
@@ -177,9 +169,7 @@ def marker_sens_consumer_active(consumer: dict) -> str:
     merker = binding_address(bindings, cid, KIND_SENS_CONSUMER_ACTIVE)
     if merker:
         return merker
-    # Any scope (``consumer|pool|heatpump|flex.{id}...``): empty address = signal comes by push.
     if not any(field_kind(str(key)) == KIND_SENS_CONSUMER_ACTIVE for key in bindings):
-        # Legacy alternate binary used as run indicator for manuals.
         return _first_nonempty(bindings.get("flex.alternate_binary_power_name"))
     return _consumer_pilot_id(consumer, KIND_SENS_CONSUMER_ACTIVE)
 
@@ -208,7 +198,7 @@ def marker_get_evcs_ready_by_time(consumer: dict) -> str:
 
 
 def marker_set_evcs_max_current(consumer: dict) -> str:
-    """EV current setpoint: Merker or qid when binding key is present (Q8)."""
+    """EV current setpoint: Merker or qualified ID when the key is present, else ``""``."""
     for field in ("set_evcs_max_current", "set_evcs_current"):
         resolved = resolve_output_marker(consumer, field)
         if resolved:
@@ -309,7 +299,7 @@ def marker_get_grid_export_power_limit(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> str:
-    """Inbound export cap: plant ``get_grid_export_power_limit`` only (kW on Loxone)."""
+    """Read address of the inbound export cap (plant binding only) [kW on Loxone]."""
     from house_config.ehal_bindings import resolve_plant_binding
 
     return resolve_plant_binding(house_doc, "get_grid_export_power_limit", config_doc)
@@ -320,7 +310,7 @@ def marker_get_ess_soc_min(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> str:
-    """Primary-battery ``get_ess_soc_min`` Merker / Q8 id (%)."""
+    """Primary battery ``get_ess_soc_min`` Merker or qualified ID [%]."""
     _ = house_doc, config_doc
     from house_config.ess_bindings import resolve_primary_ess_binding
 
@@ -332,7 +322,7 @@ def marker_get_ess_soc_max(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> str:
-    """Primary-battery ``get_ess_soc_max`` Merker / Q8 id (%)."""
+    """Primary battery ``get_ess_soc_max`` Merker or qualified ID [%]."""
     _ = house_doc, config_doc
     from house_config.ess_bindings import resolve_primary_ess_binding
 
@@ -344,7 +334,7 @@ def marker_get_ess_max_charge_power(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> str:
-    """Primary-battery ``get_ess_max_charge_power`` Merker / Q8 id (kW→W)."""
+    """Primary battery ``get_ess_max_charge_power`` Merker or qualified ID [kW on Loxone]."""
     _ = house_doc, config_doc
     from house_config.ess_bindings import resolve_primary_ess_binding
 
@@ -356,7 +346,7 @@ def marker_get_ess_max_discharge_power(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> str:
-    """Primary-battery ``get_ess_max_discharge_power`` Merker / Q8 id (kW→W)."""
+    """Primary battery ``get_ess_max_discharge_power`` Merker or qualified ID [kW on Loxone]."""
     _ = house_doc, config_doc
     from house_config.ess_bindings import resolve_primary_ess_binding
 
@@ -364,8 +354,7 @@ def marker_get_ess_max_discharge_power(
 
 
 def resolve_get_evcs_limit_soc(consumer: dict) -> float:
-    """Limit SoC %: Cockpit exception (daemon overlay), else ``get_evcs_limit_soc`` Merker,
-    else profile percent."""
+    """Limit SoC [%]: Cockpit value, else the Merker (unreadable raises), else the profile value."""
     from integrations import ehal_live
     from runtime_store.cockpit_inputs import KIND_LIMIT_SOC, ev_override
 
@@ -386,10 +375,7 @@ def resolve_get_evcs_limit_soc(consumer: dict) -> float:
 
 
 def resolve_get_evcs_soc_min_immediate(consumer: dict) -> float | None:
-    """ASAP min SoC %; None = inactive. Clamped to Limit-SOC when active.
-
-    A Cockpit exception (daemon overlay) comes first; 0 there switches it off.
-    """
+    """ASAP minimum SoC [%], at most the limit SoC; ``None`` = inactive."""
     from integrations import ehal_live
     from runtime_store.cockpit_inputs import KIND_SOC_MIN_IMMEDIATE, ev_override
 

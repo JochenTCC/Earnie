@@ -1,9 +1,4 @@
-"""Energy and import counters of the power interval sampler.
-
-Open anchors and the counter overlay of a closed slot, the too-coarse / mismatched counter
-record and the import counter knots interpolated on the quarter-hour boundaries. Split from
-``runtime_store.power_interval_sampler`` (pure move); state and locking stay there.
-"""
+"""Energy and import counters of the power interval sampler."""
 from __future__ import annotations
 
 import logging
@@ -14,31 +9,21 @@ from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
 from optimizer.slot_duration import DEFAULT_DT_H
 from runtime_store.power_sampler_samples import _iso, _parse_ts
 
-# Same logger name as before the split: log records keep their source.
 logger = logging.getLogger("runtime_store.power_interval_sampler")
 
-# Shorter import windows (a restart late in the slot) say too little about the quarter hour.
 MIN_IMPORT_WINDOW_SEC = 5 * 60
 GRID_IMPORT_SOURCE_COUNTER = "counter"
 GRID_IMPORT_SOURCE_MEAN = "mean"
-# Key in the grid readings: when the import counter's latest value arrived (inbox ``last_ts``).
+# Key in the grid readings: arrival time of the counter's latest value (inbox ``last_ts``).
 IMPORT_PUSHED_AT_KEY = "total_pushed_at"
-# Since when the import counter holds its value (inbox ``changed_ts``) and how often it changes
-# (``change_ema_s``). Carriers repeat unchanged values, so the push time alone does not say that
-# the counter stood still until the read (an HA integration that reports every few minutes).
+# Since when the import counter holds its value and how often it changes [s].
 IMPORT_CHANGED_AT_KEY = "total_changed_at"
 IMPORT_CHANGE_INTERVAL_KEY = "total_change_interval_s"
-# Widest gap between two counter knots that a slot boundary is interpolated across. The signal
-# thread samples every 30 s, also while a cycle runs; a counter that reports only every few
-# minutes (HA integrations) still leaves gaps that long. Longer gaps are restarts or outages.
 MAX_BOUNDARY_GAP_SEC = 5 * 60
-# Import counter knots older than this are dropped on every tick with a counter read.
 IMPORT_KNOT_MAX_AGE = timedelta(hours=1)
 
 
-# Last energy reading of a tick or close (``{"ts", "readings"}``) and the counter readings
-# interpolated on slot boundaries (``{boundary: readings}``): the end of one slot and the
-# start of the next.
+# ``{ts, readings}`` and ``{boundary: readings}``.
 ENERGY_LAST_KEY = "energy_last"
 ENERGY_BOUNDARIES_KEY = "energy_boundaries"
 _COUNTER_KEYS = ("total", "total_neg")
@@ -47,13 +32,6 @@ _COUNTER_KEYS = ("total", "total_neg")
 def _interpolate_channel(
     before: Any, after: dict[str, Any], share: float, *, span_h: float
 ) -> dict[str, Any]:
-    """``after`` with its counters moved back to ``share`` of the way from ``before``.
-
-    A counter too coarse for a quarter hour keeps its raw reading, so the coarse check still
-    sees it (an interpolated value shows fine decimals). So does a counter that went back or
-    jumped implausibly (reset, rescale): split on the boundary, both slots would see half of
-    it; raw, only the ending slot does (review of 47f98f74).
-    """
     from integrations.loxone_meter_energy import (
         counter_delta_implausible,
         counter_readings_too_coarse,
@@ -77,7 +55,6 @@ def _interpolate_channel(
 def _interpolate_readings(
     before: dict[str, Any], after: dict[str, Any], share: float, *, span_h: float
 ) -> dict[str, Any]:
-    """``after`` interpolated back from ``before`` (``span_h`` hours earlier) by ``share``."""
     out: dict[str, Any] = {}
     for channel, read in after.items():
         if channel == "flex" and isinstance(read, dict):
@@ -101,11 +78,6 @@ def _boundary_readings(
     moment: datetime,
     readings: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """Counters at ``boundary``, linear between the last reading and ``readings`` at ``moment``.
-
-    ``None`` unless the last reading lies before the boundary and ``moment`` after it, at most
-    ``MAX_BOUNDARY_GAP_SEC`` apart (a restart or outage keeps the raw readings).
-    """
     last = state.get(ENERGY_LAST_KEY)
     if not isinstance(last, dict) or not isinstance(last.get("readings"), dict):
         return None
@@ -123,7 +95,6 @@ def _note_energy_reading(
     state: dict[str, Any], *, moment: datetime, readings: dict[str, Any]
 ) -> None:
     last_at = _parse_ts((state.get(ENERGY_LAST_KEY) or {}).get("ts"))
-    # A tick that read before a close but stores after it must not move the last reading back.
     if last_at is None or moment >= last_at:
         state[ENERGY_LAST_KEY] = {"ts": _iso(moment), "readings": readings}
 
@@ -131,7 +102,6 @@ def _note_energy_reading(
 def _store_boundary(
     state: dict[str, Any], boundary: datetime, readings: dict[str, Any]
 ) -> dict[str, Any]:
-    """Keep the first value found for ``boundary``; it also opens the slot that starts there."""
     key = _iso(boundary)
     boundaries = dict(state.get(ENERGY_BOUNDARIES_KEY) or {})
     stored = boundaries.setdefault(key, readings)
@@ -148,7 +118,6 @@ def _note_energy_open_anchor(
     moment: datetime,
     readings: dict[str, Any] | None,
 ) -> None:
-    """Open the slot of ``moment`` at its start boundary, else at this first reading in it."""
     if not readings:
         return
     slot = quarter_hour_slot_start(moment)
@@ -171,8 +140,6 @@ def _end_readings_at_boundary(
     end_readings: dict[str, Any] | None,
     closed_at: datetime,
 ) -> dict[str, Any] | None:
-    """Counters at ``slot_end``: from a tick after the boundary, else between the last reading
-    and the close; the close's own reading when neither is near enough."""
     stored = (state.get(ENERGY_BOUNDARIES_KEY) or {}).get(_iso(slot_end))
     if isinstance(stored, dict):
         if end_readings:
@@ -248,14 +215,6 @@ def _record_coarse_counters(
     *,
     closed_at: datetime,
 ) -> None:
-    """Keep too-coarse and mismatched counters for the EHAL-Com warnings.
-
-    ``coarse_counters`` holds ``{channel: last seen}``; ``mismatched_counters`` also the
-    counter and mean power of that slot. A channel whose counter is used again (source
-    ``counter``) is dropped from ``coarse_counters`` at once, from ``mismatched_counters``
-    only when the slot's mean judged the counter: a slot with too few samples (restart)
-    keeps the counter unjudged, which says nothing about whether it matches.
-    """
     from integrations.loxone_meter_energy import mean_judges_counter
 
     judged = mean_judges_counter(closed)
@@ -279,7 +238,6 @@ def _record_coarse_counters(
 
 
 def _grid_import_from_samples(samples: list[dict[str, Any]]) -> dict[str, Any]:
-    """Import only, as the capacity charge bills it: export inside the slot does not offset it."""
     imports = [max(float(s.get("grid_kw") or 0.0), 0.0) for s in samples]
     return {
         "grid_import_kw": round(sum(imports) / len(imports), 3),
@@ -290,7 +248,6 @@ def _grid_import_from_samples(samples: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _parse_push_ts(value: Any) -> datetime | None:
-    """The inbox ``last_ts`` (aware UTC) on the sampler's clock (naive system-local)."""
     if value is None:
         return None
     try:
@@ -311,15 +268,6 @@ def _note_import_knot(
     moment: datetime,
     readings: dict[str, Any] | None,
 ) -> None:
-    """Remember where the import counter stood, for the interpolation on the slot boundaries.
-
-    A read at ``moment`` says the counter had its value since it changed and still had it one
-    change interval before ``moment``: a source that reports every few minutes may already hold
-    a newer value it has not sent. Until two changes were seen the read places only the change.
-    Without a change time (older inbox or feed) the value counts from its push time up to
-    ``moment``. A newer value that holds since before earlier reads (Shadow reads Prod's feed
-    late) replaces what those reads said.
-    """
     from integrations.loxone_meter_energy import CHANNEL_GRID
 
     grid = (readings or {}).get(CHANNEL_GRID) or {}
@@ -350,11 +298,6 @@ def _note_import_knot(
 def _counter_at(
     knots: list[tuple[datetime, float]], moment: datetime
 ) -> tuple[float, float, float] | None:
-    """Counter at ``moment``, linear between the knots around it.
-
-    Returns ``(value, gap seconds of the bracket, raw value of the nearer knot)``; ``None``
-    when no knot lies on one side of ``moment``.
-    """
     before = [(t, v) for t, v in knots if t <= moment]
     after = [(t, v) for t, v in knots if t >= moment]
     if not before or not after:
@@ -372,14 +315,6 @@ def _grid_import_from_counter(
     *,
     interval_start: datetime,
 ) -> dict[str, Any] | None:
-    """Import counter interpolated on the quarter-hour boundaries by the times of its values.
-
-    Field test 2026-11-23: dividing by the time between the first read in the slot and the
-    close read missed the start of the slot whenever the cycle paused the sampler. Where no
-    counter value lies before the start (restart in the slot) or after the end, the window
-    starts or ends at the nearest value and must still span ``MIN_IMPORT_WINDOW_SEC``.
-    ``None`` without such a window, on a counter reset or an implausible delta.
-    """
     from integrations.loxone_meter_energy import (
         counter_delta_implausible,
         counter_readings_too_coarse,
@@ -390,11 +325,7 @@ def _grid_import_from_counter(
     inside_slot = [(t, v) for t, v in knots if interval_start <= t <= slot_end]
     if not inside_slot:
         return None
-    # A boundary is interpolated only between knots at most MAX_BOUNDARY_GAP_SEC apart;
-    # across a longer gap (restart, outage) the window starts / ends at the nearest knot
-    # inside the slot instead (review 2026-11-30: 3.8 kW instead of 1.0 kW after an outage).
     start_at, at_start = interval_start, _counter_at(knots, interval_start)
-    # The gap reported is the bracket around the boundary, also when it was too wide to use.
     start_gap = at_start[1] if at_start is not None else 0.0
     if at_start is None or at_start[1] > MAX_BOUNDARY_GAP_SEC:
         start_at, value = inside_slot[0]
@@ -421,11 +352,9 @@ def _grid_import_from_counter(
         )
         return None
     if counter_readings_too_coarse(at_start[2], at_end[2]):
-        # Warned once in overlay_counter_on_closed (``coarse_counters``).
         return None
     delta = max(at_end[0] - at_start[0], 0.0)
     if counter_delta_implausible(delta, dt_h=seconds / 3600.0):
-        # Warned in overlay_counter_on_closed (``implausible_counters``).
         return None
     return {
         "grid_import_kw": round(delta / (seconds / 3600.0), 3),
@@ -437,7 +366,6 @@ def _grid_import_from_counter(
 
 
 def _prune_import_knots(state: dict[str, Any], slot_end: datetime) -> None:
-    """Keep the last knot at or before ``slot_end``: it brackets the next slot's start."""
     knots = _import_knots(state)
     before = [t for t, _ in knots if t <= slot_end]
     keep_from = before[-1] if before else None

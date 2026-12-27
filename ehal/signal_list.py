@@ -1,7 +1,4 @@
-"""EHAL Signal list rows (2.7.q Q7 / Binding P5b) — contract view for all backends.
-
-Match status is derived at render time, never persisted.
-"""
+"""EHAL Signal list rows for all backends; the match status is not persisted."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -85,8 +82,6 @@ def _read_match(ehal_id: str, inbox: dict[str, dict[str, Any]]) -> tuple[MatchKi
     age = _age_seconds(last_ts)
     if age is None:
         return "ok", last_ts
-    # Rare control receipts (request_optimize): keep OK with age — not a repeating VO.
-    # Digital kinds are pushed on edges only: the last value stays valid, whatever its age.
     if ehal_id == REQUEST_OPTIMIZE_ID or is_digital_id(ehal_id):
         return "ok", f"vor {int(age)} s"
     if age > 300:
@@ -100,8 +95,6 @@ def _write_match(
     fetched_at: str | None,
 ) -> tuple[MatchKind, str]:
     if ehal_id == HEARTBEAT_WRITE_ID:
-        # Not in the publish ledger: status.json fills in the current Unix time
-        # on every fetch, so the fetch itself is the publication.
         if not fetched_at:
             return "never", "status.json noch nicht abgerufen"
         return "published", f"MS-Abruf {fetched_at}"
@@ -111,7 +104,6 @@ def _write_match(
     pub_at = str(rec.get("published_at") or "").strip()
     if not fetched_at:
         return "awaiting_fetch", f"publiziert {pub_at or '—'}; MS noch nicht"
-    # A value published after the last fetch has not reached the hub yet.
     pub_age, fetch_age = _age_seconds(pub_at), _age_seconds(fetched_at)
     if pub_age is not None and fetch_age is not None and pub_age < fetch_age:
         return "awaiting_fetch", f"publiziert {pub_at}; letzter MS-Abruf {fetched_at}"
@@ -206,10 +198,7 @@ def build_signal_rows(
     include_heartbeat: bool = True,
     backend: str | None = None,
 ) -> list[SignalRow]:
-    """Rows for every catalog signal (required + optional) plus heartbeats.
-
-    ``request_optimize`` is always listed (control receipt; not a VO telemetry export).
-    """
+    """Sorted rows of every catalog signal plus ``request_optimize`` and optionally the heartbeats."""
     inbox = inbox if inbox is not None else {}
     published = published if published is not None else {}
     rows: list[SignalRow] = [
@@ -259,13 +248,7 @@ def signals_for_export(
     mode: Literal["needed", "all"] = "needed",
     backend: str | None = None,
 ) -> tuple[list[Signal], list[Signal]]:
-    """Return (read_signals, write_signals) for VO/VI export.
-
-    ``needed`` = activated bindings only (+ heartbeats); a required signal that is not
-    activated fails loud, because Earnie neither reads nor writes it and the templates
-    would be imported without it.
-    ``all`` = every catalog signal (required + optional), activated or not.
-    """
+    """``(read_signals, write_signals)``; ``needed``: activated only, missing required raises. ``all``: all."""
     entries = iter_catalog_entries(house, components, backend=backend)
     if mode == "needed":
         missing = sorted(e.ehal_id for e in entries if e.is_required and not e.is_activated)

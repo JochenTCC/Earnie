@@ -1,4 +1,3 @@
-# tests/test_pv_forecast_multi.py
 """Multi-PV forecast.solar aggregation."""
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ def test_get_hourly_pv_forecast_sums_systems(monkeypatch):
         }.get(name, default),
     )
     monkeypatch.setattr(pv_forecast, "_live_profile_horizon", lambda: None)
-    # forecast.solar first (the real house file may choose otherwise).
     monkeypatch.setattr(pv_forecast, "_primary_pv_source", lambda: pv_forecast.SOURCE_FORECAST_SOLAR)
     monkeypatch.setattr(
         "data.pv_forecast.config.get_planning_pv_systems",

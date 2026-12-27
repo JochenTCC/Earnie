@@ -1,4 +1,4 @@
-"""HeatControl P1: level 3 feedback signals and the backend's store band in Live."""
+"""Heat feedback signals and the backend's store band in Live."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -68,7 +68,6 @@ def test_kind_lists_are_consistent():
     assert set(HEAT_STORE_BAND_KINDS) <= set(HEAT_FEEDBACK_KINDS)
     assert len(set(THERMAL_ANNUAL_READ_KINDS)) == len(THERMAL_ANNUAL_READ_KINDS)
     assert set(HEAT_FIELD_LABELS_DE) == set(THERMAL_ANNUAL_READ_KINDS)
-    # The ready-by signals belong to HeatControl P8, not to P1.
     assert not any(
         "ready_by" in kind or kind.endswith("_ready") for kind in THERMAL_ANNUAL_READ_KINDS
     )
@@ -92,7 +91,6 @@ def test_band_both_mapped_uses_backend_values():
         plan = _plan(consumer)
     assert plan.band == ThermalBand(setpoint_c=52.5, tolerance_c=2.5)
     assert plan.band_source == BAND_SOURCE_BACKEND
-    # 43 °C is below the backend's band (50 … 52.5 °C) but inside the configured one.
     assert plan.forced_hour_flags[0]
 
 
@@ -132,7 +130,6 @@ def test_band_mapped_without_value_keeps_configured_band_and_warns(caplog):
 
 
 def test_band_activated_without_merker_and_no_push_keeps_configured_band():
-    # Activated in the signal list, Loxone does not push yet (the case on first setup).
     consumer = _consumer(
         {f"heatpump.wp_heating.{_SETPOINT}": "", f"heatpump.wp_heating.{_TOLERANCE}": ""}
     )
@@ -163,7 +160,6 @@ def test_fetch_heat_feedback_reads_mapped_kinds_in_ehal_units():
     )
     with _hub({"Mode": 2.0, "Qth": 6.5, "Sole": 8.2}):
         values = fetch_heat_feedback(consumer)
-    # Loxone reports kW, EHAL is W (role file); a mapped kind without a value is None.
     assert values == {
         "sens_operating_mode": 2.0,
         "sens_heat_power": 6500.0,
@@ -173,7 +169,7 @@ def test_fetch_heat_feedback_reads_mapped_kinds_in_ehal_units():
 
 
 def test_fetch_heat_feedback_on_ha_takes_the_pushed_ehal_value(monkeypatch):
-    """The HA carrier pushes ``sens_heat_power`` in W: the Loxone kW block must not apply."""
+    """On the HA backend the pushed ``sens_heat_power`` [W] is taken unchanged."""
     from integrations import ehal_live
     from integrations.loxone_client import fetch_heat_feedback
 
@@ -237,7 +233,6 @@ def test_live_lesen_lists_feedback_signals():
         checks = lc.collect_read_checks()
     by_label = {label: io for label, io, _ in checks}
     assert by_label[f"heatpump.wp_heating.{_SETPOINT}"] == "Soll"
-    # Activated without a hub address: read by its exchange ID from the push inbox.
     assert (
         by_label["heatpump.wp_heating.sens_operating_mode"]
         == "heatpump.wp_heating.sens_operating_mode"

@@ -60,10 +60,6 @@ _SAMPLER_SCHEMA = 1
 
 _PLANT_KEYS = ("pv_kw", "grid_kw", "battery_kw", "house_kw", "baseload_kw", "flex_sum_kw")
 
-# The signal thread ticks while the cycle thread closes slots and adds its decision sample
-# (docs/dev/signal-thread.md). Every load-change-save of the state file holds this lock, so no
-# caller saves over another's change; live reads stay outside it, so a slow read never holds
-# up the cycle.
 _state_lock = threading.RLock()
 
 
@@ -76,7 +72,6 @@ def _write_state(path: str, data: dict[str, Any]) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    # Temp file + replace: a stop during the write must not leave a cut-off state file.
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
@@ -113,12 +108,10 @@ def _load_state(path: str) -> dict[str, Any]:
 
 
 def _save_state(path: str, data: dict[str, Any], *, now: bool) -> None:
-    """``now``: a slot was closed or opened; samples alone wait (``DEFERRED_SAVE_SEC``)."""
     _STATE.save(path, data, now=now)
 
 
 def _default_read_energy() -> dict[str, dict[str, float]] | None:
-    """Plant/flex energy totals: Loxone VO inbox or HA energy entities (2.6.c / Q6)."""
     try:
         import config
         from integrations import ehal_live
@@ -134,7 +127,6 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
     if ehal_live.is_ha_backend():
         return _read_ha_energy(ehal_live)
     if ehal_live.is_ehal_network_backend():
-        # OpenEMS (and other network backends): no energy side channel yet.
         return None
     if str(config.get("EHAL_BACKEND") or "loxone").strip().lower() not in (
         "",
@@ -151,7 +143,6 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
 
 
 def _read_ha_energy(ehal_live: Any) -> dict[str, Any] | None:
-    """HA energy entities, with the push time of the import counter where the adapter has it."""
     try:
         from integrations.ha_meter_energy import read_ha_plant_energy
         from integrations.loxone_meter_energy import FIELD_GRID_IMPORT
@@ -162,11 +153,9 @@ def _read_ha_energy(ehal_live: Any) -> dict[str, Any] | None:
         return None
     if not readings:
         return readings
-    # read_ha_plant_energy had the adapter; its import id names the inbox row.
     try:
         qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
     except Exception as exc:  # noqa: BLE001 — the counters themselves are read
-        # Once per process: the sampler ticks every 30 s.
         log = logger.debug if _HA_PUSH_ID_WARNED else logger.warning
         log(
             "power_interval_sampler: HA-Adapter für die Push-Zeit des Bezugszählers nicht "
@@ -184,7 +173,6 @@ def _read_loxone_energy(
     load_live_profile_consumers: Callable[[], Any],
     read_flex_energy_readings: Callable[[Any], Any],
 ) -> dict[str, Any] | None:
-    """Plant and flex counters of the Loxone VO inbox."""
     readings: dict[str, Any] = {}
     try:
         plant = load_live_plant()
@@ -217,8 +205,6 @@ def _note_ha_push_id_warned() -> None:
 def _with_import_push_time(
     readings: dict[str, Any] | None, import_id: str | None
 ) -> dict[str, Any] | None:
-    """Add when the import counter value arrived and since when it holds it, so the slot
-    boundaries can be interpolated."""
     from integrations.loxone_meter_energy import CHANNEL_GRID
     from runtime_store.ehal_push_inbox import push_change_info, push_last_ts
 
@@ -291,10 +277,7 @@ def mismatched_counter_channels(
     state_path: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Counters that did not match the power mean in the last day.
-
-    ``{channel: {seen, counter_kw, mean_kw}}`` of the latest such slot per channel.
-    """
+    """Counters not matching the power mean in the last day: ``{channel: {seen, counter_kw, mean_kw}}``."""
     with _state_lock:
         state = _load_state(state_path or _state_path())
     moment = now or datetime.now()
@@ -310,7 +293,6 @@ def mismatched_counter_channels(
 
 
 def _several_house_batteries() -> bool:
-    """The plant SoC needs each battery's SoC only with more than one house battery."""
     import config
     from optimizer.sim_horizon_chart_soc import house_balance_batteries
 
@@ -336,7 +318,6 @@ def _read_live_sample(
     if read_flex_chart is not None:
         flex_kw = dict(read_flex_chart())
     elif ehal_live.is_ha_backend():
-        # Measured consumers from the push inbox (Ledger P9e); OpenEMS logs none.
         from integrations.ha_flex_power import read_ha_flex_chart_kw_live
 
         flex_kw = dict(read_ha_flex_chart_kw_live())
@@ -352,7 +333,6 @@ def _read_live_sample(
         logger.debug("power_interval_sampler: SoC read failed: %s", exc)
     soc_by_id: dict[str, float] | None = None
     if read_soc_by_id is not None or _several_house_batteries():
-        # Per-battery SoC for the savings ledger's plant SoC (``savings_ledger.with_plant_soc``).
         try:
             soc_by_id = (read_soc_by_id or ehal_live.read_ess_soc_by_id)()
         except Exception as exc:  # noqa: BLE001 — best-effort SoC on sample tick
@@ -395,8 +375,6 @@ def _build_closed_interval(
         closed["soc_end_percent_by_ess"] = {k: round(float(v), 2) for k, v in soc_maps[-1].items()}
     closed.update(_grid_import_from_samples(samples))
     exports = [max(-float(s.get("grid_kw") or 0.0), 0.0) for s in samples]
-    # Export mean of the samples: an import-only grid counter stands for the net grid only
-    # in a slot without export (overlay_counter_on_closed).
     closed["grid_export_kw"] = round(sum(exports) / len(exports), 3)
     return closed
 
@@ -412,12 +390,7 @@ def tick(
     read_energy: Callable[[], dict[str, dict[str, float]] | None] | None = None,
     read_soc_by_id: Callable[[], dict[str, float]] | None = None,
 ) -> bool:
-    """Sample plant/flex/SoC when SAMPLE_INTERVAL_SEC elapsed (or force).
-
-    The live reads run outside the state lock; the sample is added to the state as it is
-    after the reads, so a slot the cycle closed meanwhile stays closed. A sample read before
-    that close but stored after it lies before the open slot and goes with the next close.
-    """
+    """Take one plant/flex/SoC sample when due (or ``force``); True when a sample was stored."""
     path = state_path or _state_path()
     instant = _utc_instant(now)
     moment = now or datetime.now()
@@ -469,10 +442,7 @@ def latest_sample(*, state_path: str | None = None) -> dict[str, Any] | None:
 def recent_samples(
     max_age_sec: float, *, now: datetime | None = None, state_path: str | None = None
 ) -> list[dict[str, Any]]:
-    """Samples of the last ``max_age_sec`` seconds, also those of the slot just closed.
-
-    The close keeps ``STEADY_BASELOAD_WINDOW_SEC`` before the slot end.
-    """
+    """Samples of the last ``max_age_sec`` seconds, also those of the slot just closed."""
     instant = _utc_instant(now)
     with _state_lock:
         state = _load_state(state_path or _state_path())
@@ -493,11 +463,7 @@ def note_decision_sample(
     now: datetime | None = None,
     state_path: str | None = None,
 ) -> None:
-    """Count the QH decision-time snapshot toward the open interval.
-
-    ``soc_percent_by_ess``: SoC per house battery, logged with more than one (plant SoC of
-    the savings ledger).
-    """
+    """Add the decision-time snapshot as a sample; SoC per battery [%] only with more than one."""
     if not snapshot:
         return
     path = state_path or _state_path()
@@ -524,10 +490,7 @@ def finalize_closed_interval(
     read_energy: Callable[[], dict[str, dict[str, float]] | None] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
-    """Mean/energy for ``[interval_start, interval_start+QH)``; drop those samples.
-
-    ``now``: time of the closing counter read (default: the clock).
-    """
+    """Close the quarter hour: its means [kW] and energies [kWh], samples dropped; None without any."""
     closed_at_utc = _utc_instant(now)
     closed_at = now or datetime.now()
     closed_at = closed_at.replace(tzinfo=None) if closed_at.tzinfo else closed_at
@@ -570,10 +533,8 @@ def _close_interval(
     read_energy: Callable[[], dict[str, dict[str, float]] | None] | None,
     closed_at: datetime,
 ) -> dict[str, Any]:
-    """Closed slot from its samples, overlaid with the energy counters (updates ``state``)."""
     closed = _build_closed_interval(start, matched)
     closed["interval_start_utc"] = _iso(start_utc)
-    # A mean with a long stretch without samples (restart, outage) does not judge a counter.
     gap = _max_sample_gap_sec(matched, start, start_utc=start_utc)
     if gap is not None:
         closed["max_sample_gap_sec"] = round(gap)
@@ -587,8 +548,6 @@ def _close_interval(
         closed_at=closed_at,
     )
     from_counter = _grid_import_from_counter(state, interval_start=start)
-    # A grid counter that does not match the grid mean counts something else; its
-    # import register is no better (warned in overlay_counter_on_closed).
     grid_mismatch = "grid" in (closed.get("mismatched_counters") or {})
     if from_counter is not None and not grid_mismatch:
         closed.update(from_counter)

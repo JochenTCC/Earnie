@@ -1,4 +1,4 @@
-# Earnie-Box – Zusatz NUR für Tests: Oberfläche ohne Streamlit (docs/dev/web-ui-pi-test.md).
+# Earnie-Box – Zusatz NUR für Tests: Oberfläche ohne Streamlit (internal doc web-ui-pi-test).
 #
 # Baut Earnie aus dem ausgecheckten Branch, statt das fertige Image zu laden:
 #   docker compose --project-directory . \

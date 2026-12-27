@@ -1,10 +1,4 @@
-"""Push binding index (push-only for pushable fields).
-
-Pushable ``sens_*`` / ``get_*`` (including meter energy counters) always read
-from the inbox. Legacy ``ehal.loxone_push.entities`` is tolerated in config but
-unused. ``BindingSource.address`` may hold a legacy hub address (Loxone Merker
-name) for CHOICE_KEEP packs; the wire path is always ``ehal_id``.
-"""
+"""Index of the pushable bindings, by EHAL ID and by legacy hub address."""
 from __future__ import annotations
 
 import logging
@@ -16,7 +10,6 @@ from ehal.qualified_ids import field_kind
 
 logger = logging.getLogger(__name__)
 
-# Reserved for fields that must never go through the VO push path.
 NEVER_PUSH_KINDS: frozenset[str] = frozenset()
 
 
@@ -35,7 +28,6 @@ class BindingSource:
         return self.address
 
 
-# Deprecated alias (Binding Lx4).
 MerkerBinding = BindingSource
 
 
@@ -65,10 +57,7 @@ def is_pushable_kind(kind: str) -> bool:
 
 
 def binding_sources_from_docs(house: dict, components: dict) -> list[BindingSource]:
-    """All pushable field bindings from saved house/components docs.
-
-    Hub address may be empty (push-only read via qualified EHAL ID).
-    """
+    """One ``BindingSource`` per pushable binding in the house/components docs; address may be empty."""
     out: list[BindingSource] = []
     for kind, eid, ctype, field, name in binding_entries(house, components):
         if not is_pushable_kind(field):
@@ -181,9 +170,6 @@ def _ensure_indexes() -> None:
         address_index = build_address_index(house, components)
         ehal_index = build_ehal_index(house, components)
     except Exception:  # noqa: BLE001 — read path must keep working
-        # The last good index stays (bindings of unchanged entities are still right). An
-        # empty one is never kept as the answer for this file state: the next read tries
-        # again. Logged once per file state.
         if _failed_mtime_key != mtime_key:
             logger.exception(
                 "push source: binding index not built (%s); pushed signals of changed "
@@ -208,7 +194,6 @@ def get_address_index() -> dict[str, BindingSource]:
     return _index_cache
 
 
-# Same object so monkeypatches of either name apply (tests / Binding Lx4).
 get_merker_index = get_address_index
 
 
@@ -219,7 +204,6 @@ def get_ehal_index() -> dict[str, BindingSource]:
 
 
 def _looks_like_ehal_token(name: str) -> bool:
-    """True when ``name`` is a qualified/bare EHAL field id, not a hub address."""
     from ehal.qualified_ids import parse_qualified_id
 
     if parse_qualified_id(name) is not None:
@@ -229,19 +213,13 @@ def _looks_like_ehal_token(name: str) -> bool:
 
 
 def resolve_push_binding(io_or_ehal: str) -> BindingSource | None:
-    """Look up a pushable binding by qualified/bare EHAL ID (preferred).
-
-    Legacy hub addresses are resolved only when the token does not look like an
-    EHAL id (CHOICE_KEEP packs). ``fetch_loxone_generic_value`` callers should
-    prefer qualified IDs.
-    """
+    """Pushable binding for an EHAL ID or a legacy hub address, else ``None``."""
     name = str(io_or_ehal or "").strip()
     if not name:
         return None
     binding = get_ehal_index().get(name)
     if binding is not None:
         return binding
-    # Bare GRID_KINDS (legacy empty-activation) → exchange id grid.meter.*
     from ehal.qualified_ids import GRID_KINDS, qualified_plant_id
 
     kind = field_kind(name)
@@ -251,8 +229,6 @@ def resolve_push_binding(io_or_ehal: str) -> BindingSource | None:
             binding = get_ehal_index().get(qid)
             if binding is not None:
                 return binding
-    # Binding Lx4: skip plain hub-address lookup when the token looks like an
-    # EHAL id (activated empty keys use the qualified ID as io_name).
     if _looks_like_ehal_token(name):
         return None
     return get_address_index().get(name)

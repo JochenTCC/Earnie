@@ -1,4 +1,3 @@
-# tests/test_config_drift.py
 from __future__ import annotations
 
 from runtime_store.config_drift import find_config_drift, should_show_config_drift
@@ -34,7 +33,7 @@ def test_should_show_config_drift_true_after_live_config(monkeypatch):
 
 
 def test_find_config_drift_no_legacy_blocks_for_2_0_migrated_config():
-    """2.0 configs omit root eauto_milp, appliances[], system.loxone_silent_mode."""
+    """A config without legacy blocks has no drift against a matching example."""
     example = {
         "market_prices": {"missing_price_strategy": "forecast"},
         "system": {"global_timeout": 10, "ehal_loxone_http_port": 8541},
@@ -54,7 +53,7 @@ def test_find_config_drift_no_legacy_blocks_for_2_0_migrated_config():
 
 
 def test_find_config_drift_ignores_legacy_blocks_when_example_stale_2_0_actual():
-    """Stale config.example.json (pre-2.0) must not drift against migrated live config."""
+    """Legacy blocks that only an old example has are not reported as drift."""
     example = {
         "eauto_milp": {"live_modus_a_min_remaining_kwh": 2.8},
         "batteries": [{"id": "default_5kwh"}],
@@ -96,7 +95,7 @@ def test_load_config_drift_items_ignores_stale_pack_example(tmp_path, monkeypatc
 
 
 def test_repo_example_matches_earnie_env_config_shape():
-    """Regression: live earnie_env config must not drift against config.example.json."""
+    """The local earnie_env config has no drift against the shipped example."""
     from pathlib import Path
 
     repo_root = Path(__file__).resolve().parents[1]

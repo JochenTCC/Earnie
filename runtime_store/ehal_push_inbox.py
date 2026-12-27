@@ -1,15 +1,7 @@
-"""Inbox for hub push telemetry (VO / HA carrier → push-only read path).
+"""Inbox of hub push telemetry (``GET /ehal/telemetry/<EHAL-ID>/<value>``, runtime/ehal_push_inbox.json).
 
-The daemon HTTP listener and the optimizer read path share one process
-(``main.py``). ``record_push`` updates an in-process cache used by
-``read_push_value`` immediately. The JSON file under ``runtime/`` is for the
-Streamlit UI (separate process) and is flushed at most every 10 s
-(``INBOX_FLUSH_INTERVAL_S``); the UI may lag up to that interval. Call
-``flush_inbox_now`` for an immediate durable write (tests / shutdown).
-
-Canonical file: ``runtime/ehal_push_inbox.json`` (legacy alias
-``loxone_push_inbox.json`` is still loaded). A push command (repeated, default
-10 s) calls ``GET /ehal/telemetry/<EHAL-ID>/<value>``; the EHAL ID travels in the path.
+Import facade of ``push_inbox_file``, ``loxone_push_parse``, ``loxone_push_shadow_feed`` and
+``push_signal_state``. Patch points here: ``expected_repeat_s``; calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -95,8 +87,6 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
 
-# Every push is new data, so this is the write rate of the file (SD card). A value counts as
-# missing after 3 repeats of 10 s: the UI still reads a fresh value as fresh.
 INBOX_FLUSH_INTERVAL_S = 10.0
 READY_BY_KIND = "get_evcs_ready_by_time"
 _NO_ALARM_RAW = ("", "-")  # texts of a ready-by time without an alarm (a number: 0)
@@ -104,21 +94,14 @@ MAX_IDS = 200
 _EMA_MIN_S = 0.5
 _EMA_MAX_S = 3600.0
 _EMA_WEIGHT = 0.3
-# Gaps between two value changes that count for ``change_ema_s``: longer gaps are pauses of the
-# signal (no import at noon), not the rhythm in which its source reports.
 _CHANGE_EMA_MIN_S = 1.0
 _CHANGE_EMA_MAX_S = 900.0
 
 _lock = threading.Lock()
-# Serializes flushes: a second ``flush_inbox_now`` must wait for a write in flight
-# (timer thread) instead of returning before the file exists.
 _flush_lock = threading.Lock()
-# Daemon in-process view (listener + read path). JSON file is for the UI process.
 _memory: dict[str, dict[str, Any]] = {}
-# Last usable numeric value per ID (for the 5-minute hold on required fields).
 _last_known: dict[str, tuple[float, datetime]] = {}
 _dirty = False
-# Target of the unflushed changes, fixed when they were recorded (see ``flush_inbox_now``).
 _dirty_path: str | None = None
 _flush_timer: threading.Timer | None = None
 _last_flush_mono = 0.0
@@ -132,7 +115,6 @@ def _cancel_flush_timer_unlocked() -> None:
 
 
 def _schedule_flush_unlocked() -> None:
-    """Arm at most one timer for the next allowed flush (caller holds ``_lock``)."""
     global _flush_timer
     if _flush_timer is not None:
         return
@@ -155,19 +137,13 @@ def _mark_dirty_unlocked() -> None:
 
 
 def flush_inbox_now() -> None:
-    """Write the in-process inbox to disk immediately (tests / shutdown / timer).
-
-    Returns only after everything recorded before the call is on disk, also when a
-    timer flush is already writing.
-    """
+    """Write the in-process inbox to disk now; returns when everything recorded before is written."""
     global _dirty, _dirty_path, _last_flush_mono
     with _flush_lock:
         with _lock:
             if not _dirty:
                 return
             snapshot = {k: dict(v) for k, v in _memory.items()}
-            # The target was fixed when the data was recorded: a timer that fires late
-            # must not write this snapshot into a different runtime dir (tests, env change).
             path = _dirty_path or _inbox_path()
             _dirty = False
             _dirty_path = None
@@ -180,12 +156,7 @@ def flush_inbox_now() -> None:
 
 
 def clear_inbox() -> None:
-    """Delete all stored pushes (pilot button).
-
-    Holds ``_flush_lock`` first (same order as ``flush_inbox_now``): a timer flush that
-    already took its snapshot finishes its write before the file is deleted, instead of
-    writing the cleared rows back afterwards.
-    """
+    """Delete all stored pushes, in memory and on disk."""
     global _dirty, _dirty_path, _last_flush_mono
     with _flush_lock, _lock:
         _cancel_flush_timer_unlocked()
@@ -204,10 +175,7 @@ def clear_inbox() -> None:
 
 
 def reset_memory_for_tests() -> None:
-    """Clear in-process cache and pending flush state (unit tests).
-
-    Waits for a flush in flight (``_flush_lock``) so it cannot write after the reset.
-    """
+    """Clear the in-process cache and pending flush state (tests)."""
     global _dirty, _dirty_path, _last_flush_mono
     with _flush_lock, _lock:
         _cancel_flush_timer_unlocked()
@@ -241,11 +209,7 @@ def record_push(
     *,
     now: datetime | None = None,
 ) -> str:
-    """Store one push. Returns ``"ok"``, ``"new"`` (first time this ID), or a reject reason.
-
-    Reject reasons: ``"bad_id"``, ``"bad_raw"`` (empty/oversized), ``"full"`` (ID cap).
-    An empty ready-by time is stored: the smarthome says that no alarm is set.
-    """
+    """Store one push; returns ``ok``, ``new``, ``bad_id``, ``bad_raw`` or ``full``."""
     if not is_valid_ehal_id(ehal_id):
         return "bad_id"
     text = str(raw if raw is not None else "").strip()
@@ -293,15 +257,12 @@ def record_push(
 
 
 def _is_valid_raw(ehal_id: str, text: str) -> bool:
-    """Empty is valid only for the ready-by time (no alarm set)."""
     if not text:
         return field_kind(ehal_id) == READY_BY_KIND
     return len(text) <= MAX_RAW_LEN
 
 
 def _note_no_alarm(ehal_id: str, row: dict[str, Any], text: str) -> None:
-    """A ready-by ``text`` without an alarm ends the held value; logged when it starts (caller
-    holds ``_lock``)."""
     if text not in _NO_ALARM_RAW or field_kind(ehal_id) != READY_BY_KIND:
         return
     _last_known.pop(ehal_id, None)
@@ -310,7 +271,6 @@ def _note_no_alarm(ehal_id: str, row: dict[str, Any], text: str) -> None:
 
 
 def _note_push_interval(row: dict[str, Any], stamp: datetime) -> None:
-    """Smoothed gap between pushes (``interval_ema_s``), from the previous ``last_ts``."""
     previous = _parse_ts(row.get("last_ts"))
     if previous is None:
         return
@@ -324,16 +284,7 @@ def _note_push_interval(row: dict[str, Any], stamp: datetime) -> None:
 
 
 def _note_value_change(row: dict[str, Any], value: float | None, stamp: datetime) -> None:
-    """Remember when the value last changed and how often it changes.
-
-    Carriers repeat unchanged values (HA every 10 s), so ``last_ts`` says when a value arrived,
-    not since when the source holds it. A source that reports every few minutes (an HA
-    integration) changes its value only that often; the sampler needs both to place its
-    counter reads (backlog: read knots of slowly pushed counters).
-    """
     if value is None or row.get("value") == value:
-        # Unchanged; a row from before the change tracking (value, no ``changed_ts``) waits
-        # for its first real change, since the restart push says nothing about when it held.
         return
     previous_changed = _parse_ts(row.get("changed_ts"))
     if previous_changed is not None:
@@ -348,7 +299,6 @@ def _note_value_change(row: dict[str, Any], value: float | None, stamp: datetime
 
 
 def _record_grid_phase_log(ehal_id: str, value: float | None, text: str, stamp: datetime) -> None:
-    """Dev: device-detection time series (only with EARNIE_UI_MODES device_detection)."""
     from runtime_store.grid_phase_log import record
 
     record(ehal_id, value, text, stamp)
@@ -366,12 +316,7 @@ HUB_WRITE_FAILURE_HOLD_FACTOR = 3.0
 
 
 def hub_write_failure_age_s(*, now: datetime | None = None) -> float | None:
-    """Seconds since Home Assistant last reported an unapplied setpoint, else ``None``.
-
-    HA pushes ``hub_write_failed`` on every interval while a setpoint automation still
-    sees its target differ after the write; the report counts as active for
-    ``HUB_WRITE_FAILURE_HOLD_FACTOR`` push intervals.
-    """
+    """Age [s] of a still active hub report of an unapplied setpoint, else ``None``."""
     from ehal.push_signals import HUB_WRITE_FAILED_ID
 
     row = memory_snapshot().get(HUB_WRITE_FAILED_ID)
@@ -392,12 +337,7 @@ def read_control_receipt(
     *,
     now: datetime | None = None,
 ) -> tuple[float | None, str, str | None]:
-    """Diagnostic read for rare control receipts (e.g. ``request_optimize``).
-
-    Returns ``(value, state_label, last_ts_iso)``. Does **not** apply the
-    power/digital zero-assumption: never received → ``(None, "nie empfangen", None)``;
-    any stored push (even hours old) → value + ``OK`` / age text.
-    """
+    """``(value, state label, last_ts)`` of a control receipt of any age; never received: value ``None``."""
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
         return None, STATE_READ_ERROR, None
@@ -421,10 +361,7 @@ def read_push_value(
     now: datetime | None = None,
     repeat_s: float | None = None,
 ) -> tuple[float | None, str]:
-    """Optimizer-facing read: ``(value, state)`` from the in-process inbox.
-
-    ``value is None`` → treat like a failed Merker poll (required fields abort upstream).
-    """
+    """``(value, state)`` for the optimizer; value ``None`` when there is no usable value."""
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
         return None, STATE_READ_ERROR
@@ -436,7 +373,6 @@ def read_push_value(
     with _lock:
         signals = dict(_memory) if _memory else load_inbox()
         if feed_overlay:
-            # Shadow has no VO listener; prefer Prod feed rows over empty local inbox.
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
         link = link_alive(signals, repeat_s=repeat_s, now=ref)
@@ -467,11 +403,7 @@ def read_push_counter(
     now: datetime | None = None,
     repeat_s: float | None = None,
 ) -> float | None:
-    """Fresh cumulative counter from the inbox, or ``None`` when missing/stale.
-
-    Never invents ``0`` for silence (Q6 meter energy). A fresh explicit ``0.0``
-    push is returned as ``0.0``.
-    """
+    """Fresh cumulative counter, or ``None`` when missing or stale."""
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
         return None
@@ -484,11 +416,7 @@ def read_push_counter(
 
 
 def push_last_ts(ehal_id: str) -> str | None:
-    """When the signal's latest value arrived (``last_ts``), as the counter read sees it.
-
-    In Shadow mode the row comes from the feed, so this is when Prod received the push, not
-    when Shadow read it. ``None`` when the signal has no row.
-    """
+    """ISO time of the signal's latest value (``last_ts``), or ``None`` without a row."""
     eid = str(ehal_id or "").strip()
     feed_overlay = _shadow_feed_overlay_if_active(eid)
     with _lock:
@@ -502,12 +430,7 @@ def push_last_ts(ehal_id: str) -> str | None:
 
 
 def push_change_info(ehal_id: str) -> tuple[str | None, float | None]:
-    """Since when the signal holds its value (``changed_ts``) and how often it changes.
-
-    ``(None, None)`` when the signal has no row or the row predates the change tracking (an
-    inbox file from an older version, or a Shadow feed written by an older Prod); the change
-    interval is ``None`` until two changes were seen.
-    """
+    """``(changed_ts, mean change interval [s])`` of the signal; either may be ``None``."""
     eid = str(ehal_id or "").strip()
     feed_overlay = _shadow_feed_overlay_if_active(eid)
     with _lock:
@@ -550,13 +473,7 @@ def read_push_ready_by_time(
     repeat_s: float | None = None,
     last_known_max_s: float = LAST_KNOWN_MAX_S,
 ) -> str | float | None:
-    """FertigUm from the inbox: numeric (Unix/Loxone epoch) or fresh raw text.
-
-    Never invents ``0`` as a deadline. Stale → the last received time stays valid until it is
-    over (``_held_ready_by_time``); a numeric value that names no future time is held for
-    ``last_known_max_s``. Else ``None``.
-    A relative text from before midnight comes back as the Unix time it means.
-    """
+    """Ready-by time as Unix/Loxone number or fresh raw text, else ``None``."""
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
         return None
@@ -594,11 +511,7 @@ def _read_push_ready_by_time_live(
 
 
 def push_says_no_alarm(ehal_id: str) -> bool:
-    """Whether the last push of a ready-by time said that no alarm is set (empty, ``0`` or „-“).
-
-    Tells „no alarm“ from a missing value, which :func:`read_push_ready_by_time` both returns as
-    ``None``. It holds until another value arrives. Always False during replay, which has no inbox.
-    """
+    """True when the last push of a ready-by time says that no alarm is set; False in replay."""
     eid = str(ehal_id or "").strip()
     if replay_active() or not eid or not is_valid_ehal_id(eid):
         return False
@@ -616,7 +529,6 @@ def push_says_no_alarm(ehal_id: str) -> bool:
 
 
 def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:
-    """Number or text of a fresh push; ``None`` for 0 and for an empty text (no alarm set)."""
     if row.get("parse_ok", True) and row.get("value") is not None:
         number = float(row["value"])
         return number if number > 0 else None
@@ -627,12 +539,6 @@ def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:
 
 
 def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) -> float | None:
-    """The last received ready-by time as Unix time while it is still ahead, else ``None``.
-
-    An alarm names a point in time, so it does not age like a measurement. Loxone's AlarmClock
-    output stops repeating its text for hours while the alarm stays set. The text is read
-    against its receive time. An alarm switched off during such a pause goes unnoticed.
-    """
     import config
     from optimizer.charging_schedule import parse_loxone_ready_by_time
 
@@ -647,7 +553,7 @@ def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) 
     if deadline is None or deadline <= planned:
         return None
     if str(raw).lower().startswith("heute") and deadline.date() != received.astimezone(tz).date():
-        return None  # was over on receipt; the parser's next day is only a guess
+        return None
     logger.info(
         "EHAL push: '%s' seit %s ohne neuen Wert — Fertig-Zeit %s gilt weiter",
         eid,
@@ -658,12 +564,6 @@ def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) 
 
 
 def _ready_by_text_across_midnight(raw: str, received: datetime | None) -> str | float:
-    """„Morgen, 07:00“ received on the day before the planned slot: the Unix time it means.
-
-    The cycle for 00:00 starts before midnight and plans for the new day; read against that day
-    the text would be one day late. Every other text is returned as it is, also one whose time
-    is over by the planned slot (the parser then takes the next occurrence).
-    """
     import config
     from optimizer.charging_schedule import parse_loxone_relative_ready_by
 

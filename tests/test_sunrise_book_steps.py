@@ -55,7 +55,6 @@ def test_flex_indices_with_book_start():
     assert _flex_indices_for_book_hours(48, 0, 24, flex_book_start=24) == list(
         range(24, 48)
     )
-    # remaining starts at absolute hour 20; book [24, 48) → relative 4..27
     assert _flex_indices_for_book_hours(30, 20, 24, flex_book_start=24) == list(
         range(4, 28)
     )
@@ -63,7 +62,7 @@ def test_flex_indices_with_book_start():
 
 
 def test_sa2_is_sunrise_on_ready_by_date():
-    """Summer: ready_by 07:00 lies after SA₂; the book ends at that morning's sunrise."""
+    """In summer SA₂ is the sunrise on the ready_by date, before ready_by."""
     ready = datetime(2026, 6, 19, 7, tzinfo=ZoneInfo(_TZ))
     step = resolve_ready_by_sunrise_step(ready, _LAT, _LON, _TZ)
     assert step.sa2.date() == ready.date()
@@ -76,7 +75,7 @@ def test_sa2_is_sunrise_on_ready_by_date():
 
 
 def test_book_period_cuts_chain_edges_to_the_period():
-    """First / last book of the chain keep only the in-period slots; the MILP stays whole."""
+    """First and last book keep only the slots inside the period; the MILP slots stay whole."""
     tz = ZoneInfo(_TZ)
     full = resolve_ready_by_sunrise_step(
         datetime(2025, 10, 1, 7, tzinfo=tz), _LAT, _LON, _TZ
@@ -115,7 +114,7 @@ def test_book_period_rejects_step_outside_period():
 
 
 def test_book_contains_charging_night_before_ready_by():
-    """Winter weekday: ready_by 07:00 before sunrise — the night 20:00→07:00 is booked."""
+    """The book holds the night before a winter ready_by of 07:00."""
     ready = datetime(2025, 12, 9, 7, tzinfo=ZoneInfo(_TZ))
     step = resolve_ready_by_sunrise_step(ready, _LAT, _LON, _TZ)
     assert step.sa1 < ready < step.sa2
@@ -125,7 +124,6 @@ def test_book_contains_charging_night_before_ready_by():
 
 
 def _winter_week_steps():
-    """Thu 07:00 … Tue 07:00 with weekend ready_by 12:00; sunrise ≈ 07:45 (> 07:00)."""
     tz = ZoneInfo(_TZ)
     ready_hours = {
         date(2025, 12, 4): 7,
@@ -144,7 +142,7 @@ def _winter_week_steps():
 
 
 def test_winter_weekend_books_form_contiguous_sunrise_chain():
-    """Regression: Fri→Sat used to be missing and Sun→Mon booked twice."""
+    """Winter books form one sunrise chain without gaps or double slots."""
     steps = _winter_week_steps()
     for prev, nxt in zip(steps, steps[1:]):
         assert prev.sa2 == nxt.sa1
@@ -282,7 +280,7 @@ def _stash_meta(book_start: datetime, book_end: datetime) -> dict:
 
 
 def test_stash_rejects_flex_outside_book():
-    """Bug B guard: flex in SA₀→SA₁ would never reach the booked series."""
+    """Flex energy outside the booking window raises."""
     from simulation.anchor_step import _stash_sunrise_full_horizon_flex
 
     consumer = {"id": "ev", "name": "EV"}
@@ -312,7 +310,7 @@ def test_stash_accepts_flex_inside_book_only():
 
 
 def test_sunrise_step_anchors_chain_over_whole_period():
-    """Books run from SA(start−1) to SA(end+1): every QH of the period booked once."""
+    """Sunrise steps form a chain that covers the period and books no quarter hour twice."""
     from simulation.engine import list_sunrise_step_anchors
     from simulation.backtesting_horizon import (
         naive_backtesting_slot,
@@ -348,7 +346,7 @@ def test_assert_unique_book_slots_rejects_double_booking():
 
 
 def test_book_end_soc_includes_last_book_slot():
-    """SoC chain: carry the SoC after the last book slot, not its start SoC."""
+    """The book end SoC [%] is that of the row at SA₂; without that row it raises."""
     from simulation.anchor_step import _sunrise_book_end_soc
 
     book_start = datetime(2026, 6, 24, 5, 15)
@@ -364,7 +362,7 @@ def test_book_end_soc_includes_last_book_slot():
 
 
 def test_soc_hold_slot_anchors_book_start_soc():
-    """The book starts at SA₁ with the carried-in SoC even if SA₀→SA₁ drifted."""
+    """The SoC hold slot takes the carried-in SoC; other slots keep their SoC."""
     from optimizer.sim_horizon_types import _HorizonOptions
     from optimizer.simulation import _soc_after_hold_slot
 
@@ -395,7 +393,7 @@ def test_soc_hold_slot_anchors_book_start_soc():
 
 
 def test_reference_books_same_sunrise_slots_as_optimized_run():
-    """Historisch / ref:* follow the optimized run's sunrise chain (start … end+1)."""
+    """The historical reference books the same slots as the optimized run."""
     import config
     from simulation.engine import compute_historical_reference_costs, run_simulation
 

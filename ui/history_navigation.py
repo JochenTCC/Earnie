@@ -1,4 +1,4 @@
-"""Navigation: S-2-Segmente SA₀→SA₁ / SA₁→SA₂ und Zyklen zurück im Produktiv-Log."""
+"""Navigation: S-2-Segmente und Zyklen zurück im Produktiv-Log."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -66,11 +66,6 @@ def _set_s2_segment_index(segment: int) -> None:
 
 
 def _prepare_date_picker_state(display_cycle: int, sa0_date: date) -> None:
-    """Picker-Wert nur vor Widget-Instanziierung setzen (Streamlit-Regel).
-
-    Keyed by cycle *and* SA₀ day: at sunrise cycle 0 gets a new day, and a picker still on
-    the old day would read as a user pick and move the chart out of the live window.
-    """
     marker = (display_cycle, sa0_date)
     if st.session_state.get(SESSION_S2_DATE_PICKER_CYCLE) == marker:
         return
@@ -85,7 +80,6 @@ def _apply_s2_nav_state(cycle_offset: int, segment_index: int) -> None:
 
 
 def _s2_segment_label(now: datetime | None) -> tuple[int, int, int, str, ChartSpan]:
-    """Zyklus, Segment, max_cycle, Label und Span für S-2."""
     span = get_s2_span()
     cycle_offset = get_s2_cycle_offset()
     segment_index = get_s2_segment_index()

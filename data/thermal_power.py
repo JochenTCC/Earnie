@@ -1,4 +1,4 @@
-"""Heizleistung aus Gesamtzähler + binären Loxone-Indikatoren (SwimSpa Fall B)."""
+"""Heizleistung aus Gesamtzähler und binären Loxone-Indikatoren."""
 from __future__ import annotations
 
 from typing import Literal
@@ -11,12 +11,11 @@ AttributionMethod = Literal["indicator", "threshold"]
 
 
 def _on_fraction(series: pd.Series, index: pd.Index) -> pd.Series:
-    """Hourly mean of a 0/1 indicator = share of the hour it was on (missing = off)."""
     return series.reindex(index).fillna(0.0).clip(lower=0.0, upper=1.0)
 
 
 def load_binary_indicator_hourly(filepath: str, *, timezone_name: str) -> pd.Series:
-    """Stündliche 0/1-Indikatoren aus Loxone-CSV (Wertspalte Index 2)."""
+    """Stündlicher Einschaltanteil aus Loxone-CSV (Wertspalte Index 2)."""
     return load_hourly_series(filepath, value_column=2, timezone_name=timezone_name)
 
 
@@ -28,15 +27,7 @@ def derive_heating_power_kw(
     filter_nominal_kw: float,
     heating_threshold_kw: float,
 ) -> tuple[pd.Series, AttributionMethod]:
-    """
-    Leitet thermische Heizleistung aus Gesamtzähler und Indikatoren ab.
-
-    Mit ``heating_active``: Heizung in jeder Stunde, in der der Indikator überhaupt an war
-    (Anteil > 0); der Filter zählt mit Nennleistung × Einschaltanteil. ``total_kw`` ist schon
-    ein Stundenmittel, deshalb wird die Heizleistung nicht noch einmal mit dem Anteil gewichtet
-    (Entscheidung 2026-11-30; eine 0,5-Schwelle verwarf die Energie kurzer Läufe).
-    Ohne Indikator: Fallback über ``heating_power_threshold_kw``.
-    """
+    """(Heizleistung [kW] je Stunde, Methode indicator oder threshold) aus Gesamtleistung und Indikatoren."""
     if heating_active is not None and not heating_active.dropna().empty:
         index = total_kw.index
         heating_on = _on_fraction(heating_active, index) > 0.0
@@ -68,13 +59,7 @@ def load_thermal_history_merged(
     filter_nominal_kw: float = 0.18,
     timezone_name: str,
 ) -> pd.DataFrame:
-    """
-    Stündliche Ist-/Außen-Temp., Gesamtleistung und abgeleitete Heizleistung.
-
-    ``power_kw`` = Gesamtzähler (Fall B). ``heating_kw`` nutzt Indikator-CSVs
-    wenn konfiguriert, sonst Leistungsschwelle. ``timezone_name``: zone of the logs'
-    wall clock (hourly ZOH drops the spring DST gap).
-    """
+    """DataFrame je Stunde: ist_c, ambient_c [°C], power_kw, heating_kw [kW]; Methode in attrs."""
     actual_path = history_logs.get("actual_temp_csv", "")
     ambient_path = history_logs.get("ambient_temp_csv", "")
     power_path = history_logs.get("power_csv", "")

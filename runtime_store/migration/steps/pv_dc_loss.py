@@ -1,10 +1,4 @@
-"""Step dm6.pv_dc_loss — explicit DC losses per PV system (SUSI P3b).
-
-Detect-based in-model step: the PV model of 2.9 reduces the STC power by the module
-temperature and by ``pv_systems[].dc_loss_fraction`` (soiling, mismatch, DC cabling, ageing).
-Every PV system without the field gets the default 0.10 written explicitly, so the value the
-plant computes with is visible in the pack and can be changed in the Hauskonfigurator.
-"""
+"""Step dm6.pv_dc_loss: explicit DC losses per PV system."""
 from __future__ import annotations
 
 import copy
@@ -77,7 +71,5 @@ STEP = MigrationStep(
     detect=detect,
     apply=apply,
     manual_todos=manual_todos,
-    # A dm6 recorder snapshot lacks the field and the loader refuses it; the replay then
-    # computes with the default like a migrated pack.
     replay_same_model=True,
 )

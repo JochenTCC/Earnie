@@ -1,4 +1,4 @@
-"""ConfigMigration P2 — startup gate (no silent live migrate; refuse / migration mode)."""
+"""ConfigMigration startup gate: no silent live migration; refuse or migration mode."""
 from __future__ import annotations
 
 import json
@@ -30,8 +30,7 @@ def _point_config(monkeypatch, config_dir: Path) -> None:
     config_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(config_dir / "config.json"))
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(config_dir.parent / "runtime"))
-    # Pin every sidecar into the snapshot dir: one the snapshot lacks would
-    # otherwise fall back to earnie_env/config, i.e. the developer's own site.
+    # Pin every sidecar into the snapshot dir
     for suffix, filename in (
         ("COMPONENTS_PATH", "components.json"),
         ("TARIFFS_PATH", "tariffs.json"),
@@ -154,7 +153,6 @@ def test_greenfield_bootstrap_gate_stays_open(tmp_path, monkeypatch):
     _point_config(monkeypatch, config_dir)
     monkeypatch.setenv("EARNIE_ENV_PATH", str(env_root))
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(env_root / "runtime"))
-    # HA first-start: sidecars co-locate under CONFIG_PATH even when missing.
     monkeypatch.setenv("EARNIE_INSTALL_CONTEXT", "homeassistant_addon")
     monkeypatch.chdir(repo_root)
     monkeypatch.delenv("EARNIE_OFFLINE", raising=False)
@@ -241,7 +239,7 @@ def test_run_streamlit_migration_mode_skips_auto_start(tmp_path, monkeypatch):
         "runtime_store.main_daemon.maybe_auto_start",
         fake_auto_start,
     )
-    # Patch where run_streamlit looks up helpers after import.
+    # Patch where run_streamlit looks up helpers
     import scripts.run_streamlit as rs
 
     monkeypatch.setattr(rs, "_maybe_auto_start_main", lambda: calls.append("auto"))
@@ -263,7 +261,6 @@ def test_run_streamlit_shadow_pending_exits(tmp_path, monkeypatch, capsys):
     import scripts.run_streamlit as rs
 
     monkeypatch.setattr(rs, "_run_streamlit_cli", lambda _argv: 0)
-    # Shadow+pending refuses before Streamlit; bootstrap must not crash on seed.
     code = rs.main([])
     assert code == 1
     captured = capsys.readouterr()
@@ -299,7 +296,7 @@ def test_run_streamlit_private_shadow_pending_opens_migration_mode(
 
 
 def test_migration_planner_import_does_not_load_config():
-    """Planner/gate must import without ``config`` (legacy keys would fail loud first)."""
+    """Importing planner and gate does not load ``config``."""
     import subprocess
     import sys
 
@@ -314,7 +311,7 @@ def test_migration_planner_import_does_not_load_config():
 
 
 def test_bootstrap_with_legacy_config_reaches_migration_gate(tmp_path):
-    """bootstrap.run() plans migration without loading ``config`` (legacy keys)."""
+    """``bootstrap.run()`` with a legacy config does not load ``config``."""
     import os
     import subprocess
     import sys

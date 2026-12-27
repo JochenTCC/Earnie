@@ -1,4 +1,4 @@
-"""RuleRef P1: L1 reference on the windows of the optimized run (spec §§ 3, 4.1)."""
+"""L1 reference on the windows of the optimized run."""
 from __future__ import annotations
 
 import os
@@ -40,7 +40,7 @@ def test_shape_is_scaled_to_the_target_and_stays_out_of_ineligible_slots():
 
 
 def test_no_flat_spreading_without_shape_runs_at_nominal_from_window_start():
-    """2 kWh on an 11 kW wallbox: never 0.17 kW over the whole window."""
+    """Without a shape the energy runs from the window start, not spread over the window."""
     result = build_shaped_flex_kw_per_slot(48, [EV], {"ev": 2.0}, {}, {"ev": list(range(4, 48))})
     powers = _kw(result, "ev")
     assert powers[:4] == [0.0] * 4
@@ -181,7 +181,6 @@ def test_soc_never_resets_between_anchors(ladder_env):
     assert frame["sim_soc"].iloc[0] == pytest.approx(37.0)
     dt_h = float(DEFAULT_DT_H)
     capacity = float(ladder_env["scenario"]["battery_capacity_kwh"])
-    # Largest SoC step of one slot at full power: any reset at a window edge would exceed it.
     max_step = float(ladder_env["scenario"]["battery_max_power_kw"]) * dt_h / capacity * 100.0
     assert frame["sim_soc"].diff().abs().max() <= max_step + 1e-6
 
@@ -200,7 +199,7 @@ def test_battery_changes_the_result_and_saves_money(ladder_env):
 
 
 def test_l1_without_battery_equals_l0_slot_for_slot(ladder_env, monkeypatch):
-    """Nominal power lifted: the logged flex exceeds it, and L1 would move that excess."""
+    """Without a battery and with high nominal power L1 equals L0 slot by slot."""
     import config
     from simulation import engine_scenario
     from simulation.engine import compute_historical_reference_costs
@@ -328,7 +327,7 @@ def test_l0_sharing_key_is_unchanged_by_the_battery(ladder_env):
 
 
 def test_l1_runs_on_a_season_mirrored_period(ladder_env, monkeypatch):
-    """The first sunrise window starts at SA₀, two days before the period: the mirror covers it."""
+    """L1 runs on a season-mirrored cache with a cost in every slot."""
     from simulation.historical_cache import HistoricalDataCache
 
     monkeypatch.setattr("data.cons_data_season_mirror.is_season_mirror_enabled", lambda: True)

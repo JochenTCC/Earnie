@@ -11,7 +11,6 @@ BACKEND_LOXONE = "loxone"
 BACKEND_HA = "ha"
 BACKEND_OPENEMS = "openems"
 
-# Historical constants (Binding P5e: transport key removed; HA is push-only).
 HA_TRANSPORT_PULL = "pull"
 HA_TRANSPORT_PUSH = "push"
 HA_TRANSPORT_WEG_B_ALIAS = "weg_b"
@@ -41,18 +40,13 @@ def backend_label(backend: str) -> str:
 
 
 def reject_leftover_ha_transport(ha_block: object) -> None:
-    """Fail loud when ``ehal.ha.transport`` is still present after Binding P5e."""
+    """Raise ``ValueError`` when ``ehal.ha.transport`` is still present."""
     if isinstance(ha_block, dict) and "transport" in ha_block:
         raise ValueError(HA_TRANSPORT_REMOVED_HINT)
 
 
 def normalize_ha_transport(raw: object) -> str:
-    """Deprecated shim: HA is push-only (Binding P5e).
-
-    Always returns ``push``. Call ``reject_leftover_ha_transport`` on the
-    ``ehal.ha`` block first so a leftover ``transport`` key fails loud.
-    Passing a non-empty raw value also fails (do not keep reading the key).
-    """
+    """Return ``push`` for an empty value; any other value raises ``ValueError``."""
     value = str(raw or "").strip().lower()
     if value == "":
         return HA_TRANSPORT_PUSH
@@ -60,10 +54,7 @@ def normalize_ha_transport(raw: object) -> str:
 
 
 def normalize_backend(raw: object) -> str:
-    """``ehal.backend``: empty/``loxone``/``none`` → Loxone; ``ha`` / ``openems`` as-is.
-
-    Unknown values raise; they must not silently become Loxone.
-    """
+    """``ehal.backend`` as ``loxone`` (also empty/``none``), ``ha`` or ``openems``; unknown values raise."""
     value = str(raw or "").strip().lower()
     if value in ("", "loxone", "none"):
         return BACKEND_LOXONE
@@ -105,7 +96,6 @@ def active_ehal_backend(raw_config: dict[str, Any] | None = None) -> str:
 
 
 def _ha_credentials_configured(ehal: dict[str, Any]) -> bool:
-    """Home Assistant needs no connection settings in Earnie (push-only, HA calls Earnie)."""
     del ehal
     return True
 

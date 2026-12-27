@@ -16,7 +16,7 @@ from tests.regression.loader import resolve_private_cases_dir
 from tests.regression.schema import validate_case_meta
 
 CUSTOMER_CASE_ID_RE = re.compile(r"^REG-\d+-[a-z0-9-]+$")
-# Maintainer's own plant (decided 2026-11-23): private, no issue needed.
+# Case ids of the maintainer's own plant.
 OWN_CASE_ID_RE = re.compile(r"^REG-O-[a-z0-9-]+$")
 
 
@@ -52,12 +52,7 @@ def intake_debug_dump(
     force: bool = False,
     private_cases_dir: Path | None = None,
 ) -> Path:
-    """
-    Turn a debug-dump ZIP into a private L1 case folder.
-
-    Requires ``--private`` and either ``seed_anchor`` or ``cycle_index``.
-    Does not write ``expected.json`` (use ``--update-golden`` afterwards).
-    """
+    """Turn a debug dump into a private L1 case folder without ``expected.json``; returns the folder."""
     if not private:
         raise IntakeError(
             "--intake for customer dumps requires --private "
@@ -91,8 +86,6 @@ def intake_debug_dump(
                 "dump has no recorder/ tree; use a schema-v3 dump with the "
                 "cycle recorder enabled (no synthetic fallback)"
             )
-        # A dump folder (not a ZIP) may still hold packed snapshots and xz segments;
-        # expand a copy so the source folder stays as it is.
         expanded = Path(tmp) / "recorder"
         shutil.copytree(recorder_src, expanded)
         expand_recorder_dump(expanded)

@@ -1,4 +1,4 @@
-"""Natives Filterfenster (SwimSpa) — gesperrte MILP-Slots außerhalb Earnie-Zusatzläufen."""
+"""Natives Filterfenster (SwimSpa)."""
 from __future__ import annotations
 
 import logging
@@ -18,12 +18,7 @@ def filter_schedule_enabled(consumer: dict) -> bool:
 
 
 def counter_includes_native(consumer: dict) -> bool:
-    """True when the live remaining-hours counter also counts the native filter runs.
-
-    ``filter_schedule.counter_includes_native``; without the key it does (the counter's
-    documented meaning), so Earnie plans only what the native window leaves open.
-    ``False``: the counter holds only the hours Earnie has to add.
-    """
+    """True when the live remaining-hours counter also counts the native filter runs."""
     value = (consumer.get("filter_schedule") or {}).get("counter_includes_native", True)
     if not isinstance(value, bool):
         raise ValueError(
@@ -34,7 +29,6 @@ def counter_includes_native(consumer: dict) -> bool:
 
 
 def _wall_clock_slot(slot_dt: datetime) -> datetime:
-    """Slot-Beginn als naive Ortszeit (Planungs-TZ)."""
     if slot_dt.tzinfo is None:
         return slot_dt
     tz = ZoneInfo(config.get_planning_timezone())
@@ -82,11 +76,7 @@ def resolve_native_window(
     consumer: dict,
     logged_simulation: bool,
 ) -> tuple[float | None, float | None, str, dict | None]:
-    """Start-Stunde und Dauer des nativen Duty-Cycles (Loxone oder config_fallback).
-
-    Rückgabe: (start_hour, duration_hours, source_label, log_extra).
-    log_extra enthält format/raw nur bei erfolgreichem Loxone-Lesen (für einmaliges INFO-Log).
-    """
+    """``(start_hour, duration_hours, source_label, log_extra)`` des nativen Filterfensters."""
     sched = consumer.get("filter_schedule") or {}
     fallback = sched.get("config_fallback") or {}
     fb_start = fallback.get("native_start_hour")
@@ -157,7 +147,6 @@ def resolve_filter_context(
             log_extra.get("format"),
             log_extra.get("raw"),
         )
-    # Logged days: the target is the whole logged filter energy, native runs included.
     credit_native = logged_simulation or counter_includes_native(consumer)
     horizon = len(matrix)
     schedule = list(range(horizon))
@@ -205,13 +194,7 @@ def resolve_filter_contexts(
 
 
 def logged_native_filter_windows(consumers: list) -> dict[str, tuple[float, float, float]]:
-    """Native duty cycle per filter consumer for logged simulation (SE).
-
-    Returns ``{consumer_id: (start_hour, duration_hours, power_kw)}`` from
-    ``filter_schedule.config_fallback`` — the same window ``resolve_filter_contexts``
-    blocks for ``logged_day`` / ``profile_spec`` matrices. Consumers without a
-    complete fallback window are omitted (nothing is blocked for them either).
-    """
+    """``{consumer_id: (start_hour, duration_hours, power_kw)}`` for logged simulation (SE)."""
     windows: dict[str, tuple[float, float, float]] = {}
     for consumer in consumers or []:
         if not filter_schedule_enabled(consumer):
@@ -245,11 +228,7 @@ def expected_native_delivery_kwh(
     filter_context: dict | None,
     credit_indices: list[int] | None = None,
 ) -> float:
-    """Erwartete native Filterenergie (kWh) für gesperrte Slots im Horizont.
-
-    ``credit_indices``: only blocked slots inside these matrix indices count
-    (SE sunrise: the book window the target belongs to). ``None`` = whole horizon.
-    """
+    """Erwartete native Filterenergie (kWh) für gesperrte Slots im Horizont."""
     from .slot_duration import DEFAULT_DT_H
 
     if not filter_context or not filter_schedule_enabled(consumer):
@@ -268,11 +247,7 @@ def ernie_filter_remaining_kwh(
     filter_context: dict | None,
     credit_indices: list[int] | None = None,
 ) -> float:
-    """Earnie-Zusatzziel: Loxone-Schulden minus erwartete native Lieferung im Horizont.
-
-    ``credit_native`` ``False`` in the context (:func:`counter_includes_native`): the debt is
-    already Earnie's own share, nothing is subtracted.
-    """
+    """Restenergie (kWh) des Earnie-Zusatzfilters."""
     if debt_kwh <= 1e-9:
         return 0.0
     if filter_context and not filter_context.get("credit_native", True):
@@ -302,10 +277,7 @@ def adjust_targets_for_native_filter(
     filter_contexts: dict[str, dict] | None = None,
     credit_indices: list[int] | None = None,
 ) -> dict[str, float]:
-    """Reduziert Horizont-/Restziele um erwartete native Filterlieferung.
-
-    ``credit_indices`` limits the credited native slots (SE sunrise book window).
-    """
+    """Horizont-/Restziele ohne native Filterlieferung."""
     if not optimization_matrix:
         return targets
     contexts = filter_contexts or resolve_filter_contexts(optimization_matrix, consumers)
@@ -341,7 +313,7 @@ def consumer_flex_eligible_indices(
     charging_context: dict | None,
     filter_context: dict | None,
 ) -> list[int]:
-    """Zulässige Slots nach Ladezeitfenster minus natives Filterfenster."""
+    """Zulässige Slots des Verbrauchers."""
     eligible = consumer_charging_eligible_indices(
         matrix, consumer, schedule_indices, charging_context
     )
@@ -360,7 +332,7 @@ def apply_slot_availability_constraints(
     consumer_power_vars: dict[str, list] | None = None,
     consumer_pv_follow_vars: dict[str, list] | None = None,
 ) -> list[int]:
-    """Setzt MILP-Nebenbedingungen: Verbraucher nur in eligible_indices aktiv."""
+    """Verbraucher nur in eligible_indices aktiv."""
     cid = consumer["id"]
     blocked = set(schedule_indices) - set(eligible_indices)
     for t in blocked:

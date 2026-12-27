@@ -1,9 +1,9 @@
-"""Entity-scoped PV EHAL field names: ``pv.{slug}.sens_pv_production_active``."""
+"""Entity-scoped PV EHAL field names ``pv.{slug}.<kind>``."""
 from __future__ import annotations
 
 import re
 
-# Canonical field kinds (suffix after pv.{slug}.)
+# Field kinds (suffix after pv.{slug}.)
 PV_FIELD_KINDS: frozenset[str] = frozenset(
     {
         "sens_pv_production_active",

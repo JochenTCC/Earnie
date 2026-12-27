@@ -46,9 +46,6 @@ PROTECTED_TEST_FILES = frozenset(
     }
 )
 
-# Migration / pre-1.26 leftovers and 2.4-removed dual-key / soft-compat patterns.
-# Fail-fast reject tests that mention these symbols are expected — manual triage.
-# Do not flag routine env overrides (EARNIE_CONFIG_PATH) or subtract_consumer_ids.
 LEGACY_TEST_SYMBOLS = (
     "migrate_runtime_entities",
     "finalize_migration_for_2_0",
@@ -139,7 +136,6 @@ def _nodeid_from_junit(classname: str, name: str) -> str:
 
 
 def _parse_junit_cases(xml_path: Path) -> dict[str, str]:
-    """nodeid -> outcome (passed|failed|error|skipped)."""
     root = ET.parse(xml_path).getroot()
     cases: dict[str, str] = {}
     for case in root.iter("testcase"):
@@ -259,7 +255,6 @@ def _legacy_hits(test_path: Path) -> list[str]:
 
 
 def _package_for_cov_filename(filename: str) -> str | None:
-    """Map Cobertura class filename to a cov source package (multi-root XML uses '.')."""
     normalized = filename.replace("\\", "/").lstrip("./")
     for pkg in COV_SOURCE_PACKAGES:
         candidate = ROOT / pkg / normalized
@@ -337,7 +332,6 @@ def _build_candidates(min_runs: int) -> list[dict]:
         test_file = _test_file_from_nodeid(nodeid)
         test_path = ROOT / "tests" / test_file
         if not test_path.is_file():
-            # Stale JUnit history after renames/moves — skip from triage queue.
             continue
         mock_density = _mock_density(test_path)
         legacy = _legacy_hits(test_path)

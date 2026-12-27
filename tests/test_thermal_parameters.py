@@ -1,4 +1,4 @@
-"""ThermalHorizon P1 — parameters from one reference-year simulation."""
+"""Thermal parameters from one reference-year simulation."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -176,13 +176,11 @@ def test_live_store_plan_uses_parameter_h(mock_readings, monkeypatch):
 
     assert with_h is not None
     assert seen["house_profile"] is profile
-    # Same parameter key as baseload: consumer-level WP kW copied onto thermal.
     assert seen["thermal"]["nominal_power_kw"] == 1.9
 
 
 def test_house_parameters_key_ignores_fields_the_derivation_does_not_read(monkeypatch):
-    """HK form, saved profile and Live pass the same building with different ``label`` /
-    ``id`` / ``ehal_bindings`` / ``timezone_name``: one derivation, not three."""
+    """Fields the derivation does not read cause no second simulation."""
     import data.modeled_climate as modeled_climate
 
     install_open_meteo_climate_mock(monkeypatch)
@@ -208,7 +206,6 @@ def test_house_parameters_key_ignores_fields_the_derivation_does_not_read(monkey
     )
     assert second == first
     assert calls["n"] == 1
-    # A field the simulation reads still misses.
     third = house_thermal_parameters(_thermal(living_area_m2=130.0), reference_year=2024)
     assert third != first
     assert calls["n"] == 2

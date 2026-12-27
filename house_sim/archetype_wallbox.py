@@ -1,7 +1,4 @@
-"""Wallbox / EV model of the archetype generator (data model 6, ``components.wallboxes``).
-
-Split out of ``house_sim/archetype_gen.py``; that module re-exports the names it uses.
-"""
+"""Wallbox / EV model of the archetype generator (``components.wallboxes``)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,8 +7,7 @@ from typing import Any
 from house_sim.contract import _ha_state_object
 
 
-# Wallbox / EV model (data model 6, ``components.wallboxes``): field kind → entity role
-# of ``house_params.wallboxes[].entities`` / ``house_params.evs[].entities``.
+# field kind → entity role in house_params.wallboxes[] / evs[] entities
 _WALLBOX_ROLES = {
     "set_evcs_max_current": "max_current",
     "sens_evcs_active_power": "power",
@@ -22,7 +18,6 @@ _EV_ROLES = {
     "sens_ev_connected": "plugged",
     "sens_ev_charge_power": "power",
 }
-# Plug states are text ``on`` / ``off`` in the model: binary sensors, not numbers.
 _PLUG_KINDS = frozenset({"sens_evcs_connected", "sens_ev_connected"})
 _EV_MODEL_KEYS = ("battery_capacity_kwh", "phases", "min_current_a", "max_current_a")
 _WALLBOX_MODEL_KEYS = ("voltage_v", "phases", "min_current_a", "max_current_a")
@@ -30,19 +25,12 @@ _WALLBOX_MODEL_KEYS = ("voltage_v", "phases", "min_current_a", "max_current_a")
 
 @dataclass(frozen=True)
 class _ModelRole:
-    """One activated signal that the wallbox / EV model drives."""
-
-    owner: str  # "wallbox" | "ev"
+    owner: str  # wallbox | ev
     owner_id: str
-    role: str  # key of the model's ``entities``
+    role: str  # key of the model's entities
 
 
 def _pack_evs(house: dict[str, Any]) -> list[dict[str, Any]]:
-    """EV consumers of all house profiles, once per Kennung.
-
-    The same EV in several profiles must have the same charge data: the simulator has
-    one car per Kennung.
-    """
     profiles = house.get("profiles") or {}
     items = list(profiles.values()) if isinstance(profiles, dict) else list(profiles)
     by_id: dict[str, dict[str, Any]] = {}
@@ -56,7 +44,6 @@ def _pack_evs(house: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _add_pack_ev(by_id: dict[str, dict[str, Any]], consumer: dict[str, Any]) -> None:
-    """Register ``consumer`` by Kennung; a second copy must carry the same charge data."""
     ev_id = str(consumer.get("id") or "").strip()
     known = by_id.get(ev_id)
     if known is None:
@@ -81,13 +68,6 @@ def _wallbox_model(
     activated: set[str],
     ev_initial_soc_pct: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, _ModelRole]]:
-    """``house_params`` wallboxes and EVs (entities still keyed by EHAL id) and the roles.
-
-    Every wallbox of ``components.wallboxes`` with an activated ``evcs.<id>.*`` model
-    signal is physical; a wallbox without ``set_evcs_max_current`` is read-only (it
-    charges at the pair maximum). Every EV of the pack is physical: cars are plugged in
-    with the simulator service ``car_arrives``. Missing charge data aborts.
-    """
     roles: dict[str, _ModelRole] = {}
     wallboxes: list[dict[str, Any]] = []
     for raw in components.get("wallboxes") or []:
@@ -141,7 +121,6 @@ def _wallbox_model(
 
 
 def _plug_state_object(ehal_id: str) -> dict[str, Any]:
-    """Plug state as a binary sensor (``on`` / ``off``); the carrier pushes it as 1 / 0."""
     obj = _ha_state_object(ehal_id, write=False)
     obj["entity_id"] = "binary_sensor." + obj["entity_id"].split(".", 1)[1]
     obj["state"] = "off"

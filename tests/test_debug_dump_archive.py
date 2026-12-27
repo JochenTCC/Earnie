@@ -146,7 +146,6 @@ def test_write_debug_dump_zip_uses_volume_runtime_when_earnie_env_empty(
             }
         ),
     )
-    # Isolate from suite-leaked profiles (chdir breaks CWD climate fixtures).
     (tmp_path / "config" / "house_profiles.json").write_text(
         '{"profiles": []}',
         encoding="utf-8",
@@ -169,7 +168,7 @@ def test_write_debug_dump_zip_uses_volume_runtime_when_earnie_env_empty(
 
 
 def test_write_debug_dump_zip_accepts_utf8_bom_config(tmp_path, monkeypatch):
-    """Windows editors may save config.json with UTF-8 BOM; dump must still work."""
+    """A config.json with UTF-8 BOM is dumped too."""
     with _dump_config(tmp_path, monkeypatch):
         config_path = Path(os.environ["EARNIE_CONFIG_PATH"])
         config_path.write_bytes(b"\xef\xbb\xbf" + config_path.read_bytes())

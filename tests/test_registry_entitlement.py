@@ -1,4 +1,4 @@
-"""Tests for registry entitlement soft status (2.4.q)."""
+"""Tests for registry entitlement soft status."""
 from __future__ import annotations
 
 import json

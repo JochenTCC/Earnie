@@ -1,4 +1,3 @@
-# tests/test_cloud_demo.py
 """Community Cloud per-session Greenfield (EARNIE_CLOUD_DEMO)."""
 from __future__ import annotations
 
@@ -162,9 +161,8 @@ def test_ensure_cloud_session_env_creates_and_reuses(tmp_path, monkeypatch):
 
     second = cloud_demo.ensure_cloud_session_env()
     assert second == first
-    assert counted == [1]  # one count per browser session
+    assert counted == [1]
 
-    # temp dir gone (container cleanup): new workspace, but no second count
     import shutil
 
     shutil.rmtree(first)
@@ -198,7 +196,6 @@ def test_bootstrap_under_cloud_session_skips_offline_seed(tmp_path, monkeypatch)
     ):
         monkeypatch.delenv(key, raising=False)
 
-    # Prefill catalogs that would otherwise seed live refs when offline.
     _write_json(
         session / "config" / "components.json",
         {
@@ -303,7 +300,6 @@ def test_cloud_restricted_nav_hauskonfigurator_only(tmp_path, monkeypatch):
 
     assert titles == ["Einrichtung", "Hauskonfigurator"]
     assert len(defaults) == 1
-    # An empty demo session starts in the setup assistant (SetupAssistant P1).
     assert defaults[0].title == "Einrichtung"
 
 

@@ -11,7 +11,6 @@ from tests.config_fixtures import copy_fixture_grid_fees
 
 
 def test_get_appliances_empty_without_block():
-    # Fixture-Config (conftest) ohne Hausprofil-Geräte → leere Liste.
     assert config.get_appliances() == []
 
 
@@ -484,7 +483,6 @@ def test_recommendation_appliances_from_house_profile():
                 "appliance_recommendation": {
                     "power_source": "loxone",
                     "default_power_kw": 2.0,
-                    # Stale key must be ignored — runtime comes from schedule.duration_h.
                     "default_runtime_h": 9.0,
                 },
                 "loxone_inputs": {"power_name": "Leistung Waschmaschine"},

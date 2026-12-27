@@ -1,4 +1,4 @@
-"""Color helper shared by the consumption charts (split from charts)."""
+"""Color helper shared by the consumption charts."""
 from __future__ import annotations
 
 

@@ -1,4 +1,4 @@
-"""Card contents of Cockpit prototype A (P5): next steps, prices, sun, reach, flow."""
+"""Card contents of the Cockpit: next steps, prices, sun, reach, flow."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -27,7 +27,6 @@ def _facts(slots, *, no_plan=None) -> StatusFacts:
 
 
 def _plan(n: int = 96, **changes: dict) -> list[PlanSlot]:
-    """``n`` quiet slots; ``changes`` maps "i" or "i-j" (inclusive) to slot values."""
     over: dict[int, dict] = {}
     for key, values in changes.items():
         lo, _, hi = key.lstrip("s").partition("_")
@@ -36,7 +35,7 @@ def _plan(n: int = 96, **changes: dict) -> list[PlanSlot]:
     return [_slot(i, **over.get(i, {})) for i in range(n)]
 
 
-# --- next steps -----------------------------------------------------------------------------
+# --- next steps
 
 
 def test_next_steps_list_starts_in_order():
@@ -61,21 +60,21 @@ def test_next_steps_grid_charge_names_the_price_and_is_limited():
 
 def test_next_steps_ignore_ends_and_the_far_future():
     slots = _plan(n=120, s0_3={"ev_kw": 7.0}, s100={"battery_kw": -1.0})
-    assert cards.next_steps(_facts(slots)) == []  # EV stops (not listed); slot 100 > 24 h
+    assert cards.next_steps(_facts(slots)) == []
 
 
 def test_next_steps_without_plan_are_empty():
     assert cards.next_steps(_facts([], no_plan=NO_PLAN_MISSING)) == []
 
 
-# --- prices ---------------------------------------------------------------------------------
+# --- prices
 
 
 def test_price_view_thirds_and_cheapest_two_hours():
     prices = [30.0] * 96
     for i in range(20, 28):
-        prices[i] = 10.0  # 18:00–20:00
-    prices[60] = 9.0  # a single cheap slot does not beat two cheap hours
+        prices[i] = 10.0
+    prices[60] = 9.0
     slots = [_slot(i, price_ct=p) for i, p in enumerate(prices)]
     view = cards.price_view(_facts(slots))
     assert view.now_ct == 30.0
@@ -88,15 +87,15 @@ def test_price_view_thirds_and_cheapest_two_hours():
 
 def test_price_view_uses_only_the_coming_day_and_names_tomorrow():
     prices = [30.0] * 120
-    prices[100:108] = [5.0] * 8  # beyond 24 h: not considered
-    prices[44:52] = [15.0] * 8  # 00:00–02:00 tomorrow
+    prices[100:108] = [5.0] * 8
+    prices[44:52] = [15.0] * 8
     view = cards.price_view(_facts([_slot(i, price_ct=p) for i, p in enumerate(prices)]))
     assert len(view.strip) == 96
     assert "morgen 0 Uhr bis morgen 2 Uhr" in cards.price_line(view, NOW)
 
 
 def test_price_view_flat_price_is_neither_cheap_nor_expensive():
-    """Review bug: a fixed price showed 24 h of red („teuer“) and a „cheapest“ window."""
+    """A flat price is rated medium, with no cheapest window."""
     view = cards.price_view(_facts([_slot(i, price_ct=30.0) for i in range(96)]))
     assert {band for _start, _ct, band in view.strip} == {cards.PRICE_MID}
     assert view.cheapest_start is None
@@ -104,7 +103,7 @@ def test_price_view_flat_price_is_neither_cheap_nor_expensive():
 
 
 def test_price_view_two_tariffs_low_tariff_is_cheap():
-    """Review bug: with 2/3 low tariff the low price showed yellow („mittel“), never green."""
+    """With two tariffs the low price is rated cheap and the high one expensive."""
     prices = [20.0] * 64 + [30.0] * 32
     view = cards.price_view(_facts([_slot(i, price_ct=p) for i, p in enumerate(prices)]))
     bands = {ct: band for _start, ct, band in view.strip}
@@ -121,11 +120,10 @@ def test_price_view_without_plan():
     assert cards.price_view(_facts([], no_plan=NO_PLAN_MISSING)) is None
 
 
-# --- sun ------------------------------------------------------------------------------------
+# --- sun
 
 
 def test_pv_days_rest_of_today_and_full_tomorrow():
-    # 13:00 today + 140 slots = until 00:00 the day after tomorrow (44 today, 96 tomorrow)
     slots = [_slot(i, pv_kw=2.0) for i in range(140)]
     sun = cards.pv_days(_facts(slots))
     assert sun.today_rest_kwh == pytest.approx(44 * 0.5)
@@ -137,7 +135,7 @@ def test_pv_days_tomorrow_open_when_plan_ends_early():
     assert sun.tomorrow_kwh is None
 
 
-# --- EV and flow ----------------------------------------------------------------------------
+# --- EV and flow
 
 
 @pytest.mark.parametrize(
@@ -149,7 +147,7 @@ def test_ev_reach(soc, capacity, km):
     assert cards.ev_reach_km(soc, capacity) == km
 
 
-# --- grid prices ----------------------------------------------------------------------------
+# --- grid prices
 
 
 def test_grid_prices_rate_a_high_feed_in_price_as_good():

@@ -1,11 +1,4 @@
-"""Per-cycle memo for Live planning inputs (ThermalHorizon P2).
-
-``main`` runs each cycle inside ``live_cycle_scope()``. Within the scope,
-``cycle_memo`` computes a value once and hands the same object to every
-caller of that cycle (e.g. the Live heat-storage plan is needed by flex
-contexts, horizon targets and both MILP runs). Outside a scope — tests,
-backtesting, UI — ``cycle_memo`` simply computes.
-"""
+"""Per-cycle memo for Live planning inputs."""
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterator
@@ -32,13 +25,7 @@ def in_live_cycle() -> bool:
 
 
 def is_live_thermal_planning(matrix: list | None) -> bool:
-    """Thermal Live semantics (horizon plans, store floor) for this matrix.
-
-    Inside a Live cycle always — even when the telemetry snapshot was rejected
-    and the first row stays ``forecast`` — except for SE ``profile_spec``
-    matrices. Outside (offline replay) the ``live_snapshot`` row marker
-    decides, as before.
-    """
+    """True when the matrix is planned as Live."""
     from optimizer.absent_mode import matrix_is_live_snapshot
 
     if not matrix:

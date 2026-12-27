@@ -77,7 +77,7 @@ def test_cache_valid_until_marks_entries_expiring_before_it_stale():
 
     from runtime_store.planning_clock import cache_entry_fresh, cache_valid_until
 
-    stored = time.time() - 100  # 200 s left of a 300 s TTL
+    stored = time.time() - 100
     with cache_valid_until(datetime.now() + timedelta(seconds=150)):
         assert cache_entry_fresh(stored, ttl_sec=300)
     with cache_valid_until(datetime.now() + timedelta(seconds=250)):

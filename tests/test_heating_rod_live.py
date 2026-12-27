@@ -1,4 +1,4 @@
-"""SUSI P1 follow-up — Live control of the heating rod: bindings, gate, caps, writes."""
+"""Live control of the heating rod: bindings, gate, caps, writes."""
 from __future__ import annotations
 
 from datetime import date, datetime, time
@@ -75,7 +75,7 @@ _GAS = {"type": "gas"}
 _HP = {"type": "heat_pump", "heat_pump_type": "luft"}
 
 
-# --- bindings ---------------------------------------------------------------------------
+# --- bindings
 
 
 def test_rod_keys_use_the_heatpump_namespace_and_composite_kennung():
@@ -90,7 +90,7 @@ def test_normalize_rejects_a_foreign_key():
 
 
 def test_rod_enable_never_becomes_the_parents_release():
-    """Regression guard: why the map is not part of ``ehal_bindings``."""
+    """The rod's enable and power markers are not the parent consumer's markers."""
     parent = _consumer(_HP, rod_bindings=_BOUND)
     assert marker_flex_enable(parent) == ""
     assert marker_flex_power(parent) == ""
@@ -189,7 +189,7 @@ def test_signal_catalog_offers_the_rod_as_optional_and_activation_writes_its_map
     assert "ehal_bindings" not in consumer
 
 
-# --- gate -------------------------------------------------------------------------------
+# --- gate
 
 
 @pytest.mark.parametrize(
@@ -210,7 +210,7 @@ def test_missing_live_signals(rod_bindings, store_bound, missing):
     assert missing_live_signals(rod, parent) == missing
 
 
-# --- Live planning ----------------------------------------------------------------------
+# --- Live planning
 
 
 def _matrix(prices: list[float], day: date = date(2024, 1, 15), start: int = 0) -> list[dict]:
@@ -223,7 +223,7 @@ def _matrix(prices: list[float], day: date = date(2024, 1, 15), start: int = 0) 
             "price_buy": price / 100.0,
             "expected_p_act": 0.5,
             "expected_p_pv": 0.0,
-            "consumption_mode": "forecast",  # Live; "profile_spec" would read the SE book
+            "consumption_mode": "forecast",
         }
         for index, price in enumerate(prices)
     ]
@@ -317,7 +317,7 @@ _CHEAP_NOON = [40.0] * 10 + [2.0] * 4 + [40.0] * 10
 
 def test_gas_house_rod_is_capped_by_the_free_store_heat(live):
     profile = _profile(_consumer(_GAS, rod_bindings=_BOUND))
-    plan = _store_plan(47.0, jaz=0.95)  # 3 K below the setpoint: room for two slots
+    plan = _store_plan(47.0, jaz=0.95)
     live(plan, profile)
     model, remaining, contexts = _solve(_matrix(_CHEAP_NOON), profile)
     cap = plan.opp_cap_electric_kwh * 0.95
@@ -325,13 +325,12 @@ def test_gas_house_rod_is_capped_by_the_free_store_heat(live):
     assert remaining[_ROD_ID] == pytest.approx(cap, abs=1e-3)
     caps = contexts[_ROD_ID][ROD_HEAT_CAPS_BY_SLOT_KEY]
     assert len(caps) == 24
-    assert caps == pytest.approx([cap] * 24, abs=1e-3)  # no draw: the room in every slot
+    assert caps == pytest.approx([cap] * 24, abs=1e-3)
     assert 0.0 < _rod_kwh(model) <= cap + 1e-6
     assert all(10 <= slot < 14 for slot in _on_slots(model, _ROD_ID))
 
 
 def _drawing_store_plan(start_c: float, *, horizon: int = 24):
-    """A store that loses heat: the boiler would deliver it, the rod may replace it."""
     from optimizer.thermal_coupled import capacity_kwh_per_k_from_volume
     from optimizer.thermal_live_store import ThermalBand, plan_live_store_horizon
 
@@ -348,8 +347,7 @@ def _drawing_store_plan(start_c: float, *, horizon: int = 24):
 
 
 def test_gas_house_rod_cap_counts_the_boilers_heat_of_the_horizon(live):
-    """Regression (HA Lab 2026-11-17): the boiler's normal operation was subtracted as a floor,
-    so a store that draws heat left the rod a cap of 0 in every heating day."""
+    """Gas house: the rod cap is the free store room plus the heat drawn over the horizon."""
     from optimizer.thermal_flex_context import live_rod_heat_cap_kwh
 
     plan = _drawing_store_plan(45.0)
@@ -357,7 +355,7 @@ def test_gas_house_rod_cap_counts_the_boilers_heat_of_the_horizon(live):
     live(plan, profile)
     room = plan.capacity_kwh_per_k * (50.0 - 45.0)
     draw = sum(plan.hourly_draw_at_min_kw())
-    assert plan.floor_electric_kwh > room  # the old cap: max(0, room - floor) = 0
+    assert plan.floor_electric_kwh > room
     parent = profile["consumers"][0]
     assert live_rod_heat_cap_kwh(parent, profile, _matrix([30.0] * 24)) == pytest.approx(
         room + draw, abs=1e-3
@@ -365,8 +363,7 @@ def test_gas_house_rod_cap_counts_the_boilers_heat_of_the_horizon(live):
 
 
 def test_gas_house_rod_cap_grows_with_the_draw_across_midnight(live):
-    """Live 2026-11-27: the cap held for the first calendar day only, the rod was off after
-    midnight. It now holds per slot: the room plus the draw until the slot's end."""
+    """The rod cap grows per slot with the heat draw, also across midnight."""
     from optimizer.thermal_flex_context import live_rod_heat_caps_by_slot_kwh
 
     plan = _drawing_store_plan(45.0)
@@ -374,14 +371,14 @@ def test_gas_house_rod_cap_grows_with_the_draw_across_midnight(live):
     live(plan, profile)
     room = plan.capacity_kwh_per_k * (50.0 - 45.0)
     draw = plan.hourly_draw_at_min_kw()
-    matrix = _matrix([30.0] * 24, start=17)  # 17:00 … 16:00 next day
+    matrix = _matrix([30.0] * 24, start=17)
     for row in matrix[7:]:
         row["slot_datetime"] = row["slot_datetime"].replace(day=16)
         row["date"] = date(2024, 1, 16)
     parent = profile["consumers"][0]
     caps = live_rod_heat_caps_by_slot_kwh(parent, profile, matrix)
-    assert caps[6] == pytest.approx(room + sum(draw[:7]), abs=1e-3)  # until midnight
-    assert caps[-1] == pytest.approx(room + sum(draw[:24]), abs=1e-3)  # whole horizon
+    assert caps[6] == pytest.approx(room + sum(draw[:7]), abs=1e-3)
+    assert caps[-1] == pytest.approx(room + sum(draw[:24]), abs=1e-3)
 
 
 def test_gas_house_rod_cap_starts_at_the_first_slot_not_its_full_hour(live):
@@ -394,12 +391,11 @@ def test_gas_house_rod_cap_starts_at_the_first_slot_not_its_full_hour(live):
     room = plan.capacity_kwh_per_k * (50.0 - 45.0)
     draw = plan.hourly_draw_at_min_kw()
     assert min(draw[:3]) > 0.0
-    matrix = _matrix([30.0] * 10, start=12)  # 12:45 … 21:45
+    matrix = _matrix([30.0] * 10, start=12)
     for row in matrix:
         row["slot_datetime"] = row["slot_datetime"].replace(minute=45)
     parent = profile["consumers"][0]
     caps = live_rod_heat_caps_by_slot_kwh(parent, profile, matrix)
-    # First slot 12:45–13:45: the last quarter of plan hour 0 and 3/4 of hour 1.
     assert caps[0] == pytest.approx(room + 0.25 * draw[0] + 0.75 * draw[1], abs=1e-3)
     assert caps[1] == pytest.approx(
         room + 0.25 * draw[0] + draw[1] + 0.75 * draw[2], abs=1e-3
@@ -416,7 +412,7 @@ def test_gas_house_rod_runs_although_the_boiler_heats_today(live):
 
 def test_free_heat_below_one_slot_leaves_the_binary_rod_off(live):
     profile = _profile(_consumer(_GAS, rod_bindings=_BOUND))
-    live(_store_plan(49.0, jaz=0.95), profile)  # about 0.6 kWh free, one slot delivers 0.75
+    live(_store_plan(49.0, jaz=0.95), profile)
     model, remaining, _contexts = _solve(_matrix(_CHEAP_NOON), profile)
     assert 0.0 < remaining[_ROD_ID] < 0.75
     assert _on_slots(model, _ROD_ID) == []
@@ -440,7 +436,7 @@ def test_missing_signal_keeps_the_rod_out_of_the_live_plan(live):
 
 
 def test_gas_house_rod_runs_on_the_cheap_next_day(live):
-    """Live 2026-11-27: the rod was forced off after the first calendar day."""
+    """The rod of a gas house runs on the cheap second day of the horizon."""
     profile = _profile(_consumer(_GAS, rod_bindings=_BOUND))
     live(_store_plan(30.0, jaz=0.95, horizon=48), profile)
     today = _matrix([40.0] * 24)
@@ -451,7 +447,7 @@ def test_gas_house_rod_runs_on_the_cheap_next_day(live):
 
 
 def test_heat_pump_house_rod_runs_only_within_the_store_level(live):
-    """HeatControl P4: beside a heat pump the rod's heat fills the same store level."""
+    """Beside a heat pump the rod's heat fills the same store level."""
     profile = _profile(_consumer(_HP, rod_bindings=_BOUND))
     jaz = heat_source_efficiency(_HP)
     plan = _store_plan(45.0, jaz=jaz)
@@ -479,7 +475,7 @@ def test_live_rod_has_a_pulse_limit(live):
     assert 0 < len(starts) <= 4
 
 
-# --- write and read path ----------------------------------------------------------------
+# --- write and read path
 
 
 def test_rod_enable_follows_the_plan_and_publishes_on_its_own_id():

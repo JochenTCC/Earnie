@@ -1,4 +1,9 @@
-"""Hausprofile für Backtesting-Planung (Verbraucher, Jahresverbrauch, Grundlast)."""
+"""Hausprofile für Backtesting-Planung (Verbraucher, Jahresverbrauch, Grundlast).
+
+Import facade of ``profiles_consumers`` and ``profiles_normalize``. Patch points here inside the package:
+``load_house_profiles_document``, ``save_house_profiles_document``, ``_read_json``;
+calls within a sibling: patch the sibling.
+"""
 from __future__ import annotations
 
 import json
@@ -35,7 +40,6 @@ from house_config.profiles_consumers import (  # noqa: F401  (re-exported)
     _set_generic_loxone_inputs,
     _thermal_rc_source,
 )
-# Profile / plant normalization lives in ``house_config.profiles_normalize``; re-exported.
 from house_config.profiles_normalize import (  # noqa: F401
     _BALANCE_SIGN_PARTS,
     BALANCE_SIGN_INVERTS_KEY,
@@ -74,12 +78,7 @@ def normalize_house_profiles_document(
     heating_systems: dict | None = None,
     wallboxes: dict | None = None,
 ) -> dict:
-    """Normalize a house document; ``heating_systems`` is the catalog (id → entry).
-
-    Required as soon as a profile has a ``thermal_annual`` consumer (its
-    ``heating_system_id`` is resolved there, fail loud otherwise). ``wallboxes``
-    (id → wallbox, ``components.json``) likewise as soon as a profile has an EV.
-    """
+    """Normalized house document; ``heating_systems`` and ``wallboxes`` are the catalogs (id → entry)."""
     if not isinstance(doc, dict):
         raise ValueError("house_profiles.json muss ein Objekt sein.")
     raw_profiles = doc.get("profiles", [])
@@ -102,8 +101,7 @@ def normalize_house_profiles_document(
     return out
 
 
-# Process-wide mtime memo: abs_path → ((file_mtime_ns, shadow, overlay_mtime_ns,
-# components_mtime_ns), doc).
+# abs_path → ((file_mtime_ns, shadow, overlay_mtime_ns, components_mtime_ns), doc)
 _house_profiles_doc_cache: dict[str, tuple[tuple, dict]] = {}
 
 
@@ -132,7 +130,6 @@ def _house_profiles_stamp(path: str, *, shadow: bool) -> tuple[int, bool, int]:
 
 
 def _heating_catalog_for(path: str, raw: dict) -> dict | None:
-    """Catalog next to the house file, read only when a thermal_annual consumer needs it."""
     from house_config.heating_systems import load_heating_systems_for_house
 
     if not _has_thermal_annual(raw):
@@ -141,7 +138,6 @@ def _heating_catalog_for(path: str, raw: dict) -> dict | None:
 
 
 def _wallbox_catalog_for(path: str, raw: dict) -> dict | None:
-    """Wallboxes next to the house file, read only when an EV consumer needs them."""
     from house_config.wallboxes import load_wallboxes_for_house
 
     if not _has_consumer_type(raw, "ev"):
@@ -184,7 +180,6 @@ def load_house_profiles_document(path: str) -> dict:
 
     abs_path = os.path.abspath(path)
     shadow = is_shadow_config_readonly()
-    # The heating-system catalog lives in components.json: its mtime is part of the stamp.
     stamp = (
         *_house_profiles_stamp(abs_path, shadow=shadow),
         _file_mtime_ns(components_path_for_house(abs_path)),
@@ -207,7 +202,7 @@ def load_house_profiles_document(path: str) -> dict:
 
 
 def load_default_house_profiles_doc() -> dict | None:
-    """Load configured house_profiles.json (plant ehal_bindings, absent, temps)."""
+    """house_profiles.json; ``None`` when missing or unreadable."""
     import logging
 
     try:
@@ -235,7 +230,6 @@ def _serialize_profile(profile: dict) -> dict:
         "grid_profile_csv": profile.get("grid_profile_csv", ""),
         "historical_csv_source": profile.get("historical_csv_source", "separate"),
         "baseload_distribution": profile.get("baseload_distribution", "equal"),
-        # The heating consumer of a house with the switch off is written back after the others.
         "consumers": [
             _serialize_consumer(c)
             for c in [*profile["consumers"], *(profile.get(INACTIVE_CONSUMERS_KEY) or [])]
@@ -308,8 +302,6 @@ def save_house_profiles_document(path: str, doc: dict) -> None:
 
 
 def _refuse_shadow_config_write(path: str) -> None:
-    """Raise when Shadow would mutate the shared config: a file under the config dir, or
-    the active house profile wherever ``EARNIE_HOUSE_PROFILES_PATH`` puts it."""
     from pathlib import Path
 
     from runtime_store.persist_paths import config_dir, resolve_house_profiles_json_path
@@ -339,7 +331,7 @@ def profile_list(doc: dict) -> list[dict]:
 
 
 def load_profile_total_series(profile: dict) -> list[tuple[str, float]] | None:
-    """Lädt Gesamtverbrauchs-CSV falls gesetzt."""
+    """Gesamtverbrauch als (timestamp, kW); ``None`` ohne CSV."""
     csv_path = profile.get("total_profile_csv", "")
     if not csv_path:
         return None

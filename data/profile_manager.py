@@ -1,4 +1,3 @@
-# profile_manager.py
 import logging
 import os
 import pandas as pd
@@ -9,6 +8,7 @@ import config
 from . import market_prices
 from . import feed_in_prices
 from . import cons_data_store
+from data.measured_baseload_peel import peel_loads_added_by_plan
 from data.price_forecast_live import is_extrapolated_source, resolve_market_slots_kwargs
 from runtime_store.persist_paths import (
     consumption_profiles_file,
@@ -43,7 +43,6 @@ def _remedy_delete_profile(profile_path: str) -> str:
 
 
 def _cons_data_to_profile_dataframe(cons_df: pd.DataFrame) -> pd.DataFrame:
-    """Wandelt cons_data in das interne Profil-Format (Total, BaseLoad, Verbraucher-Namen)."""
     from data.cons_data_house_profile import (
         consumer_labels_for_ids,
         expected_cons_data_consumer_ids,
@@ -71,7 +70,7 @@ def load_cons_data_profile_dataframe() -> pd.DataFrame | None:
 
 
 def load_cons_data_pv_series() -> pd.Series:
-    """PV-Zeitreihe (kW) aus cons_data."""
+    """PV-Zeitreihe [kW] aus cons_data; leere Series ohne Daten."""
     cons_df = cons_data_store.load_cons_data()
     if cons_df.empty:
         return pd.Series(dtype=float)
@@ -82,58 +81,29 @@ _PROFILE_SLOT = ["Month", "Weekday", "Hour"]
 
 
 def _prefer_measured_hours(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop synthetic hours of every month/weekday/hour slot that has measured hours.
-
-    Measured data describe the house as it is; synthetic rows only fill slots without
-    measurements. Averaging both let a regenerated synthetic baseline pull the live
-    profile away from the measured load.
-    """
     measured = df["Measured"].astype(bool)
     slot_has_measured = measured.groupby([df[col] for col in _PROFILE_SLOT]).transform("any")
     return df[measured | ~slot_has_measured]
 
 
-def _peel_fixed_consumers_from_measured(df: pd.DataFrame) -> pd.DataFrame:
-    """Take the live plan's fixed consumers out of the measured base load.
-
-    Only the controllable consumers have their own meter; known fixed consumers (cooking,
-    TV, ...) stay inside the measured base load. The live plan adds them again from the
-    house profile (``_apply_house_profile_baseload_overlay``), so the profile subtracts the
-    same modeled kW here. Synthetic rows hold no fixed load and stay as they are.
-    """
-    measured = df["Measured"].astype(bool)
-    profile = config.get_resolved_runtime_settings().get("_house_profile")
-    if not profile or not measured.any():
-        return df
-    from house_config.planning_flex_bridge import fixed_generic_hourly_overlay
-
-    slots = list(df.index[measured].to_pydatetime())
-    fixed_kw = fixed_generic_hourly_overlay(profile, slots, meter_residual_mode=False)
-    peeled = df.loc[measured, "BaseLoad"] - pd.Series(fixed_kw, index=df.index[measured])
-    below_zero = int((peeled < 0).sum())
+def _base_load_not_below_zero(profile: pd.Series) -> pd.Series:
+    below_zero = int((profile < 0).sum())
     if below_zero:
         logger.warning(
-            "Verbrauchsprofile: in %d gemessenen Stunden liegt die Grundlast unter den festen "
-            "Verbrauchern des Hausprofils; diese Stunden zählen mit 0 kW Grundlast.",
+            "Verbrauchsprofile: in %d von %d Profilstunden liegt die gemessene Grundlast unter den "
+            "Verbrauchern, die der Plan aus dem Hausprofil ergänzt; diese Stunden zählen mit 0 kW "
+            "Grundlast.",
             below_zero,
+            len(profile),
         )
-    df = df.copy()
-    df.loc[measured, "BaseLoad"] = peeled.clip(lower=0.0)
-    return df
+    return profile.clip(lower=0.0)
 
 
 def _load_profile_source_dataframe() -> pd.DataFrame | None:
-    """Datenquelle für Profile und Historie: ausschließlich cons_data.csv."""
     return load_cons_data_profile_dataframe()
 
 
 def _flex_profile_export_spec(df: pd.DataFrame) -> tuple[list[str], dict[str, str]]:
-    """
-    Spalten aus dem cons_data-Profil-DF für flexible_consumer_profiles.csv.
-
-    Nutzt cons_data-Labels (nicht config.name) und schreibt kanonische CSV-Spalten.
-    Verbraucher ohne cons_data-Spalte werden übersprungen.
-    """
     from data.cons_data_house_profile import (
         consumer_labels_for_ids,
         expected_cons_data_consumer_ids,
@@ -156,17 +126,12 @@ def _flex_profile_export_spec(df: pd.DataFrame) -> tuple[list[str], dict[str, st
 
 
 def _write_profile_csv(profile: pd.DataFrame, path: str) -> None:
-    """Replace the profile in one step: a cut file would be read as a lower base load."""
     text = profile.to_csv(index=False, sep=";", lineterminator="\n")
     write_bytes_atomic(path, text.encode("utf-8"))
 
 
 def generate_consumption_profile() -> None:
-    """Berechnet Verbrauchsprofile aus cons_data.csv.
-
-    Raises :class:`ConsumptionProfileUnavailableError` when cons_data.csv is missing or
-    empty, or when the profiles cannot be computed or written.
-    """
+    """Schreibt die Profil-CSVs aus cons_data.csv; ConsumptionProfileUnavailableError, wenn unmöglich."""
     print("[cache] Verarbeite Verbrauchsdaten und isoliere die Haus-Grundlast...")
     try:
         df = _load_profile_source_dataframe()
@@ -187,9 +152,10 @@ def generate_consumption_profile() -> None:
         df['Hour'] = df.index.hour
 
         df = _prefer_measured_hours(df)
-        df = _peel_fixed_consumers_from_measured(df)
+        df = peel_loads_added_by_plan(df)
 
-        profile = df.groupby(_PROFILE_SLOT)['BaseLoad'].mean().reset_index()
+        base_load = df.groupby(_PROFILE_SLOT)['BaseLoad'].mean()
+        profile = _base_load_not_below_zero(base_load).reset_index()
         profile.rename(columns={'BaseLoad': 'Consumption'}, inplace=True)
         profile['Consumption'] = profile['Consumption'].round(3)
         _write_profile_csv(profile, consumption_profiles_file())
@@ -219,8 +185,6 @@ def generate_consumption_profile() -> None:
 
 
 def _flex_profile_needs_regeneration() -> bool:
-    """True wenn flexible_consumer_profiles.csv fehlt, nicht lesbar ist oder einem
-    gemessenen flexiblen Verbraucher (cons_data-Spalte) seine Profilspalte fehlt."""
     from data.cons_data_house_profile import expected_cons_data_consumer_ids
     from settings.flexible_consumers import profile_column_id
 
@@ -243,7 +207,6 @@ def _flex_profile_needs_regeneration() -> bool:
 
 
 def _flex_profile_status_message() -> str:
-    """Kurzstatus für Logs: Spalten in flexible_consumer_profiles.csv."""
     flex_path = flexible_consumer_profiles_file()
     if not os.path.exists(flex_path):
         return "flexible_consumer_profiles.csv fehlt"
@@ -260,7 +223,7 @@ def _flex_profile_status_message() -> str:
 
 
 def check_and_update_profile_if_new_month() -> None:
-    """Überprüft, ob ein neuer Monat begonnen hat, und triggert ggf. das Profil-Update."""
+    """Berechnet die Profile neu, wenn eine Datei fehlt oder veraltet ist oder ein neuer Monat begann."""
     profile_path = consumption_profiles_file()
     should_update = False
     update_reason = ""
@@ -295,7 +258,6 @@ def check_and_update_profile_if_new_month() -> None:
 
 
 def _read_profile_csv(profile_path: str, columns: list[str]) -> pd.DataFrame:
-    """Profil-CSV mit Month/Weekday/Hour und ``columns``; sonst ConsumptionProfileUnavailableError."""
     if not os.path.exists(profile_path):
         raise ConsumptionProfileUnavailableError(
             f"Verbrauchsprofil '{profile_path}' fehlt. {_REMEDY_GENERATE_CONS_DATA}"
@@ -319,7 +281,6 @@ def _read_profile_csv(profile_path: str, columns: list[str]) -> pd.DataFrame:
 def _profile_values(
     df_profiles: pd.DataFrame, column: str, target_hours: List, profile_path: str
 ) -> List[float]:
-    """Werte je Zielstunde: exakter Month/Weekday/Hour-Eintrag, sonst Mittel der Stunde in der Datei."""
     try:
         lookup = df_profiles.set_index(['Month', 'Weekday', 'Hour'])[column].to_dict()
         hour_mean = df_profiles.groupby('Hour')[column].mean().to_dict()
@@ -344,17 +305,11 @@ def _profile_values(
 
 
 def _load_hourly_profile(target_hours: List, profile_path: str, column: str = "Consumption") -> List[float]:
-    """Lädt stündliche Profilwerte (Month/Weekday/Hour) für die Zielstunden.
-
-    Raises :class:`ConsumptionProfileUnavailableError` when the file is missing, unreadable
-    or has no value for an hour of the day; no invented load.
-    """
     df_profiles = _read_profile_csv(profile_path, [column])
     return _profile_values(df_profiles, column, target_hours, profile_path)
 
 
 def _load_consumption_profile(target_hours: List) -> List[float]:
-    """Lädt das Grundlast-Profil für die Zielstunden."""
     base = _load_hourly_profile(target_hours, consumption_profiles_file())
     return _apply_house_profile_baseload_overlay(target_hours, base)
 
@@ -363,15 +318,6 @@ def _apply_house_profile_baseload_overlay(
     target_hours: List,
     baseload: List[float],
 ) -> List[float]:
-    """Bekannt-Verbraucher aus Hausprofil auf Live-Grundlast (CSV wenn aktiv).
-
-    Manuelles Gerät is not overlaid here — only user day-plans via
-    appliance_schedules. Live always uses path-A style overlay (not meter residual).
-
-    ``thermal_annual`` consumers that are MILP flex (Haus Wärme) are skipped in the
-    thermal overlay — same as SE ``milp_flex_thermal_ids`` — so their power is not
-    double-counted into Verbrauch-Prognose / Chart-1 Grundlast.
-    """
     profile = config.get_resolved_runtime_settings().get("_house_profile")
     if not profile:
         return baseload
@@ -402,7 +348,6 @@ def _apply_house_profile_baseload_overlay(
 
 
 def _load_total_consumption_profile(target_hours: List) -> List[float]:
-    """Lädt das Gesamtverbrauchs-Profil (Grundlast + flexible Verbraucher) für die Zielstunden."""
     return _load_hourly_profile(target_hours, total_consumption_profiles_file())
 
 
@@ -413,7 +358,6 @@ def _build_optimization_matrix(
     forecast_total_consumption: list | None = None,
     target_hours: list | None = None,
 ) -> list:
-    """Erstellt die Optimierungs-Matrix mit Preis-, Verbrauchs- und PV-Daten."""
     if target_hours is None or len(target_hours) < 1:
         raise ValueError(
             "_build_optimization_matrix erfordert mindestens eine Zielstunde."
@@ -437,8 +381,6 @@ def _build_optimization_matrix(
     )
 
     def _market_for(slots: list) -> list[float]:
-        # Quarter-hours outside the horizon that an hourly settled tariff needs (D1):
-        # same source as the horizon (day-ahead, else mirror / forecast).
         resolved = market_prices.resolve_market_slots(market_data, slots, **slot_kwargs)
         return [float(row["price_buy"]) for row in resolved]
 
@@ -477,12 +419,6 @@ def _build_optimization_matrix(
 
 
 def _load_flexible_consumer_hourly_profiles(target_hours: List) -> dict[str, List[float]]:
-    """Lädt stündliche Profilwerte je flexiblem Verbraucher für die Zielstunden.
-
-    Consumers without a cons_data column (``expected_cons_data_consumer_ids``) get a zero
-    profile: they are not measured. For every other consumer the column must be in
-    flexible_consumer_profiles.csv, else :class:`ConsumptionProfileUnavailableError`.
-    """
     from settings.flexible_consumers import profile_column_id
 
     from data.cons_data_house_profile import expected_cons_data_consumer_ids
@@ -513,11 +449,7 @@ def _load_flexible_consumer_hourly_profiles(target_hours: List) -> dict[str, Lis
 
 
 def compute_live_planning_window(now: datetime | None = None):
-    """
-    Berechnet das Sunset-Planungsfenster für den Live-Betrieb.
-
-    now muss timezone-aware sein oder wird aus config.get_planning_timezone() abgeleitet.
-    """
+    """PlanningWindow für den Live-Betrieb (``now`` Standard: jetzt); naives ``now`` raises."""
     from zoneinfo import ZoneInfo
 
     from .planning_window import compute_planning_window
@@ -540,7 +472,7 @@ def compute_live_planning_window(now: datetime | None = None):
 
 
 def build_live_planning_matrix(market_data: list, window) -> list:
-    """Baut die Live-Optimierungsmatrix für ein Sunset-Planungsfenster."""
+    """Baut die Live-Optimierungsmatrix für ein Planungsfenster; aktualisiert bei Bedarf die Profile."""
     from data.live_planning_matrix import (
         assemble_live_planning_rows,
         log_live_flex_horizon,
@@ -565,10 +497,7 @@ def build_live_planning_matrix(market_data: list, window) -> list:
 
 
 def get_forecast_vectors(market_data) -> Tuple[List[float], List[float], List[dict]]:
-    """
-    Lädt das passende historische Verbrauchsprofil und die PV-Prognose 
-    für die NÄCHSTEN 24 STUNDEN (rollierender Horizont ab der aktuellen Stunde).
-    """
+    """(Verbrauch [kW], PV [kW], Matrixzeilen) für 24 h ab der aktuellen Stunde."""
     now = planning_now().replace(minute=0, second=0, microsecond=0)
     check_and_update_profile_if_new_month()
     target_hours = [now + timedelta(hours=i) for i in range(24)]
@@ -593,11 +522,7 @@ def get_forecast_vectors(market_data) -> Tuple[List[float], List[float], List[di
     return forecast_consumption[:24], forecast_pv[:24], optimization_matrix[:24]
 
 
-# ==============================================================================
-# NEU: EXTRAKTION DER GRUNDLAST UND TAGESSUMMEN FÜR DEN OPTIMIZER (SIMULATION)
-# ==============================================================================
 def _local_hours_of_day(day: date) -> list[int]:
-    """Clock hours that exist on ``day`` in the planning timezone (spring DST day: 23)."""
     from datetime import time, timezone
     from zoneinfo import ZoneInfo
 
@@ -614,15 +539,7 @@ def _local_hours_of_day(day: date) -> list[int]:
 def get_historical_day_data(
     target_date, *, require_complete: bool = False
 ) -> Tuple[List[float], dict, List[float]]:
-    """
-    Extrahiert für ein bestimmtes Datum die 24-stündige Grundlast, die Tages-Summen
-    der steuerbaren Verbraucher sowie den geloggten Gesamtverbrauch (kW pro Stunde).
-
-    A day without rows in cons_data returns ``([], {}, [])``: no totals, the caller decides
-    (Live: configured ``daily_target_kwh``). Hours missing inside a day count as 0 kW with a
-    warning. ``require_complete=True`` (Szenario-Explorer / Backtesting, logged day) raises
-    :class:`MissingConsumptionDataError` for a day without rows or with missing hours.
-    """
+    """(Grundlast [kW], Summen [kWh], Gesamt [kW]) eines Tages; ohne Daten leer, require_complete: Fehler."""
     if isinstance(target_date, str):
         target_date = pd.to_datetime(target_date).date()
     elif isinstance(target_date, datetime):
@@ -687,7 +604,7 @@ def get_cons_data_date_bounds() -> Tuple[Optional[date], Optional[date]]:
 
 
 def get_historical_date_picker_bounds(months_back: int = 12) -> Tuple[date, date]:
-    """Wählbarer Datumsbereich: Schnittmenge aus cons_data und den letzten N Monaten."""
+    """(min, max) wählbarer Tage aus cons_data und den letzten ``months_back`` Monaten (je 30 Tage)."""
     today = datetime.now().date()
     rolling_min = today - timedelta(days=months_back * 30)
 

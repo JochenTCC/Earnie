@@ -1,4 +1,4 @@
-"""AppTest for the Cockpit page frame and the start page choice (Cockpit P1)."""
+"""AppTest for the Cockpit page frame and the start page choice."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -58,8 +58,7 @@ def test_names_itself_when_cockpit_is_start_page(start_page):
 
 
 def test_start_page_write_refused_in_shadow_mode_is_shown(start_page, monkeypatch):
-    """Review bug: in Shadow Mode the config write raised in the callback and the page showed
-    a traceback; the refusal is shown as an error and nothing is stored."""
+    """In Shadow Mode a refused start page write shows an error and stores nothing."""
     from runtime_store.shadow.errors import ConfigReadOnlyError
 
     def _refuse(page: str) -> None:
@@ -82,8 +81,7 @@ def _control_app():
 
 
 def test_start_page_error_stays_on_its_page(start_page, monkeypatch):
-    """Fix review: the refusal from the Cockpit showed on the Monitor for the rest of the
-    session."""
+    """The refusal error does not show on the other page."""
     from runtime_store.shadow.errors import ConfigReadOnlyError
 
     def _refuse(page: str) -> None:

@@ -1,4 +1,4 @@
-"""Scenario Explorer run and its log files (review December 2026, SIM-2, 5, 8, 9)."""
+"""Scenario Explorer run and its log files."""
 from __future__ import annotations
 
 import time
@@ -22,15 +22,13 @@ def test_sim2_a_failing_scenario_stops_the_others(tmp_path, monkeypatch):
         started.append(name)
         if name == "s0":
             raise ValueError("kein Tarif")
-        for _ in range(500):  # like the hours of a simulation
+        for _ in range(500):
             if bp.worker_cancel_requested(bp.worker_progress_path(progress, name)):
                 raise bp.BacktestingCancelled(name)
             time.sleep(0.01)
         return name, pd.DataFrame(), None, [], []
 
     class LatePool(ThreadPoolExecutor):
-        """A busy machine (CI): the stopped workers are free before the queue is emptied."""
-
         def shutdown(self, wait=True, *, cancel_futures=False):
             time.sleep(0.2)
             super().shutdown(wait=wait, cancel_futures=cancel_futures)
@@ -46,7 +44,7 @@ def test_sim2_a_failing_scenario_stops_the_others(tmp_path, monkeypatch):
         )
     assert time.monotonic() - begin < 4.0
     assert len(started) < 8
-    assert not bp.cancel_requested(progress)  # the next run must not find it
+    assert not bp.cancel_requested(progress)
 
 
 def test_sim5_progress_is_written_about_once_a_second(tmp_path, monkeypatch, capsys):
@@ -103,12 +101,11 @@ def test_sim9_the_load_shift_note_counts_kwh(slots, slot_h):
     per_hour = round(1 / slot_h)
 
     def series(hour: int, kwh: float) -> dict[str, list[float]]:
-        """``kwh`` within the one hour ``hour``."""
         return {"pool": [kwh if n // per_hour == hour else 0.0 for n in range(slots)]}
 
     def shifted(first, second) -> bool:
         return detect_period_timing_shift(first, second, slot_h=slot_h)
 
-    assert shifted(series(2, 4.0), series(12, 4.5))  # 0.5 kWh apart, 8.5 kWh moved
-    assert not shifted(series(2, 4.0), series(12, 5.5))  # 1.5 kWh apart
-    assert not shifted(series(2, 2.0), series(12, 2.0))  # only 4 kWh moved
+    assert shifted(series(2, 4.0), series(12, 4.5))
+    assert not shifted(series(2, 4.0), series(12, 5.5))
+    assert not shifted(series(2, 2.0), series(12, 2.0))

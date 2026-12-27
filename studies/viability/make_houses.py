@@ -40,10 +40,8 @@ HOUSE_ID = "house"
 HEATING_CONSUMER_ID = "wp_heating"
 HEATING_SYSTEM_ID = f"heating_{HOUSE_ID}"
 BASELOAD_TOLERANCE_KWH = 5.0
-# The study's wallbox kW are converted to current with this voltage (data model 6).
 WALLBOX_VOLTAGE_V = 230.0
 BASELOAD_ITERATIONS = 5
-# The study's own tariffs (``netz.nutzer_tarife``), copied into every pack next to the catalog.
 USER_TARIFF_FILES = ("user_tariffs.json", "user_grid_fees.json")
 
 
@@ -52,14 +50,12 @@ def _load(path: Path) -> dict:
 
 
 def _dump(path: Path, doc: dict) -> None:
-    # Study script: paths are built from STUDY_DIR and the house id (S2083).
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")  # NOSONAR pythonsecurity:S2083
 
 
 def price_csv_for_year(year: int, zone: str) -> str:
     """Repo-relative price CSV of the year and market zone; its absence or a short range fails loud."""
     relative = f"{PRICE_DIR}/prices_{zone}_{year}.csv"
-    # The SE prices the references' first sunrise step two days before the year (L2 reads them).
     first = date(year, 1, 1) - timedelta(days=PRICE_LEAD_DAYS)
     csv_path = REPO_ROOT / relative
     manifest_path = csv_path.with_suffix(".manifest.json")
@@ -75,8 +71,7 @@ def price_csv_for_year(year: int, zone: str) -> str:
 
 
 def check_thermal_year(year: int) -> None:
-    """Earnie's climate reference (thermal model, baseload, modeled profiles) follows the price year through
-    ``EARNIE_CLIMATE_REFERENCE_YEAR`` in the pack's environment (``_env``), so it must be a full archive year."""
+    """Raise ``SystemExit`` unless ``year`` is a full weather archive year."""
     from data.open_meteo_solar_archive import last_full_archive_year
 
     latest = last_full_archive_year(reference=date.today())
@@ -104,7 +99,6 @@ def heating_system(house: DerivedHouse, params: dict) -> dict:
         from house_config.heating_surface import SURFACE_BY_BUILDING_CLASS
 
         system["min_on_quarterhours"] = 4
-        # SUSI P7: flow temperature of the COP curve, suggested by the building class.
         system["heating_surface_w_per_m2"] = SURFACE_BY_BUILDING_CLASS[int(house.building_class)]
     if house.storage_liters:
         system["heat_storage"] = {
@@ -138,7 +132,6 @@ def _heating_consumer(house: DerivedHouse, template: dict, params: dict) -> dict
 
 
 def _ev_currents(params: dict) -> dict:
-    """The study's wallbox kW as currents (data model 6), the same on car and wallbox."""
     assumptions = params["annahmen"]
     phases = int(assumptions["wallbox_phasen"])
     per_amp_kw = WALLBOX_VOLTAGE_V * phases / 1000.0
@@ -150,7 +143,6 @@ def _ev_currents(params: dict) -> dict:
 
 
 def _wallboxes(house: DerivedHouse, params: dict, template: dict) -> list[dict]:
-    """One wallbox per car (``ev<n>``), same Kennung as the car."""
     out = []
     for index, _pattern in enumerate(house.ev_patterns, start=1):
         wallbox_id = f"ev{index}"
@@ -220,7 +212,6 @@ def _profile(house: DerivedHouse, params: dict, annual_kwh: float, appliances: l
         absent_temp_reduction_c=assumptions["absenkung_c"],
     )
     if house.axes["_wp_typ"]:
-        # Building as a store (HeatControl P6) only behind a heat pump; a fuel house keeps no band.
         thermal.update(
             comfort_below_k=assumptions["komfortband_unten_k"],
             comfort_above_k=assumptions["komfortband_oben_k"],
@@ -245,8 +236,6 @@ def _profile(house: DerivedHouse, params: dict, annual_kwh: float, appliances: l
 
 
 def _components(house: DerivedHouse, params: dict) -> tuple[dict, list[str], list[str]]:
-    """Nominal kWp; Earnie's PV model takes module temperature and the template's
-    ``dc_loss_fraction`` into account (SUSI P3b), η_inv acts on the inverter."""
     assumptions = params["annahmen"]
     doc = _load(SHARE / "components.example.json")
     battery_template, pv_template = doc["batteries"][0], doc["pv_systems"][0]
@@ -305,10 +294,7 @@ def user_tariff_dir(params: dict) -> Path | None:
 
 
 def scenario_market_zone(scenario_ids: list[str], params: dict, user_dir: Path | None) -> str:
-    """The one market zone of the house's scenarios, from the land of their import tariffs.
-
-    A pack has one price file, so scenarios of two zones (an AT and a DE tariff) fail loud.
-    """
+    """The one market zone of the scenarios; ``SystemExit`` on an unknown tariff or several zones."""
     from house_config.tared_tariffs import market_zone
 
     tariffs = list(_load(SHARE / _TARIFFS_FILE)["import_tariffs"])
@@ -327,11 +313,7 @@ def scenario_market_zone(scenario_ids: list[str], params: dict, user_dir: Path |
 
 
 def study_grid_fees(catalog: dict, params: dict, user_areas: list[dict] | None = None) -> dict:
-    """Grid fee catalog of a pack: SNAP over the whole price year, the catalog's prices as they are.
-
-    The area may also come from the study's ``user_grid_fees.json`` (``user_areas``); SNAP is an
-    Austrian catalog rule, so it needs a catalog area.
-    """
+    """Copy of the grid fee catalog for a pack; SNAP valid over the whole price year if configured."""
     doc = copy.deepcopy(catalog)
     area_id = params["annahmen"]["netzbereich"]
     area = next((a for a in doc["areas"] if a["id"] == area_id), None)
@@ -424,7 +406,7 @@ def _set_annual_kwh(pack_dir: Path, annual_kwh: float) -> None:
 
 
 def build_house(house: DerivedHouse, params: dict, out_dir: Path, *, offline_guard: bool = True) -> dict:
-    """Write and check one pack; the baseload gains feed the heat demand, hence the iteration."""
+    """Write, migrate and check one pack; returns the record saved as ``house.json``."""
     root = write_pack(house, params, out_dir / house.id)
     pack_dir = root / "pack"
     _migrate(pack_dir / "config")
@@ -450,8 +432,7 @@ def build_house(house: DerivedHouse, params: dict, out_dir: Path, *, offline_gua
 
 
 def load_house_list(path: Path, params: dict, out_dir: Path, *, skip_done: bool = False) -> dict[str, dict]:
-    """Houses of a list file ``{"haeuser": [...]}``; a pack that already holds results fails loud, or is left out
-    with ``skip_done`` (a list that grew after its first build)."""
+    """Houses of a list file by id; a pack with results raises ``SystemExit``, ``skip_done`` leaves it out."""
     houses: dict[str, dict] = {}
     skipped: list[str] = []
     for index, raw in enumerate(_load(path)["haeuser"]):

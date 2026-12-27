@@ -13,6 +13,7 @@ from house_config.profile_schema_defaults import consumer_default, thermal_rc_de
 from house_config.thermal_labels import (
     CONSUMER_TYPE_LABELS,
 )
+from runtime_store.capacity_peak_store import planning_now
 from ui.form_layout import (
     WIDE_LABEL_RATIOS,
     labeled_checkbox,
@@ -69,7 +70,6 @@ def _inject_profile_geo(
             item = dict(item)
             item["latitude"] = latitude
             item["longitude"] = longitude
-            # Preview of „Haus Wärme“ with the horizon of the form (SUSI P3a).
             copy_horizon_fields(horizon_fields or {}, item)
         elif item.get("type") == "thermal_rc":
             rc = dict(item.get("thermal_rc") or {})
@@ -90,11 +90,6 @@ def _seed_land_widget_key(session_scope: str) -> str:
     return land_key
 
 def _autoselect_grid_area(session_scope: str, land: str, region_key: str) -> None:
-    """Region ``on_change``: set the Netzbereich when exactly one catalog area lies in the region.
-
-    Keeps *Eigener Arbeitspreis* and a chosen area that lies in the new region; with zero or
-    several areas in the region the user picks. The caption under the Netzbereich says why.
-    """
     from house_config.tared_tariffs import area_in_region, region_grid_area
     from house_config.own_grid_fee import OWN_AREA
 
@@ -190,7 +185,6 @@ def _load_grid_fee_catalog_for_ui() -> dict:
 def _render_nne_area_fields(
     catalog: dict, *, session_scope: str, land: str, region: str
 ) -> tuple[str | None, float | None]:
-    """Netzbereich select plus own Arbeitspreis (user grid area) when chosen."""
     from house_config.tared_tariffs import region_grid_area, region_label
     from house_config.own_grid_fee import OWN_AREA
 
@@ -244,7 +238,6 @@ def _render_nne_area_fields(
 
 
 def _resolved_grid_fee(config: dict):
-    """Grid fee of the form's ``netznutzung`` through Earnie-TarEd; shows the error and returns ``None``."""
     from house_config.tared_tariffs import cached_grid_fees, profile_grid_fee
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
@@ -268,7 +261,6 @@ def _grid_rules_text(fee) -> str:
 
 
 def _grid_parts_text(fee) -> str:
-    """Per-kWh parts and fixed amounts of a grid fee; empty without any."""
     parts = []
     if fee.components:
         cent = sum(part.value for part in fee.components)
@@ -278,21 +270,43 @@ def _grid_parts_text(fee) -> str:
     return " · ".join(parts)
 
 
-def _show_nne_spec_caption(config: dict) -> None:
-    """Resolved prices of the chosen Netzbereich (via Earnie-TarEd)."""
-    fee = _resolved_grid_fee(config)
-    if fee is None:
-        return
+def _grid_price_text(fee) -> str:
     parts = _grid_parts_text(fee)
-    st.caption(
+    return (
         f"Basis-Arbeitspreis: **{format_cent_kwh(fee.base_cent_kwh)}** netto · "
         + _grid_rules_text(fee)
         + (f" · {parts}" if parts else "")
     )
 
 
+def _show_nne_spec_caption(config: dict) -> None:
+    from house_config.tared_tariffs import cached_grid_fees, grid_area_overdue_since, grid_fee_on
+    from runtime_store.persist_paths import resolve_grid_fees_json_path
+
+    fee = _resolved_grid_fee(config)
+    if fee is None:
+        return
+    today = planning_now().date()
+    try:
+        current = grid_fee_on(fee, today)
+        checked_at = grid_area_overdue_since(
+            cached_grid_fees(resolve_grid_fees_json_path()), config["area_id"], today
+        )
+    except ValueError as exc:
+        st.error(str(exc))
+    else:
+        st.caption(_grid_price_text(current))
+        if checked_at is not None:
+            st.warning(
+                f"Netzpreise zuletzt am {checked_at:%d.%m.%Y} geprüft: Earnie rechnet damit "
+                "weiter, bis neue Preise für diesen Netzbereich eingespielt sind."
+            )
+    following = fee.next_version(today)
+    if following is not None:
+        st.caption(f"Ab {following.valid_from:%d.%m.%Y}: {_grid_price_text(following)}")
+
+
 def _show_own_area_caption(config: dict, catalog: dict, session_scope: str) -> None:
-    """What the stored own area holds besides the work price; saving the form keeps it."""
     own_id = st.session_state.get(_scoped_key(session_scope, "house_profile_nne_own_id"))
     if not own_id or own_id not in catalog["areas"]:
         return
@@ -308,7 +322,6 @@ def _show_own_area_caption(config: dict, catalog: dict, session_scope: str) -> N
 
 
 def _render_nne_arbeitspreis(*, session_scope: str, land: str, region: str) -> dict:
-    """Netznutzung: Netzbereich aus Katalog oder eigener Arbeitspreis; Zeitregeln."""
     from house_config.netznutzung import METERING_UNMETERED
     from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY
 
@@ -339,7 +352,6 @@ def _render_nne_arbeitspreis(*, session_scope: str, land: str, region: str) -> d
 
 
 def _render_location_core(*, session_scope: str) -> dict:
-    """Group „Standort“: coordinates, Land, time zone and Region."""
     land_key = _seed_land_widget_key(session_scope)
     latitude, longitude, land = _render_geo_row(
         session_scope=session_scope, land_key=land_key
@@ -446,11 +458,6 @@ def _render_thermal_rc_fields(
 def _consumer_expander_title(
     consumer: dict, index: int, *, session_scope: str
 ) -> tuple[str, float, str]:
-    """Prefer live Bezeichnung/params so expander header updates for every type.
-
-    Returns ``(title, annual_kwh, type_key)`` — annual and type remount the expander
-    when they change (stable keys alone can leave a stale label in the UI).
-    """
     from house_config.baseload import consumer_annual_kwh
 
     label_key = _scoped_key(session_scope, f"hc_label_{index}")

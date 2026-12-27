@@ -1,10 +1,4 @@
-"""SE: a continuous generic load (>= 24 h on every weekday) is booked as fixed load.
-
-Regression for the Jahres Verbrauch gap between the references and the optimized
-scenario (dev-pc 0.12 kW 24/7 = 1 051 kWh/a): the generic target rule never let a
-24 h run end before the sunrise book window end, so the optimized run planned
-0 kWh while the reference model kept the constant load.
-"""
+"""SE: a continuous generic load (>= 24 h on every weekday) is booked as fixed load."""
 from __future__ import annotations
 
 import os
@@ -70,7 +64,7 @@ def _book_slots(start: datetime = SA1, hours: float = 24.0) -> list[datetime]:
     return [start + slot_step() * i for i in range(int(hours / DEFAULT_DT_H))]
 
 
-# --- schedule classification and window target ------------------------------------------
+# --- schedule classification and window target
 
 
 def test_continuous_schedule_requires_daily_runs_of_at_least_24h():
@@ -89,11 +83,8 @@ def test_continuous_schedule_requires_daily_runs_of_at_least_24h():
 def test_window_target_of_continuous_load_is_nominal_times_window_hours():
     slots = _book_slots()
     assert generic_flex_target_kwh_for_window(_dev_pc(), slots, SA2) == pytest.approx(2.88)
-    # The old rule (run must end before window_end) still drops a 24 h run that starts
-    # at 12:00: documented as the negative control for a non-daily 24 h run.
     weekly = _dev_pc(schedule={"runs_per_week": 1, "duration_h": 24.0, "start_hour": 12})
     assert generic_flex_target_kwh_for_window(weekly, slots, SA2) == 0.0
-    # Slot-aligned: a 23 h DST window books 23 h, not a calendar day.
     assert continuous_window_kwh(_dev_pc(), _book_slots(hours=23)) == pytest.approx(2.76)
 
 
@@ -104,7 +95,6 @@ def test_planning_flex_daily_targets_use_slots_for_continuous_load():
     targets = planning_flex_daily_targets(flex, profile, slots, window_end=SA2)
     assert targets["dev-pc"] == pytest.approx(2.88)
     assert targets["waschmaschine"] == pytest.approx(1.2)
-    # Without an anchor the continuous load must not be counted per calendar day (2 days).
     assert planning_flex_daily_targets(flex, profile, slots)["dev-pc"] == pytest.approx(2.88)
 
 
@@ -113,7 +103,7 @@ def test_milp_consumer_carries_the_continuous_flag():
     assert "continuous_load" not in planning_consumer_to_milp(_washer())
 
 
-# --- fixed load in the SE energy balance --------------------------------------------------
+# --- fixed load in the SE energy balance
 
 
 def test_fixed_load_books_continuous_load_in_every_slot():
@@ -134,7 +124,6 @@ def test_continuous_target_is_credited_against_the_booked_slots():
     credited = adjust_targets_for_continuous_load(targets, milp, credit_slots=96)
     assert credited["dev-pc"] == pytest.approx(0.0)
     assert credited["waschmaschine"] == pytest.approx(1.2)
-    # Live: target 0 stays 0 (no negative credit).
     assert adjust_targets_for_continuous_load({"dev-pc": 0.0}, milp, 96)["dev-pc"] == 0.0
     assert adjust_targets_for_continuous_load(targets, [], 96) == targets
 

@@ -1,9 +1,4 @@
-"""AppTest-Smoketests für den Hauskonfigurator (echtes Rendering, headless).
-
-AppTest.from_function() führt nur den Funktions-Body ohne Modul-Imports aus
-(NameError auf importierte Namen) — daher zeigt jedes Test-Skript unter
-tests/apptest/scripts/ per from_file() auf die echte render()-Funktion.
-"""
+"""AppTest-Smoketests für den Hauskonfigurator (echtes Rendering, headless)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +7,6 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 _SCRIPT = Path(__file__).parent / "scripts" / "run_page_house_config.py"
-# Battery/PV forms grew (entity-id lock, readiness); default 3s flakes under xdist.
 _TIMEOUT_S = 10.0
 
 
@@ -37,7 +31,7 @@ def test_title_and_default_tab():
 
 
 def test_loxone_import_moved_to_smarthome_backend_page():
-    """Loxone-Import now lives on Smarthome-Backend, not Hausprofil (see M4)."""
+    """The Hausprofil page has no Loxone-Import section."""
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S)
     assert not any("Loxone-Import" in h.value for h in at.subheader)
 
@@ -92,8 +86,6 @@ def test_climate_fetch_over_budget_shows_error_instead_of_hanging(monkeypatch, t
 
 
 class _BadRequest:
-    """Archive answer HTTP 400: ``raise_for_status`` raises a plain ``requests.HTTPError``."""
-
     status_code = 400
     headers: dict = {}
 
@@ -108,9 +100,7 @@ class _BadRequest:
 
 @pytest.mark.parametrize("failure", ["read_timeout", "http_400"])
 def test_open_meteo_unreachable_shows_error_instead_of_a_traceback(monkeypatch, tmp_path, failure):
-    """rc.2 on Streamlit Cloud: one TLS handshake to the archive timed out (read timeout 10 s)
-    and the whole page crashed with ``ApiUnreachableError``. An HTTP error answer (plain
-    ``requests.HTTPError``) took the same way. The page now shows a message."""
+    """A timeout or HTTP error from Open-Meteo shows an error message on the page."""
     import requests
 
     from data import open_meteo_solar_archive as archive
@@ -128,7 +118,6 @@ def test_open_meteo_unreachable_shows_error_instead_of_a_traceback(monkeypatch, 
         )
 
     def through_real_session(**_kwargs):
-        # The apptest conftest mocks the chunk fetch; go through the real HTTP layer instead.
         from data import opendata_session
         from opendata import open_meteo
 

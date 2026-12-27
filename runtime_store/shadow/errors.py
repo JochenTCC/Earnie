@@ -1,4 +1,4 @@
-"""Shadow Mode client errors (2.7.f)."""
+"""Shadow Mode client errors."""
 from __future__ import annotations
 
 

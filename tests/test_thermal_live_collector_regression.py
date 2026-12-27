@@ -1,10 +1,4 @@
-"""Regression: Live heat storage must apply collector heat when solar is omitted.
-
-Bugfix (2026-10-14 / verified 2026-10-15): Live callers never passed
-``solar_forecast_kw``, so the planner defaulted to zeros and the store never
-collected via the solar thermal collector. ``plan_live_store_for_thermal_consumer``
-must auto-resolve collector yield when the arg is ``None``.
-"""
+"""Live heat storage applies collector heat when no solar forecast is passed."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -18,7 +12,7 @@ from optimizer.thermal_live_store import (
 
 _SETPOINT_C = 47.0
 _HORIZON = 6
-# Sunny midday-ish collector heat into the store (kW_th ≈ kWh/h).
+# Collector heat into the store [kW_th], one value per hour
 _SUNNY_MIDDAY_KW = [0.0, 0.5, 2.5, 3.0, 2.8, 1.5]
 
 
@@ -51,7 +45,7 @@ _PROFILE = {"latitude": 47.4, "longitude": 9.7}
 def test_live_store_rises_above_setpoint_when_solar_omitted(
     mock_readings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """solar_forecast_kw=None must still heat the store on a sunny midday profile."""
+    """With ``solar_forecast_kw=None`` the store still heats above the setpoint on a sunny profile."""
     mock_readings.return_value = HeatStorageReadings(
         temp_eq_c=_SETPOINT_C,
         temp_low_c=None,
@@ -86,10 +80,7 @@ def test_live_store_rises_above_setpoint_when_solar_omitted(
 def test_matrix_store_plan_reads_collector_and_gains_from_matrix_slot_0(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Backlog (review 2026-11-30): the store plan read the collector irradiance and the
-    window gains from ``planning_now()`` at read time. Built after an hour boundary, it asked
-    for 10:00 while the matrix starts at 09:00, so the replay asked for hours the cycle did
-    not record and failed loud."""
+    """The matrix store plan reads collector and gains from the first matrix hour."""
     from datetime import datetime, timedelta
     from types import SimpleNamespace
 
@@ -142,9 +133,7 @@ def test_matrix_store_plan_reads_collector_and_gains_from_matrix_slot_0(
 def test_matrix_house_plan_without_living_area_reads_collector_from_matrix_slot_0(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Review of 25af1436: the plan without store and without Wohnfläche (legacy warm-water
-    path) still read the collector from ``planning_now()``; built after an hour boundary the
-    replay asked for hours the cycle did not record."""
+    """The house plan without Wohnfläche reads the collector from the first matrix hour."""
     from datetime import datetime, timedelta
 
     import optimizer.thermal_live_store as tls

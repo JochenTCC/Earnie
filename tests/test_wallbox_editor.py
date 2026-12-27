@@ -1,4 +1,4 @@
-"""Wallbox editing (multi-EV M1b): Wallboxen tab store helpers and the EV save routing."""
+"""Wallbox editing: Wallboxen tab store helpers and the EV save routing."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,7 @@ def _house(ev: dict) -> dict:
 
 
 def test_saving_the_pair_view_keeps_the_wallbox_limits():
-    """D2: car and wallbox limits differ; saving the loaded view must not copy one onto the other."""
+    """Saving the loaded pair view keeps car and wallbox limits separate."""
     from house_config.profiles_store import normalize_house_profiles_document
 
     box = wallbox_entry("wb_a", phases=3, min_current_a=6.0, max_current_a=32.0)
@@ -144,7 +144,6 @@ def test_new_wallbox_gets_its_kennung_from_the_label(wallbox_files):
 
     stored = _stored_wallboxes(wallbox_files)["wallbox_garage"]
     assert stored["max_current_a"] == 16.0
-    # The required setpoint is activated like on every wallbox (dm4 rule).
     assert "evcs.wallbox_garage.set_evcs_max_current" in stored["ehal_bindings"]
 
 
@@ -187,7 +186,7 @@ def test_delete_of_a_free_wallbox(wallbox_files):
 
 
 def test_two_evs_of_one_profile_at_one_fixed_wallbox_fail_loud():
-    """D3: until the dynamic assignment, a wallbox charges one EV per house profile."""
+    """Two EVs of one house profile fixed to the same wallbox raise ``ValueError``."""
     from house_config.profiles_store import normalize_house_profiles_document
 
     house = _house(_ev())

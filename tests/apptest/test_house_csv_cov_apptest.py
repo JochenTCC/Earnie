@@ -1,10 +1,4 @@
-"""Hauskonfigurator CSV imports: save paths, Energiemonitor mode, consumer CSV, import QC.
-
-Covers helpers no other test executed (full-suite coverage run 2026-11-22). AppTest has
-no file uploader, so the module's ``single_csv_upload`` is replaced by a fake that hands
-out one upload (once: the page reruns after a successful upload). Files land in the
-isolated config copy of ``tests/apptest/conftest.py`` (``config/uploads/``).
-"""
+"""Hauskonfigurator CSV imports: save paths, Energiemonitor mode, consumer CSV, import QC."""
 from __future__ import annotations
 
 import csv
@@ -20,7 +14,7 @@ from runtime_store.persist_paths import resolve_config_prefixed_path
 _TIMEOUT_S = 30.0
 
 
-# --- CSV fixtures -----------------------------------------------------------------------
+# --- CSV fixtures
 
 
 def _hourly_csv_text(values: list[float], *, start: datetime = datetime(2024, 1, 1), step_min: int = 60) -> str:
@@ -77,7 +71,6 @@ class _Upload:
 
 
 def _one_shot_upload(monkeypatch, module: str, upload: _Upload) -> list[str]:
-    """Replace ``single_csv_upload`` in ``module``: the first call returns ``upload``."""
     calls: list[str] = []
 
     def fake(label, *, key, help=None):  # noqa: A002 - mirrors the real signature
@@ -92,7 +85,7 @@ def _keys_ending(at: AppTest, suffix: str) -> list[str]:
     return [k for k in at.session_state.keys() if str(k).endswith(suffix)]  # noqa: SIM118
 
 
-# --- ui.house_config_csv_io --------------------------------------------------------------
+# --- ui.house_config_csv_io
 
 
 def test_queue_csv_path_update_sets_pending_bumps_nonce_and_flash(monkeypatch):
@@ -130,14 +123,12 @@ def test_save_energiemonitor_profile_csvs_writes_raw_and_components():
         "battery_profile_csv": "config/uploads/p1_energiemonitor_battery.csv",
         "grid_profile_csv": "config/uploads/p1_energiemonitor_grid.csv",
     }
-    # A name without .csv gets the suffix; the raw upload is kept byte for byte.
     raw = Path(resolve_config_prefixed_path("config/uploads/p1_energiemonitor_raw_monitor.csv"))
     assert raw.read_bytes() == content
     verbrauch = _read_rows(result["total_profile_csv"])
     assert len(verbrauch) == 24
     assert {kw for _, kw in verbrauch} == {0.5}
     assert {kw for _, kw in _read_rows(result["pv_profile_csv"])} == {1.2}
-    # Battery and grid keep their sign (bipolar series).
     assert {kw for _, kw in _read_rows(result["battery_profile_csv"])} == {-0.4}
     assert {kw for _, kw in _read_rows(result["grid_profile_csv"])} == {-0.3}
 
@@ -159,7 +150,6 @@ def test_save_energiemonitor_profile_csvs_invalid_reupload_changes_no_file():
     before = {p.name: p.read_bytes() for p in uploads.iterdir()}
     assert before["p1_energiemonitor_raw_em.csv"] == good
 
-    # Same file name; Verbrauch changes, Produktion 75 has an unclear unit (W or kW).
     bad = good.replace(b";1,200;0,500;", b";75,000;0,700;")
     with pytest.raises(ValueError, match=r"'em\.csv#Produktion': Einheit unklar"):
         save_energiemonitor_profile_csvs("p1", bad, "em.csv")
@@ -202,7 +192,6 @@ def test_save_balance_total_from_component_paths_derives_and_writes_total():
     result = save_balance_total_from_component_paths("b", pv_path=pv, battery_path=batt, grid_path=grid)
     assert result["total_profile_csv"] == "config/uploads/b_balance_verbrauch.csv"
     assert result["hours"] == 6
-    # P_Ges = PV + Batt + Grid; negative hours are clipped to 0 and counted.
     assert result["clipped_hours"] == 3
     assert [kw for _, kw in _read_rows(result["total_profile_csv"])] == [1.75] * 3 + [0.0] * 3
 
@@ -220,7 +209,7 @@ def test_save_balance_total_from_component_paths_applies_sign_inverts_and_min_ho
         save_balance_total_from_component_paths("i", pv_path=pv, battery_path="", grid_path=grid, min_hours=10)
 
 
-# --- ui.house_config_historical_modes: save helpers and pure helpers -------------------------
+# --- ui.house_config_historical_modes: save helpers and pure helpers
 
 
 def test_save_signed_component_csv_keeps_negative_battery_values():
@@ -237,7 +226,6 @@ def test_save_signed_component_csv_grid_uses_grid_loader():
 
     content = _hourly_csv_text([0.4, -2.0]).encode()
     saved = _save_signed_component_csv("p1", content, "", role="grid")
-    # Empty filename: the role is the stem.
     assert saved == "config/uploads/p1_grid_grid_resampled.csv"
     assert [kw for _, kw in _read_rows(saved)] == [0.4, -2.0]
 
@@ -246,7 +234,6 @@ def test_save_signed_component_csv_grid_uses_grid_loader():
     ("preserve_sign", "expected_path", "expected_kw"),
     [
         (True, "config/uploads/p1_battery_batt_resampled.csv", [-1.0, -1.0, 2.0]),
-        # Consumption path: majority-negative series is flipped (consumption positive).
         (False, "config/uploads/p1_battery_batt_resampled.csv", [1.0, 1.0, -2.0]),
     ],
 )
@@ -280,11 +267,10 @@ def test_baseload_display_monthly_is_month_residual_per_hour():
     timestamps = ["2024-01-31 22:00:00", "2024-01-31 23:00:00", "2024-02-01 00:00:00", "2024-02-01 01:00:00"]
     probe = _Probe(timestamps, [2.0, 2.0, 1.0, 1.0], {"wp": [0.5, 0.5, 3.0, 3.0]})
     display, kwh, caption = _baseload_display_monthly(probe, [])
-    # Jan: (4 − 1) / 2 h = 1.5 kW; Feb: consumers above Ist → 0.
     assert display.baseload == [1.5, 1.5, 0.0, 0.0]
     assert kwh == 3.0
     assert caption.startswith("Monats-Rest-Grundlast: 3 kWh")
-    assert probe.baseload == []  # the probe itself is not changed
+    assert probe.baseload == []
 
 
 def test_baseload_display_monthly_falls_back_to_series_without_consumers():
@@ -304,7 +290,7 @@ def test_balance_reset_extra_encodes_flags_and_paths():
     assert _balance_reset_extra(state) == "01:a.csv::g.csv"
 
 
-# --- Energiemonitor mode (AppTest) -------------------------------------------------------
+# --- Energiemonitor mode (AppTest)
 
 
 def _em_app():
@@ -331,7 +317,6 @@ def test_energiemonitor_upload_sets_all_paths_flash_and_captions(monkeypatch):
         "grid": "config/uploads/p1_energiemonitor_grid.csv",
     }
     assert at.session_state["cov_em_paths"] == expected
-    # The `_input` widget twins follow the store keys.
     assert at.session_state["cov__house_hist_pv_csv_path_input"] == expected["pv"]
     assert at.session_state["house_profile_em_csv_upload_nonce_p1"] == 1
     [flash] = [s.value for s in at.success]
@@ -344,7 +329,6 @@ def test_energiemonitor_upload_sets_all_paths_flash_and_captions(monkeypatch):
         assert f"{label}: `{expected[slot]}`" in captions
     assert Path(resolve_config_prefixed_path(expected["verbrauch"])).is_file()
 
-    # The flash is shown once.
     at.run()
     assert not at.success
 
@@ -378,7 +362,6 @@ def test_energiemonitor_invalid_upload_shows_error_and_keeps_paths(monkeypatch):
     at = AppTest.from_function(_em_app, default_timeout=_TIMEOUT_S).run()
     assert not at.exception
     [error] = [e.value for e in at.error]
-    # Names the upload, not the internal staging copy it was parsed from.
     assert error.startswith("Energiemonitor-CSV ungültig: Energiemonitor-CSV 'em.csv': Spalte")
     assert error.endswith("Es wurde nichts übernommen; die bisher importierten Dateien bleiben unverändert.")
     assert at.session_state["cov_em_paths"] == {"verbrauch": None, "pv": None, "battery": None, "grid": None}
@@ -423,7 +406,7 @@ def test_energiemonitor_partial_import_does_not_claim_nothing_changed(monkeypatc
     ]
 
 
-# --- Import QC (AppTest) ----------------------------------------------------------------
+# --- Import QC (AppTest)
 
 
 def _qc_app(verbrauch: str, pv: str, battery: str, grid: str):
@@ -452,7 +435,6 @@ def test_import_qc_full_year_shows_se_horizon_with_march():
         _qc_app, default_timeout=_TIMEOUT_S, kwargs={"verbrauch": verbrauch, "pv": "", "battery": "", "grid": ""}
     ).run()
     assert not at.exception
-    # Data end 2025-02-04 → last complete month Jan 2025 → window Feb 2024 – Jan 2025.
     [info] = [i.value for i in at.info]
     assert info == (
         "SE-Zeitraum (letzte 12 vollständige Monate bis Datenende): "
@@ -461,7 +443,7 @@ def test_import_qc_full_year_shows_se_horizon_with_march():
     assert not at.warning
 
 
-# --- Consumer CSV upload + digital 0/1 prompt (AppTest) ----------------------------------
+# --- Consumer CSV upload + digital 0/1 prompt (AppTest)
 
 
 def _consumer_csv_app(nominal: float):
@@ -475,7 +457,7 @@ def _consumer_csv_app(nominal: float):
 
 
 _CSV_MODULE = "ui.house_config_profile_csv"
-_DIGITAL_VALUES = [0, 1] * 24  # hourly on/off log over 2 days
+_DIGITAL_VALUES = [0, 1] * 24
 
 
 def _consumer_app(nominal: float = 2.0) -> AppTest:
@@ -495,7 +477,6 @@ def test_consumer_csv_analog_upload_is_stored_without_prompt(monkeypatch):
     assert saved == "config/uploads/profile_pump_pumpe_resampled.csv"
     assert [s.value for s in at.success] == [f"CSV gespeichert: `{saved}`"]
     assert [kw for _, kw in _read_rows(saved)] == [0.3, 0.6, 0.9]
-    # Not digital: no question, and the kept raw upload is dropped.
     assert not any("Digitales Ein/Aus-Signal" in i.value for i in at.info)
     assert not Path(resolve_config_prefixed_path(f"{saved}.raw")).exists()
 
@@ -533,7 +514,6 @@ def test_consumer_csv_digital_upload_left_unscaled(monkeypatch):
     assert _decision(at) == "no"
     assert {kw for _, kw in _read_rows(saved)} == {0.0, 1.0}
     assert not Path(resolve_config_prefixed_path(f"{saved}.raw")).exists()
-    # Asked once: no question on the next run.
     at.run()
     assert not any("Digitales Ein/Aus-Signal" in i.value for i in at.info)
 

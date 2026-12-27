@@ -1,14 +1,4 @@
-"""Reserve P4: no idle-drain variables in the MILP; free energy above the floor keeps its SoC.
-
-Where a held bound lies above the drain floor the plan does drain, without variables
-(``tests/test_idle_drain_held_floor.py``).
-
-Regression: a learned drain of 0.012 kW added one binary per slot (big-M on the capacity); on a slow
-CPU the strict solver stage found no good incumbent within its time limit and the plan fell into the
-10 % gap stage. A few Wh per slot do not justify that, and the plan is renewed every cycle from the
-measured SoC, so the MILP leaves the drain out (decision 2026-11-24). The simulation
-(``apply_soc_change``), the reserve hold cost and the band keep it.
-"""
+"""No idle-drain variables in the MILP; free energy above the floor keeps its SoC."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

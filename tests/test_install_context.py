@@ -1,4 +1,3 @@
-# tests/test_install_context.py
 from __future__ import annotations
 
 from runtime_store import install_context

@@ -54,7 +54,6 @@ def _enrich_read_row(
     value_space: str,
     hub_unit_hint: str | None = None,
 ) -> dict[str, str]:
-    """Add Wert (EHAL); keep Wert as hub/raw side (or — when only EHAL known)."""
     hub, ehal = live_read_pair(
         row.get("EHAL-Feld", ""),
         backend,  # type: ignore[arg-type]
@@ -117,14 +116,12 @@ def read_check_status_label(item: LoxoneCheck) -> str:
 
 
 def _live_field_to_push_ehal_id(field: str) -> str:
-    """Map a Live-Lesen row label to a push inbox EHAL ID (bare / entity-scoped / qualified)."""
     from ehal.qualified_ids import GRID_KINDS, field_kind, qualified_plant_id
 
     name = str(field or "").strip()
     if not name:
         return ""
     if ":" in name:
-        # Legacy ``{consumer}:{stored_key}`` — prefer the stored key when already qualified.
         tail = name.split(":", 1)[1].strip()
         return tail
     kind = field_kind(name)
@@ -133,13 +130,10 @@ def _live_field_to_push_ehal_id(field: str) -> str:
     return name
 
 
-# "Zuletzt gelesen" for a push field with no inbox row: never received. Falling
-# back to the page's read time made such signals look freshly read.
 _NEVER_PUSHED = "—"
 
 
 def _inbox_last_read_local(ehal_id: str) -> str:
-    """Local ``HH:MM:SS`` from the push inbox ``last_ts``, or empty."""
     eid = str(ehal_id or "").strip()
     if not eid:
         return ""
@@ -165,7 +159,6 @@ def _try_push_live_row(
     read_at: str,
     backend: str = "loxone",
 ) -> dict[str, str] | None:
-    """Build a Live-Lesen row from the push inbox when a numeric value resolves."""
     from ehal.loxone_push_source import is_pushable_kind
     from ehal.push_signals import REQUEST_OPTIMIZE_ID
     from ehal.qualified_ids import field_kind
@@ -216,10 +209,7 @@ def _try_push_live_row(
     )
 
 def rows_with_mapping_column_label(rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    """Rename internal ``Mapping`` key to the backend-specific display title.
-
-    Keeps column order: EHAL-Feld, mapping label, then remaining columns.
-    """
+    """Rows with key ``Mapping`` renamed to the backend title, placed right after ``EHAL-Feld``."""
     label = mapping_column_label()
     if label == "Mapping":
         return rows
@@ -256,8 +246,6 @@ def _read_row_from_check(
 ) -> dict[str, str]:
     wert = parse_check_wert(item.detail, passed=item.passed)
     if not wert and item.state == STATE_ZERO_ASSUMED_NEVER:
-        # Soft warning, but the optimizer computes with this assumed 0: show it
-        # ("Wert=0; 0 angenommen (nie gesendet) — …").
         wert = parse_check_wert(str(item.detail or "").split(";", 1)[0], passed=True)
     if wert and field.endswith("get_evcs_ready_by_time"):
         from integrations.ehal_live import format_ready_by_display
@@ -266,7 +254,6 @@ def _read_row_from_check(
     ehal_id = _live_field_to_push_ehal_id(field)
     last = read_at
     if item.state:
-        # Push-inbox result: the time is when the hub last pushed, not this read.
         last = _inbox_last_read_local(ehal_id) or _NEVER_PUSHED
     status = "Kein Mapping" if not mapping else read_check_status_label(item)
     return _enrich_read_row(
@@ -283,7 +270,6 @@ def _read_row_from_check(
 
 
 def _checks_by_live_field(checks: list[LoxoneCheck]) -> dict[str, LoxoneCheck]:
-    """Canonical live read field → its check (the last one wins)."""
     by_label: dict[str, LoxoneCheck] = {}
     for item in checks:
         if not is_live_read_field(item.label):
@@ -297,7 +283,6 @@ def _checks_by_live_field(checks: list[LoxoneCheck]) -> dict[str, LoxoneCheck]:
 def _read_row_for_field(
     field: str, item: LoxoneCheck | None, read_at: str
 ) -> dict[str, str]:
-    """One Live-Lesen row: push inbox first where it applies, else the check."""
     mapping = str(item.io_name or "").strip() if item is not None else ""
     if ehal_live.is_ha_push_transport():
         push_row = _try_push_live_row(field, read_at=read_at, backend="ha")
@@ -334,7 +319,6 @@ def build_read_rows(
 
 
 def _telemetry_source_map(mapping: dict[str, str] | None) -> dict[str, str]:
-    """Canonical live field → non-empty mapping target."""
     source: dict[str, str] = {}
     for k, v in (mapping or {}).items():
         key = canonicalize_live_display_field(str(k), has_batteries=False)
@@ -345,7 +329,6 @@ def _telemetry_source_map(mapping: dict[str, str] | None) -> dict[str, str]:
 
 
 def _telemetry_present_values(telemetry: dict[str, Any]) -> dict[str, Any]:
-    """Canonical live read field → telemetry value."""
     present: dict[str, Any] = {}
     for field, value in telemetry.items():
         if not is_live_read_field(str(field)):
@@ -364,7 +347,6 @@ def _telemetry_cell(
     push: dict[str, tuple[str, str, float | None]],
     read_at: str,
 ) -> tuple[str, str, str]:
-    """``(Wert, Status, Zuletzt gelesen)`` for one Live-Lesen field."""
     if field in push:
         state, last_seen, pushed = push[field]
         if field in present:
@@ -387,14 +369,7 @@ def build_telemetry_rows(
     push_info: dict[str, tuple[str, str, float | None]] | None = None,
     push_details: dict[str, str] | None = None,
 ) -> list[dict[str, str]]:
-    """Live-Lesen rows.
-
-    ``push_info`` (HA): qualified id → (push state, last receipt, last pushed value
-    with ``ehal.ha.sign`` applied). ``push_details``: qualified id → Detail note.
-
-    HA bindings carry no entity ids (activation keys only), so "mapped" cannot come
-    from ``mapping``; an activated push signal shows its inbox state and receipt time.
-    """
+    """Live-Lesen rows; ``push_info``: qualified id → (push state, last receipt, value with sign applied)."""
     push = push_info or {}
     details = push_details or {}
     source = _telemetry_source_map(mapping)

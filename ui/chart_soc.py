@@ -1,4 +1,4 @@
-"""SoC-Traces, ESS-Mode-Underlay und Preis auf SoC-Achse."""
+"""SoC-Traces; Import-Fassade von ``chart_soc_price``, ``chart_soc_ramps``, ``chart_soc_underlay``."""
 from __future__ import annotations
 
 import math
@@ -69,7 +69,6 @@ def _part_extrap_offsets(
 
 
 def _soc_line_style(ctx: dict) -> dict:
-    """Plotly line style for optimized SoC (optional dash for virtual PS)."""
     style: dict = {
         "color": ctx["color"],
         "width": float(ctx.get("line_width") or 2.5),
@@ -133,8 +132,6 @@ def _add_optimized_soc_segment(
         is_milp_part,
         ctx["battery_params"],
     )
-    # Keep horizon end-of-hour SoC even when the current-hour ramp is active.
-    # Clearing tail_y here drew a flat last hour (start SoC repeated to 06:00).
     soc_x, soc_y = _segment_connected_line_xy(
         ctx["axis"], ctx["soc"], abs_start, abs_end, tail_y=seg_tail,
         step_line=False,
@@ -322,7 +319,6 @@ def add_optimized_soc_traces(
         soc_line_width_for_capacity_kwh,
     )
 
-    # Virtual PS: never solid (overlap when SoC values match); cycle styles.
     _VIRTUAL_SOC_DASHES = ("dash", "dot", "dashdot", "longdash", "longdashdot")
 
     entities = _resolve_chart_soc_entities(chart_soc_entities)
@@ -411,12 +407,7 @@ def add_ledger_baseline_soc_trace(
     yaxis: str = "y2",
     battery_params: dict | None = None,
 ) -> None:
-    """Monitor: "SoC BL Ziel" as one line, the ledger's shadow chain up to *Jetzt*, then its plan.
-
-    The plan's baseline starts on the same chain (Ledger P11), so the line needs no
-    anchor at *Jetzt* and does not jump there. A slot the ledger has no value for leaves
-    a gap, except for those not booked yet at the end of the past.
-    """
+    """Add "SoC BL Ziel" to ``fig``: the ledger's shadow SoC up to *Jetzt*, then the plan's baseline."""
     history = max(0, min(int(history_slot_count or 0), len(axis.starts)))
     times: list = []
     values: list[float] = []
@@ -494,7 +485,6 @@ def _add_counterfactual_soc_segment(
             y_at_now=ctx["soc_at_now"],
             battery_params=ctx["battery_params"],
         )
-    # Same as optimized SoC: do not drop horizon tail when ramp_after is set.
     matched_x, matched_y = _segment_connected_line_xy(
         matched_axis,
         soc,
@@ -626,7 +616,6 @@ from ui.chart_soc_underlay import (  # noqa: E402
     classify_ess_soc_underlay,
 )
 
-# Re-Exports für API-Stabilität (from ui.chart_soc import ...)
 __all__ = [
     "ESS_UNDERLAY_CHARGE",
     "ESS_UNDERLAY_DISCHARGE",

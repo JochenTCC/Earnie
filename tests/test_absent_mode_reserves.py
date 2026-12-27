@@ -126,7 +126,7 @@ def test_present_cycle_keeps_the_virtual_reserve(store):
 
 
 def test_suspended_reserve_is_written_once(store, monkeypatch):
-    """Later absent cycles do not rewrite the reserve file (load stamps the refill clock)."""
+    """Suspending an already suspended reserve writes nothing."""
     from optimizer.powerstation_live import load_cycle_reserves
 
     _seed_full_virtual(store)

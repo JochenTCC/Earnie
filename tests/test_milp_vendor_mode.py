@@ -99,7 +99,7 @@ def test_every_export_has_a_reason_the_book_can_follow(monkeypatch) -> None:
 
 
 def test_slots_before_the_book_stay_free(monkeypatch) -> None:
-    """The hold at SA₁ would be infeasible if the slot leading to it had to charge."""
+    """Slots up to the SoC hold may export; later slots charge the surplus."""
     monkeypatch.setenv(VENDOR_MODE_ENV, "1")
     model = _solve(3, 10.0, _battery(), hold_index=0, hold=10.0)
     assert _value(model.p_grid_sell[0]) == pytest.approx(SURPLUS_KW, abs=1e-6)

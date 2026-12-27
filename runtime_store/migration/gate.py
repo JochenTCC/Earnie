@@ -1,4 +1,4 @@
-"""Startup gate for pending config migration (ConfigMigration P2)."""
+"""Startup gate for a pending config migration."""
 from __future__ import annotations
 
 import sys
@@ -20,14 +20,7 @@ def migration_blocks_normal_startup(plan: MigrationPlan) -> bool:
 
 
 def should_skip_offline_seed(plan: MigrationPlan) -> bool:
-    """
-    True when bootstrap must not rewrite pack JSONs (offline demo seed).
-
-    Skip when the Earnie track still needs a model bump (``from_model < to_model``)
-    or when planner **level** blockers apply (untagged / dm1–2, ``step_id is None``).
-    Detect-based dm4 step blockers alone do not skip — seed only fills empty
-    live-scenario refs on ``backtesting_scenarios.json``.
-    """
+    """True when a data-model bump is pending or a blocker without step exists."""
     if plan.from_model is not None and plan.from_model < plan.to_model:
         return True
     if any(blocker.step_id is None for blocker in plan.blockers):
@@ -36,11 +29,7 @@ def should_skip_offline_seed(plan: MigrationPlan) -> bool:
 
 
 def model_range_label_de(plan: MigrationPlan) -> str:
-    """German label for the from/to range (avoids confusing ``4 → 4``).
-
-    Same-model pending steps are detect-based structural work inside the
-    current data model (see ``docs/workflow/config-migration.md`` §3.1).
-    """
+    """German label of the plan's data-model range."""
     if plan.from_model is None:
         return f"Datenmodell ? → {plan.to_model}"
     if plan.from_model == plan.to_model:
@@ -71,12 +60,7 @@ def abort_message_de(plan: MigrationPlan) -> str:
 
 
 def abort_if_migration_pending() -> MigrationPlan | None:
-    """
-    Refuse process start when migration is pending.
-
-    Returns ``None`` when the config is ready. On pending/blockers: print
-    German message and ``SystemExit(1)``.
-    """
+    """``None`` when the config is ready; else print the German message and ``SystemExit(1)``."""
     plan = plan_for_active_config()
     if not migration_blocks_normal_startup(plan):
         return None

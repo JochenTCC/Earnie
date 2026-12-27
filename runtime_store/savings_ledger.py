@@ -1,16 +1,4 @@
-"""Savings ledger: shadow plant slot engine and SA-day close (spec ``docs/dev/savings-ledger.md`` § 3, § 4).
-
-Pure functions, no file I/O and no config reads (files: ``runtime_store.savings_ledger_store``).
-One closed quarter-hour slot of the production log is compared with a shadow plant
-that has the same house load, PV and prices, and a battery in vendor mode
-(``optimizer.battery.vendor_mode_step``, the same step as the "Baseline" simulation)
-on its own continuous SoC chain. ``advance`` books the slots into sunrise-to-sunrise
-days and returns one ledger row per closed day.
-
-Sign conventions: ``closed_interval`` stores ``battery_kw`` positive while
-discharging (``house = pv + grid + battery``) and ``grid_kw`` positive while
-importing. The vendor-mode step returns battery power positive while charging.
-"""
+"""Savings ledger: shadow plant slot engine and SA-day close. Spec: internal doc ``savings-ledger``."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -20,7 +8,6 @@ from typing import Any, Callable
 from optimizer.slot_duration import DEFAULT_DT_H, quarter_hour_grid
 from runtime_store.savings_ledger_flex import FlexDayInputs, retime_flex_day
 
-# Slot engine and day replay live in ``savings_ledger_slot``; re-exported here, callers use ``sl.<name>``.
 from runtime_store.savings_ledger_slot import (  # noqa: F401
     _MEAN_ONLY_CHANNELS,
     _MEAN_OR_COUNTER_CHANNELS,
@@ -54,43 +41,28 @@ from runtime_store.savings_ledger_slot import (  # noqa: F401
 )
 
 
-# --- SA-day close (Ledger P4) -------------------------------------------------
+# --- SA-day close
 
 INCOMPLETE_COVERAGE = 0.8
 
 P_REF_IMPORT_WEIGHTED = "import_weighted"
 P_REF_TIME_MEAN = "time_mean"
 P_REF_CARRIED = "carried"
-# v2 without house battery: no shadow SoC, no SoC correction (spec § 7).
 P_REF_NO_BATTERY = "no_battery"
 
 CHAIN_FIRST_RUN = "first_run"
 CHAIN_STATE_UNREADABLE = "state_unreadable"
 CHAIN_SAVINGS_V_CHANGED = "savings_v_changed"
 CHAIN_BACKFILL = "backfill"
-# A house battery was added to or removed from the configuration: the shadow plant changes
-# (with or without shadow battery), so the chain cannot continue.
 CHAIN_BATTERY_CHANGED = "battery_changed"
 
 DayBounds = Callable[[datetime], tuple[datetime, datetime]]
-# v2: consumers, profiles and windows of the day a state holds open (I/O lives with the caller,
-# ``savings_ledger_store.flex_day_provider``); called once per closed day.
 DayFlex = Callable[["LedgerState"], FlexDayInputs]
 
 
 @dataclass(frozen=True)
 class LedgerInput:
-    """One closed slot as the ledger sees it.
-
-    ``slot_start`` is timezone-aware. ``k_act_cent`` / ``k_push_cent`` are the
-    buy and sell prices of that slot's own log entry; ``None`` when the entry is
-    missing (the slot is then skipped with ``no_price``). ``planned_flex_kw`` is
-    the slot-0 plan of that entry per consumer. ``filter_native`` is the native filter
-    window the cycle used per consumer (``native_start_hour``, ``native_duration_hours``
-    from the entry's ``filter_contexts``); the v2 day replay takes it as the filter's
-    unshifted timing. ``plugged_in`` is the plug state per EV the cycle read
-    (``charging_contexts``); the v2 replay charges an EV from plug-in (plan § 4.3).
-    """
+    """One closed slot as the ledger sees it; prices [ct/kWh], ``planned_flex_kw`` [kW]."""
 
     slot_start: datetime
     closed: dict[str, Any] | None
@@ -99,8 +71,6 @@ class LedgerInput:
     planned_flex_kw: dict[str, float] = field(default_factory=dict)
     filter_native: dict[str, dict[str, float]] = field(default_factory=dict)
     plugged_in: dict[str, bool] = field(default_factory=dict)
-    # Plan battery limits of the slot's cycle (``shadow_battery_limits`` of its log entry, v4);
-    # ``None`` for an entry from before v4.
     shadow_limits: dict[str, float] | None = None
 
 
@@ -119,11 +89,8 @@ class LedgerState:
     prev_correction_eur: float | None
     slots: tuple[dict[str, Any], ...]
     days_closed: int = 0
-    # Prices and slot-0 plan of the newest cycle, kept until its slot is closed
-    # (the daemon hook; see ``savings_ledger_store.pending_slot_from_entry``).
     pending_slot: dict[str, Any] | None = None
-    # v2: chain SoC at the start of the open day, where its replay starts (plan § 4.1).
-    # ``shadow_soc`` runs on causally through the open day (D2). ``None`` without battery.
+    # Chain SoC [%] at the start of the open day; None without battery.
     shadow_soc_day_start: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -147,7 +114,7 @@ class LedgerState:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "LedgerState":
-        """Strict: a missing or malformed field raises (the caller starts a new chain)."""
+        """State from its dict; a missing or malformed field raises."""
         last = raw["last_slot_start"]
         soc_end = raw["soc_actual_end"]
         prev = raw["prev_correction_eur"]
@@ -200,12 +167,7 @@ def start_chain(
     savings_v: int = SAVINGS_V,
     with_battery: bool = True,
 ) -> LedgerState | None:
-    """New shadow chain at the actual SoC of ``inp`` (its ``soc_start_percent``).
-
-    Returns ``None`` when the slot has no SoC; the caller tries the next slot.
-    The slot itself is not booked here; pass it to ``advance`` next.
-    ``with_battery=False`` starts a chain without shadow battery (v2 only, spec § 7).
-    """
+    """New shadow chain at the slot's SoC, ``None`` without SoC; the slot itself is not booked."""
     if inp.slot_start.tzinfo is None:
         raise ValueError("savings ledger: slot_start must be timezone-aware")
     if not with_battery and savings_v < SAVINGS_V_REPLAY:
@@ -234,13 +196,7 @@ def start_chain(
 
 @dataclass(frozen=True)
 class DayClose:
-    """A closed SA-day: its ledger row and the state that held it.
-
-    ``closing`` is the state the slot file record comes from (``day_slots_record``): in v1
-    the state before the close, in v2 the replayed one (its slot rows carry the replay's
-    ``cost_without_eur`` and shadow SoC, so the slots add up to the row).
-    ``chain_soc`` is the shadow SoC the chain continues with.
-    """
+    """A closed SA-day: ledger row, state for the slot record and chain SoC [%]."""
 
     row: dict[str, Any]
     closing: "LedgerState"
@@ -257,10 +213,7 @@ def advance(
     dt_h: float = DEFAULT_DT_H,
     day_flex: DayFlex | None = None,
 ) -> tuple[LedgerState, dict[str, Any] | None]:
-    """Book one closed slot; returns the new state and the row of a day this slot closed.
-
-    See ``advance_with_slots``, which also returns the closed day's slot source.
-    """
+    """Book one closed slot: (new state, row of the day this slot closed or ``None``)."""
     state, closed_day = advance_with_slots(
         state, inp, battery_params, day_bounds, app_version=app_version, dt_h=dt_h, day_flex=day_flex
     )
@@ -277,15 +230,7 @@ def advance_with_slots(
     dt_h: float = DEFAULT_DT_H,
     day_flex: DayFlex | None = None,
 ) -> tuple[LedgerState, DayClose | None]:
-    """Book one closed slot; returns the new state and the day this slot closed.
-
-    A slot at or after ``state.day_end`` first closes the open day (``close_open_day``),
-    then opens the SA-day that contains the slot. Days without any slot get no row.
-    A slot at or before the last booked one is ignored (replay after a restart).
-    ``day_bounds(moment)`` returns the sunrise-to-sunrise day that contains
-    ``moment``; a slot belongs to the day its start lies in (as Chart 2 books it).
-    ``day_flex`` is needed when a v2 state closes a day (the replay); v1 never calls it.
-    """
+    """Book one closed slot: (new state, ``DayClose`` or ``None``); old slots are ignored."""
     if inp.slot_start.tzinfo is None:
         raise ValueError("savings ledger: slot_start must be timezone-aware")
     if state.last_slot_start is not None and inp.slot_start <= state.last_slot_start:
@@ -346,11 +291,7 @@ def advance_with_slots(
 
 
 def record_error_slot(state: LedgerState, slot_start: datetime) -> LedgerState:
-    """Book a slot the hook could not process as skipped (``error``); the day row counts it in ``errors``.
-
-    The shadow SoC stays; a slot of a later day than the open one is left out (the
-    next regular slot closes the day).
-    """
+    """State with the slot booked as skipped (``error``); unchanged for old slots or another day."""
     if state.last_slot_start is not None and slot_start <= state.last_slot_start:
         return state
     if not (state.day_start <= slot_start < state.day_end):
@@ -386,10 +327,8 @@ def _slot_row(inp: LedgerInput, slot: LedgerSlot, dt_h: float) -> dict[str, Any]
         "export_kwh_with": slot.export_kwh_with,
         "export_kwh_without": slot.export_kwh_without,
         "k_act_cent": inp.k_act_cent,
-        # Sell price and PV of the slot: the v2 day replay steps the shadow plant again from the rows.
         "k_push_cent": inp.k_push_cent,
         "shadow_soc_end": slot.shadow_soc_next,
-        # A skipped slot counts as zero, like its costs; a counted one has its load (``slot_skip_reason``).
         "house_kwh": 0.0,
         "pv_kwh": 0.0,
     }
@@ -408,13 +347,11 @@ def _slot_row(inp: LedgerInput, slot: LedgerSlot, dt_h: float) -> dict[str, Any]
         if inp.plugged_in:
             row["plugged_in"] = {str(cid): bool(state) for cid, state in inp.plugged_in.items()}
         if inp.shadow_limits:
-            # The day replay steps the shadow plant under the same limits.
             row["shadow_limits"] = {str(k): float(v) for k, v in inp.shadow_limits.items()}
     return row
 
 
 def _grid_slot_starts(day_start: datetime, day_end: datetime, dt_h: float) -> list[datetime]:
-    """Slot starts in ``[day_start, day_end)`` on the quarter-hour grid, stepped in real time."""
     step = timedelta(hours=dt_h)
     minutes = int(step.total_seconds() // 60)
     first = day_start.replace(minute=(day_start.minute // minutes) * minutes, second=0, microsecond=0)
@@ -424,16 +361,10 @@ def _grid_slot_starts(day_start: datetime, day_end: datetime, dt_h: float) -> li
 
 
 def _slots_in_day(day_start: datetime, day_end: datetime, dt_h: float) -> int:
-    """Number of slot starts in ``[day_start, day_end)`` on the quarter-hour grid."""
     return len(_grid_slot_starts(day_start, day_end, dt_h))
 
 
 def _unbooked_slot_reasons(state: LedgerState, dt_h: float) -> dict[str, int]:
-    """Grid slots of the open day without a booked slot row, per reason.
-
-    A slot before the chain start is ``before_chain``; any other slot without a
-    row had no completed cycle (``no_cycle``).
-    """
     booked = {datetime.fromisoformat(str(s["slot_start"])) for s in state.slots}
     reasons: dict[str, int] = {}
     for moment in _grid_slot_starts(state.day_start, state.day_end, dt_h):
@@ -455,7 +386,6 @@ def _sum_flex(rows: list[dict[str, Any]], key: str) -> dict[str, float]:
 def _p_ref_of_counted(
     counted: list[dict[str, Any]], import_with: float
 ) -> tuple[float | None, str | None]:
-    """Reference buy price of the counted slots and its basis; ``(None, None)`` without slots."""
     if counted and import_with > 0.0:
         p_ref = sum(s["import_kwh_with"] * s["k_act_cent"] for s in counted) / import_with
         return p_ref, P_REF_IMPORT_WEIGHTED
@@ -471,7 +401,6 @@ def _soc_correction(
     basis: str | None,
     prev: float,
 ) -> tuple[float | None, float, float, str | None]:
-    """``(p_ref, correction, prev, basis)`` of the day after the battery / carry rules."""
     if battery_params is None:
         if state.savings_v < SAVINGS_V_REPLAY:
             raise ValueError(f"savings ledger: a day without battery needs savings_v >= {SAVINGS_V_REPLAY}")
@@ -488,7 +417,6 @@ def _soc_correction(
 
 
 def _skipped_slot_reasons(state: LedgerState, dt_h: float) -> dict[str, int]:
-    """Unbooked grid slots plus the booked but not counted slots, per reason."""
     skipped = _unbooked_slot_reasons(state, dt_h)
     for s in state.slots:
         if not s["counted"]:
@@ -503,19 +431,7 @@ def close_day(
     app_version: str,
     dt_h: float = DEFAULT_DT_H,
 ) -> dict[str, Any]:
-    """Ledger row (spec § 4) for the open day of ``state``.
-
-    SoC correction ``(soc_actual_end − soc_shadow_end) / 100 · capacity · efficiency · p_ref``
-    with ``p_ref`` the import-weighted mean buy price of the counted slots (actual
-    import), or their time mean on a day without import. A day without a counted
-    slot or without an actual SoC carries the previous correction unchanged
-    (``p_ref_basis: carried``): its correction terms cancel and the telescoping
-    sum stays intact.
-
-    Rows are taken as they are: the causal slots (v1, and the open day's provisional
-    figures in v2), or the replayed slots (``close_open_day``). Without a house battery
-    (v2) there is no SoC correction (``p_ref_basis: no_battery``).
-    """
+    """Ledger row of the open day of ``state``; money [EUR], energy [kWh]."""
     counted = [s for s in state.slots if s["counted"]]
     slots_total = _slots_in_day(state.day_start, state.day_end, dt_h)
     cost_with = sum(s["cost_with_eur"] for s in counted)
@@ -561,7 +477,7 @@ def close_day(
     return row
 
 
-# --- Day replay (savings_v 2, Ledger P9c) -------------------------------------
+# --- Day replay
 
 
 def _flex_retimed_kwh(per_slot_kw: list[dict[str, float]], dt_h: float) -> dict[str, float]:
@@ -580,15 +496,7 @@ def close_open_day(
     dt_h: float = DEFAULT_DT_H,
     day_flex: DayFlex | None = None,
 ) -> DayClose:
-    """Close the open day of ``state``: v1 from the causal slots, v2 by replaying the day (plan § 4.1).
-
-    v2: the flex consumers are re-timed (``retime_flex_day``), the shadow plant runs over the
-    day from ``shadow_soc_day_start`` and the row, the slot record and the chain SoC come from
-    that replay. A second replay on the logged timing from the same start SoC gives
-    ``saving_logged_timing_eur`` (D4); it has no rod fuel rule, so the rod's fuel saving
-    counts in the flex part. ``cost_without_eur`` includes the fuel for rods beside a fuel
-    source (``fuel_saved_eur``).
-    """
+    """``DayClose`` (row, closing state, chain SoC [%]) of the open day of ``state``."""
     if state.savings_v < SAVINGS_V_REPLAY:
         row = close_day(state, battery_params, app_version=app_version, dt_h=dt_h)
         return DayClose(row, state, state.shadow_soc)
@@ -616,7 +524,6 @@ def close_open_day(
     row["flex_timing"] = dict(sorted(retiming.timing.items()))
     row["flex_logged_reasons"] = dict(sorted(retiming.logged_reasons.items()))
     row["saving_logged_timing_eur"] = round(logged_saving, 4)
-    # Heating rod beside a fuel source (plan § 4.4): the fuel is in ``cost_without_eur``.
     row["fuel_saved_kwh"] = round(retiming.fuel_kwh, 3)
     row["fuel_saved_eur"] = round(sum(retiming.fuel_eur_per_slot), 4)
     row["flex_native_window_source"] = {
@@ -627,7 +534,7 @@ def close_open_day(
     return DayClose(row, closing, end_soc)
 
 
-# --- Slot series of closed days (Account view P1) -----------------------------
+# --- Slot series of closed days
 
 _DAY_SLOT_FIELDS = (
     "slot_start",
@@ -640,11 +547,7 @@ _DAY_SLOT_FIELDS = (
 
 
 def day_slots_record(state: LedgerState) -> dict[str, Any]:
-    """Slot file record for the open day of ``state`` (the state before ``advance`` closed it).
-
-    A slot row without one of ``_DAY_SLOT_FIELDS`` raises ``KeyError``: the slots
-    an older version left in the state have no ``house_kwh``.
-    """
+    """Slot file record of the open day of ``state``; ``KeyError`` for a slot row lacking a field."""
     return {
         "savings_v": state.savings_v,
         "chain_start": state.chain_start.isoformat(),
@@ -669,7 +572,7 @@ def check_day_slots(row: dict[str, Any], record: dict[str, Any]) -> None:
 
 
 def lifetime_summary(rows: list[dict[str, Any]], chain_start: datetime) -> dict[str, Any]:
-    """Lifetime total of one chain: Σ ``saving_adjusted_eur`` over its closed days."""
+    """Totals of one chain at the current ``SAVINGS_V``: days, slots, ``saving_adjusted_eur`` [EUR]."""
     key = chain_start.isoformat()
     chain = [r for r in rows if r.get("chain_start") == key and r.get("savings_v") == SAVINGS_V]
     return {

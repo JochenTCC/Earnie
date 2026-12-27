@@ -1,4 +1,4 @@
-"""Regression tests for the Home Assistant package: Huawei force, digital push, CLI (code review December 2026)."""
+"""Regression tests for the Home Assistant package: Huawei force, digital push, CLI."""
 from __future__ import annotations
 
 import re
@@ -18,7 +18,7 @@ _STATUS = "sensor.earnie_ehal_status"
 
 
 class _Loader(yaml.SafeLoader):
-    """Home Assistant tags (``!secret``) as plain text."""
+    """YAML loader reading Home Assistant tags (``!secret``) as plain text."""
 
 
 _Loader.add_multi_constructor("!", lambda loader, _suffix, node: loader.construct_scalar(node))
@@ -56,7 +56,6 @@ def _automation(package: list[dict[str, Any]], auto_id: str) -> dict[str, Any]:
 
 
 def _run(automation: dict[str, Any], *, attributes: dict[str, Any] | None = None, state: str = "", trigger: str = "0") -> list[dict[str, Any]]:
-    """The service calls of one run (only the action kinds these automations use)."""
     env = Environment()
     env.filters["is_number"] = _is_number
     env.globals.update(
@@ -95,7 +94,7 @@ def _names(calls: list[dict[str, Any]]) -> list[str]:
     return [call["action"] for call in calls]
 
 
-# --- Huawei force ends after its duration although the power stays the same ---------------------------------------
+# --- Huawei force duration
 
 
 @pytest.mark.parametrize("duration", [1, 2, 3, 20, 1440])
@@ -140,7 +139,7 @@ def test_a_second_battery_of_the_catalogue_does_not_end_the_force():
     assert calls == ["huawei_solar.forcible_charge"]
 
 
-# --- digital push while the entity is unavailable -------------------------------------------------------------------
+# --- digital push while the entity is unavailable
 
 
 @pytest.mark.parametrize(
@@ -159,7 +158,7 @@ def test_an_unavailable_digital_entity_pushes_nothing(state, suffix):
         assert names[0].endswith(suffix)
 
 
-# --- the CLI package lacked the setpoints of an EV at a fixed wallbox ------------------------------------------------
+# --- CLI package: setpoints of an EV at a fixed wallbox
 
 
 def test_the_cli_package_contains_the_setpoints_of_a_fixed_wallbox(tmp_path):

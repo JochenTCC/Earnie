@@ -1,7 +1,4 @@
-"""Print what Earnie derives from the pack in ``EARNIE_ENV_PATH`` as one JSON line.
-
-Runs in a process of its own, since ``config`` binds to one pack at import.
-"""
+"""Print what Earnie derives from the pack in ``EARNIE_ENV_PATH`` as one JSON line."""
 from __future__ import annotations
 
 import json

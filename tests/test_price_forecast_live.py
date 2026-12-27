@@ -329,13 +329,13 @@ def test_successful_feature_load_clears_the_failure_backoff():
         side_effect=[ValueError("boom"), fake],
     ):
         assert build_live_feature_frame_for_slots([future_slot]) is None
-        pfl._feature_failure_until.clear()  # backoff elapsed
+        pfl._feature_failure_until.clear()
         assert build_live_feature_frame_for_slots([future_slot]) is not None
     assert pfl._feature_failure_until == {}
 
 
 def test_live_missing_country_falls_back_to_mirror(caplog):
-    """P6 D6: Energy-Charts keeps answering 429 for one country → no OLS on a shrunken EU sum."""
+    """A country that keeps answering 429 makes the live forecast fall back to the mirror."""
     from data import price_forecast_live as pfl
     from data.market_prices import PRICE_SOURCE_MIRRORED, PRICE_SOURCE_PREDICTED, resolve_market_slots
 
@@ -364,7 +364,7 @@ def test_live_missing_country_falls_back_to_mirror(caplog):
     ), patch("requests.get", return_value=_Status429()) as get_mock, patch("opendata.http.time.sleep"):
         with caplog.at_level("WARNING", logger="data.price_forecast_live"):
             kwargs = resolve_market_slots_kwargs(target_hours)
-    assert get_mock.call_count == 5  # the first country, five attempts; no other country asked
+    assert get_mock.call_count == 5
     assert kwargs["missing_price_strategy"] == MISSING_PRICE_STRATEGY_MIRROR
     assert any("Land de fehlt" in r.getMessage() for r in caplog.records)
     resolved = resolve_market_slots(market_data, target_hours, **kwargs)
@@ -374,8 +374,7 @@ def test_live_missing_country_falls_back_to_mirror(caplog):
 
 
 def test_live_country_without_data_is_stood_in_and_labelled(caplog):
-    """Energy-Charts answered 404 for Denmark from 2026-11-04 on: the live forecast fell back
-    to the mirror for weeks. The country is now stood in by its share and the slots say so."""
+    """A country without data is stood in; the forecast stays and names it."""
     import requests
 
     from data import price_forecast_live as pfl
@@ -430,7 +429,7 @@ def test_live_country_without_data_is_stood_in_and_labelled(caplog):
 
 
 def test_stood_in_power_day_is_refetched_after_the_backoff():
-    """A country that only lags must replace the estimate once its data is there."""
+    """A stood-in power day is fetched again after the backoff; a complete one stays cached."""
     from data import price_forecast_live as pfl
 
     pfl._power_day_cache.clear()
@@ -449,5 +448,5 @@ def test_stood_in_power_day_is_refetched_after_the_backoff():
         assert pfl._cached_eu_power_day(day)[1] == ()
         now[0] += 10 * pfl.LIVE_FEATURE_FAILURE_BACKOFF_SEC
         assert pfl._cached_eu_power_day(day)[1] == ()
-        assert fetch_mock.call_count == 2  # a complete day stays cached
+        assert fetch_mock.call_count == 2
     pfl._power_day_cache.clear()

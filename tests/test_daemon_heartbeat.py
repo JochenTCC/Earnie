@@ -1,4 +1,4 @@
-"""Daemon heartbeat + container healthcheck logic (2.6.m / H4)."""
+"""Daemon heartbeat and container healthcheck logic."""
 from __future__ import annotations
 
 from pathlib import Path

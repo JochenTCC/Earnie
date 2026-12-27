@@ -1,6 +1,6 @@
 """What the logic of the pages that are still Streamlit pages would add to the daemon.
 
-    python -m studies.poc_web_ui.import_cost      (lab environment, see docs/dev/web-ui-poc.md)
+    python -m studies.poc_web_ui.import_cost      (lab environment, see internal doc web-ui-poc)
 
 Loads the daemon and the POC pages, then every module of the other pages with stand-ins for Streamlit
 and Plotly, so that only Earnie's own code and its libraries are counted. Upper bound: a

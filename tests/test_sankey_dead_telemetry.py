@@ -31,7 +31,6 @@ class _FakeSt:
 def fake_st(monkeypatch):
     fake = _FakeSt()
     monkeypatch.setattr(sankey, "st", fake)
-    # The Sankey is drawn through the aspect box helper (phone path: plain plotly_chart).
     from ui import chart_aspect
 
     monkeypatch.setattr(chart_aspect, "st", fake)
@@ -49,8 +48,6 @@ def fake_st(monkeypatch):
 
 def _render(monkeypatch, live: dict[str, float]) -> None:
     monkeypatch.setattr(sankey.ehal_live, "read_live_power_kw", lambda: live)
-    # Body, not the st.fragment wrapper: the wrapper outside a script run
-    # leaves Streamlit state behind that times out later AppTests on the worker.
     sankey._render_live_power_flow_body(current_soc=50.0)
 
 

@@ -1,4 +1,4 @@
-"""Thermal PWM / on-off hourly profiles (split from heating_need)."""
+"""Thermal PWM / on-off hourly profiles."""
 from __future__ import annotations
 
 import math
@@ -10,9 +10,6 @@ _THERMAL_PWM_MIN_ON_H = 1
 _THERMAL_PWM_MAX_ON_H = 4
 
 
-# Daily kWh reach the PWM profile rounded to 3 decimals (``thermal_house_sim``, ``heating_need``).
-# A day on which the heat source runs all 24 h at nominal power can round up to half a step
-# above 24 h x nominal; that much is rounding, not demand beyond the nominal power.
 _DAY_KWH_ROUNDING_KWH = 0.0005
 
 
@@ -22,7 +19,6 @@ def _pwm_pulse_durations(
     min_on_h: int = _THERMAL_PWM_MIN_ON_H,
     max_on_h: int = _THERMAL_PWM_MAX_ON_H,
 ) -> list[float]:
-    """Teilt benötigte Laufzeit in Pulse à 1–4 h (letzter Puls ggf. kürzer)."""
     if on_hours_total <= 0.0:
         return []
     pulses: list[float] = []
@@ -40,7 +36,6 @@ def _pwm_pulse_start_hours(
     day_index: int,
     pulse_lengths: list[int],
 ) -> list[int]:
-    """Startstunden für Pulse — gleichmäßig über den Tag verteilt."""
     pulse_count = len(pulse_lengths)
     if pulse_count == 0:
         return []
@@ -83,7 +78,6 @@ def _thermal_pwm_day_hourly(
     min_on_h: int = _THERMAL_PWM_MIN_ON_H,
     max_on_h: int = _THERMAL_PWM_MAX_ON_H,
 ) -> list[float]:
-    """Tägliches PWM-Profil: volle Nennleistung oder 0 kW, Pulse 1–4 h."""
     day_hours = [0.0] * 24
     if day_kwh <= 0.0 or nominal <= 0.0:
         return day_hours
@@ -107,7 +101,6 @@ def _thermal_pwm_day_hourly(
     ]
     start_hours = _pwm_pulse_start_hours(day_index, pulse_lengths)
     if not _pulses_fit_apart(start_hours, pulse_lengths):
-        # Too much runtime for separate pulses: one contiguous run from midnight.
         _apply_pwm_pulse(day_hours, 0, on_hours, nominal)
         return day_hours
     for start, duration in zip(start_hours, pulse_durations):
@@ -116,7 +109,6 @@ def _thermal_pwm_day_hourly(
 
 
 def _pulses_fit_apart(start_hours: list[int], pulse_lengths: list[int]) -> bool:
-    """True when every pulse ends before the next one starts and within the day."""
     previous_end = 0
     for start, length in zip(start_hours, pulse_lengths):
         if start < previous_end or start + length > 24:
@@ -133,10 +125,7 @@ def thermal_daily_pwm_hourly_profile(
     min_on_h: int = _THERMAL_PWM_MIN_ON_H,
     max_on_h: int = _THERMAL_PWM_MAX_ON_H,
 ) -> list[float]:
-    """
-    Thermisches Profil: tägliches PWM mit 1–4 h Einschaltzyklen bei Nennleistung.
-    Tages-kWh werden auf mehrere Pulse pro Tag verteilt (nicht wöchentlich gebündelt).
-    """
+    """Stundenwerte [kW] aus Tages-kWh als Pulse mit Nennleistung; flach, wenn Nennleistung ≤ 0."""
     if not daily_kwh:
         raise ValueError("daily_kwh darf nicht leer sein.")
     nominal = float(nominal_power_kw)
@@ -155,8 +144,6 @@ def thermal_daily_pwm_hourly_profile(
                 max_on_h=max_on_h,
             )
         )
-    # A shorter series (the current year up to the archive end) gives a shorter profile;
-    # no hour after the last day is padded with an invented 0 kW.
     return profile[:hours_per_year]
 
 
@@ -166,10 +153,7 @@ def thermal_on_off_hourly_profile(
     nominal_power_kw: float,
     hours_per_year: int = 8760,
 ) -> list[float]:
-    """
-    Thermisches Profil: volle Nennleistung oder 0 kW (kein flacher Wochenmittelwert).
-    Wochen-kWh werden in volle und ggf. eine partielle Stunde aufgeteilt.
-    """
+    """Stundenwerte [kW] aus 52 Wochen-kWh: Nennleistung, Teilstunde oder 0; flach ohne Nennleistung."""
     if len(weekly_kwh) != 52:
         raise ValueError("weekly_kwh muss 52 Einträge haben.")
     nominal = float(nominal_power_kw)
@@ -197,7 +181,7 @@ def hourly_profile_for_year(
     *,
     hours_per_year: int = 8760,
 ) -> list[float]:
-    """Verteilt Wochenwerte gleichmäßig auf Stunden (8760)."""
+    """Verteilt 52 Wochenwerte [kWh] gleichmäßig auf die Stunden jeder Woche [kW]."""
     if len(weekly_kwh) != 52:
         raise ValueError("weekly_kwh muss 52 Einträge haben.")
     profile: list[float] = []
@@ -208,11 +192,7 @@ def hourly_profile_for_year(
 
 
 def week_hour_counts(hours_per_year: int) -> list[int]:
-    """Hours of the 52 profile weeks: 51 x 168 h, the last week takes the rest of the year.
-
-    ``weekly_sums_from_daily`` puts the days after 52 x 7 into the last week, so its kWh are
-    spread over its own hours and no hour is padded with invented energy.
-    """
+    """Hours of the 52 profile weeks; the last week takes the rest of the year."""
     hours_per_week = hours_per_year // 52
     if hours_per_week <= 0:
         raise ValueError(f"hours_per_year={hours_per_year} ist zu kurz für 52 Wochen.")
@@ -235,11 +215,7 @@ def weekly_flat_hourly_profile_from_daily(
     *,
     hours_per_year: int,
 ) -> list[float]:
-    """Flat kW per profile week from daily kWh (weeks as :func:`weekly_sums_from_daily`).
-
-    Each week's kWh is spread over the hours of its days; a shorter series (the current year
-    up to the archive end) gives a shorter profile, its last week spread over its own days.
-    """
+    """Flat kW per profile week from daily kWh; a shorter series gives a shorter profile."""
     if not daily_kwh:
         raise ValueError("daily_kwh darf nicht leer sein.")
     profile: list[float] = []

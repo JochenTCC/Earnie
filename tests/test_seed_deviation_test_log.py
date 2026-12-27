@@ -74,7 +74,6 @@ def test_seed_deviation_test_log_writes_expected_events(tmp_path):
         None,
         ("hint", "wp_heating_enable_no_start"),
     ]
-    # Evaluate like the chart: slot from completed_at, slot means from the log.
     closed_by = index_closed_intervals_by_start(rows)
     for row, exp in zip(scenarios, expected):
         events = evaluate_entry_deviations(

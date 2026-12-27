@@ -1,4 +1,4 @@
-"""dm6.house_absent_switch_removal drops the house profile switch absent_mode (Cockpit P3)."""
+"""dm6.house_absent_switch_removal drops the house profile switch absent_mode."""
 from __future__ import annotations
 
 import pytest

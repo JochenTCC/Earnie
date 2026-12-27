@@ -24,7 +24,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
    python -m scripts.verify_loxone_setup
   ```
 5. **Produktivbetrieb starten:** Docker-Container starten (UI und `main.py` starten automatisch). Lokal geht es mit `python main.py` oder über die UI-Seite **Optimierer-Dienst**. Unter HAOS: [Home-Assistant-Add-on](einrichtung/homeassistant-addon.md).
-6. **Monitor öffnen:** `python -m scripts.run_streamlit` ausführen. Der Port kommt aus `ui.streamlit_port` bzw. `EARNIE_UI_STREAMLIT_PORT`; in einer lokalen venv ist er typischerweise **8501** (siehe [Streamlit-Ports](dev/streamlit-ports.md), Entwickler-Doku auf Englisch).
+6. **Monitor öffnen:** `python -m scripts.run_streamlit` ausführen. Der Port kommt aus `ui.streamlit_port` bzw. `EARNIE_UI_STREAMLIT_PORT`; in einer lokalen venv ist er typischerweise **8501** (siehe [Streamlit-Ports](referenz/streamlit-ports.md), auf Englisch).
 
 > **Hinweis:** Cursor und VS Code zeigen die Parameter-Beschreibungen als Hover-Hilfe an, wenn in `config.json` `"$schema": "./config.schema.json"` gesetzt ist.
 
@@ -47,7 +47,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 - [LoxBerry-Plugin](einrichtung/loxberry-plugin.md) – Plugin (Docker-Wrapper) und manuelle Compose-Installation im Vergleich
 - [Proxmox LXC](einrichtung/proxmox-lxc.md) – Unprivileged LXC mit Docker Compose
 - [VMware `vctl`](einrichtung/vmware-vctl.md) – Windows-PC ohne Docker Desktop
-- [EcoFlow Delta 3 über Loxone](dev/done/ecoflow-delta3-loxone.md) – One-Way-Speicher und Hinweise zum Bridging (Lab-Anleitung)
+- [EcoFlow Delta 3 über Loxone](einrichtung/ecoflow-delta3-loxone.md) – One-Way-Speicher und Hinweise zum Bridging (Lab-Anleitung)
 
 ### Konfiguration (`earnie_env/config/`)
 
@@ -70,11 +70,11 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 ### Referenz
 
 - [Abkürzungen](referenz/abbreviations.md) (auf Englisch) – EHAL, SE, HK, SoC, VI/VO und weitere Kurzformen
-- [Streamlit-Ports](dev/streamlit-ports.md) – Port je Stack und Plattform (Entwickler-Doku auf Englisch)
+- [Streamlit-Ports](referenz/streamlit-ports.md) (auf Englisch) – Port je Stack und Plattform
 - [Loxone-Signale und Vorlagen](referenz/loxone-signals.md) (auf Englisch) – VI/VO-Export aus der Signalliste, Default-Merker, EFM, Signal-Tabellen
 - [OeMAG & Referenzmarktwert](referenz/oemag-referenzmarktwert.md) (auf Englisch) – OeMAG-Marktpreis und E-Control-RefMarkt PV im Vergleich
 - [Tarife und Preise nachrechnen](referenz/tarife-quellen.md) (auf Englisch) – Bezugs- und Einspeisepreise, SE-Fixkosten und Fake-Jahresrechnung
 
 ### Für Entwickler:innen
 
-Specs, Labs, Release-Prozess und Entwickler-Betrieb: [Entwickler-Index](entwicklung/README.md) und [DEVELOPER.md](../DEVELOPER.md).
+EHAL-Vertrag, Labs, Release-Prozess und Entwicklungsumgebung: [Entwickler-Index](entwicklung/README.md) und [DEVELOPER.md](../DEVELOPER.md).

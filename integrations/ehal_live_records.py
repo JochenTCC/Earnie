@@ -1,4 +1,4 @@
-"""EHAL write-error persistence and write-trace rows (split from ``ehal_live``)."""
+"""EHAL write error file and write trace rows."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,6 @@ from typing import Any
 from ehal import EhalWriteError, validate_write_error
 from runtime_store.persist_paths import runtime_path
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 WRITE_ERROR_FILENAME = "ehal_write_error.json"
@@ -68,13 +67,11 @@ def _last_unconfigured(adapter: Any) -> list[str]:
 
 
 def _last_skipped_messages(adapter: Any) -> dict[str, str]:
-    """Adapter-specific skip reasons per field (fields absent use ``SKIPPED_MESSAGE``)."""
     getter = getattr(adapter, "last_skipped_messages", None)
     return dict(getter()) if callable(getter) else {}
 
 
 def _write_succeeded(field: str, error: EhalWriteError | None, failed: set) -> bool:
-    """No error: written. Error with failed fields: only those failed. Else all failed."""
     if error is None:
         return True
     if failed:
@@ -91,13 +88,7 @@ def build_ehal_write_records(
     unconfigured: list[str] | None = None,
     skipped_messages: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Compact write trace rows for optimizer_run_state.ehal_writes.
-
-    ``unconfigured`` fields were never activated: nothing was written, so no row
-    (a "success" row for a field that never left Earnie would be wrong).
-    ``skipped_messages`` overrides ``SKIPPED_MESSAGE`` per skipped field when the
-    adapter knows a more specific reason (e.g. no OpenEMS channel exists).
-    """
+    """Write trace rows, one per field; fields in ``unconfigured`` get no row."""
     failed = set(error.get("failed_fields") or []) if error else set()
     message = str(error.get("message") or "") if error else ""
     skipped_set = set(skipped or [])

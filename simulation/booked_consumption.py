@@ -1,11 +1,4 @@
-"""Booked SE consumption per result series — one source for Gesamtkosten, invoices, plausibility.
-
-"Booked" = the hourly/QH result series that also carries costs, import and export
-(``backtesting.csv``). Each slot counts once (duplicate timestamps from overlapping
-book windows are collapsed, the later row wins). Battery standby is part of the
-MILP's ``Verbrauch-Prognose`` (and therefore of ``consumption_kw``) but is reported
-separately, not as house consumption.
-"""
+"""Booked SE consumption per result series."""
 from __future__ import annotations
 
 import pandas as pd
@@ -27,7 +20,6 @@ def _naive_index(df: pd.DataFrame) -> pd.DatetimeIndex:
 
 
 def _unique_slots(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
-    """Rows with one entry per timestamp (last wins) and the number of dropped duplicates."""
     frame = df.copy()
     frame.index = _naive_index(df)
     duplicated = frame.index.duplicated(keep="last")
@@ -35,11 +27,7 @@ def _unique_slots(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
 
 
 def booked_consumption_totals(df: pd.DataFrame, *, standby_kw: float) -> dict:
-    """Σ booked consumption (kWh) over unique slots; battery standby separately.
-
-    ``standby_kw`` is the AC standby added to every slot of an optimized scenario
-    (MILP) and of its reference (``reference_costs``); 0 for Historisch.
-    """
+    """Booked consumption [kWh] over unique slots, battery standby separate, with slot statistics."""
     if df is None or df.empty:
         raise ValueError("Gebuchte Verbrauchsreihe ist leer.")
     if "consumption_kw" not in df.columns:
@@ -61,7 +49,6 @@ def booked_consumption_totals(df: pd.DataFrame, *, standby_kw: float) -> dict:
             if not col.endswith("_kw") or col in _NON_CONSUMER_KW_COLUMNS:
                 continue
             raw[col[: -len("_kw")]] = float(unique[col].fillna(0.0).sum()) * dt_h
-        # known generics / appliance traces are peeled into consumption_kw only
         other = total_kwh - standby_kwh - sum(raw.values())
         if abs(other) >= 0.05:
             raw["other"] = other

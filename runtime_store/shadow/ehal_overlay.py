@@ -1,8 +1,4 @@
-"""Shadow-only EHAL bindings overlay under ``EARNIE_RUNTIME_PATH``.
-
-Prod ``house_profiles.json`` / ``components.json`` stay read-only. Mapping UI
-saves land here and loaders merge them when ``EARNIE_SHADOW=1``.
-"""
+"""Shadow-only EHAL bindings overlay under ``EARNIE_RUNTIME_PATH``."""
 from __future__ import annotations
 
 import json
@@ -73,7 +69,6 @@ def upsert_entity_bindings(
     kind = str(entity_kind or "").strip()
     if eid == PLANT_ENTITY_ID or kind == "plant":
         doc["plant_bindings"] = cleaned
-        # Drop stale consumer/battery slot if id was reused (defensive).
     elif kind == BATTERY_ENTITY_KIND:
         by_bat = dict(doc.get("battery_bindings") or {})
         by_bat[eid] = cleaned
@@ -96,7 +91,7 @@ def upsert_entity_bindings(
 
 
 def apply_overlay_to_house(house: dict) -> dict:
-    """Return house with overlay bindings applied (deep copy when overlay present)."""
+    """``house`` with the overlay bindings in a deep copy; the input itself when there are none."""
     overlay = read_overlay()
     if not overlay:
         return house
@@ -144,7 +139,6 @@ def apply_overlay_to_components(components: dict) -> dict:
 
 
 def _overlay_entity_bindings(entities: object, by_id: dict) -> None:
-    """Replace ``ehal_bindings`` of listed entities (matched by ``id``) in place."""
     if not isinstance(entities, list):
         return
     for index, entity in enumerate(entities):

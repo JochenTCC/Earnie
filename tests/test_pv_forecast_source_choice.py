@@ -1,8 +1,4 @@
-"""Selectable primary PV forecast source (``plant.pv_forecast_source``).
-
-forecast.solar first was hard-wired; the plant can now plan with Open-Meteo first and keep
-forecast.solar as the substitute. Absent key = forecast.solar first (behaviour until now).
-"""
+"""Selectable primary PV forecast source (``plant.pv_forecast_source``)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -36,7 +32,7 @@ def _one(primary: str):
     )
 
 
-# --- plant setting -----------------------------------------------------------------
+# --- plant setting
 
 
 def test_plant_setting_is_validated_and_kept():
@@ -60,7 +56,7 @@ def test_unknown_source_fails_loud():
         )
 
 
-# --- order per system --------------------------------------------------------------
+# --- order per system
 
 
 def test_open_meteo_first_does_not_ask_forecast_solar():
@@ -97,7 +93,7 @@ def test_forecast_solar_first_keeps_the_old_order():
     om_mock.assert_not_called()
 
 
-# --- status: substitutes are the systems off the chosen source ---------------------
+# --- status: substitutes
 
 
 def test_status_names_the_primary_and_only_real_substitutes(monkeypatch):
@@ -138,7 +134,7 @@ def test_status_names_the_primary_and_only_real_substitutes(monkeypatch):
     assert status["substituted_systems"] == ["nord"]
 
 
-# --- cockpit notice ----------------------------------------------------------------
+# --- cockpit notice
 
 
 def _notice(monkeypatch, state: dict) -> list[str]:

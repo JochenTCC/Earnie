@@ -1,4 +1,4 @@
-"""Q8: clear Merker names from Loxone bindings (keep activation keys)."""
+"""Clearing Merker names from Loxone bindings keeps the activation keys."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,6 @@ def test_clear_house_and_components() -> None:
     assert cleared["profiles"]["live"]["consumers"][0]["ehal_bindings"][
         "flex.wm.set_enable"
     ] == ""
-    # original untouched
     assert house["plant"]["ehal_bindings"]["sens_pv_production_active"] == "PV"
 
     house_list = {
@@ -87,7 +86,7 @@ def test_mapped_fields_empty_loxone_activation() -> None:
 def test_empty_ess_activation_resolves_plant_flat_aliases(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Q8 clear of Merker titles must not drop primary ESS resolve (Live-Cockpit)."""
+    """Empty activations of the house ESS still resolve through the plant-flat aliases."""
     from ehal.ess_fields import ess_field
     from house_config.ehal_bindings import resolve_plant_binding
 
@@ -134,7 +133,7 @@ def test_empty_ess_activation_resolves_plant_flat_aliases(
 
 
 def test_empty_thermal_rc_activation_uses_pool_namespace() -> None:
-    """MILP flex must keep type=thermal_rc so Ist-Temperatur reads pool.* not consumer.*."""
+    """A thermal_rc consumer with empty activation keeps its type and resolves the pool.* temperature id."""
     from house_config.planning_flex_converters import planning_thermal_rc_to_milp
     from settings.ehal_marker_resolve import marker_sens_temperature_water
 
@@ -290,7 +289,7 @@ def test_empty_activation_flex_publish_uses_qid() -> None:
 
 
 def test_q8_empty_battery_write_io_indexes_qid(tmp_path, monkeypatch) -> None:
-    """Q8 empty Merker must still appear in setpoint IO index (entity-scoped)."""
+    """Empty battery write activations appear in the setpoint IO index."""
     from ehal.ess_fields import ess_field
     from integrations.ehal_debug_mapping import build_loxone_setpoint_io_index
 
@@ -328,7 +327,7 @@ def test_q8_empty_battery_write_io_indexes_qid(tmp_path, monkeypatch) -> None:
 
 
 def test_ess_c1_publishes_entity_scoped_when_batteries_present() -> None:
-    """House ESS C1 must publish ess.<id>.set_* after Q8 (not plant-flat Merker)."""
+    """House ESS setpoints are published entity-scoped when batteries are present."""
     from integrations import loxone_client as lc
     from integrations.loxone_comm_trace import LoxoneWriteRecord
     from integrations import loxone_writes as lw
@@ -420,7 +419,7 @@ def test_live_schreiben_maps_entity_scoped_ess_trace() -> None:
 
 
 def test_normalize_battery_keeps_q8_empty_activation_keys() -> None:
-    """Planning must retain empty ehal_bindings keys (PS write activation)."""
+    """``normalize_battery`` keeps activation keys with empty values."""
     from house_config.entity_resolution import normalize_battery
 
     raw = {

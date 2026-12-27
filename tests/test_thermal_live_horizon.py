@@ -1,10 +1,4 @@
-"""Live thermal consumers plan over the whole horizon, not only until midnight.
-
-Regression (Live, 2026-11-27): in Live the thermal paths only got the slots of
-the current calendar day (``milp_inputs._day_indices``). The heat pump store level ended at
-23:45 with its terminal level there, later days had no heat pump load at all, day targets of
-later days were dropped, and a heating rod was forced off after midnight.
-"""
+"""Live thermal consumers plan over the whole horizon, not only until midnight."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -23,7 +17,7 @@ _BOUND = {
     f"heatpump.{_ROD_ID}.set_enable": "Rod_En",
     f"heatpump.{_ROD_ID}.sens_power_act": "Rod_P",
 }
-_VOLUME_L = 2000.0  # band of about 11.6 kWh: a heat pump run of an hour fits into it
+_VOLUME_L = 2000.0
 _STORAGE = {
     "volume_liters": _VOLUME_L,
     "heat_loss_kw_per_k": 0.002,
@@ -39,14 +33,10 @@ _MIDNIGHT = datetime(2024, 1, 16, 0, 0)
 
 @pytest.fixture(autouse=True)
 def _product_solver_mode(monkeypatch):
-    """Solve with the product's time limit: importing ``scripts.run_regression`` in another test
-    of the same worker sets ``EARNIE_CBC_STRICT``, and a strict solve has no time limit."""
     monkeypatch.delenv("EARNIE_CBC_STRICT", raising=False)
 
 
 def _price(moment: datetime) -> float:
-    """Dear before midnight, cheap after; a slight ramp gives the solver one best slot order
-    (flat prices leave many equal plans, and the strict test solve has no time limit)."""
     ramp = (moment - _START).total_seconds() / 3600.0 * 0.01
     return (40.0 if moment < _MIDNIGHT else 10.0) + ramp
 
@@ -106,7 +96,6 @@ def _profile(consumer: dict) -> dict:
 
 
 def _store_plan(start_c: float, *, jaz: float, wp_kw: float = 1.6, horizon: int = 48):
-    """A store that draws heat (two persons' hot water, loss) over two days."""
     from optimizer.thermal_coupled import capacity_kwh_per_k_from_volume
     from optimizer.thermal_live_store import ThermalBand, plan_live_store_horizon
 
@@ -161,7 +150,6 @@ def _solve(matrix: list[dict], profile: dict):
 
 
 def _solve_plan(matrix: list[dict], profile: dict) -> dict:
-    """The Live control solve as ``main`` runs it (no SE book)."""
     from optimizer.milp import milp_optimizer
     from optimizer.targets import resolve_horizon_consumer_targets_kwh
 
@@ -204,7 +192,6 @@ def test_heat_pump_store_is_planned_after_midnight(live):
     schedule = _solve(matrix, profile)
     tomorrow = _kwh(matrix, schedule, _CID, _MIDNIGHT, _END)
     today = _kwh(matrix, schedule, _CID, _START, _MIDNIGHT)
-    # The store draws heat on both days; the cheap night after midnight carries the load.
     assert tomorrow > 1.0, schedule
     assert today < tomorrow
 
@@ -232,8 +219,7 @@ def test_heat_pump_store_level_spans_the_horizon(live, monkeypatch):
 
 
 def test_live_build_relaxes_far_slots_before_the_pulse_limit(live, monkeypatch):
-    """The relaxation must run before the thermal constraints: their pulse starts copy the
-    on-variable type, and a binary start on a continuous on-variable forces a whole start."""
+    """On and pulse-start variables are integer in the near window and continuous beyond it."""
     import pulp
 
     from house_config.heat_source import heat_source_efficiency
@@ -268,7 +254,7 @@ def test_live_build_relaxes_far_slots_before_the_pulse_limit(live, monkeypatch):
 
 def test_heat_pump_without_store_delivers_every_days_target(live):
     profile = _profile(_consumer(_HP, storage=None))
-    live(profile, house_slot_kwh=0.05)  # 0.2 kW house heat need, electric
+    live(profile, house_slot_kwh=0.05)
     matrix = _matrix()
     schedule = _solve(matrix, profile)
     tomorrow_slots = sum(1 for row in matrix if row["slot_datetime"].date() == date(2024, 1, 16))
@@ -283,7 +269,6 @@ def test_gas_house_rod_runs_in_the_cheap_slots_after_midnight(live):
     matrix = _matrix()
     schedule = _solve(matrix, profile)
     assert _kwh(matrix, schedule, _ROD_ID, _MIDNIGHT, _END) > 0.0, schedule
-    # Cumulative cap: up to any slot the rod adds at most the room plus the draw until then.
     total = 0.0
     start_minute = _START.minute / 60.0
     for index, (_row, slot) in enumerate(zip(matrix, schedule)):
@@ -293,11 +278,11 @@ def test_gas_house_rod_runs_in_the_cheap_slots_after_midnight(live):
 
 
 @pytest.mark.parametrize("heat_source, storage, rod, expected", [
-    (_HP, None, False, [_CID]),  # no store: day targets over the whole horizon
-    (_GAS, _STORAGE, True, [_ROD_ID]),  # the rod's remaining kWh is only an upper bound
+    (_HP, None, False, [_CID]),
+    (_GAS, _STORAGE, True, [_ROD_ID]),
 ])
 def test_plan_names_every_consumer_it_runs_over_the_whole_window(live, heat_source, storage, rod, expected):
-    """Without the id the forecast's BL Ziel had to deliver until midnight (NAS 2026-12-23)."""
+    """The plan lists the planned consumer or rod under ``HEAT_STORE_PLANNED_KEY``."""
     from optimizer.milp import HEAT_STORE_PLANNED_KEY
 
     profile = _profile(_consumer(heat_source, storage=storage, rod=rod))
@@ -309,8 +294,7 @@ def test_plan_names_every_consumer_it_runs_over_the_whole_window(live, heat_sour
 
 
 def test_live_heat_pump_target_label_names_the_live_plan(live):
-    """The label tested ``consumption_mode == "live_snapshot"``; a Live cycle whose first row
-    stays ``forecast`` showed "HDD-Tagesziel" for a store-planned heat pump."""
+    """The target label names the Live plan: „Wärmespeicher Live“ or „Hausplan Live“."""
     from optimizer.targets import _live_thermal_annual_label
 
     consumer = {"id": _CID}
@@ -321,7 +305,7 @@ def test_live_heat_pump_target_label_names_the_live_plan(live):
 
 
 def test_live_heat_pump_label_without_house_entry_warns(live, caplog):
-    """No silent fall back to "HDD-Tagesziel": the consumer is still planned in Live."""
+    """A consumer without house entry gets the label ``thermal_annual (Live)`` and a warning."""
     from optimizer.targets import _live_thermal_annual_label
 
     live(_profile(_consumer(_HP)))
@@ -337,9 +321,9 @@ def test_thermal_annual_label_outside_live_is_left_to_the_table():
 
 
 @pytest.mark.parametrize(("is_live", "book", "expected"), [
-    (True, None, [0, 1, 2, 3]),  # Live: the whole horizon
-    (False, None, [0, 1]),  # book-less solve outside Live (diagnosis): the first day only
-    (True, [1, 2], [1, 2]),  # SE book
+    (True, None, [0, 1, 2, 3]),
+    (False, None, [0, 1]),
+    (True, [1, 2], [1, 2]),
 ])
 def test_thermal_slots_span_the_horizon_only_in_live(monkeypatch, is_live, book, expected):
     from types import SimpleNamespace

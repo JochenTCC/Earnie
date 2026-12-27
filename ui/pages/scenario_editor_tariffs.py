@@ -1,8 +1,4 @@
-"""Scenario editor tariff filters, picks, previews, and next-month rates.
-
-Since Earnie-TarEd P7 the preview of a selected tariff is Earnie-TarEd's (``render_preview``) and user
-tariffs are edited on the Tarife page (embedded Earnie-TarEd editor), linked from here.
-"""
+"""Scenario editor tariff filters, picks, previews, and next-month rates."""
 from __future__ import annotations
 
 import streamlit as st
@@ -23,7 +19,6 @@ _TARIFFS_PAGE_URL = "tariffs"
 
 
 def _planning_now_for_tariffs():
-    # Late import: page_scenario_editor imports form which imports this module.
     from ui.pages.page_scenario_editor import _planning_now
 
     return _planning_now()
@@ -36,7 +31,6 @@ def _is_user_tariff(tariff: dict | None) -> bool:
 
 
 def _open_tariff_editor(profile_id: str | None, open_tariff: tuple[str, str] | None) -> None:
-    """Switch to the Tarife page with this profile and (optionally) a user tariff opened."""
     from ui.navigation import switch_to_page
     from ui.pages.page_tariffs import request_tariff_page
 
@@ -60,11 +54,6 @@ def _render_next_month_rate_entry(
     session_scope: str,
     profile_id: str | None,
 ) -> None:
-    """Warn when the next calendar month is missing on a monthly_table tariff.
-
-    Catalog tariffs get the inline form (writes the site copy of tariffs.json, until P8);
-    user tariffs are edited in the Tarife page's editor (P7 D6), where their rate table lives.
-    """
     from house_config.tariff_month_hints import monthly_rates_cover_month
 
     if str(tariff.get("type", "")).strip().lower() != "monthly_table":
@@ -99,7 +88,6 @@ def _render_next_month_rate_entry(
     cols[1].markdown(f"**Monat**  \n{month}")
     cent = cols[2].number_input(
         "Cent/kWh",
-        # Export may be 0 ct; import needs a price.
         min_value=0.0 if side == "export" else 0.01,
         step=0.01,
         format="%.3f",
@@ -216,7 +204,6 @@ def _render_user_fixed_import_cent(
     imp_cent_key = scoped_widget_key(session_scope, "scenario_user_import_cent")
     if imp_cent_key not in st.session_state:
         saved = scenario_settings.get(USER_IMPORT_CENT_KEY)
-        # Empty until the user enters a price: no invented default (no-implicit-fallbacks).
         st.session_state[imp_cent_key] = float(saved) if saved is not None else None
     container.number_input(
         "Bezugspreis (Cent/kWh)",
@@ -314,7 +301,6 @@ def _render_tared_preview(
     direction: str,
     title: str,
 ) -> None:
-    """Earnie-TarEd's hints and price curves of the selected tariff for the scenario's house profile."""
     from tared.ui.embed import render_preview
 
     from house_config.tared_tariffs import (
@@ -391,7 +377,6 @@ def _render_tariff_editor_links(
     import_tariff: dict | None,
     export_tariff: dict | None,
 ) -> None:
-    """Buttons to the Tarife page: manage user tariffs, or edit the selected user tariff."""
     session_scope = ctx["session_scope"]
     profile_id = picks["selected_profile_id"]
     dirty = _scenario_form_dirty(ctx)

@@ -1,8 +1,4 @@
-"""Stündliche Wetterprognose des Standorts (Open-Meteo): Außentemperatur und Einstrahlung.
-
-One request per site carries the air temperature and the irradiance components; the irradiance
-of every surface is computed from it (:mod:`data.tilted_irradiance`).
-"""
+"""Stündliche Wetterprognose des Standorts (Open-Meteo): Außentemperatur und Einstrahlung."""
 from __future__ import annotations
 
 import logging
@@ -34,24 +30,20 @@ HOURLY_GHI_VAR = "shortwave_radiation"
 HOURLY_DNI_VAR = "direct_normal_irradiance"
 HOURLY_DIFFUSE_VAR = "diffuse_radiation"
 SITE_HOURLY_VARS = (HOURLY_TEMP_VAR, HOURLY_GHI_VAR, HOURLY_DNI_VAR, HOURLY_DIFFUSE_VAR)
-# Only for the picture of the sky in the Cockpit: no plan reads it, so a gap never fails a request.
 HOURLY_CLOUD_VAR = "cloud_cover"
 
 
 @dataclass
 class SiteWeather:
-    """Hourly forecast of one site on UTC stamps, as answered by one request.
-
-    A ``None`` value is an hour Open-Meteo did not fill; reading that hour fails loud.
-    """
+    """Hourly forecast of one site on UTC stamps; ``None`` = hour not filled."""
 
     latitude: float
     longitude: float
     stamps_utc: list[datetime]
     series: dict[str, list[float | None]]
-    # Cloud cover in % per stamp; ``None`` when the answer carried none.
+    # [%] per stamp; None = not in the answer
     cloud_cover_pct: list[float | None] | None = None
-    # (tilt, azimuth, horizon token) → W/m² per stamp, computed on first use.
+    # (tilt, azimuth, horizon token) -> [W/m²] per stamp
     tilted: dict[tuple[int, int, str], list[float | None]] = field(default_factory=dict)
 
     def tilted_wm2(self, tilt: int, azimuth: int, shading) -> list[float | None]:
@@ -76,7 +68,6 @@ class _CachedSite:
     fetched_at: datetime
     forecast_days: int
     weather: SiteWeather
-    # Longest span a caller needed from this entry.
     needed_days: int
 
     @property
@@ -84,35 +75,23 @@ class _CachedSite:
         return self.fetched_at.date() + timedelta(days=self.forecast_days - 1)
 
 
-# (lat, lon) → the site's latest forecast
+# (lat, lon) -> latest forecast of the site
 _SITE_CACHE: dict[tuple[float, float], _CachedSite] = {}
-# Two cycles plus the margin the prefetch looks ahead (start of the next cycle + 2 min). With
-# exactly 30 min every prefetch would find the entry expired and fetch once per cycle.
 _CACHE_TTL = timedelta(minutes=35)
-# Longest series fetched while a cycle is open (recorder). None outside a cycle.
 _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture", default=None)
-# Recorded series while replaying. ``_REPLAY_MISSING`` forbids a live fetch.
 _serve: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_serve", default=None)
 _REPLAY_MISSING: dict = {"missing": True}
-# Recorded tilted irradiance while replaying (an :class:`_IrradianceReplay`), or
-# ``_IRRADIANCE_NOT_RECORDED`` for an entry recorded before the field existed.
-# Recording per surface: ``{"hours": {hour iso: W/m²}, "reads": [{"start", "horizon", "ok"}]}``,
-# one read per call in call order, so a failed and a successful read of one surface in the
-# same cycle replay as they happened.
+# per surface: {hours: {hour iso: W/m²}, reads: [{start, horizon, ok}]}
 _irradiance_serve: ContextVar[object | None] = ContextVar(
     "earnie_tilted_irradiance_serve", default=None
 )
 _IRRADIANCE_NOT_RECORDED: dict = {"not_recorded": True}
-# Key of the capture bucket that holds the tilted irradiance read during a cycle.
 CAPTURE_TILTED_KEY = "tilted_irradiance"
 _capture_token = None
 
 
 class IrradianceNotRecorded(LookupError):
-    """Replay of an entry recorded before ``start_state.tilted_irradiance`` existed.
-
-    Callers take their archive path explicitly; no live fetch is made.
-    """
+    """Replay of an entry without ``start_state.tilted_irradiance``; no live fetch."""
 
 
 class RecordedIrradianceMissing(ValueError):
@@ -120,35 +99,27 @@ class RecordedIrradianceMissing(ValueError):
 
 
 class IrradianceFetchFailedWhenRecorded(IrradianceNotRecorded):
-    """Replay of a cycle whose live read of this surface failed: the cycle took the archive
-    path, so the replay takes it too (callers catch :class:`IrradianceNotRecorded`)."""
+    """Replay of a surface read that failed in the recorded cycle."""
 
 
 _HOURS_KEY = "hours"
 _READS_KEY = "reads"
-# Air temperature of the same request, recorded when the PV model read it (SUSI P3b).
 _TEMPERATURE_KEY = "temperature_c"
 
 
 class _IrradianceReplay:
-    """Recorded surfaces plus the replay's position in each read sequence."""
-
     def __init__(self, recorded: dict) -> None:
         self.recorded = recorded
         self.next_read: dict[tuple[str, str, int], int] = {}
 _OPEN_METEO_MAX_FORECAST_DAYS = 16
 _OPEN_METEO_MIN_FORECAST_DAYS = 2
-# Fixed span of the site request, so callers with different horizons share it.
 _SITE_FORECAST_DAYS = 7
 
 
 def _required_forecast_days(start: datetime, horizon: int) -> int:
-    """Kalendertage für Open-Meteo ab heute, damit start..start+horizon abgedeckt ist."""
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein")
     end = start + timedelta(hours=horizon - 1)
-    # Real clock: Open-Meteo counts forecast_days from the request's real today
-    # (an early-started cycle before midnight must still ask for enough days).
     today = datetime.now().date()
     days_ahead = (end.date() - today).days + 1
     return max(
@@ -169,7 +140,6 @@ def _fetch_site_weather(lat: float, lon: float, *, forecast_days: int) -> SiteWe
 
 
 def _site_weather_from_payload(payload, lat: float, lon: float) -> SiteWeather:
-    """Series of a ``timezone=UTC`` response; a missing or short variable fails loud."""
     hourly = payload.get("hourly", {}) if isinstance(payload, dict) else {}
     times = hourly.get("time") or []
     series: dict[str, list[float | None]] = {}
@@ -194,12 +164,6 @@ def _site_weather_from_payload(payload, lat: float, lon: float) -> SiteWeather:
 
 
 def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> SiteWeather:
-    """Forecast of the site covering ``start`` … ``start + horizon``: cached, else one request.
-
-    A refresh asks for the longest span a caller needed from the previous entry; otherwise
-    callers with a short and a long horizon would fetch in turns. Once nobody needs the long
-    span, the request returns to ``_SITE_FORECAST_DAYS``.
-    """
     needed_days = _required_forecast_days(start, horizon)
     cache_key = (round(lat, 4), round(lon, 4))
     cached = _SITE_CACHE.get(cache_key)
@@ -225,10 +189,7 @@ def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> Site
 
 
 def known_cloud_cover_pct(now: datetime, *, hours: int = 3) -> dict[str, float]:
-    """Cloud cover from the hour before ``now`` to ``hours`` ahead, keyed by UTC hour (ISO).
-
-    Reads the site forecast this process already holds and never fetches; empty without one.
-    """
+    """Cloud cover [%] by UTC hour (ISO), 1 h back to ``hours`` ahead, from memory only; else empty."""
     lat = round(config.get("LATITUDE", cast=float), 4)
     lon = round(config.get("LONGITUDE", cast=float), 4)
     cached = _SITE_CACHE.get((lat, lon))
@@ -245,8 +206,6 @@ def known_cloud_cover_pct(now: datetime, *, hours: int = 3) -> dict[str, float]:
 
 
 class _ReplayedResponse:
-    """A recorded Open-Meteo payload served in shadow mode."""
-
     status_code = 200
     headers: dict[str, str] = {}
 
@@ -261,13 +220,11 @@ class _ReplayedResponse:
 
 
 def _shadow_transport(url: str, params: dict, timeout_s: float):
-    """``opendata`` transport for Open-Meteo: replay in shadow mode, record in prod."""
     from runtime_store.shadow.feed import url_hash
     from runtime_store.shadow.mode import is_shadow_mode
     from runtime_store.shadow.hooks import replay_ext_payload
     from runtime_store.shadow.transport import ext_get, safe_record
 
-    # Hash path+params only (no secrets).
     param_key = "&".join(f"{k}={params[k]}" for k in sorted(params))
     feed_key = f"ext:outdoor:{url_hash(url + '?' + param_key)}"
 
@@ -276,7 +233,6 @@ def _shadow_transport(url: str, params: dict, timeout_s: float):
         return _ReplayedResponse(payload) if isinstance(payload, dict) else None
 
     def _live():
-        # Family B: Shadow fallback must not record; Prod records.
         if is_shadow_mode():
             return requests_transport(url, params, timeout_s)
         try:
@@ -301,11 +257,6 @@ def _shadow_transport(url: str, params: dict, timeout_s: float):
 def _local_hourly(
     stamps_utc: list[datetime], values: list[float | None], *, timezone: str
 ) -> list[tuple[datetime, float]]:
-    """Hourly UTC series as naive local wall clock of ``timezone``.
-
-    The repeated hour of the autumn clock change is averaged; the skipped spring hour is absent.
-    An hour with a missing value is absent too: the reader of that hour fails loud.
-    """
     tz = ZoneInfo(timezone)
     grouped: dict[datetime, list[float | None]] = {}
     for stamp, value in zip(stamps_utc, values, strict=True):
@@ -324,11 +275,6 @@ def _site_vector(
     *,
     series_label: str,
 ) -> list[float]:
-    """One value per hour from ``start``.
-
-    Aware ``start`` (Live slots): real hours, so the days of a clock change have 23 or 25 of
-    them. Naive ``start``: hours of the planning timezone's wall clock.
-    """
     if start.tzinfo is not None:
         return _real_hours(weather, values, start, horizon, series_label=series_label)
     hourly = _local_hourly(
@@ -362,17 +308,12 @@ def _hour_start(moment: datetime) -> datetime:
 
 
 def _planning_wall_clock(moment: datetime) -> datetime:
-    """Naive wall clock of the planning timezone; the hourly series are keyed that way.
-
-    Live slots are timezone-aware; an aware ``start`` never matches a naive key.
-    """
     if moment.tzinfo is None:
         return moment
     return moment.astimezone(ZoneInfo(config.get_planning_timezone())).replace(tzinfo=None)
 
 
 def _is_skipped_local_hour(moment: datetime) -> bool:
-    """True for a wall-clock time that does not exist (spring clock change gap)."""
     tz = ZoneInfo(config.get_planning_timezone())
     round_trip = moment.replace(tzinfo=tz).astimezone(_UTC).astimezone(tz)
     return round_trip.replace(tzinfo=None) != moment
@@ -390,8 +331,6 @@ def _map_to_horizon(
     for offset in range(horizon):
         key = (start + timedelta(hours=offset)).replace(minute=0, second=0, microsecond=0)
         if key not in by_hour and _is_skipped_local_hour(key):
-            # The clock jumps over this hour: the planning grid is hour-indexed wall clock,
-            # so the position carries the value of the hour the clock lands on.
             key += timedelta(hours=1)
         if key not in by_hour:
             raise ValueError(f"Open-Meteo: keine {series_label} für {key.isoformat()}")
@@ -405,10 +344,9 @@ def outdoor_temps_for_slots(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> list[float]:
-    """Outdoor °C for each planning slot (hourly Open-Meteo held onto QH)."""
+    """Outdoor temperature [°C] per slot (hourly value); [] without slots, a missing hour raises."""
     if not slot_datetimes:
         return []
-    # Real time for aware slots: with one tzinfo Python would add and subtract wall clock.
     slot_datetimes = [
         slot if slot.tzinfo is None else slot.astimezone(_UTC) for slot in slot_datetimes
     ]
@@ -441,9 +379,7 @@ def get_hourly_outdoor_forecast_c(
     longitude: float | None = None,
     start: datetime | None = None,
 ) -> list[float]:
-    """
-    Stündliche Außentemperatur in °C für die nächsten `horizon` Stunden ab `start`.
-    """
+    """Außentemperatur [°C] für ``horizon`` Stunden ab der Stunde von ``start`` (Standard: jetzt)."""
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein")
     lat = float(latitude if latitude is not None else config.get("LATITUDE", cast=float))
@@ -474,10 +410,7 @@ def get_hourly_tilted_irradiance_forecast_wm2(
     start: datetime | None = None,
     shading=None,
 ) -> list[float]:
-    """Hourly global tilted irradiance (W/m²) for one surface over ``horizon`` hours.
-
-    See :func:`_tilted_forecast`.
-    """
+    """Hourly irradiance [W/m²] on one surface for ``horizon`` hours from the hour of ``start``."""
     return _tilted_forecast(
         horizon=horizon,
         tilt_deg=tilt_deg,
@@ -500,10 +433,7 @@ def get_hourly_tilted_pv_forecast_inputs(
     start: datetime | None = None,
     shading=None,
 ) -> tuple[list[float], list[float]]:
-    """Tilted irradiance (W/m²) and air temperature (°C) per hour from the same request, for
-    the PV temperature model (SUSI P3b). Both are recorded for the replay; a recording made
-    before the temperature was recorded raises :class:`RecordedIrradianceMissing`.
-    """
+    """(Irradiance [W/m²], air temperature [°C]) per hour for one surface, from the same request."""
     wm2, temps = _tilted_forecast(
         horizon=horizon,
         tilt_deg=tilt_deg,
@@ -529,16 +459,6 @@ def _tilted_forecast(
     shading,
     with_temperature: bool,
 ) -> tuple[list[float], list[float] | None]:
-    """Hourly global tilted irradiance (W/m²) for one surface over ``horizon`` hours, plus the
-    air temperature of the same request when ``with_temperature``.
-
-    Same conventions as the archive path (``tilt``/``azimuth`` rounded to whole degrees,
-    azimuth 0° = south). All surfaces, horizons and the outdoor temperature of a site share one
-    request; the surface value is computed from it (:mod:`data.tilted_irradiance`).
-
-    ``shading``: the site's :class:`data.solar_horizon.HorizonProfile` (SUSI P3a); the beam is
-    left out while the sun is behind it. (``horizon`` here is the number of hours.)
-    """
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein")
     lat = float(latitude)
@@ -575,7 +495,6 @@ def _tilted_forecast(
             else None
         )
     except Exception:
-        # The caller takes its archive path; the replay must take it too (review 2026-11-30).
         _note_irradiance_read(surface_key, start_dt, horizon, ok=False)
         raise
     _note_irradiance_read(
@@ -603,8 +522,6 @@ def _note_irradiance_read(
     vector: list[float] | None = None,
     temperatures: list[float] | None = None,
 ) -> None:
-    """Record one read (start, horizon, outcome) and, when it succeeded, its hours (and the
-    air temperature of the same request when the PV model asked for it)."""
     bucket = _capture.get()
     if bucket is None:
         return
@@ -625,11 +542,6 @@ def _note_irradiance_read(
 def _recorded_read_ok(
     served: _IrradianceReplay, surface_key: str, start_key: str, horizon: int
 ) -> bool:
-    """Outcome of the recorded read the replay is at for this surface / start / horizon.
-
-    Reads are taken in call order. When the replay reads more often than the cycle did, the
-    recorded outcome is reused only if every recorded read of these parameters had it.
-    """
     surface = served.recorded.get(surface_key)
     if not isinstance(surface, dict):
         raise RecordedIrradianceMissing(
@@ -696,7 +608,6 @@ def _irradiance_from_recording(
 def _temperatures_from_recording(
     served: _IrradianceReplay, surface_key: str, start: datetime, horizon: int
 ) -> list[float]:
-    """Recorded air temperature of the PV read; fail loud when the cycle did not record it."""
     by_hour = served.recorded[surface_key].get(_TEMPERATURE_KEY)
     if not isinstance(by_hour, dict):
         raise RecordedIrradianceMissing(
@@ -717,12 +628,7 @@ def _temperatures_from_recording(
 
 @contextmanager
 def replay_tilted_irradiance(recorded: dict | None) -> Iterator[None]:
-    """Serve recorded tilted irradiance during replay; never fetch it live.
-
-    ``recorded`` is ``start_state.tilted_irradiance`` (``{}`` when the cycle read none:
-    every read fails loud). ``None`` marks an entry recorded before the field existed:
-    every read raises :class:`IrradianceNotRecorded`, so callers take their archive path.
-    """
+    """Context: serve recorded irradiance, never fetch; ``None`` = not recorded (reads raise)."""
     if recorded is not None and not isinstance(recorded, dict):
         raise TypeError("start_state.tilted_irradiance must be a dict when present")
     token = _irradiance_serve.set(
@@ -735,7 +641,7 @@ def replay_tilted_irradiance(recorded: dict | None) -> Iterator[None]:
 
 
 def open_forecast_capture() -> dict:
-    """Start storing the longest outdoor series fetched until :func:`close_forecast_capture`."""
+    """Start capturing forecast reads until ``close_forecast_capture``; returns the bucket."""
     global _capture_token
     bucket: dict = {}
     _capture_token = _capture.set(bucket)
@@ -755,11 +661,7 @@ def close_forecast_capture() -> dict | None:
 
 @contextmanager
 def replay_outdoor_forecast(recorded: dict | None) -> Iterator[None]:
-    """Serve ``recorded`` during replay. ``None`` fails on the next forecast read.
-
-    Callers that replay cycles recorded before ``outdoor_forecast`` existed should
-    not enter this context at all, so the live fetch / ambient fallback stays.
-    """
+    """Context: serve ``recorded`` instead of a fetch; an empty record fails on the next read."""
     token = _serve.set(recorded if recorded else _REPLAY_MISSING)
     try:
         yield
@@ -844,11 +746,7 @@ def get_outdoor_forecast_or_live_reading(
     read_live_ambient_c: Callable[[], float | None],
     start: datetime | None = None,
 ) -> tuple[list[float], str]:
-    """Open-Meteo forecast; only if that fails, the live outdoor reading held constant.
-
-    ``read_live_ambient_c`` is called only when the forecast fetch fails. Without a forecast
-    and without a live reading there is no outdoor temperature: fail loud, never invent one.
-    """
+    """(Temperatures [°C], source): forecast, else live reading held constant; ValueError without both."""
     recorded = _serve.get()
     if recorded is not None:
         return _series_from_recording(recorded, horizon)

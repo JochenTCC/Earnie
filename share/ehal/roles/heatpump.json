@@ -1,7 +1,7 @@
 {
   "role_id": "heatpump",
   "label": "Wärmepumpe / Wärmespeicher (Stub)",
-  "description": "Not in M1 EHAL plant wire; live as thermal_annual flex + heat-store signals, exchanged as heatpump.{hk_id}.<field>. Level 0: enable, optional power, T_eq / T_low. Level 1 (HeatControl P2): optional SG-Ready state next to the enable. Level 2 (P3): optional store charge target; (P6) optional room offset. Level 3 (HeatControl P1): read-only feedback of the controller; all optional. Design: docs/dev/heat-control-sg-ready.md § 6.",
+  "description": "Not in M1 EHAL plant wire; live as thermal_annual flex + heat-store signals, exchanged as heatpump.{hk_id}.<field>. Level 0: enable, optional power, T_eq / T_low. Level 1 (HeatControl P2): optional SG-Ready state next to the enable. Level 2 (P3): optional store charge target; (P6) optional room offset. Level 3 (HeatControl P1): read-only feedback of the controller; all optional. Design: internal doc heat-control-sg-ready § 6.",
   "status": "stub",
   "ehal_fields": [
     {

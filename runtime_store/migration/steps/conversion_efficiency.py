@@ -1,4 +1,4 @@
-"""Step dm4.conversion_efficiency — split inverter/battery efficiency."""
+"""Step dm4.conversion_efficiency: split inverter and battery efficiency."""
 from __future__ import annotations
 
 import copy
@@ -54,13 +54,11 @@ def _efficiency_by_id(components: object, key: str, eta_key: str) -> dict[str, f
 def _split_text(
     bat_id: str, inv_id: str, old: float, new: float, eta_inv: float | None
 ) -> tuple[str, list[str]]:
-    """``(old → new, note when the product got lower)`` for one battery."""
     if eta_inv is None:
         return f"`{bat_id}`: {_fmt(old)} → η_batt {_fmt(new)}", []
     line = (
         f"`{bat_id}`: {_fmt(old)} → η_inv {_fmt(eta_inv)} (`{inv_id}`) × η_batt {_fmt(new)}"
     )
-    # η_batt cannot exceed 1: an old value above η_inv becomes η_inv.
     if old <= eta_inv + 1e-9:
         return line, []
     return line, [
@@ -70,7 +68,7 @@ def _split_text(
 
 
 def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
-    """Say how the lumped battery efficiency was split (2.6 → 2.7)."""
+    """German manual todo on split battery efficiencies; empty when none changed."""
     components = after.get("components.json")
     old_batt = _efficiency_by_id(
         before.get("components.json"), "batteries", "battery_efficiency"

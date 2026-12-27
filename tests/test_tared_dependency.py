@@ -1,5 +1,4 @@
-# tests/test_tared_dependency.py
-"""Earnie-TarEd P0: the tariff library is installed and its licence travels with it."""
+"""The tariff library Earnie-TarEd is installed and its licence travels with it."""
 
 from __future__ import annotations
 
@@ -27,7 +26,6 @@ def test_import_tared():
 
 
 def test_installed_tared_matches_pin():
-    # An editable sibling checkout (pip install -e ../Earnie-TarEd) may be ahead of the pin, never behind.
     pinned = tuple(int(p) for p in _pinned_tag().split("."))
     installed = metadata.version("earnie-tared")
     installed_parts = tuple(int(p) for p in re.findall(r"\d+", installed)[:3])

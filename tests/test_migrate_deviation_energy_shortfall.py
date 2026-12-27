@@ -56,7 +56,6 @@ def _docs(*rules: dict, model: int = 4) -> dict:
 
 
 def _beta3_docs() -> dict:
-    """Pack after dm4.forced_charge_hint (2.7.0-beta.3): ratio only."""
     return _docs(
         _battery_rule("battery_forced_charge_missing", 0.6),
         _battery_rule("battery_forced_charge_target_missed", 0.8),

@@ -140,14 +140,13 @@ def test_invalid_reupload_keeps_the_stored_file(tmp_path: Path, monkeypatch):
 
 
 def test_upload_normalizes_in_the_planning_timezone(tmp_path: Path, monkeypatch):
-    """data 17: the configurator import uses the planning zone for the spring DST gap."""
+    """The configurator CSV import uses the planning time zone across a DST change."""
     import config
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(config_dir))
-    # US spring change 2026-03-08 02:00 → 03:00; Europe/Vienna has no gap that day.
     monkeypatch.setattr(config, "get_planning_timezone", lambda: "America/New_York")
     lines = ["timestamp;power_kw"]
     lines.extend(f"2026-03-08 {hour:02d}:00:00;1.0" for hour in range(24) if hour != 2)

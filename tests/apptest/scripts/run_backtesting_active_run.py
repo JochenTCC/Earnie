@@ -1,11 +1,7 @@
-"""SE page with a run of this session already in progress (fake subprocess).
-
-``exit_code`` / ``cancel_requested`` in the session key ``_fake_run_cfg`` decide how
-the fake run ends; polling returns at once, so the script run does not block.
-"""
+"""SE page with a fake run of this session in progress; configured by session key ``_fake_run_cfg``."""
 import streamlit as st
 
-from ui.pages import page_backtesting  # first: ui.backtesting imports ui.backtesting_run
+from ui.pages import page_backtesting
 from ui import backtesting_run as br
 
 
@@ -28,7 +24,6 @@ if "_fake_run_seeded" not in st.session_state:
         "calendar_month": None,
     }
 if cfg.get("running"):
-    # The run is still going: stop the script where the page would wait for it.
     br.poll_backtesting_progress = lambda run, on_progress=None: st.stop()
 else:
     br.poll_backtesting_progress = lambda run, on_progress=None: None

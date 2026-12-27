@@ -1,13 +1,18 @@
-"""Persist single_use powerstation reserve state (2.7.g / 2.7.p)."""
+"""Persisted reserve state of single_use powerstations."""
 from __future__ import annotations
 
 import json
 import logging
 import os
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
+from runtime_store.single_instance import acquire_file_lock, release_file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -22,19 +27,16 @@ _VALID_STATES = frozenset(
     {STATE_EMPTY, STATE_CHARGING, STATE_STANDBY, STATE_DISCHARGING}
 )
 
-# An appliance run ends only after this long without a run signal. Washing machines, dryers
-# and dishwashers run in intervals (soak, heat, dry); a pause must not split one program into
-# several runs (decision 2026-11-30, maintainer: at least 90 min; learned per appliance later).
 RESERVE_RUN_GAP_MIN = 90.0
 
-# Power alone releases a reserve only when a second reading above the threshold comes at least
-# ``POWER_TRIGGER_CONFIRM_MIN`` after the first, within ``POWER_TRIGGER_WINDOW_MIN``. Some
-# appliances show single power readings while off (production 2026-11-30: a dishwasher with
-# 0.09 kW about once a day). Decision 2026-11-30, maintainer: 10 min. The window spans two
-# quarter-hour cycles, so a reserve seen only by the cycle (no energy, no 30 s wait loop)
-# confirms although one reading falls into a quiet pump phase.
 POWER_TRIGGER_CONFIRM_MIN = 10.0
 POWER_TRIGGER_WINDOW_MIN = 35.0
+
+
+_LOCK_TIMEOUT_SEC = 10.0
+_LOCK_POLL_SEC = 0.02
+_update_mutex = threading.RLock()
+_lock_depth = 0  # guarded by _update_mutex
 
 
 def _path() -> str:
@@ -64,13 +66,55 @@ def _parse_iso(raw: object) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
+def _wait_for_file_lock(handle, path: str) -> bool:
+    deadline = time.monotonic() + _LOCK_TIMEOUT_SEC
+    while True:
+        try:
+            acquire_file_lock(handle)
+            return True
+        except (BlockingIOError, PermissionError):
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"powerstation_reserves: Sperre {path} nicht innerhalb von "
+                    f"{_LOCK_TIMEOUT_SEC:g} s erhalten"
+                ) from None
+            time.sleep(_LOCK_POLL_SEC)
+        except OSError as exc:
+            logger.warning("powerstation_reserves: Dateisperre nicht möglich: %s", exc)
+            return False
+
+
+@contextmanager
+def reserve_update_lock() -> Iterator[None]:
+    """Lock the reserve file for a load-change-save; nestable, decorator; TimeoutError if held elsewhere."""
+    global _lock_depth
+    with _update_mutex:
+        if _lock_depth:
+            _lock_depth += 1
+            try:
+                yield
+            finally:
+                _lock_depth -= 1
+            return
+        path = f"{_path()}.lock"
+        _ensure_parent(path)
+        with open(path, "a+", encoding="utf-8") as handle:
+            locked = _wait_for_file_lock(handle, path)
+            _lock_depth = 1
+            try:
+                yield
+            finally:
+                _lock_depth = 0
+                if locked:
+                    release_file_lock(handle)
+
+
 def _set_aside(path: str, exc: ValueError) -> None:
-    """Rename a damaged state file: the reserves start empty instead of stopping every cycle."""
     broken = f"{path}.broken-{datetime.now():%Y%m%d-%H%M%S}"
     try:
         os.replace(path, broken)
     except FileNotFoundError:
-        return  # the other process (daemon or UI) was faster
+        return
     logger.warning(
         "powerstation_reserves: Datei beschädigt (%s), verschoben nach %s. Alle Reserven "
         "beginnen neu mit dem Zustand leer.",
@@ -100,7 +144,6 @@ def load_reserve_states() -> dict[str, dict[str, Any]]:
 
 
 def _atomic_replace_unavailable(exc: OSError) -> bool:
-    """True when tmp→dest replace cannot complete (Windows lock / SMB / UNC)."""
     if getattr(exc, "errno", None) in (13, 16):
         return True
     return getattr(exc, "winerror", None) == 5
@@ -114,8 +157,9 @@ def _write_json_direct(path: str, data: dict[str, dict[str, Any]]) -> None:
         os.fsync(handle.fileno())
 
 
+@reserve_update_lock()
 def save_reserve_states(states: dict[str, dict[str, Any]]) -> None:
-    """Atomically write reserve state; fall back to direct write on WinError 5 / SMB."""
+    """Write the reserve file, atomically where the file system allows it."""
     path = _path()
     tmp = f"{path}.tmp"
     try:
@@ -170,11 +214,7 @@ def stamp_run_signal(entry: dict[str, Any], *, now: datetime | None = None) -> N
 
 
 def run_continues(entry: dict[str, Any], *, now: datetime | None = None) -> bool:
-    """The appliance run of a released reserve still counts as running.
-
-    True until ``RESERVE_RUN_GAP_MIN`` after the last run signal; an entry without a stamp
-    counts as ended (``advance_reserve_after_slot`` stamps a released one first).
-    """
+    """True while the appliance run of a released reserve still counts as running."""
     last = _parse_iso(entry.get("run_signal_at"))
     if last is None:
         return False
@@ -183,11 +223,7 @@ def run_continues(entry: dict[str, Any], *, now: datetime | None = None) -> bool
 
 
 def set_fill_basis(entry: dict[str, Any], *, price: float, at: datetime) -> None:
-    """Fill basis of the stored reserve (Reserve P2): import price and time it was bought.
-
-    Energy already in the battery at a plan start counts as filled at this price, so a re-plan
-    inside an expensive phase keeps the floor (the matrix has no past prices).
-    """
+    """Store import price [ct/kWh] and time of the reserve's fill in ``entry``; naive time raises."""
     if at.tzinfo is None:
         raise ValueError(f"set_fill_basis: timestamp without time zone ({at!r}).")
     entry["fill_basis_price"] = float(price)
@@ -206,13 +242,7 @@ def get_or_init_state(
     target_kwh: float,
     update_target: bool = True,
 ) -> dict[str, Any]:
-    """Return reserve entry, creating it when missing.
-
-    ``update_target=True`` (default) refreshes ``target_kwh`` from the caller —
-    used by ``collect_active_reserves`` / learning. Slot advance and trigger
-    latch must pass ``update_target=False`` so a placeholder ``0.0`` cannot wipe
-    a filled carve-out target (prod: virtual_gs stayed empty after MILP charge).
-    """
+    """Reserve entry, created or normalised in ``states``; ``update_target`` sets ``target_kwh`` [kWh]."""
     entry = states.get(powerstation_id)
     if entry is None:
         entry = default_state(target_kwh)
@@ -232,16 +262,11 @@ def get_or_init_state(
     return entry
 
 
+@reserve_update_lock()
 def set_trigger(
     powerstation_id: str, *, active: bool, now: datetime | None = None
 ) -> dict[str, Any]:
-    """Manual / live release latch.
-
-    ``active=True`` moves to discharging (floor released) and stamps the run signal
-    (``run_continues``).
-    ``active=False`` is an explicit UI reset: wipe storage and reopen refill
-    (auto inactive must **not** call this — leftover drain stays in discharging).
-    """
+    """Set or reset the release latch, save, return the entry; reset empties a discharging reserve."""
     states = load_reserve_states()
     entry = get_or_init_state(
         states, powerstation_id, target_kwh=0.0, update_target=False
@@ -266,14 +291,9 @@ def set_trigger(
     return entry
 
 
+@reserve_update_lock()
 def suspend_reserve(powerstation_id: str) -> bool:
-    """Empty a virtual reserve while the absent mode is effective.
-
-    Without its floor the house may use the energy, so a kept ``stored_kwh`` would claim a
-    reserve that is no longer in the battery. The reserve is booked empty (no release latch,
-    no run, no fill basis); after the absence it is refilled like any empty reserve. True
-    when the stored state changed (and was written).
-    """
+    """Book a reserve as empty and unreleased; True when the stored state changed."""
     states = load_reserve_states()
     entry = states.get(powerstation_id)
     if entry is None:
@@ -282,8 +302,6 @@ def suspend_reserve(powerstation_id: str) -> bool:
         "state": STATE_EMPTY,
         "stored_kwh": 0.0,
         "trigger_active": False,
-        # ``refill_opened_at`` stays: every load stamps it for an empty reserve
-        # (``ensure_refill_opened``), clearing it here would rewrite the file each cycle.
         "run_signal_at": None,
         "power_seen_at": None,
         "fill_basis_price": None,
@@ -296,13 +314,9 @@ def suspend_reserve(powerstation_id: str) -> bool:
     return True
 
 
+@reserve_update_lock()
 def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
-    """A power reading above the threshold; True once it is confirmed (``POWER_TRIGGER_*``).
-
-    The first reading stamps ``power_seen_at``; a reading ``POWER_TRIGGER_CONFIRM_MIN`` later
-    (and within ``POWER_TRIGGER_WINDOW_MIN``) confirms. A stamp older than the window starts
-    over, so a single reading never releases.
-    """
+    """Note a power reading above the threshold; True once a later reading confirms it."""
     states = load_reserve_states()
     entry = states.get(powerstation_id)
     if entry is None:
@@ -323,17 +337,12 @@ def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -
     return False
 
 
-# The wait loop polls every 30 s; a stamp this fresh is not written again.
 _RUN_SIGNAL_RESTAMP_S = 60.0
 
 
+@reserve_update_lock()
 def note_run_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
-    """Stamp a run signal of a released reserve whose run continues (wait loop).
-
-    False when the reserve is not released, or its run is over (gap passed, the slot advance
-    has not booked it empty yet): a signal then belongs to a new run, which the cycle starts.
-    A stamp younger than ``_RUN_SIGNAL_RESTAMP_S`` is kept without writing the file.
-    """
+    """Stamp a run signal of a released reserve; False when not released or its run is over."""
     states = load_reserve_states()
     entry = states.get(powerstation_id)
     if entry is None:

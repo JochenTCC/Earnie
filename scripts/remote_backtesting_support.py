@@ -51,11 +51,6 @@ def validate_remote_config(data: dict) -> dict:
 
 
 def _is_unc_absolute(text: str) -> bool:
-    """True for Windows UNC roots (``\\\\server\\share`` / ``//server/share``).
-
-    ``Path.is_absolute()`` is False for UNC on POSIX, but operators configure
-    SMB share roots that must stay valid when CI validates the config on Linux.
-    """
     if text.startswith("\\\\") and len(text) > 2 and text[2] not in "\\/":
         return True
     if text.startswith("//") and len(text) > 2 and text[2] not in "\\/":
@@ -64,13 +59,6 @@ def _is_unc_absolute(text: str) -> bool:
 
 
 def _validated_configured_root(raw: str, *, field: str) -> Path:
-    """Normalize an operator-configured absolute share root (S2083).
-
-    Share roots are intentionally absolute (NAS/SMB/local sync). Reject empty,
-    control characters, and relative paths so mkdir/copy cannot follow a
-    traversal-shaped config typo. POSIX roots (``/mnt/...``) and Windows UNC
-    stay valid when the config is edited on another OS than the validator host.
-    """
     text = os.path.expandvars(str(raw).strip())
     if not text or any(ord(ch) < 32 for ch in text):
         raise RemoteBacktestingError(
@@ -83,7 +71,6 @@ def _validated_configured_root(raw: str, *, field: str) -> Path:
         raise RemoteBacktestingError(
             f"{field} muss ein absoluter Pfad sein (got {text!r})."
         )
-    # Cross-OS absolute forms: do not resolve on a host that cannot see them.
     if (posix_absolute or unc_absolute) and not path.is_absolute():
         return Path(text)
     if unc_absolute:
@@ -115,12 +102,6 @@ def _copy_file(src: Path, dst: Path) -> None:
 
 
 def _safe_join(root: Path, rel: str) -> Path:
-    """Join a config-supplied relative path onto root, rejecting any escape.
-
-    Guards the rmtree/copytree calls below against a typo'd sync_paths or
-    result_files entry (e.g. an accidental "../..") wiping or overwriting
-    something outside the intended sync/repo directory.
-    """
     if os.path.isabs(rel) or Path(rel).is_absolute() or ".." in Path(rel).parts:
         raise RemoteBacktestingError(
             f"Konfigurierter Pfad '{rel}' verlässt das Zielverzeichnis {root}."
@@ -142,7 +123,6 @@ def _copy_path(repo_rel: str, src_root: Path, dst_root: Path) -> None:
         raise RemoteBacktestingError(f"Sync-Quelle fehlt: {src}")
     if src.is_dir():
         if dst.exists():
-            # Paths already constrained by _safe_join (S2083).
             shutil.rmtree(dst)  # NOSONAR pythonsecurity:S2083
         shutil.copytree(src, dst)  # NOSONAR pythonsecurity:S2083
         return
@@ -152,7 +132,6 @@ def _copy_path(repo_rel: str, src_root: Path, dst_root: Path) -> None:
 def push_to_share(cfg: dict, repo_root: Path = REPO_ROOT) -> None:
     """Lokales Repo → Share (gemeinsame Basis)."""
     target = share_path(cfg)
-    # Roots validated by _validated_configured_root / result_share_dir (S2083).
     target.mkdir(parents=True, exist_ok=True)  # NOSONAR pythonsecurity:S2083
     result_share_dir(cfg).mkdir(parents=True, exist_ok=True)  # NOSONAR pythonsecurity:S2083
     for rel in cfg["sync_paths"]:
@@ -163,12 +142,10 @@ def push_to_share(cfg: dict, repo_root: Path = REPO_ROOT) -> None:
 def pull_from_share(cfg: dict, repo_root: Path = REPO_ROOT) -> None:
     """Share/results → lokales Repo-Root."""
     source = result_share_dir(cfg)
-    # Validated operator-local share root (S6549).
     if not source.is_dir():  # NOSONAR pythonsecurity:S6549
         raise RemoteBacktestingError(f"Ergebnisordner fehlt auf dem Share: {source}")
     for name in cfg["result_files"]:
         src = _safe_join(source, name)
-        # Existence check after _safe_join; config is operator-local (S6549).
         if not src.is_file():  # NOSONAR pythonsecurity:S6549
             raise RemoteBacktestingError(f"Ergebnisdatei fehlt auf dem Share: {src}")
         _copy_file(src, _safe_join(repo_root, name))

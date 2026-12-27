@@ -30,7 +30,6 @@ def bench(monkeypatch):
         sign=dict(package.ehal_sign),
     )
     adapter = HaAdapter(cfg)
-    # Topology P2 reads live house/components — isolate from local profiles.
     house = {"plant": {"ehal_bindings": {}}, "profiles": {}}
     components = {
         "batteries": [
@@ -56,7 +55,6 @@ def bench(monkeypatch):
         "integrations.pv_attribution.load_house_for_attribution",
         lambda: house,
     )
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -69,7 +67,6 @@ def bench(monkeypatch):
 def test_read_telemetry_units_via_mock(bench):
     _package, _store, _physics, adapter, _base = bench
     telem = adapter.read_telemetry()
-    # PV entity is kW 0.8 → W 800
     assert telem["sens_pv_production_active"] == pytest.approx(800.0)
     assert "sens_ess_soc" not in telem
     assert float(adapter.read_state("sensor.evcc_battery_soc")["state"]) == pytest.approx(
@@ -86,7 +83,7 @@ def test_unavailable_required_raises(bench):
 
 
 def test_unknown_ess_power_raises_with_house_battery(bench):
-    """Topology P2: grid-tied house ESS power is required, not optional."""
+    """Unknown ESS power raises when there is a grid-tied house battery."""
     _package, store, _physics, adapter, _base = bench
     store.set_state("sensor.evcc_battery_power", "unknown")
     with pytest.raises(HaHttpError, match="sens_ess_power"):
@@ -178,7 +175,6 @@ def test_closed_loop_charge_moves_soc(bench):
     telem = adapter.read_telemetry()
     soc_after = float(adapter.read_state("sensor.evcc_battery_soc")["state"])
     assert soc_after > soc_before
-    # PV series advanced from tick 0 → 3
     assert telem["sens_pv_production_active"] == pytest.approx(
         package.pv_series_kw[3] * 1000.0
     )

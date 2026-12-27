@@ -1,4 +1,3 @@
-# tests/test_validate_tariffs_cli.py
 from __future__ import annotations
 
 from pathlib import Path

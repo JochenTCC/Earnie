@@ -1,11 +1,4 @@
-"""Prototype: the plan obeys the battery's own mode in PV surplus slots (off by default).
-
-In Automatik and Entladesperre a real battery charges every PV surplus. Without this constraint
-the plan may export the surplus and leave the battery empty, the book then fills it anyway, and
-the next window sells the difference. So export or curtailment needs one of three reasons: the
-battery ends the slot full, it charges at its limit, or the plan forces a discharge, which is the
-only mode that keeps PV away from the battery.
-"""
+"""Prototype: vendor mode in PV surplus slots (off by default)."""
 from __future__ import annotations
 
 import os
@@ -24,8 +17,6 @@ from .milp_horizon_types import MilpHorizonModel
 from .milp_inverter import coerce_inverter_params_list, ess_ids_on_inverter, optional_positive_kw
 
 VENDOR_MODE_ENV = "EARNIE_PLAN_VENDOR_MODE"
-# Forced discharge needs more than the threshold in ``_milp_full_control_setpoint``; the margin
-# covers the SoC rounding to 0.1 % on the way from the plan to the setpoint.
 FORCED_DISCHARGE_MARGIN = 1.1
 
 
@@ -34,7 +25,6 @@ def plan_vendor_mode_enabled() -> bool:
 
 
 def _charge_cap_kw(model: MilpHorizonModel, ess_id: str, inverters: list[dict]) -> float:
-    """Highest AC charge power the plan allows for this battery."""
     cap = float(model.p_charge_by_ess[ess_id][0].upBound)
     for inverter in inverters:
         inverter_id = str(inverter.get("id") or "").strip()
@@ -52,11 +42,7 @@ def add_vendor_mode_export_constraints(
     *,
     first_slot: int,
 ) -> None:
-    """Export or curtail in a surplus slot only with a full, saturated or force-discharged battery.
-
-    ``first_slot`` skips the slots before the book: they are never replayed and only lead to the
-    SoC hold at SA₁.
-    """
+    """Add the vendor-mode constraints."""
     if len(model.ess_ids) != 1:
         raise ValueError(
             f"{VENDOR_MODE_ENV} kann bisher nur einen Speicher abbilden, gefunden: {model.ess_ids}."

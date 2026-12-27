@@ -1,5 +1,5 @@
 #!/bin/sh
-# Memory of the Earnie-Box over time, one CSV line per interval (docs/dev/web-ui-pi-test.md).
+# Memory of the Earnie-Box over time, one CSV line per interval (internal doc web-ui-pi-test).
 #   sudo sh docker/box-memory-log.sh memory.csv [seconds, default 30]
 # PSS needs root. It is read from /proc because Raspberry Pi OS switches the memory cgroup off
 # by default, and "docker stats" then shows 0.

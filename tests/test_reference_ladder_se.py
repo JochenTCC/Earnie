@@ -1,4 +1,4 @@
-"""RuleRef P3: ladder runs in the SE, L2 as the reference of the saving (spec §§ 2, 5)."""
+"""Ladder runs in the SE, L2 as the reference of the saving."""
 from __future__ import annotations
 
 from ui.backtesting_baseline import SeBaseline
@@ -37,7 +37,6 @@ os.environ.setdefault("EARNIE_OFFLINE", "1")
 
 @pytest.fixture(autouse=True)
 def _rule_reference_switch(monkeypatch):
-    """The ladder UI shows only with the hidden switch ``rule_reference``."""
     monkeypatch.setenv("EARNIE_UI_MODES", "scenario_explorer,rule_reference")
 
 
@@ -122,11 +121,7 @@ def test_ladder_runs_start_with_the_soc_of_the_optimized_run():
 
 
 def test_ladder_gets_cheaper_step_by_step_with_pv_battery_and_ev(ladder_env):
-    """Spot tariff, PV, battery, EV; a chain of days on which L1 and L2 end on the same SoC.
-
-    One day alone can end the other way round: L2 then ends with a fuller battery, which
-    the cost sum does not value; ``test_reference_ladder_p3b`` covers that with the SoC term.
-    """
+    """With PV, battery, EV and spot tariff the cost falls from L0 to L1 to L2."""
     import config
     from simulation.engine import compute_historical_reference_costs
 
@@ -207,8 +202,7 @@ def test_price_load_reaches_the_day_after_the_end():
 
 
 def test_price_load_covers_a_look_ahead_past_noon(monkeypatch):
-    """The last window plans to SA₂ on the day after the end plus the look-ahead (study run
-    with ``EARNIE_SE_LOOKAHEAD_H=24`` failed: no price for the second day after the end)."""
+    """The price load window grows with the SE look-ahead hours."""
     from scripts.run_backtesting import _price_load_window
 
     start, end = pd.Timestamp("2026-06-01"), pd.Timestamp("2026-06-30")

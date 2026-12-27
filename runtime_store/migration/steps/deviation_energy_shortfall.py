@@ -1,17 +1,4 @@
-"""Step dm4.deviation_energy_shortfall — energy rules need an absolute shortfall.
-
-Detect-based (no data-model bump). An energy rule fires only when the ratio is
-violated **and** the slot is more than ``params.min_shortfall_kwh`` short. The
-step
-
-- adds ``min_shortfall_kwh`` (value from the bundled example) to every rule
-  using ``battery_charge_energy_below_ratio`` without it,
-- rewrites the heat-pump rule (``wp_heating_enable_no_start`` /
-  ``waermepumpe_enable_no_start``) while it has the shipped
-  ``power_mismatch_positive`` form to ``power_energy_below_ratio``.
-
-Existing parameters stay; shipped messages are replaced, custom messages stay.
-"""
+"""Step dm4.deviation_energy_shortfall: absolute minimum shortfall for energy deviation rules."""
 from __future__ import annotations
 
 import copy
@@ -69,7 +56,6 @@ def _example_rule(rule_id: str) -> dict[str, Any]:
 
 
 def _example_shortfall(rule_id: str) -> float:
-    """Shortfall of the example rule with this id; custom ids take the warning's."""
     example_id = rule_id if rule_id in _example_rules() else FORCED_CHARGE_WARNING_ID
     return float(_example_rule(example_id)["params"][SHORTFALL_PARAM])
 
@@ -99,7 +85,6 @@ def _is_shipped_wp_rule(rule: Any) -> bool:
 
 def detect(docs: Docs) -> bool:
     doc = docs.get("deviation_rules.json")
-    # Only after structural dm4 migration; dm5 packs still get the rule.
     version = read_data_model(doc if isinstance(doc, dict) else None)
     if version is None or version < 4:
         return False

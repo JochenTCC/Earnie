@@ -1,12 +1,4 @@
-"""Constant width:height ratio for the Monitor charts (Chart 1, Chart 2, Sankey).
-
-``ui.chart_aspect_ratios`` in config.json sets the ratio per chart (read on every rerun,
-so a change shows after the next page reload, no restart). On desktop and tablet the chart
-sits in a box whose height the browser derives from its width (CSS ``aspect-ratio``, at
-least ``min_height_px``; both scaled by ``height_fraction`` when given); the figure drops
-its own height and stretches to the box. Phones
-keep the figure's own height: at 3:1 a chart would be about 120 px high there.
-"""
+"""Width:height ratio of the Monitor charts (``ui.chart_aspect_ratios`` in config.json)."""
 from __future__ import annotations
 
 import re
@@ -47,12 +39,7 @@ def render_plotly_with_aspect(
     height_fraction: float = 1.0,
     **plotly_kwargs,
 ) -> None:
-    """``st.plotly_chart`` in the aspect box of *chart_id* (phones: the figure as it is).
-
-    *height_fraction* (0…1] shrinks the box to that share of its aspect height and of
-    *min_height_px* (Monitor Sankey: share of the 7-day peak flow). The figure gets the
-    viewer's separators here (``localized_figure``).
-    """
+    """``st.plotly_chart`` in the aspect box of *chart_id*; phones keep the figure's height."""
     if not 0.0 < height_fraction <= 1.0:
         raise ValueError(f"Höhenanteil muss in (0, 1] liegen (ist {height_fraction}).")
     if is_phone_request():

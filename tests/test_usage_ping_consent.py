@@ -1,4 +1,4 @@
-"""UsagePing P3 — consent gate helpers (explorer / editor fallback; no dialog render)."""
+"""UsagePing consent gate helpers (explorer / editor fallback; no dialog render)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +14,6 @@ def runtime_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
     monkeypatch.delenv("EARNIE_USAGE_PING", raising=False)
     monkeypatch.delenv("EARNIE_CLOUD_DEMO", raising=False)
-    # set_consent("on") → refresh_points may spawn a real ping; not under test here.
     monkeypatch.setattr(up, "spawn_maybe_send_ping", lambda: False)
     return tmp_path / "runtime"
 
@@ -194,7 +193,7 @@ def test_cloud_demo_settings_show_note_without_toggle(
 def test_explorer_prompt_cancel_holds_for_the_session(
     runtime_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """After Abbrechen the dialog does not come back on the next reruns (UI review 4d)."""
+    """After Abbrechen the consent dialog does not open again in the session."""
     from ui import usage_ping_consent as consent
 
     session: dict[str, Any] = {consent._SESSION_DIALOG_CHOICE: "cancel"}  # noqa: SLF001

@@ -1,4 +1,3 @@
-# tests/test_cons_data_calendar_alignment.py
 """Kalender-Ausrichtung cons_data-Synthese vs. Backtesting-Overlay."""
 from __future__ import annotations
 
@@ -27,7 +26,6 @@ _PROFILE_FIXTURE = (
 
 
 def _greenfield_profile() -> dict:
-    """Checked-in greenfield-like profile (never the local, ignored ``greenfield/`` pack)."""
     return json.loads(_PROFILE_FIXTURE.read_text(encoding="utf-8"))
 
 
@@ -75,7 +73,6 @@ def test_synthetic_haus_kw_matches_thermal_overlay_for_jan_14(monkeypatch):
     anchor = datetime(2025, 1, 15, 0, 0)
     slots = window_slot_datetimes(anchor)
     thermal = thermal_hourly_overlay(profile, slots, climate=climate)
-    # Hourly cons_data sum(kW) ≈ kWh; QH overlay energy = sum(kW)*dt_h.
     assert float(df[thermal_col].sum()) == pytest.approx(
         energy_kwh_from_kw(thermal), rel=1e-6
     )

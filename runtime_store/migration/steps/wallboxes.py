@@ -1,24 +1,4 @@
-"""Step dm6.wallboxes — the wallbox becomes plant hardware (multi-EV M1, D1–D3, D11).
-
-Until data model 5 an EV consumer carried both the car and its charger: the kW limits
-(``nominal_power_kw``, ``min_power_kw``), voltage and phases for the A → kW conversion in
-``charging_schedule`` (or its ``loxone`` block) and the charger bindings (``EVCS_KINDS``).
-
-- ``components.json``: one wallbox per EV Kennung in ``wallboxes[]`` (Kennung = the EV's, so the
-  ``evcs.<Kennung>.*`` IDs stay the same) with voltage, phases, the current range and the
-  charger bindings, moved off the EV.
-- every EV consumer: the kW limits become currents with the old voltage and phases (230 V /
-  1 phase when none was set, as the old conversion did) and are written to **both** the wallbox
-  and the EV, so the pair keeps exactly its old limits (D2); ``phases`` and
-  ``wallbox_assignment: fixed`` written.
-- every Earnie-track file: ``earnie_data_model`` 6.
-- The same EV Kennung in several house profiles (profiles made by copying) gets one wallbox
-  when its charger data are equal; different charger data stop the step with a blocker (Q1).
-- OpenEMS (``config.json`` ``ehal.backend: openems``): the plant-wide
-  ``ehal.openems.evcs_component`` (``evcs0`` when it was not set) becomes the wallbox binding
-  ``set_evcs_max_current`` = ``<component>/SetChargePowerLimit`` (multi-EV M2); with more than
-  one wallbox the step stops with a blocker. The key is removed from ``config.json``.
-"""
+"""Step dm6.wallboxes: the wallbox becomes plant hardware."""
 from __future__ import annotations
 
 import copy
@@ -53,11 +33,9 @@ HOUSE_FILE = "house_profiles.json"
 COMPONENTS_FILE = "components.json"
 CONFIG_FILE = "config.json"
 OPENEMS_EVCS_KEY = "evcs_component"
-# The pre-dm6 default of ``ehal.openems.evcs_component`` and the write channel it used.
 OLD_OPENEMS_EVCS_COMPONENT = "evcs0"
 OPENEMS_EVCS_WRITE_CHANNEL = "SetChargePowerLimit"
 
-# The pre-dm6 conversion defaults (settings.ev_power before data model 6).
 OLD_DEFAULT_VOLTAGE_V = 230.0
 OLD_DEFAULT_PHASES = 1
 
@@ -86,13 +64,11 @@ def _positive_kw(raw: Any) -> bool:
     try:
         return float(raw or 0.0) > 0.0
     except (TypeError, ValueError):
-        # Not a number: the step reports it, no question can repair it.
         return True
 
 
 def questions_for(docs: Docs) -> tuple[Question, ...]:
-    """Charging power of every EV stored without one; until data model 5 that was allowed
-    (the EV was not planned), a wallbox needs a maximum current above 0."""
+    """One required charging-power question [kW] per pending EV without a positive ``nominal_power_kw``."""
     questions: dict[str, Question] = {}
     for _profile, consumer in _iter_evs(docs.get(HOUSE_FILE)):
         ev_id = str(consumer.get("id") or "").strip()
@@ -115,10 +91,6 @@ def questions_for(docs: Docs) -> tuple[Question, ...]:
 
 
 def _fill_answered_power(house: Any, answers: Answers) -> str | None:
-    """Write the answered power into the EVs (in place); German blocker text or None.
-
-    Without an answer the EV stays as it is: that is the preview, a run needs the answer.
-    """
     for _profile, consumer in _iter_evs(house):
         ev_id = str(consumer.get("id") or "").strip()
         answer = answers.get(power_question_id(ev_id))
@@ -182,11 +154,9 @@ def detect(docs: Docs) -> bool:
 def _move_openems_component(
     config: Any, wallboxes: list[dict[str, Any]], *, from_old_model: bool
 ) -> str | None:
-    """Plant-wide OpenEMS EVCS component → wallbox binding; German blocker text or None."""
     openems = _openems_block(config)
     had_key = openems is not None and OPENEMS_EVCS_KEY in openems
     component = str((openems or {}).pop(OPENEMS_EVCS_KEY, "") or "").strip()
-    # A pack from data model 5 on OpenEMS used ``evcs0`` when the key was not set.
     if not _is_openems_backend(config) or not (had_key or from_old_model):
         return None
     component = component or OLD_OPENEMS_EVCS_COMPONENT
@@ -212,7 +182,6 @@ def _move_openems_component(
 
 
 def _old_conversion(consumer: dict[str, Any]) -> tuple[float, int]:
-    """Voltage / phases exactly as ``ev_nominal_power_conversion`` read them before dm6."""
     sched = consumer.get("charging_schedule") or {}
     lox = sched.get("loxone") or {}
     voltage = sched.get("nominal_power_voltage_v")
@@ -252,12 +221,10 @@ def _wallbox_from_ev(consumer: dict[str, Any]) -> dict[str, Any]:
 
 
 def _charger_data(wallbox: dict[str, Any]) -> dict[str, Any]:
-    """Everything that must match for one shared wallbox (the label may differ)."""
     return {k: v for k, v in wallbox.items() if k != "label"}
 
 
 def _strip_schedule_conversion(sched: dict[str, Any]) -> None:
-    """Drop the old voltage / phases keys from the schedule and its ``loxone`` block."""
     for key in LEGACY_SCHEDULE_CONVERSION_KEYS:
         sched.pop(key, None)
     lox = sched.get("loxone")
@@ -298,14 +265,11 @@ def _blocked(docs: Docs, message: str) -> StepResult:
 def _convert_evs(
     house: Any, wallboxes: dict[str, dict[str, Any]], new_ids: list[str]
 ) -> tuple[bool, str | None]:
-    """Give every pending EV its wallbox (in place); ``(converted, blocker text or None)``."""
     converted = False
     for profile, consumer in _iter_evs(house):
         if not _ev_pending(consumer):
             continue
         converted = True
-        # The EV carried this activation since dm4.required_signal_activation; an EV
-        # without it gets it on its wallbox, so that step stays done.
         candidate = activate_wallbox_required(_wallbox_from_ev(consumer))
         known = wallboxes.get(candidate["id"])
         if known is not None and _charger_data(known) != _charger_data(candidate):
@@ -323,7 +287,6 @@ def _convert_evs(
 
 
 def _stamp_track_files(out: Docs) -> None:
-    """Data model 5 → 6 for every Earnie-track file of the pack."""
     for name in EARNIE_TRACK_FILES:
         doc = out.get(name)
         if isinstance(doc, dict) and read_data_model(doc) != CURRENT_DATA_MODEL:
@@ -356,8 +319,6 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     blocker = _move_openems_component(
         out.get(CONFIG_FILE),
         list(components.get(WALLBOXES_KEY) or []),
-        # An EV in the old shape marks the old model too: coming from data model 4,
-        # dm5.netznutzung_split has already stamped the files in this chain.
         from_old_model=_needs_stamp(docs) or converted,
     )
     if blocker is not None:

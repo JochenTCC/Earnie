@@ -1,27 +1,4 @@
-"""Live: efficiency of the heat pump by temperature (HeatControl P5, design § 8.2).
-
-With COP points in the heating system (``heat_source.cop_points``) the Live store plan uses
-the curve instead of the JAZ:
-
-- **Source:** ``heatpump.<id>.sens_temperature_source`` held over the horizon where it is
-  mapped (the backend reports the source temperature during operation and holds it at
-  standstill; Earnie does not filter it), otherwise the outside temperature forecast per slot.
-- **Sink:** the store band is split into segments, bottom-up: band minimum to setpoint, above
-  it steps of ``SEGMENT_STEP_K``, at most ``MAX_SEGMENTS`` in all. The sink temperature of a
-  segment is its upper edge.
-
-A heat pump without points gets the default curve of its type (SUSI P7,
-``optimizer.heat_pump_default_cop``), scaled to the JAZ with the factor of the house's
-reference year (``ThermalParameters.heat_pump_cop_scale``, the same year model as the house
-parameters). Source: the outdoor forecast per slot for air, the norm point's source
-temperature for brine and ground water. The default curve is an estimate, so it prices the
-heat inside the band only (D3): the band above the setpoint (P5 release) and the forced charge
-of SG-Ready state 4 stay bound to the user's own points. Without living area (legacy path
-without the house year model) there is no scale factor; the plan keeps the JAZ.
-
-The source signal mapped but without a value in a cycle (own points): a warning, the JAZ for
-that cycle, and no charge above the setpoint, because its cost is unknown.
-"""
+"""Live: efficiency of the heat pump by temperature."""
 from __future__ import annotations
 
 import logging
@@ -37,9 +14,7 @@ logger = logging.getLogger(__name__)
 EFFICIENCY_JAZ = "jaz"
 EFFICIENCY_SOURCE_SIGNAL = "cop_source_signal"
 EFFICIENCY_OUTSIDE_FORECAST = "cop_outside_forecast"
-# SUSI P7: no own points, the heat pump type's default curve scaled to the JAZ.
 EFFICIENCY_DEFAULT_CURVE = "cop_default_curve"
-# COP points exist and the source signal is mapped, but it sent no value this cycle.
 EFFICIENCY_JAZ_NO_SOURCE_VALUE = "jaz_no_source_value"
 
 SEGMENT_STEP_K = 5.0
@@ -52,9 +27,8 @@ class LiveEfficiency:
 
     source: str = EFFICIENCY_JAZ
     curve: CopCurve | None = None
-    # Source temperature held over the horizon (signal); None = outside forecast per slot.
+    # °C
     source_temp_c: float | None = None
-    # Default curve (SUSI P7): the factor it carries to match the JAZ; 1 for own points.
     scale: float = 1.0
 
     @property
@@ -63,7 +37,7 @@ class LiveEfficiency:
 
     @property
     def own_curve(self) -> bool:
-        """The user's own ``cop_points`` price the heat (not the default curve, D3)."""
+        """True with the user's own ``cop_points``."""
         return self.by_temperature and self.source != EFFICIENCY_DEFAULT_CURVE
 
 
@@ -88,12 +62,7 @@ def resolve_live_efficiency(
     *,
     house_profile: dict | None = None,
 ) -> LiveEfficiency:
-    """Efficiency of this cycle from the heating system's COP points and the feedback reads.
-
-    ``feedback`` holds the mapped level 3 reads (a mapped kind without a value is ``None``).
-    A heat pump without points gets the scaled default curve (needs ``house_profile`` for the
-    reference year's scale factor); every other heat source keeps its efficiency.
-    """
+    """Efficiency of this cycle from the heating system's COP points and the feedback reads."""
     from house_config.heat_source import consumer_heat_source, heat_source_cop_curve
 
     heat_source = consumer_heat_source(consumer)
@@ -114,7 +83,7 @@ def resolve_live_efficiency(
 
 
 def default_curve_scale(consumer: dict, house_profile: dict | None) -> float:
-    """Factor that scales the default curve to the JAZ over the house's reference year."""
+    """Scale factor of the default curve."""
     from optimizer.thermal_live_house import _thermal_with_nominal
     from optimizer.thermal_parameters import house_thermal_parameters
 
@@ -136,12 +105,7 @@ def default_curve_scale(consumer: dict, house_profile: dict | None) -> float:
 
 
 def live_hourly_cop(consumer: dict, house_profile: dict | None):
-    """``HourlyCop`` of a heat pump for the Live house plan without store (SUSI P7).
-
-    None for every other heat source and without living area (legacy path). Own points are
-    absolute (sink: the flow temperature, brine and ground water at the norm source); the
-    default curve carries the reference year's scale factor.
-    """
+    """``HourlyCop`` of a heat pump for the Live house plan without store."""
     from optimizer.heat_pump_default_cop import (
         SPEC_COP_POINTS,
         heat_pump_cop_spec,
@@ -157,7 +121,7 @@ def live_hourly_cop(consumer: dict, house_profile: dict | None):
 
 
 def default_curve_efficiency(consumer: dict, house_profile: dict | None) -> LiveEfficiency:
-    """The heat pump type's default curve scaled to the JAZ (SUSI P7); JAZ without living area."""
+    """Efficiency from the default curve; the JAZ without living area."""
     from house_config.heat_source import consumer_heat_source
     from optimizer.heat_pump_default_cop import SOURCE_FIXED, default_cop_curve, heat_pump_type_norm
 
@@ -176,7 +140,7 @@ def default_curve_efficiency(consumer: dict, house_profile: dict | None) -> Live
 
 
 def segment_edges_c(band_min_c: float, setpoint_c: float, charge_max_c: float) -> list[float]:
-    """Temperatures between the segments, bottom-up, from the band minimum to the maximum."""
+    """Temperatures [°C] between the segments, bottom-up."""
     edges = [float(band_min_c)]
     if setpoint_c > band_min_c + 1e-9:
         edges.append(float(setpoint_c))
@@ -195,7 +159,7 @@ def segment_edges_c(band_min_c: float, setpoint_c: float, charge_max_c: float) -
 def segment_cops(
     efficiency: LiveEfficiency, edges_c: list[float], source_c_by_slot: list[float]
 ) -> list[list[float]]:
-    """COP per segment (bottom-up) and slot; the sink temperature is the segment's upper edge."""
+    """COP per segment (bottom-up) and slot."""
     curve = efficiency.curve
     if curve is None:
         raise ValueError("COP-Segmente ohne Kennlinie angefordert.")

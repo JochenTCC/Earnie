@@ -1,4 +1,4 @@
-"""Consumer entries of house profiles: normalize + serialize (split from profiles_store)."""
+"""Consumer entries of house profiles: normalize + serialize."""
 from __future__ import annotations
 
 from house_config.earnie_role import (
@@ -29,8 +29,6 @@ from settings.flexible_consumers import reject_legacy_id
 
 CONSUMER_TYPES = frozenset({"generic", "thermal_annual", "ev", "thermal_rc"})
 
-# MILP pool_filter fields (dm4.pool_filter). Must survive normalize→serialize or
-# Hauskonfigurator auto_persist reverts migration and the wizard loops forever.
 _POOL_FILTER_ID = "pool_filter"
 _POOL_FILTER_MILP_KEYS = (
     "daily_target_source",
@@ -46,7 +44,6 @@ def _is_pool_filter_consumer(consumer: dict) -> bool:
 
 
 def _copy_pool_filter_milp_fields(source: dict, target: dict) -> None:
-    """Copy pool_filter MILP keys present on ``source`` onto ``target``."""
     for key in _POOL_FILTER_MILP_KEYS:
         if key not in source:
             continue
@@ -67,7 +64,6 @@ def _copy_loxone_binding(raw: dict, spec: dict) -> None:
 
 
 def _clean_ehal_bindings(bindings: dict) -> dict[str, str]:
-    """Keep activated binding keys; empty values are Loxone activation flags (Q8)."""
     cleaned: dict[str, str] = {}
     for key, value in bindings.items():
         field = str(key).strip()
@@ -193,7 +189,6 @@ def _normalize_earnie_role(
     profile_id: str,
     index: int,
 ) -> None:
-    """Setzt earnie_role und abhängige Felder für generic-Verbraucher."""
     schedule = spec.get("schedule")
     if not schedule:
         spec.pop("earnie_role", None)
@@ -238,7 +233,6 @@ def _apply_manual_role(
     profile_id: str,
     index: int,
 ) -> None:
-    """earnie_role=manual: planning horizon and the normalized appliance recommendation."""
     from settings import appliances as appliance_settings
 
     shift = float(schedule.get("start_shift_h", 0.0) or 0.0)
@@ -281,7 +275,6 @@ def _normalize_ev_consumer(
     profile_id: str,
     index: int,
 ) -> None:
-    """EV with current limits; the pair view is added by ``_normalize_consumer`` (M1)."""
     from house_config.wallboxes import normalize_ev_current_fields, reject_legacy_ev_fields
 
     label = f"profiles '{profile_id}' consumers[{index}] '{spec['id']}'"
@@ -336,12 +329,8 @@ def _normalize_thermal_rc_consumer(
             spec["thermal_control"] = {"loxone": dict(loxone)}
 
 
-# Documented planning defaults when ``nominal_power_kw`` is missing (user docs
-# flexible-verbraucher.md: pool heater 2.8 kW, pool filter 0.18 kW).
 THERMAL_RC_DEFAULT_POWER_KW = 2.8
 POOL_FILTER_DEFAULT_POWER_KW = 0.18
-# Marks a ``nominal_power_kw`` that came from the documented default (the file had none): the
-# save leaves it out while unchanged, so a later default still applies (decision 2026-11-30).
 NOMINAL_POWER_DEFAULT_KEY = "_nominal_power_default_kw"
 
 
@@ -356,11 +345,6 @@ def _type_default_power_kw(consumer_type: str, consumer_id: str) -> float | None
 
 
 def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float | None:
-    """The documented default when ``nominal_power_kw`` is missing, else ``None``.
-
-    An already normalized consumer (load -> save, form) carries the marker: its value is still
-    the default while unchanged and while the marker is the default of its current type.
-    """
     type_default = _type_default_power_kw(consumer_type, consumer_id)
     value = raw.get("nominal_power_kw")
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -375,11 +359,6 @@ def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str
 
 
 def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float:
-    """``nominal_power_kw`` of a consumer; a missing value takes the documented default.
-
-    Only a missing key (or empty value) takes the default; an explicit 0 stays 0, so the
-    planning refuses it. Other types keep 0.0 for a missing value.
-    """
     default = _documented_default_power_kw(raw, consumer_type, consumer_id)
     if default is not None:
         return default
@@ -406,10 +385,8 @@ def _normalize_generic_consumer(
     index: int,
 ) -> None:
     spec["schedule"] = _normalize_schedule(raw.get("schedule"), consumer=raw)
-    # CSV-backed or schedule-less generics keep the configured annual_kwh.
     spec["annual_kwh"] = generic_annual_kwh({**spec, "annual_kwh": raw.get("annual_kwh")})
     if _is_pool_filter_consumer(spec):
-        # MILP Sollstunden path — no earnie_role overlay (dm4.pool_filter).
         _copy_pool_filter_milp_fields(raw, spec)
     else:
         _normalize_earnie_role(
@@ -431,11 +408,6 @@ def _normalize_consumer(
     persons: int = 0,
     wallboxes: dict | None = None,
 ) -> dict:
-    """One consumer; ``house_thermal`` / ``persons`` feed a ``thermal_annual`` consumer.
-
-    ``wallboxes`` is the ``components.json`` catalog (id → wallbox); an EV resolves its
-    fixed wallbox there (fail loud when missing).
-    """
     if not isinstance(raw, dict):
         raise ValueError(f"profiles '{profile_id}' consumers[{index}] muss ein Objekt sein.")
     consumer_id = str(raw.get("id", "")).strip()
@@ -497,7 +469,6 @@ def _normalize_consumer(
     if consumer_type == "ev":
         from house_config.wallboxes import resolve_ev_pair
 
-        # After the bindings: the pair view merges the wallbox's charger bindings in.
         resolve_ev_pair(
             spec,
             wallboxes,
@@ -561,9 +532,6 @@ def _serialize_ev_fields(consumer: dict, out: dict) -> None:
     _copy_loxone_io_fields(consumer, out)
 
 
-# Consumer-owned part of a normalized thermal_annual ``thermal`` block. The building fields
-# belong to the house profile (``house_config.house_thermal``), the generation fields to the
-# heating-system catalog.
 _THERMAL_ANNUAL_CONSUMER_FIELDS = (
     "solar_thermal_area_m2",
     "solar_thermal_tilt_deg",
@@ -574,12 +542,10 @@ _THERMAL_ANNUAL_CONSUMER_FIELDS = (
 def _serialize_thermal_annual_fields(consumer: dict, out: dict) -> None:
     thermal = consumer["thermal"]
     out.pop("nominal_power_kw", None)
-    # The absent-mode setback is stored at the house (thermal.absent_mode_enabled).
     out.pop("absent_mode_enabled", None)
     for key in _THERMAL_ANNUAL_CONSUMER_FIELDS:
         out[key] = thermal[key]
     out["heating_system_id"] = consumer["heating_system_id"]
-    # Optional fields the normalizer reads (normalize_thermal_annual_consumer); a save must keep them.
     for key in ("optimizer_flex", "max_on_quarterhours", "max_pulses_per_day"):
         if key in consumer:
             out[key] = consumer[key]
@@ -606,7 +572,7 @@ def _serialize_thermal_rc_fields(consumer: dict, out: dict) -> None:
 
 
 def nominal_power_is_default(consumer: dict) -> bool:
-    """``nominal_power_kw`` is the unchanged documented default of a value the file lacked."""
+    """True when ``nominal_power_kw`` is the documented default and not from the file."""
     default = consumer.get(NOMINAL_POWER_DEFAULT_KEY)
     return default is not None and float(consumer.get("nominal_power_kw") or 0.0) == float(default)
 

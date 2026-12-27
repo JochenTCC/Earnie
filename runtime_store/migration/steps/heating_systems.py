@@ -1,14 +1,4 @@
-"""Step dm5.heating_systems — inline heat generation → heating-system catalog (SUSI P1 follow-up).
-
-Every ``thermal_annual`` consumer without ``heating_system_id`` moves ``heat_source``,
-``nominal_power_kw``, ``min_on_quarterhours``, ``heat_storage`` and ``parts`` into a new
-``components.json`` ``heating_systems[]`` entry ``heating_<profile_id>`` (``_2``, … on a
-collision) and gets ``heating_system_id``. The entry reproduces the consumer exactly (missing
-fields stay missing and keep their documented defaults), so results do not change.
-Detection is content-based: packs that already ran ``dm5.heat_source`` while 2.8 was in
-development migrate too. Runs after ``dm5.heat_source`` (same data model 5, one wizard run).
-Design: ``docs/dev/heating-system-variants.md``.
-"""
+"""Step dm5.heating_systems: inline heat generation into the heating-system catalog."""
 from __future__ import annotations
 
 import copy
@@ -24,8 +14,6 @@ from runtime_store.migration.types import Answers, Blocker, Docs, MigrationStep,
 STEP_ID = "dm5.heating_systems"
 HOUSE_FILE = "house_profiles.json"
 COMPONENTS_FILE = "components.json"
-# Generation fields of the inline consumer shape (frozen; ``dm5.heating_power`` then turns
-# ``nominal_power_kw`` into ``heating_power_kw``).
 MOVED_FIELDS: tuple[str, ...] = (
     "heat_source",
     "nominal_power_kw",

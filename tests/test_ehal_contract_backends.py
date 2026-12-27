@@ -76,7 +76,6 @@ def _isolate_live_pv_components(monkeypatch):
         ],
         "batteries": [],
     }
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -191,7 +190,7 @@ def test_ess_setpoint_payload_identical_when_only_backend_switches():
 
 
 def test_loxone_ess_write_uses_non_network_path():
-    """Loxone Live writes stay on loxone_client; façade ESS helper requires network backend."""
+    """The façade ESS write raises on the Loxone backend and leaves the Loxone adapter unused."""
     ehal_live.reset_adapter_cache()
     with patch("integrations.ehal_live.config") as config_mock, patch(
         "integrations.ehal_live.map_ess_setpoints",
@@ -257,7 +256,7 @@ def test_derive_sens_power_consumers_w():
             "sens_ess_power": 500.0,
         },
         plant_pv_w=2000.0,
-    ) == pytest.approx(3500.0)  # PV + import + discharge
+    ) == pytest.approx(3500.0)
     assert ehal_live.derive_sens_power_consumers_w(
         {
             "sens_grid_power_active": 1000.0,

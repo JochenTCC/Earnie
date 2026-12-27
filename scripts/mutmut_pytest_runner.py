@@ -17,8 +17,6 @@ TESTS = [
 def main() -> int:
     cmd = [sys.executable, "-m", "pytest", *TESTS, "-x", "-q"]
     completed = subprocess.run(cmd, check=False)
-    # mutmut 2.x only reliably treats exit code 1 as "killed"; pytest uses
-    # 2 (usage), 3 (internal), 4 (collection) for other failures.
     if completed.returncode == 0:
         return 0
     return 1

@@ -1,4 +1,4 @@
-"""Observe mode of the import cap (max-power tariff P6d-1): shadow plan, hypothetical peak, replay."""
+"""Observe mode of the import cap: shadow plan, hypothetical peak, replay."""
 from __future__ import annotations
 
 import logging
@@ -31,12 +31,6 @@ OBSERVE = {"import_cap_kw": 5.0, "import_cap_margin_kw": 0.3, "import_cap_mode":
 
 
 def _shift_rows() -> list[dict]:
-    """Cheap now, dear later: without the cap Earnie buys now and keeps the battery for later.
-
-    Later slots export at 5.2 ct: more than a battery kWh saves now (5 ct), so keeping the battery
-    is strictly better, and less than charging now costs per exported kWh (5 / 0.95² ≈ 5.54 ct), so
-    there is no arbitrage. With export at 5 ct everywhere, discharging now and buying now tie.
-    """
     rows = _rows([4.0, 4.0, 3.0, 3.0, 3.0, 3.0])
     for row, price in zip(rows, [5.0, 5.0, 40.0, 40.0, 40.0, 40.0]):
         row["k_act"] = price
@@ -52,7 +46,7 @@ def _optimize(rows, *, caps=None, observe=False):
     )
 
 
-# --- the mode setting ------------------------------------------------------------------------
+# --- the mode setting
 
 
 def test_live_needs_a_mode_once_a_cap_is_set():
@@ -83,7 +77,7 @@ def test_the_scenario_check_refuses_a_bad_mode_but_not_a_missing_one(tmp_path):
         _check_import_cap({**params, "import_cap_mode": "maybe"})
 
 
-# --- shadow plan in milp_optimizer -----------------------------------------------------------
+# --- shadow plan in milp_optimizer
 
 
 def test_observe_executes_the_plan_without_the_cap_and_reports_the_one_with_it():
@@ -161,7 +155,7 @@ def test_shadow_failed_exists_only_in_observe_mode():
         icr.not_planned_report(_caps(rows, 2.0), rows, icr.NOT_PLANNED_TRIVIAL, mode="watch")
 
 
-# --- Live caps in observe mode -----------------------------------------------------------------
+# --- Live caps in observe mode
 
 
 def _matrix(start: datetime, slots: int) -> list[dict]:
@@ -171,7 +165,7 @@ def _matrix(start: datetime, slots: int) -> list[dict]:
 def test_observe_mode_plans_the_shadow_with_the_hypothetical_peak(monkeypatch, tmp_path):
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
     params = {**_params(tmp_path, [_charge()]), **OBSERVE}
-    capacity_peak_store.record_slot(SLOT, 9.0, "counter")  # the real peak: not for the shadow
+    capacity_peak_store.record_slot(SLOT, 9.0, "counter")
     capacity_peak_store.record_slot(SLOT, 5.6, "x", path=capacity_peak_store.observe_path())
     ctx = resolve_live_import_caps(_matrix(SLOT + timedelta(minutes=15), 2), params=params)
     assert ctx["mode"] == MODE_OBSERVE
@@ -185,7 +179,7 @@ def test_live_without_a_mode_fails_loud(tmp_path):
         resolve_live_import_caps(_matrix(SLOT, 1), params=params, read_peak=lambda _m: None)
 
 
-# --- hypothetical quarter hours ----------------------------------------------------------------
+# --- hypothetical quarter hours
 
 
 def _observe_plan(slot: datetime, delta: float | None, *, slots=()) -> dict:
@@ -306,7 +300,7 @@ def test_the_cycle_logs_the_observed_plan(monkeypatch, caplog, tmp_path):
     assert "mit Grenze würde Earnie ab 2027-03-02T18:00 5.50 kW statt 7.00 kW beziehen" in caplog.text
 
 
-# --- cycle record and replay -------------------------------------------------------------------
+# --- cycle record and replay
 
 
 def test_the_cycle_record_keeps_the_mode():

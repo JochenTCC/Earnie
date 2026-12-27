@@ -42,7 +42,7 @@ def test_factors_follow_entity_unit():
     assert to_ehal("sens_grid_power_active", 700.0, None) == pytest.approx(700.0)
     assert from_ehal("set_ess_active_power", -1500.0, "kW") == pytest.approx(-1.5)
     assert from_ehal("set_evcs_max_current", 16.0, "A") == pytest.approx(16.0)
-    assert to_ehal("set_ess_mode", 2.0, "kW") == pytest.approx(2.0)  # free field
+    assert to_ehal("set_ess_mode", 2.0, "kW") == pytest.approx(2.0)
 
 
 def test_wrong_quantity_raises():

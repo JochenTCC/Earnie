@@ -1,9 +1,4 @@
-"""Sunrise book windows must keep the energy of schedule-driven generic consumers.
-
-Regression: the book window [SA1, SA2) lies *after* the ready-by anchor, but the generic
-target rule accepts a run only when it ends before ``window_end`` (= anchor). Every
-appliance / pool-filter / dev-pc target silently became ~0 (-14 % load in March).
-"""
+"""Sunrise book windows keep the energy of schedule-driven generic consumers."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -107,15 +102,13 @@ def test_book_window_targets_conserve_scheduled_energy(monkeypatch):
     for cid in ("filter", "trockner", "spueler"):
         expected = _daily_energy(profile, cid, first, last)
         assert expected > 0.0
-        # Runs on the first/last (partial) day may fall to a neighbouring window: allow
-        # one run of slack, but never the ~100 % loss of the old window_end=anchor rule.
         one_run = _daily_energy(profile, cid, first, first) or expected / _N_WINDOWS
         assert totals[cid] >= expected - 2 * max(one_run, 1.0), (cid, totals[cid], expected)
         assert totals[cid] <= expected + 1e-6
 
 
 def test_anchor_as_window_end_loses_book_window_energy():
-    """Negative control: documents the old behaviour for slots *after* the anchor."""
+    """With the anchor as ``window_end``, the targets sum to less than 20 % of the full-window targets."""
     profile = _profile()
     flex = collect_planning_flex_consumers(profile)
     anchor = datetime(2026, 3, 3, 7, 0)

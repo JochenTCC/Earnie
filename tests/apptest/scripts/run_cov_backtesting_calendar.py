@@ -1,10 +1,4 @@
-"""AppTest entry: SE deviation calendar and SA segment toggle on a fixed meta (coverage tests).
-
-Session keys set by the test:
-- ``_cal_meta``, ``_cal_cases``, ``_cal_anchors`` (ISO strings): calendar input
-- ``_toggle_meta``: when set, also renders the SA segment toggle for that meta
-Results: ``_cal_returned`` (date or None), ``_toggle_returned``.
-"""
+"""AppTest entry: SE deviation calendar and SA segment toggle on a fixed meta."""
 from datetime import date
 
 import pandas as pd

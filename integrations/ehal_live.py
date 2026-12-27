@@ -1,13 +1,9 @@
-"""Thin Live façade: OpenEMS/HA/Loxone EHAL adapters for plant I/O.
+"""Live plant I/O through the OpenEMS / HA / Loxone EHAL adapters.
 
-Implementation is split across sibling modules (behavior unchanged); their public
-names stay importable from here: ``ehal_live_adapters`` (cached adapter factories),
-``ehal_live_records`` (write-error file + write trace rows), ``ehal_live_soc``
-(per-ESS SoC reads), ``ehal_live_inv`` (inverter AC limit writes), ``ehal_live_pv``
-(PV attribution / house-load derive), ``ehal_live_ess_write`` (ESS C1 setpoint
-writes), ``ehal_live_startup`` (safe startup push), ``ehal_live_evcs`` (EV charger
-and HA flex-enable writes). Split modules
-resolve shared names through ``ehal_live_ref.live`` so patches on this module hold.
+Import facade of the ``ehal_live_*`` modules. Patch points here: ``config``, ``loxone_client``, the adapter
+getters and backend checks, ``map_ess_setpoints``, ``live_ev_consumers``, ``live_charger_consumers``,
+``read_ess_soc``, ``read_ess_soc_by_id``, the ``write_*`` functions and the other names the siblings read
+through ``ehal_live_ref.live``; calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -70,6 +66,7 @@ from integrations.ehal_live_ops import (  # noqa: F401 — façade re-exports
     map_ess_setpoints,
     normalize_loxone_time_to_unix,
     publish_setpoint_traced,
+    push_value_never_sent,
     read_absent_mode,
     read_consumer_meter_kw,
     read_generic_value,
@@ -158,7 +155,7 @@ def is_ha_backend() -> bool:
 
 
 def is_ha_push_transport() -> bool:
-    """HA is push-only (Binding P5e); True whenever the HA backend is active."""
+    """True when the HA backend is active."""
     return is_ha_backend()
 
 
@@ -168,12 +165,12 @@ def is_loxone_backend() -> bool:
 
 
 def is_ehal_network_backend() -> bool:
-    """True for OpenEMS/HA only (skips Loxone flex / Huawei extras write path)."""
+    """True for the OpenEMS or HA backend."""
     return is_openems_backend() or is_ha_backend()
 
 
 def get_network_adapter() -> _EhalNetworkAdapter:
-    """OpenEMS or HA adapter (raises if Loxone backend)."""
+    """OpenEMS or HA adapter; ``ValueError`` on the Loxone backend."""
     if is_ha_backend():
         return get_ha_adapter()
     if is_openems_backend():
@@ -182,7 +179,7 @@ def get_network_adapter() -> _EhalNetworkAdapter:
 
 
 def get_adapter() -> _EhalNetworkAdapter:
-    """Active EHAL adapter including Loxone (default production path)."""
+    """Adapter of the active backend (HA, OpenEMS or Loxone)."""
     if is_ha_backend():
         return get_ha_adapter()
     if is_openems_backend():
@@ -200,10 +197,7 @@ LIVE_POWER_READ_ERRORS: tuple[type[BaseException], ...] = (
 
 
 def read_live_power_kw() -> dict[str, float] | None:
-    """Return Live power dict (kW): grid ``+`` = import, battery ``+`` = discharge.
-
-    ``None`` when the EHAL read fails (logged); ``read_live_power_kw_strict`` raises.
-    """
+    """``pv``, ``house``, ``battery``, ``grid`` [kW; grid + = import, battery + = discharge]; None on read error."""
     try:
         return read_live_power_kw_strict()
     except LIVE_POWER_READ_ERRORS as exc:
@@ -212,7 +206,7 @@ def read_live_power_kw() -> dict[str, float] | None:
 
 
 def read_live_power_kw_strict() -> dict[str, float]:
-    """Live power dict (kW) from the EHAL adapter; raises ``LIVE_POWER_READ_ERRORS``."""
+    """Like ``read_live_power_kw``, but raises ``LIVE_POWER_READ_ERRORS``."""
     telemetry = prepare_live_telemetry(get_adapter().read_telemetry())
 
     pv =max(0.0, plant_pv_ac_w_live(telemetry) / 1000.0)
@@ -221,7 +215,7 @@ def read_live_power_kw_strict() -> dict[str, float]:
     if ess_w is None:
         battery = 0.0
     else:
-        # EHAL sens_ess_power and Live dict share the sign: + = discharge
+        # + = discharge
         battery = float(ess_w) / 1000.0
     house = pv + battery + grid
     return {

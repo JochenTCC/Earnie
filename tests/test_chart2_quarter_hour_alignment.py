@@ -1,4 +1,4 @@
-"""Ledger P1: Chart 2 maps quarter-hour plan values per exact slot."""
+"""Chart 2 maps quarter-hour plan values per exact slot."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def test_quarter_matrix_on_mixed_axis_sums_four_rows_into_hourly_slot():
 
 
 def test_quarter_matrix_does_not_spread_the_full_hour_row():
-    """Regression D2: only the :00 row matched and was spread over four slots."""
+    """Each quarter-hour keeps its own value; the :00 row is not spread over the hour."""
     matrix = _quarter_matrix(_dt(14, 0), 4)
     values = [2.0, 0.0, 0.0, 0.0]
     slots = tuple(row["slot_datetime"] for row in matrix)

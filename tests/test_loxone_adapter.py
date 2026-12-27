@@ -67,7 +67,6 @@ def _primary_ess_id(monkeypatch: pytest.MonkeyPatch) -> None:
         "integrations.loxone_adapter.primary_ess_id_for_plant_read",
         lambda: _PRIMARY_ESS,
     )
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -153,7 +152,6 @@ def test_read_telemetry_normalizes(fetch_mock):
     assert "sens_pv_production_active" not in telemetry
     assert telemetry["sens_grid_power_active"] == 1000.0
     assert telemetry["sens_ess_power"] == pytest.approx(500.0)
-    # Derived plant AC PV 2000 + import 1000 + discharge 500
     assert telemetry["sens_power_consumers"] == pytest.approx(3500.0)
     fetch_mock.assert_any_call(qualified_battery_id(_PRIMARY_ESS, "sens_ess_power"))
     fetched = {c.args[0] for c in fetch_mock.call_args_list}
@@ -182,7 +180,7 @@ def test_read_telemetry_inbound_export_limit(fetch_mock, raw, expected_w):
 
 @patch("integrations.loxone_adapter.loxone_client.fetch_loxone_generic_value")
 def test_read_telemetry_ess_uses_entity_scoped_not_plant_flat(fetch_mock):
-    """Regression: plant telemetry must not fetch bare sens_ess_* (push is entity-scoped)."""
+    """Battery telemetry fetches entity-scoped ids, no bare ``sens_ess_*``."""
     fetch_mock.side_effect = _plant_qid_values().get
     LoxoneAdapter(_cfg()).read_telemetry()
     fetched = [c.args[0] for c in fetch_mock.call_args_list]
@@ -314,7 +312,6 @@ def test_a_failing_charger_does_not_stop_the_other():
         assert adapter.write_evcs_setpoints(
             "auto_b", _evcs(set_evcs_max_current=10), voltage_v=230, phases=1
         ) is None
-        # Next cycle: auto_a is retried (and fails again), auto_b keeps writing.
         pub_mock.reset_mock()
         again = adapter.write_evcs_setpoints(
             "auto_a", _evcs(set_evcs_max_current=10), voltage_v=230, phases=1

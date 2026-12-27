@@ -51,7 +51,6 @@ def _load_consumer(consumer_id: str) -> dict:
 
 
 def _write_u_to_config(consumer_id: str, u_value: float) -> None:
-    """Schreibt ``heat_loss_kw_per_k`` in den thermal_rc-Verbraucher des Hausprofils."""
     from ui.house_config_io import load_house_profiles, save_house_profiles
 
     doc = load_house_profiles()
@@ -91,7 +90,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     if filter_consumer is not None:
         filter_nominal = float(filter_consumer.get("nominal_power_kw", filter_nominal) or filter_nominal)
-    # The Loxone logs are on the site's wall clock = planning timezone.
     timezone_name = config.get_planning_timezone()
     try:
         u_calibrated, cal_detail = estimate_heat_loss_kw_per_k(

@@ -1,4 +1,4 @@
-"""Tests for Loxone EHAL mapping helpers + Ollama parse (2.4.f)."""
+"""Loxone EHAL mapping helpers and Ollama response parsing."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

@@ -1,9 +1,4 @@
-"""GitHub deep-links from Streamlit chapters to docs/*.md sections.
-
-Single source of truth for handbook / tech-doc URLs used in page titles
-and captions. Keep in sync when nav labels or doc headings change
-(see ``.claude/skills/streamlit-doc-links``).
-"""
+"""GitHub deep links from Streamlit pages to docs/*.md sections."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +8,7 @@ from ui.truth_banner import OFFICIAL_REPO_URL
 HANDBOOK_REL_PATH = "docs/user-manual/Benutzer-Handbuch-Earnie.md"
 BLOB_PREFIX = f"{OFFICIAL_REPO_URL.rstrip('/')}/blob/main"
 
-# Stable keys = st.Page ``url_path`` values from ``ui/navigation.py``.
+# st.Page ``url_path`` values from ``ui/navigation.py``
 NAV_DOC_PAGE_KEYS: frozenset[str] = frozenset(
     {
         "cockpit",
@@ -68,7 +63,6 @@ def docs_blob_url(rel_path: str, fragment: str | None = None) -> str:
 
 MANUAL_URL = docs_blob_url(HANDBOOK_REL_PATH)
 
-# Privacy statement of the project website (covers the online demo's session count).
 PRIVACY_URL = "https://earnie-hems.com/datenschutzerklaerung/"
 
 
@@ -76,7 +70,7 @@ def _handbook(label: str, fragment: str) -> DocLink:
     return DocLink(label=label, path=HANDBOOK_REL_PATH, fragment=fragment)
 
 
-# Fragments match GitHub heading slugs (unicode kept; punctuation stripped).
+# fragments are GitHub heading slugs
 PAGE_DOCS: dict[str, PageDocs] = {
     "cockpit": PageDocs(
         primary=_handbook("Cockpit (Benutzer-Handbuch)", "cockpit"),
@@ -213,8 +207,9 @@ PAGE_DOCS: dict[str, PageDocs] = {
     ),
     "price-forecast": PageDocs(
         primary=DocLink(
-            "Preisprognose (Spec)",
-            "docs/dev/done/price-forecast-renewables.md",
+            "Preis-Prognose",
+            "docs/konfiguration/preise.md",
+            "fehlende-zukunftspreise-live",
         ),
     ),
 }

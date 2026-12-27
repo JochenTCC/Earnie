@@ -29,13 +29,10 @@ MODEL_FILE = "model.json"
 EXPECTED_FILE = "expected.json"
 VIENNA = ZoneInfo("Europe/Vienna")
 ZONE = "AT"
-# Two windows with a DST change each (2025-03-30, 2025-10-26).
 WINDOWS: dict[str, tuple[date, date]] = {
     "spring": (date(2025, 3, 24), date(2025, 4, 7)),
     "autumn": (date(2025, 10, 20), date(2025, 11, 3)),
 }
-# (days after the window start, hour): history for mirror and bias; 10:00 before, 14:00 after the
-# Day-Ahead publication; the gappy days 4, 8, 10 fall into their 72 h.
 MOMENTS = ((3, 10), (3, 14), (7, 10), (9, 14))
 FRAME_VARIANTS = ("hourly_naive", "quarter_naive", "hourly_aware", "gappy")
 BIAS_VARIANTS: dict[str, dict[str, Any]] = {
@@ -43,7 +40,6 @@ BIAS_VARIANTS: dict[str, dict[str, Any]] = {
     "on": {"live_bias_enabled": True, "live_bias_lookback_hours": 48, "live_bias_cap_cent_kwh": 12.0},
     "capped": {"live_bias_enabled": True, "live_bias_lookback_hours": 48, "live_bias_cap_cent_kwh": 0.3},
 }
-# POSIX form: the label lands in the rows as str(), so the golden must not depend on the recording OS.
 MODEL_PATH_LABEL = PurePosixPath("share/data/price_model_coefficients.json")
 
 
@@ -78,7 +74,6 @@ def record() -> None:
         if frame is None or frame.empty:
             raise RuntimeError(f"Keine EU-Features für {window}.")
         frame.to_csv(_features_path(window), index_label="slot")
-        # UTC keys: a naive Vienna index would average the repeated autumn hour.
         prices = _utc_prices(start, end)
         if prices.empty:
             raise RuntimeError(f"Keine Preise für {window}.")
@@ -133,7 +128,6 @@ def frame_variant(frame: pd.DataFrame, variant: str, window: str) -> pd.DataFram
         return aware
     if variant == "gappy":
         start = WINDOWS[window][0]
-        # Evenings of two forecast days and a whole day have no features: those slots fall to the mirror.
         drop = (
             ((frame.index.normalize() == pd.Timestamp(start + timedelta(days=4))) & (frame.index.hour >= 18))
             | ((frame.index.normalize() == pd.Timestamp(start + timedelta(days=8))) & (frame.index.hour >= 18))
@@ -144,7 +138,6 @@ def frame_variant(frame: pd.DataFrame, variant: str, window: str) -> pd.DataFram
 
 
 def _cutoff(moment: datetime) -> datetime:
-    """Day-Ahead known up to the end of today, after 13:00 up to the end of tomorrow."""
     days = 2 if moment.hour >= 13 else 1
     day = moment.date() + timedelta(days=days)
     return datetime(day.year, day.month, day.day, tzinfo=VIENNA)
@@ -190,7 +183,6 @@ def run_case(case: Case, inputs: dict[str, Any]) -> list[dict[str, Any]]:
 
     frame = frame_variant(inputs["features"][case.window], case.frame_variant, case.window)
     market = market_data(inputs["prices"][case.window], case.moment, hourly=case.hourly_market)
-    # The live bias reads its lookback features through this builder; serve the recorded frame.
     with patch("data.price_forecast_live.build_live_feature_frame_for_slots", return_value=frame):
         rows = resolve_market_slots(
             market,

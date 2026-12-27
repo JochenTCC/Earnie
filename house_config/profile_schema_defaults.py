@@ -1,9 +1,4 @@
-"""Soft defaults of house profile fields, read from ``house_profiles.schema.json``.
-
-The bundled schema (``share/config``) is the single home of HK defaults: UI widgets
-seed empty fields from it and normalizers fill missing keys from it. A getter for a
-field without ``"default"`` raises instead of guessing.
-"""
+"""Defaults of house profile fields from ``house_profiles.schema.json``."""
 from __future__ import annotations
 
 import json
@@ -34,10 +29,7 @@ def _property(definition: str, key: str) -> dict:
 
 
 def schema_default(definition: str, key: str, *, consumer_type: str | None = None):
-    """``"default"`` of ``definitions.<definition>.properties.<key>``.
-
-    ``consumer_type`` picks a per-type value from ``x-earnie-type-defaults`` first.
-    """
+    """Schema default of ``definitions.<definition>.properties.<key>``; missing raises ``KeyError``."""
     prop = _property(definition, key)
     if consumer_type is not None:
         typed = prop.get(_TYPE_DEFAULTS_KEY) or {}

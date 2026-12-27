@@ -1,4 +1,4 @@
-"""Prices and weather around clock changes and gaps (review December 2026, PRICE-2, 4, 9, 10)."""
+"""Prices and weather around clock changes and gaps."""
 from __future__ import annotations
 
 import json
@@ -120,11 +120,9 @@ def test_price9_an_hour_without_any_value_is_missing_not_nan():
 
 
 def _eu_power(monkeypatch, change) -> tuple[pd.DataFrame, tuple[str, ...], emf.CountryShares]:
-    """Every country reports the same power; ``change(country, frame)`` cuts it."""
     shares = emf.load_country_shares()
 
     def fetch(country, *_a, **_k):
-        # Values in proportion to the stored shares, so a correct stand-in is exact.
         frame = pd.DataFrame(
             {
                 base: [1e5 * shares.share(country, base, h.month, h.hour) for h in _HOURS]
@@ -165,7 +163,7 @@ def test_price10_a_column_a_country_never_reports_is_no_gap(monkeypatch):
         for base, _eu in emf.EU_POWER_COLUMNS
         if all(shares.share(c, base, 12, hour) == 0.0 for hour in range(24))
     ]
-    if not silent:  # none in the shipped table: make one
+    if not silent:
         shares.shares["cz"]["wind_mw"] = [[0.0] * 24 for _ in range(12)]
         silent = [("cz", "wind_mw")]
     monkeypatch.setattr(emf, "load_country_shares", lambda *_a: shares)

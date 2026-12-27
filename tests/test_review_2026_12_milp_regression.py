@@ -1,4 +1,4 @@
-"""Regression tests for the plan solver findings of the December 2026 review (MILP-1 to 6 and 9)."""
+"""The plan solver with uncontrolled or hybrid batteries, pool filter and absent cars."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -53,7 +53,7 @@ def _values(variables) -> list[float]:
     return [float(v.varValue or 0.0) for v in variables]
 
 
-# --- MILP-1: a battery that Earnie does not control, and an export cap ---
+# --- a battery that Earnie does not control, and an export cap
 
 
 @pytest.mark.parametrize("push", [5.0, -3.0])
@@ -62,11 +62,11 @@ def test_milp1_a_full_uncontrolled_battery_leaves_a_plan(push):
     model = _solve(matrix, _battery("read_only"), 95.0, hk_max_export_kw=5.0)
     limit = 5.0 if push > 0 else 0.0
     assert max(_values(model.p_grid_sell)) <= limit + 1e-6
-    surplus = 8.0 * 0.97 - 0.5  # default inverter efficiency, house load
+    surplus = 8.0 * 0.97 - 0.5
     assert _values(model.p_pv_curtail) == pytest.approx([surplus - limit] * 16, abs=0.01)
 
 
-# --- MILP-2: no wear, cap reached: the battery is no resistor for PV ---
+# --- no wear, export cap reached
 
 
 def _losses(model) -> tuple[list[int], list[int]]:
@@ -94,7 +94,7 @@ def test_milp2_only_where_the_cap_can_bind():
     assert _export_cap_can_bind(matrix, [5.0, 5.0, 5.0, 4.8])
 
 
-# --- MILP-3: pool filter right before its own time program ---
+# --- pool filter right before its own time program
 
 
 def _filter_plan(first_minutes: int, native_from: int) -> list[float]:
@@ -111,7 +111,7 @@ def _filter_plan(first_minutes: int, native_from: int) -> list[float]:
         consumer_remaining_kwh={"f": 1.0},
         filter_contexts={"f": {"blocked_indices": list(range(native_from, native_from + 16))}},
     )
-    assert len(schedule) > 1, "no plan"  # one slot: fallback of an infeasible model
+    assert len(schedule) > 1, "no plan"
     return [slot["consumer_powers"].get("f", 0.0) for slot in schedule]
 
 
@@ -123,7 +123,7 @@ def test_milp3_two_free_slots_are_used():
     assert _filter_plan(15, native_from=2)[:3] == pytest.approx([0.2, 0.2, 0.0])
 
 
-# --- MILP-4, 5: cars that are away ---
+# --- cars that are away
 
 EV_START = datetime(2026, 11, 10, 19)
 
@@ -151,7 +151,6 @@ def _pool_car(cid: str) -> dict:
 
 
 def _ev_plan(cars: list[dict], target: float, *, price=30.0) -> dict[str, list[float]]:
-    """Cars arrive after 2 h and have 3 h."""
     context = {
         "active": True,
         "plugged_in": False,
@@ -170,7 +169,7 @@ def _ev_plan(cars: list[dict], target: float, *, price=30.0) -> dict[str, list[f
         consumer_remaining_kwh={car["id"]: target for car in cars},
         charging_contexts={car["id"]: dict(context) for car in cars},
     )
-    assert len(schedule) > 1, "no plan"  # one slot: fallback of an infeasible model
+    assert len(schedule) > 1, "no plan"
     return {c["id"]: [slot["consumer_powers"].get(c["id"], 0.0) for slot in schedule] for c in cars}
 
 
@@ -194,7 +193,7 @@ def test_milp5_an_absent_car_takes_no_paid_energy():
     assert sum(powers) * DT_H >= 3.5
 
 
-# --- MILP-6: a hybrid charges its battery before the AC side ---
+# --- a hybrid charges its battery before the AC side
 
 
 @pytest.mark.parametrize(("kind", "limit"), [("hybrid", 0.7), ("pv_string", 4.7)])
@@ -215,7 +214,7 @@ def test_milp6_the_ac_limit_leaves_out_the_planned_charge(kind, limit):
     assert limits["wr"] == pytest.approx(limit)
 
 
-# --- MILP-9: length of the filter's own time program ---
+# --- length of the filter's own time program
 
 
 @pytest.mark.parametrize(("hours", "slots"), [(1.5, 6), (0.25, 1), (4.0, 16)])

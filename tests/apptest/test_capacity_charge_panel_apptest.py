@@ -1,4 +1,4 @@
-"""Monitor block "Leistungspreis" (P6b): shown, hidden, plan warning, unknown month, errors."""
+"""Monitor block „Leistungspreis“: shown, hidden, plan warning, unknown month, errors."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -85,7 +85,6 @@ def test_a_known_month_shows_peak_billed_amount_and_next_kw(tmp_path: Path):
 
 
 def test_the_cap_line_names_the_margin_like_the_scenario_form(tmp_path: Path):
-    # The scenario form calls the field "Sicherheitsmarge"; "Reserve" is the virtual reserve.
     app = _run(_panel({**_params(tmp_path, [_charge()]), **CAP}, month_peak(3.0), {"plan": _plan(), "measured": {}}))
     cap_line = next(item.value for item in app.caption if item.value.startswith("Bezugsgrenze"))
     assert "Sicherheitsmarge" in cap_line

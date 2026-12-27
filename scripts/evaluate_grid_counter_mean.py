@@ -42,7 +42,6 @@ from integrations.loxone_meter_energy import (
 )
 
 SLOT = timedelta(minutes=15)
-# A boundary needs a counter knot this close on both sides, else the slot is skipped.
 MAX_KNOT_GAP = timedelta(seconds=120)
 FEED_KEYS = {
     "loxone:io:grid.meter.sens_grid_power_active": "power",

@@ -1,4 +1,4 @@
-"""Live export limit helpers (2.7.a): cap resolution, battery-only set_ess_mode."""
+"""Live export limit helpers: cap resolution and battery-only set_ess_mode."""
 from __future__ import annotations
 
 from optimizer import battery as bat

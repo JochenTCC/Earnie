@@ -1,19 +1,4 @@
-"""Prefetch slow Live inputs for the next tick (EarlyStart follow-up, spec §8).
-
-Runs in the daemon right after a cycle has committed, in the idle time before
-the next start. It computes the next cycle's inputs *for the next tick*
-(``planning_anchor``) so the in-process caches hold exactly the keys that
-cycle will look up, and refreshes entries that would expire before it reads
-them (``cache_valid_until``). The next cycle then plans on warm caches.
-
-Covered (network, slow): day-ahead prices (around the auction), EU weather and
-power for the price forecast (incl. the bias lookback), outdoor temperature and
-collector irradiance from Open-Meteo. Not covered: forecast.solar — its
-15-min API guard and rate limit stay with the cycle.
-
-A failed step is logged and skipped; the cycle then fetches that input itself,
-as it always did.
-"""
+"""Prefetch of slow live inputs (day-ahead prices, weather) for the next cycle of the daemon."""
 from __future__ import annotations
 
 import logging
@@ -23,10 +8,7 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-# Skip the prefetch when the next start is closer than this.
 MIN_IDLE_SEC = 120.0
-# Caches must stay valid this long after the next start (the cycle reads them
-# within its first seconds; the margin covers slow starts).
 READ_MARGIN_SEC = 120.0
 
 
@@ -55,7 +37,6 @@ def _prefetch_prices(window) -> None:
     if not market_data:
         raise ValueError("keine Day-Ahead-Preise")
     target_hours = list(window.slot_datetimes)
-    # Same call as the matrix build: EU features for missing slots + bias lookback.
     market_prices.resolve_market_slots(
         market_data, target_hours, **resolve_market_slots_kwargs(target_hours)
     )

@@ -1,4 +1,4 @@
-"""Schema, loader view and live overlay of dynamic EVs (multi-EV M3)."""
+"""Schema, loader view and live overlay of dynamic EVs."""
 from __future__ import annotations
 
 import pytest
@@ -100,7 +100,6 @@ def test_loader_view_uses_the_smallest_wallbox_and_no_charger_bindings() -> None
 
 
 def test_loader_view_rejects_invalid_dynamic_evs() -> None:
-    # Planning ahead is allowed since the pool planning (M4, D8).
     ahead = _ev(charging_schedule={"forecast_when_absent": True})
     resolve_dynamic_ev_view(ahead, WALLBOXES, label="car_a")
     assert ahead["charging_schedule"]["forecast_when_absent"] is True
@@ -127,7 +126,6 @@ def test_assigned_view_uses_the_pair_and_the_wallbox_kennung() -> None:
         "evcs.wb_big.sens_evcs_connected": "",
         "ev.car_a.sens_ev_connected": "",
     }
-    # The loader view is not changed.
     assert spec["nominal_power_kw"] == pytest.approx(10 * 230 * 3 / 1000)
     with pytest.raises(ValueError, match="nicht nutzen"):
         assigned_dynamic_ev_view(spec, "wb_other")
@@ -195,7 +193,7 @@ def test_pick_requests_are_consumed_once(tmp_path, monkeypatch) -> None:
 
 
 def test_fixed_pair_uses_the_wallbox_kennung_as_charger() -> None:
-    """Multi-EV M4: a fixed pair is addressed as ``evcs.<Wallbox>.*`` like a dynamic one."""
+    """A fixed pair is addressed as ``evcs.<Wallbox>.*`` like a dynamic one."""
     from ehal.qualified_ids import charger_id_of_ev, qualified_consumer_id
     from house_config.ha_ehal_bindings import aggregate_ha_entities
     from house_config.wallboxes import resolve_ev_pair
@@ -209,7 +207,6 @@ def test_fixed_pair_uses_the_wallbox_kennung_as_charger() -> None:
     resolve_ev_pair(spec, {"garage": wallbox}, label="car_a")
     assert spec[VIEW_CHARGER_ID_KEY] == "garage"
     assert charger_id_of_ev(spec) == "garage"
-    # A bare wallbox key is qualified with the wallbox, never with the EV.
     assert spec["ehal_bindings"] == {
         "evcs.garage.set_evcs_max_current": "",
         "evcs.garage.sens_evcs_connected": "",
@@ -244,7 +241,6 @@ def _without_plug_signal(wallbox: dict) -> dict:
 
 
 def test_loader_view_needs_no_plug_signal() -> None:
-    # Scenario Explorer / backtesting assign by arrival (D9): a planned wallbox needs no binding.
     no_plug = dict(WALLBOXES, wb_small=_without_plug_signal(WALLBOXES["wb_small"]))
     spec = _ev()
     resolve_dynamic_ev_view(spec, no_plug, label="car_a")

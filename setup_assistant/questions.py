@@ -1,9 +1,4 @@
-"""Steps and questions of the interview as data (design § 4).
-
-Until the epic ParamRelevance ranks the inputs, the questions are chosen by judgement; they live
-here so that a change is one edit. The page renders the steps in this order; the answer keys
-are the ones of ``setup_assistant.answers``.
-"""
+"""Steps and questions of the interview as data."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -144,11 +139,9 @@ QUESTIONS: tuple[Question, ...] = (
 # Choices: answer value -> German label.
 LANDS: dict[str, str] = {"AT": "Österreich", "DE": "Deutschland", "CH": "Schweiz"}
 YES_NO: dict[str, str] = {"yes": "ja", "no": "nein"}
-# PV and battery: „planen“ = not there, compare a planned one in an extra scenario (design § 5.5).
 PLAN = "plan"
 YES_NO_PLAN: dict[str, str] = {**YES_NO, PLAN: "planen"}
 AT_HOME: dict[str, str] = {"yes": "ja", "partly": "teilweise", "no": "nein"}
-# Appliances Earnie can shift (step Geräte): id -> German label (also the consumer label).
 APPLIANCES: dict[str, str] = {
     "washing_machine": "Waschmaschine",
     "dryer": "Wäschetrockner",
@@ -162,7 +155,6 @@ AGE_BANDS: dict[str, str] = {
     "older": "älter",
 }
 
-# EV size class (type defaults ev.sizes) or own values -> German label.
 OWN_EV = "own"
 EV_SIZES: dict[str, str] = {
     "small": "Kleinwagen",
@@ -171,7 +163,6 @@ EV_SIZES: dict[str, str] = {
     "van": "Van / Bus",
     OWN_EV: "eigene Werte (Akku und Verbrauch)",
 }
-# Charging connection (type defaults ev.connections) -> German label.
 EV_CONNECTIONS: dict[str, str] = {
     "socket": "Haushaltssteckdose (2,3 kW)",
     "wallbox_3_7": "Wallbox 3,7 kW (einphasig)",
@@ -179,7 +170,7 @@ EV_CONNECTIONS: dict[str, str] = {
     "wallbox_22": "Wallbox 22 kW",
 }
 
-# Heat source answer -> (German label, stored heat_source). „none“ = heating not considered.
+# Heat source answer -> (German label, stored heat_source); none = heating not considered.
 NO_HEATING = "none"
 HEAT_SOURCES: dict[str, tuple[str, dict[str, str] | None]] = {
     "heat_pump_luft": ("Wärmepumpe Luft", {"type": "heat_pump", "heat_pump_type": "luft"}),
@@ -196,7 +187,6 @@ HEAT_SOURCES: dict[str, tuple[str, dict[str, str] | None]] = {
     "district_heat": ("Fernwärme", {"type": "district_heat"}),
     NO_HEATING: ("nicht betrachten", None),
 }
-# Building state -> label; the building class comes from the type defaults (heating).
 BUILDING_AGES: dict[str, str] = {
     "passive": "Passivhaus",
     "new": "Neubau oder umfassend saniert",
@@ -215,13 +205,11 @@ DIRECTIONS: dict[str, tuple[str, float]] = {
     "W": ("West", 90.0),
     "NW": ("Nordwest", 135.0),
 }
-# Direction as an angle instead of a compass point (``azimuth_deg``, same convention).
 CUSTOM_DIRECTION = "custom"
 DIRECTION_CHOICES: dict[str, str] = {
     **{key: label for key, (label, _azimuth) in DIRECTIONS.items()},
     CUSTOM_DIRECTION: "eigener Winkel",
 }
-# Roof pitch band -> label; the degrees come from the type defaults (pv.tilt_deg).
 PITCHES: dict[str, str] = {
     "flat": "flach (Flachdach mit Aufständerung)",
     "normal": "normal",
@@ -229,10 +217,7 @@ PITCHES: dict[str, str] = {
     "custom": "eigener Winkel",
 }
 
-# Own fixed price (``__user_fixed__``) in the tariff choice.
 OWN_PRICE = "own_price"
-# Own grid fee (work price) instead of a catalog grid area; the house profile then refers to
-# its user grid area ``user_<profile id>`` (``house_config.own_grid_fee``).
 OWN_GRID_AREA = "own_grid_area"
 
 

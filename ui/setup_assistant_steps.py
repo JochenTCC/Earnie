@@ -1,11 +1,4 @@
-"""Steps Haus, Haushalt, Geräte, E-Auto, PV und Batterie and Strom of the setup assistant page.
-
-Each ``render_*`` draws the questions of one step and writes the widget values into the
-step's section of ``answers`` (the page keeps ``answers`` in the session and saves it on
-„Weiter“ / „Zurück“). Widget keys start with ``sa_``; a missing key is seeded from the answers,
-so a step shows the stored answers again after the page was left (Streamlit drops the state of
-widgets that were not drawn).
-"""
+"""Question steps of the setup assistant page; widget keys start with ``sa_``."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -53,7 +46,7 @@ RESULTS_KEY = "sa_haus_results"
 ERROR_KEY = "sa_haus_error"
 MAP_KEY = "sa_haus_map"
 PV_UIDS_KEY = "sa_pv_uids"
-# Map section while no position is set: (latitude, longitude, zoom).
+# (latitude, longitude, zoom)
 _LAND_VIEWS: dict[str, tuple[float, float, int]] = {
     "AT": (47.6, 13.4, 6),
     "DE": (51.2, 10.4, 5),
@@ -77,7 +70,7 @@ def _answers() -> dict[str, dict[str, Any]]:
     return st.session_state[ANSWERS_KEY]
 
 
-# --- Haus ------------------------------------------------------------------------------------
+# --- Haus
 
 
 def grid_areas() -> dict[str, dict]:
@@ -88,7 +81,6 @@ def grid_areas() -> dict[str, dict]:
 
 
 def _area_labels(areas: dict[str, dict], land: str) -> dict[str, str]:
-    """Area id → unique label for the areas of ``land``, sorted by label."""
     labels: dict[str, str] = {}
     seen: set[str] = set()
     for area_id, area in sorted(areas.items(), key=lambda item: item[1]["label"]):
@@ -186,7 +178,6 @@ def _render_place_search(haus: dict[str, Any]) -> None:
 
 
 def _on_map_position() -> None:
-    """A click on the map sets the coordinates; place, region and time zone stay."""
     position = st.session_state[MAP_KEY].get("position")
     if not position:
         return
@@ -288,7 +279,7 @@ def render_haus() -> None:
     _render_grid_area(haus, land)
 
 
-# --- Haushalt --------------------------------------------------------------------------------
+# --- Haushalt
 
 
 def render_haushalt() -> None:
@@ -335,7 +326,7 @@ def render_haushalt() -> None:
         )
 
 
-# --- Geräte ----------------------------------------------------------------------------------
+# --- Geräte
 
 _CLASS_LABELS = {**{c: c for c in ENERGY_CLASSES}, UNKNOWN_CLASS: "weiß ich nicht"}
 
@@ -379,7 +370,7 @@ def render_geraete() -> None:
         _render_appliance(values, appliance)
 
 
-# --- E-Auto ----------------------------------------------------------------------------------
+# --- E-Auto
 
 
 def _number(step_id: str, question_id: str, key: str, stored: Any, **kwargs: Any) -> float | None:
@@ -460,7 +451,7 @@ def render_eauto() -> None:
             st.error(message)
 
 
-# --- Heizung ---------------------------------------------------------------------------------
+# --- Heizung
 
 
 def render_heizung() -> None:
@@ -502,7 +493,7 @@ def render_heizung() -> None:
     values["heating_power_kw"] = float(power) if power is not None else None
 
 
-# --- PV und Batterie -------------------------------------------------------------------------
+# --- PV und Batterie
 
 
 def _yes_no(
@@ -605,7 +596,6 @@ def _render_pv_pitch(uid: int, field: dict[str, Any]) -> None:
 
 
 def _pv_uids(count: int) -> list[int]:
-    """Widget ids of the PV fields: they stay with a field when another one is removed."""
     uids = st.session_state.get(PV_UIDS_KEY)
     if uids is None or len(uids) != count:
         uids = list(range(1, count + 1))
@@ -631,7 +621,6 @@ def _on_remove_pv_field(uid: int) -> None:
 
 
 def _render_pv_fields(values: dict[str, Any]) -> None:
-    """The numbered PV fields; once all are complete, the question for one more."""
     planned = values["has_pv"] == PLAN
     fields = pv_fields(values)
     only_field = len(fields) == 1
@@ -654,7 +643,6 @@ def _render_pv_fields(values: dict[str, Any]) -> None:
             _render_pv_direction(uid, field)
             _render_pv_pitch(uid, field)
     set_pv_fields(values, fields)
-    # Judged as „one of several“: a planned field needs its own power before a second one.
     open_fields = [
         number
         for number, field in enumerate(fields, start=1)
@@ -704,7 +692,7 @@ def render_pv_batterie() -> None:
         values["capacity_kwh"] = float(capacity) if capacity is not None else None
 
 
-# --- Strom -----------------------------------------------------------------------------------
+# --- Strom
 
 
 def tariff_choices(direction: str, land: str | None) -> dict[str, str]:
@@ -761,7 +749,6 @@ def render_strom() -> None:
         st.warning("Bitte zuerst im Schritt „Haus“ das Land wählen; die Tarife hängen davon ab.")
         return
     _render_tariff(values, direction="import", land=land, question_id="import_tariff_id", positive=True)
-    # A planned PV system feeds in in its comparison scenario: it needs the export tariff too.
     if answers[STEP_PV_BATTERIE].get("has_pv") in ("yes", PLAN):
         _render_tariff(
             values, direction="export", land=land, question_id="export_tariff_id", positive=False

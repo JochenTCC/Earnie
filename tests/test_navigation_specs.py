@@ -1,9 +1,7 @@
-"""Navigation im Bereich Konfiguration: N1 (Seitenmatrix) und N2 (EARNIE_UI_MODES).
+"""Navigation im Bereich Konfiguration: Seitenmatrix und EARNIE_UI_MODES.
 
-N1 läuft direkt gegen ``ui.navigation.build_page_specs()``; ``PageSpec`` ist unabhängig von
-Streamlit. Die Setup-Zustände (Onboarding, Planungsbereitschaft, Szenarieneditor, Smarthome-
-Backend, Cloud-Demo) werden als Prädikate ersetzt, die Matrix steht in
-``tests/apptest/states.py``. N2 prüft die Hinweise in der Sidebar per AppTest.
+Die Matrix läuft gegen ``ui.navigation.build_page_specs()`` und steht in ``tests/apptest/states.py``.
+Die Hinweise in der Sidebar werden per AppTest geprüft.
 """
 from __future__ import annotations
 
@@ -31,7 +29,6 @@ def _apply_setup(monkeypatch, **overrides) -> None:
     state = {**NAV_READY, **overrides}
     for key, (module, name) in _PREDICATES.items():
         monkeypatch.setattr(module, name, lambda value=state[key]: value)
-    # ``needs_sb_setup`` und ``is_cloud_demo`` werden erst beim Aufruf importiert.
     import runtime_store.cloud_demo as cloud_demo
     import ui.setup_readiness as setup_readiness
 
@@ -61,7 +58,7 @@ def test_n1_matrix_covers_every_registered_page() -> None:
     assert seen == set(NAV_SECTIONS)
 
 
-# --- N2: EARNIE_UI_MODES ----------------------------------------------------------------
+# --- EARNIE_UI_MODES
 
 
 def _notices_app() -> None:

@@ -315,7 +315,6 @@ def test_build_intended_write_rows_for_silent_mode():
     assert rows[0]["EHAL-Feld"] == "set_ess_mode"
     assert rows[0]["Mapping"] == "Ernie_Mode"
     assert rows[0]["Meldung"] == "Nicht gesendet (Silent-Modus)"
-    # Mode has no Loxone unit block — value stays bare on hub side of the pair.
     assert rows[0]["Wert"] in ("—", "2", "2.0")
     assert "Wert (Hub)" in rows[0]
 
@@ -383,7 +382,6 @@ def test_build_telemetry_rows_filters_and_maps():
     assert len(rows) == 2
     assert rows[0]["EHAL-Feld"] == "sens_ess_soc"
     assert "Mapping" not in rows[0]
-    # HA telemetry is already EHAL → Wert (hub) is — without entity unit hint.
     assert rows[0]["Wert"] == "—"
     assert rows[0]["Wert (EHAL)"] == "55 %"
     assert "schema_version" not in {r["EHAL-Feld"] for r in rows}
@@ -457,7 +455,7 @@ def test_status_strip_banner(silent, daemon_running, level, fragment):
 
 
 def test_status_strip_banner_unknown_daemon_treated_as_not_running():
-    """Callers map unknown/stopped to daemon_running=False."""
+    """With daemon_running False the status strip warns that the daemon is not running."""
     level, message = status_strip_banner(False, False)
     assert level == "warning"
     assert "läuft nicht" in message
@@ -481,7 +479,6 @@ def test_expected_live_read_fields_include_plant_ambient():
         fields = expected_live_read_fields(network_backend=False)
     assert "sens_temperature_outside" in fields
     assert "sens_absent_mode" in fields
-    # Plant-flat SoC retired (flat SoC retired); without batteries there is no SoC row.
     assert "sens_ess_soc" not in fields
     assert "grid.meter.sens_grid_power_active" in fields
     assert "grid.meter.sens_grid_energy_import" in fields
@@ -604,8 +601,6 @@ def test_expected_live_read_fields_include_thermal_temps():
 
 
 def test_build_telemetry_rows_uses_push_state_for_activated_ha_fields():
-    # HA testbed F23: HA bindings have no entity ids, so an activated, freshly pushed
-    # signal must not read "Kein Mapping"; the inbox state and receipt time are shown.
     rows = build_telemetry_rows(
         {"grid.meter.sens_grid_power_active": -874.0, "sens_power_consumers": 1473.0},
         "t-read",
@@ -634,8 +629,6 @@ def test_build_telemetry_rows_uses_push_state_for_activated_ha_fields():
 
 
 def test_build_telemetry_rows_shows_the_pushed_value_of_signals_outside_the_telemetry():
-    # Bench 2026-10-22 (F23): SoC, energy counters, inverter signals are not on the HA
-    # telemetry document; their OK rows showed an empty value although a value was pushed.
     rows = build_telemetry_rows(
         {},
         "t-read",
@@ -675,8 +668,7 @@ def test_build_telemetry_rows_shows_push_detail_note():
 
 
 def test_ha_push_read_info_applies_sign_like_the_live_read_path():
-    # Issue #56: Live-Lesen showed the raw push (+1130 W) while the live power line
-    # used the negated value (-1.13 kW) from a leftover 2.6 ``ehal.ha.sign``.
+    # Issue #56: Live-Lesen applies the sign like the live read path
     from ui.loxone_debug import _ha_push_read_info
 
     qids = {
@@ -716,8 +708,6 @@ def test_ha_push_read_info_applies_sign_like_the_live_read_path():
 
 
 def test_expand_ha_writes_maps_bare_ess_fields_to_entity_scoped_ids(monkeypatch):
-    # HA testbed F19: the write trace holds bare names, Live-Schreiben lists
-    # ``ess.<id>.set_*``; without the mapping every row showed up twice.
     from integrations import ehal_debug_ha
 
     house = {"plant": {"ehal_bindings": {"set_grid_export_power_limit": ""}}, "profiles": {}}
@@ -740,7 +730,7 @@ def test_expand_ha_writes_maps_bare_ess_fields_to_entity_scoped_ids(monkeypatch)
         [
             {"field": "set_ess_charge_power_limit", "value": 0.0},
             {"field": "set_ess_active_power", "value": 100.0},
-            {"field": "set_ess_discharge_power_limit", "value": 5.0},  # not activated
+            {"field": "set_ess_discharge_power_limit", "value": 5.0},
         ],
         house,
     )
@@ -751,7 +741,6 @@ def test_expand_ha_writes_maps_bare_ess_fields_to_entity_scoped_ids(monkeypatch)
 
 
 def test_hub_write_failure_notice_is_a_warning_not_an_error():
-    # F22: HA reporting an unapplied setpoint is a hint to check the target, not a red error.
     from ui import loxone_debug
 
     with patch("runtime_store.ehal_push_inbox.hub_write_failure_age_s", return_value=26.0), patch.object(

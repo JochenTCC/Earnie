@@ -1,8 +1,4 @@
-"""Inverter topology for MILP house balance (Inverter P3 / 2.7.l).
-
-AC-path conversion: P_pv_ac = P_pv_dc · η_inv then existing AC clip.
-Absent optional kW caps keep prior behaviour for that inverter.
-"""
+"""Inverter topology for MILP house balance."""
 from __future__ import annotations
 
 from typing import Any
@@ -57,7 +53,7 @@ def apply_dc_pv_cap(pv_kw: float, inv: dict) -> float:
 
 
 def apply_dc_to_ac_efficiency(pv_dc_kw: float, inv: dict) -> float:
-    """P_pv_ac = P_pv_dc · η_inv (before AC clip)."""
+    """AC power (kW) of the PV."""
     return max(0.0, float(pv_dc_kw)) * inverter_efficiency(inv)
 
 
@@ -65,12 +61,7 @@ def ac_clip_pv_and_max_discharge(
     pv_dc_kw: float,
     inv: dict,
 ) -> tuple[float, float | None]:
-    """House PV after η_inv + AC clip + optional discharge headroom.
-
-    ``pv_dc_kw`` is DC after ``apply_dc_pv_cap``. Applies η_inv then AC clip.
-    Returns ``(pv_for_house_kw, max_discharge_kw_or_None)``.
-    ``None`` discharge cap means no inverter AC limit on discharge.
-    """
+    """``(pv_for_house_kw, max_discharge_kw)``; None: no discharge limit."""
     inv_type = str(inv.get("type") or INVERTER_TYPE_HYBRID).strip().lower()
     max_ac = optional_positive_kw(inv, "max_ac_power_kw")
     if inv_type == INVERTER_TYPE_BATTERY:
@@ -142,7 +133,7 @@ def house_balance_pv_kw(
     inverters: list[dict],
     pv_systems: list[dict],
 ) -> float:
-    """Grid-tied inverter PV after DC + AC clip (island excluded)."""
+    """PV (kW) of the grid-tied inverters in the house balance."""
     if not inverters:
         return max(0.0, float(matrix_row.get("expected_p_pv") or 0.0))
     raw = raw_pv_kw_by_inverter(

@@ -1,11 +1,4 @@
-"""Hausprofil: Region setzt den Netzbereich, wenn genau einer in ihr liegt (Dogfooding-Fund).
-
-Österreich hat 9 Bundesländer und 14 Netzbereiche; eindeutig sind Burgenland (1),
-Niederösterreich (3), Salzburg (5) und Wien (9). In den übrigen Ländern liegt zusätzlich
-ein Stadt- bzw. Talnetz (Klagenfurt, Linz, Graz, Innsbruck, Kleinwalsertal) — dort
-wählt der Benutzer. Ein gewählter Netzbereich, der in der Region liegt, und
-*Eigener Arbeitspreis* bleiben stehen.
-"""
+"""Hausprofil: die Region setzt den Netzbereich, wenn genau einer in ihr liegt."""
 from __future__ import annotations
 
 import json

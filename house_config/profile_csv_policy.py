@@ -1,4 +1,4 @@
-"""Shared policy for consumer CSV use and SE Basislast path A vs B."""
+"""Which consumer CSVs count and which baseload a scenario uses."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,7 +17,7 @@ def _generic_consumers(house_profile: dict) -> list[dict]:
 
 
 def controllable_generics(house_profile: dict) -> list[dict]:
-    """Gesteuert + Manuelles Gerät (SE-MILP-flex generics for B-gate)."""
+    """Generic consumers with role flex or manual."""
     return [
         consumer
         for consumer in _generic_consumers(house_profile)
@@ -26,7 +26,7 @@ def controllable_generics(house_profile: dict) -> list[dict]:
 
 
 def accounted_csv_consumers(house_profile: dict) -> list[dict]:
-    """Consumers whose CSV series are peeled for residual / fixed CSV overlay."""
+    """Consumers with an active profile CSV."""
     return [
         consumer
         for consumer in house_profile.get("consumers", [])
@@ -45,22 +45,17 @@ def _total_profile_csv_resolvable(house_profile: dict) -> bool:
 
 
 def se_uses_meter_residual_baseload(house_profile: dict) -> bool:
-    """Path B: Gesamt-CSV present and every controllable generic has active CSV.
-
-    Otherwise path A (flat baseload_kwh/8760 + role overlays), or monthly
-    residual when ``baseload_distribution=monthly``.
-    """
+    """True when the baseload is the hourly residual of the Gesamt-CSV."""
     if not _total_profile_csv_resolvable(house_profile):
         return False
     controllable = controllable_generics(house_profile)
     if not controllable:
-        # No flex/manual: residual still useful when Gesamt-CSV exists.
         return True
     return all(consumer_uses_profile_csv(c) for c in controllable)
 
 
 def se_uses_monthly_baseload(house_profile: dict) -> bool:
-    """Path A monthly: Monats-Rest when not B and Gesamt-CSV is resolvable."""
+    """True when the baseload is the monthly residual of the Gesamt-CSV."""
     from house_config.baseload import (
         BASELOAD_DIST_MONTHLY,
         normalize_baseload_distribution,

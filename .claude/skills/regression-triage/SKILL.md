@@ -14,7 +14,7 @@ description: >-
 # Regression Triage
 
 Goal: for every red case a **verdict with evidence** — never "re-record and move on".
-Spec: [regression-suite.md](../../../docs/workflow/regression-suite.md) (§7 tiers, §8 runner).
+Spec: internal doc `regression-suite` (§7 tiers, §8 runner).
 Creating new cases after a bugfix is skill [bugfix-regression-test](../bugfix-regression-test/SKILL.md).
 
 Commands below assume the Earnie root and the UTF-8 env:

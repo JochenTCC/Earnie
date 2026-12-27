@@ -86,7 +86,7 @@ def test_clearing_the_cap_removes_both_keys():
 
 def test_margin_not_below_the_cap_is_refused_and_not_stored():
     at = _session()
-    at.number_input(key=_MARGIN)  # enabled once a cap is set
+    at.number_input(key=_MARGIN)
     at.number_input(key=_CAP).set_value(5.0).run()
     at.number_input(key=_MARGIN).set_value(5.0).run()
     assert not at.exception

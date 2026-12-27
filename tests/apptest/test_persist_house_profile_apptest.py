@@ -1,9 +1,4 @@
-"""Ebene 1 (T1, T2, T5, T8): Hausprofil-Felder überleben Speichern + neue Session.
-
-Der Hauskonfigurator speichert automatisch bei Änderung (``auto_persist``);
-"Speichern" ist hier also der Rerun nach ``set_value``. Eine neue
-``AppTest``-Instanz entspricht einer frischen Browser-Session.
-"""
+"""Hausprofil-Felder überleben Speichern + neue Session."""
 from __future__ import annotations
 
 import os
@@ -83,7 +78,6 @@ def _rejected_params():
 def test_t3_rejected_value_shows_error_and_keeps_storage(spec: Field, value) -> None:
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     at = _new_session()
-    # Der erste Render normalisiert die Fixture-Datei per Autosave; erst danach vergleichen.
     before = path.read_bytes()
 
     at = _set(at, spec, value)
@@ -113,9 +107,9 @@ def test_t5_several_fields_changed_are_all_persisted() -> None:
 
 def test_t8_second_session_sees_value_saved_by_first() -> None:
     spec = next(s for s in HOUSE_PROFILE_FIELDS if s.suffix == "house_annual_kwh")
-    session_b = _new_session()  # B öffnet vor dem Speichern
+    session_b = _new_session()
     assert _widget(session_b, spec).value == 4000.0
 
-    _set(_new_session(), spec, 7777.0)  # Session A speichert
+    _set(_new_session(), spec, 7777.0)
 
-    assert _widget(_new_session(), spec).value == 7777.0  # frische Session sieht neu
+    assert _widget(_new_session(), spec).value == 7777.0

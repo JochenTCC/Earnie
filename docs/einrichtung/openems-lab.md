@@ -24,11 +24,9 @@ docker compose --project-directory . -f docker/compose/openems-lab.yml up -d --b
 
 ## Einrichtung und Kommunikationscheck
 
-Die Schritt-für-Schritt-Anleitung steht in der Entwickler-Spezifikation. Sie umfasst den `ehal`-Block in Earnie, die Simulator-Plant und die REST-Checks von Host und Container aus:
+Die Schritt-für-Schritt-Anleitung steht in der Entwickler-Doku. Sie umfasst den `ehal`-Block in Earnie, die Simulator-Plant und die REST-Checks von Host und Container aus:
 
-**[docs/dev/openems-lab-setup.md](../dev/openems-lab-setup.md)** (Entwickler-Doku auf Englisch)
-
-Details zur OpenEMS-Plant (Kanal-Tabelle, Ersttest auf dem Pi): [docs/dev/openems-testing-platform-todo.md](../dev/openems-testing-platform-todo.md) (Entwickler-Doku auf Englisch).
+**[OpenEMS lab setup](../entwicklung/openems-lab-setup.md)** (auf Englisch)
 
 **Abwesenheitsmodus (optional):** In `house_profiles.json` unter `plant.ehal_bindings.sens_absent_mode` einen Kanal im Format `componentId/ChannelId` eintragen (z. B. `ctrlHoliday0/HolidayMode`). Für OpenEMS gibt es keine Zuordnung in der Oberfläche. Der Kanal wird deshalb direkt im Hausprofil (JSON) gepflegt. Details: [Flexible Verbraucher](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live).
 
@@ -79,41 +77,3 @@ Die REST-Prüfung geht auf der Box nur vom Pi aus, z. B. `curl -u x:admin http:/
 export OPENEMS_UI_WEBSOCKET_HOST=<pi-ip>
 docker compose --project-directory . -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.test-ui.yml up -d
 ```
-
-Für Messungen von Arbeitsspeicher und Schreiblast die Zusatzdatei weglassen. Die Zeiten eines Optimierungszyklus schreibt Earnie mit `EARNIE_CYCLE_TIMING=1` nach `runtime/timing/cycles.jsonl` (siehe [Betrieb](betrieb.md#umgebungsvariablen-optional)).
-
-### Messung auf der Box
-
-Zwei Skripte messen Schreiblast, Arbeitsspeicher und Performance:
-
-- [`scripts/box_measure/collect.sh`](../../scripts/box_measure/collect.sh) läuft auf dem Pi und sammelt je Stufe (z. B. A = nur System, B = mit OpenEMS Edge, C = mit Earnie) einen Ordner mit Messwerten. Während der Messung puffert es im Arbeitsspeicher (`/run`), damit es die Schreiblast nicht selbst verfälscht. Ein Stromausfall während der Messung verwirft den Puffer.
-- [`scripts/box_measure_report.py`](../../scripts/box_measure_report.py) wertet die Ordner aus, auf dem Pi oder am PC. Es braucht nur Python ohne weitere Pakete.
-
-Vorbereitung auf dem Pi (Werkzeuge für Schreibzugriffe je Prozess und je Datei):
-
-```bash
-sudo apt install sysstat fatrace
-mkdir -p /opt/earnie-box/box_measure
-# collect.sh und box_measure_report.py nach /opt/earnie-box/box_measure/ kopieren
-chmod +x /opt/earnie-box/box_measure/collect.sh
-```
-
-Eine Stufe messen (24 h, läuft nach dem Abmelden weiter):
-
-```bash
-sudo systemd-run --unit=box-measure-C /opt/earnie-box/box_measure/collect.sh \
-  --stage C --hours 24 --fatrace-minutes 90 \
-  --earnie-runtime /opt/earnie-box/earnie_env/runtime \
-  --out /opt/earnie-box/measurements
-journalctl -u box-measure-C -f
-```
-
-`--earnie-runtime` nur bei Stufen mit Earnie angeben. Das Skript fragt dann den Container `earnie-box` nach seiner Zeitzone, weil der Cycle-Recorder Ortszeit des Containers ohne Zeitzone schreibt; läuft Earnie unter einem anderen Namen, `--earnie-container` angeben. Ist das Wurzeldateisystem ein Overlay (Overlay File System aus raspi-config), braucht das Skript `--device` und `--partition`, z. B. `--device mmcblk0 --partition mmcblk0p2`. Mit `--edge-channel` und `--edge-auth` protokolliert das Skript zusätzlich die Zykluszeit von OpenEMS Edge; den Kanalnamen vorher in Felix prüfen. `sudo systemctl stop box-measure-C` beendet die Messung vorzeitig und behält die Daten.
-
-Auswerten:
-
-```bash
-python3 /opt/earnie-box/box_measure/box_measure_report.py /opt/earnie-box/measurements/* --endurance-tbw <TBW der SD-Karte>
-```
-
-Die Auswertung zeigt je Stufe Schreibmenge und Schreibvorgänge pro Tag, die geschätzte Lebensdauer der Karte, Arbeitsspeicher, Temperatur, Solver-Zeiten aus dem Cycle-Recorder und eine Prüfung gegen die vorgeschlagenen Abnahmekriterien. Nicht enthalten sind die Plan-Kosten im Vergleich zum PC und die Reaktionszeit der Oberfläche.

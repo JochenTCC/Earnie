@@ -1,9 +1,4 @@
-"""
-live_optimization_debug.py – Persistierter Debug-Snapshot der Live-Optimierung.
-
-main.py schreibt den Produktiv-Snapshot; app.py liest ihn für Cockpit und
-Manuelle Geräte. Opt-in UI-Simulation kann optional mit source=app.py überschreiben.
-"""
+"""live_optimization_debug.py – Persistierter Debug-Snapshot der Live-Optimierung."""
 from __future__ import annotations
 
 import gzip
@@ -24,8 +19,6 @@ logger = logging.getLogger(__name__)
 
 from runtime_store.persist_paths import runtime_path
 
-# Written every cycle, so compressed (SD card). ``DEBUG_LIVE_FILENAME``: plain text of versions
-# before 2.9, still read until the first cycle writes the new file.
 DEBUG_LIVE_FILENAME_GZ = "live_optimization_debug.json.gz"
 DEBUG_LIVE_FILENAME = "live_optimization_debug.json"
 DEBUG_HISTORICAL_FILENAME = "historical_optimization_debug.json"
@@ -49,13 +42,11 @@ _MAIN_RUN_KEYS = (
 
 
 def _debug_file(kind: str) -> str:
-    """Call-time path so EARNIE_ENV_PATH alone resolves under env_root/runtime."""
     name = DEBUG_LIVE_FILENAME_GZ if kind == "live" else DEBUG_HISTORICAL_FILENAME
     return runtime_path(name)
 
 
 def _candidate_paths(kind: str) -> list[str]:
-    """Files to read, newest format first."""
     if kind == "live":
         return [_debug_file(kind), runtime_path(DEBUG_LIVE_FILENAME)]
     return [_debug_file(kind)]
@@ -212,13 +203,8 @@ def build_debug_payload(
     return _json_safe(payload)
 
 
-# ``no_plan`` of a live snapshot: the cycle sent Automatik without an optimal solve, so
-# there is no plan to show (no chart rows, no forecast; no replacement solve).
 NO_PLAN_AUTOMATIK = "automatik"
 NO_PLAN_LABEL = "kein Plan (Automatik)"
-# The cycle computed a plan, but its forecast simulation or display snapshot failed: no chart
-# rows to show, and the previous cycle's plan must not stand in for it. The label does not
-# say "sent": in silent mode or after failed writes nothing reached the plant.
 NO_PLAN_FORECAST_FAILED = "forecast_failed"
 NO_PLAN_FORECAST_FAILED_LABEL = "Plan berechnet, Anzeige fehlgeschlagen"
 
@@ -232,11 +218,7 @@ def build_no_plan_payload(
     planning_matrix: list[dict] | None = None,
     planning_window: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Live snapshot of a cycle without a plan: empty rows and the reason (``no_plan``).
-
-    It replaces the previous cycle's snapshot, so the chart never shows an older plan as
-    the current one. The planning matrix stays for the devices page.
-    """
+    """Live snapshot of a cycle without a plan: empty rows and the reason (``no_plan``)."""
     main_summary = _main_run_summary(main_state)
     payload: dict[str, Any] = {
         "completed_at": datetime.now().isoformat(timespec="seconds"),
@@ -278,7 +260,7 @@ def save_debug_snapshot(
     kind: str = "live",
     path: str | None = None,
 ) -> None:
-    """Schreibt den letzten Debug-Snapshot (runtime-Verzeichnis mit Fallback)."""
+    """Schreibt den letzten Debug-Snapshot (ohne ``path`` ins runtime-Verzeichnis)."""
     data = stamp_payload(payload, schema_version=LIVE_OPTIMIZATION_DEBUG_SCHEMA)
     _save_to_path(path or _debug_file(kind), data)
     if path is None and kind == "live":
@@ -286,7 +268,6 @@ def save_debug_snapshot(
 
 
 def _remove_plain_snapshot() -> None:
-    """Drop the plain file of an older version: it holds an old plan from now on."""
     plain = runtime_path(DEBUG_LIVE_FILENAME)
     if os.path.isfile(plain):
         os.remove(plain)

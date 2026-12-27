@@ -1,9 +1,6 @@
-"""Thermals P2 — house indoor single-node RC (DIN V 18599 Bauweise).
+"""House model of the year simulation.
 
-Import facade: the RC primitives live in ``thermal_house_rc``, the hour loop and climate rows
-in ``thermal_house_sim``; this module keeps the memoized year simulation and its calibration.
-A patch on this module reaches only code that still lives here: patch a moved name in the
-sibling that uses it (see ``.claude/rules/import-facades.md``).
+Import facade: patch a moved name in the sibling that uses it.
 """
 from __future__ import annotations
 
@@ -44,16 +41,12 @@ from optimizer.thermal_house_sim import (  # noqa: F401  (re-exported)
 def _house_year_cache_key(kwargs: dict) -> tuple:
     from optimizer.thermal_year_cache import call_key
 
-    # Callers pass different subsets of the keyword arguments (e.g. the chart path
-    # omits ``cooling`` / ``heating_booked``); key on the effective call so the
-    # same simulation is shared between them.
     key = call_key({**_SIMULATE_HOUSE_YEAR_DEFAULTS, **kwargs})
     uses_fixture = kwargs.get("hourly_temperature_c") is None and (
         kwargs.get("daily_temps") is None or kwargs.get("daily_radiation_mj") is None
     )
     if not uses_fixture:
         return key
-    # Offline climate fixture is read inside the simulation: key on its file state.
     from data.heating_need import _resolve_climate_fixture_path
 
     path = _resolve_climate_fixture_path()
@@ -88,7 +81,7 @@ def _keyword_defaults(func) -> dict:
 
 
 def house_year_result(**kwargs) -> HouseYearResult:
-    """Year simulation with house RC; memoized on the full inputs (see ``_simulate_house_year``)."""
+    """Year simulation of the house."""
     from optimizer.thermal_year_cache import HOUSE_YEAR_CACHE
 
     return HOUSE_YEAR_CACHE.get_or_compute(
@@ -132,21 +125,7 @@ def _simulate_house_year(
     heating_booked: bool = True,
     heat_pump_cop: dict | None = None,
 ) -> HouseYearResult:
-    """Year simulation with house RC, gains, optional heat storage and air conditioning.
-
-    ``heat_pump_cop`` (``optimizer.heat_pump_default_cop.heat_pump_cop_spec``, heat pumps
-    only): the COP follows the outdoor temperature hour by hour (SUSI P7); the default curve is
-    scaled so the year's SPF matches ``heat_efficiency`` (the JAZ). None keeps the constant
-    efficiency (every other heat source).
-
-    Without an H override, H is calibrated so the simulated annual space heat (after solar and
-    internal gains) equals HWB × BGF; the Grundlast part of the internal gains is solved in the
-    same loop (it depends on the house's own electric draw: heating and cooling).
-    ``cooling`` is the normalized ``cooling`` block (``house_config.house_cooling``); the
-    calibration ignores it (ideal heater, building property). ``heating_booked=False`` books no
-    heating input energy (cooling-only run of a house with „Heizung betrachten“ off).
-    """
-    call_kwargs = dict(locals())  # the call's keyword arguments (before any other local)
+    call_kwargs = dict(locals())
     _check_house_year_inputs(call_kwargs)
     day_rows, sim_common, annual_heat = _house_year_setup(call_kwargs)
     result = _calibrate_house_year(call_kwargs, day_rows, sim_common, annual_heat)
@@ -156,7 +135,6 @@ def _simulate_house_year(
 def _with_hourly_cop(
     result: HouseYearResult, kw: dict, day_rows: list, sim_common: dict, annual_heat: float
 ) -> HouseYearResult:
-    """Attach the plant's COP per hour (heat pumps, SUSI P7); unchanged for other sources."""
     cop = sim_common["cop"]
     if cop is None:
         return result
@@ -186,7 +164,6 @@ def _with_hourly_cop(
 
 
 def _check_house_year_inputs(kw: dict) -> None:
-    """Fail loud on a missing living area or window irradiance with solar gains switched on."""
     from house_config.house_gains import solar_gains_active
 
     if float(kw["living_area_m2"]) <= 0.0:
@@ -201,7 +178,6 @@ def _check_house_year_inputs(kw: dict) -> None:
 
 
 def _house_year_setup(kw: dict) -> tuple[list, dict, float]:
-    """(day rows, shared ``_simulate_rows`` kwargs, annual space heat target) of one call."""
     from data.heating_need import _resolve_climate_series
 
     area_m2 = float(kw["solar_thermal_area_m2"])
@@ -247,7 +223,6 @@ def _house_year_setup(kw: dict) -> tuple[list, dict, float]:
 
 
 def _house_year_cop(kw: dict, day_rows: list, sim_common: dict, annual_heat: float):
-    """``HourlyCop`` of a heat pump over the run's climate (SUSI P7); None without a spec."""
     spec = kw["heat_pump_cop"]
     if spec is None:
         return None
@@ -265,7 +240,6 @@ def _house_year_cop(kw: dict, day_rows: list, sim_common: dict, annual_heat: flo
 
 
 def _house_year_gains(kw: dict, day_rows: list) -> tuple[list[float], bool, float, float | None]:
-    """(fixed gain kW per hour, has Grundlast gain, other consumers kWh, reference electric)."""
     from optimizer.house_gains import consumer_gain_kw, other_consumers_annual_kwh
 
     internal_gains = kw["internal_gains"]
@@ -292,7 +266,6 @@ def _house_year_gains(kw: dict, day_rows: list) -> tuple[list[float], bool, floa
 def _calibrate_house_year(
     kw: dict, day_rows: list, sim_common: dict, annual_heat: float
 ) -> HouseYearResult:
-    """Fixed point of envelope H and the Grundlast gain (depends on the house's own draw)."""
     from optimizer.house_gains import baseload_gain_kw
 
     fixed_gain, has_baseload_gain, others_kwh, reference_electric = _house_year_gains(
@@ -309,7 +282,6 @@ def _calibrate_house_year(
         heating_limit_c=kw["heating_limit_c"],
     )
     ambient = _flat_ambient_from_day_rows(day_rows)
-    # Scenario variant: the Grundlast is fixed by the installed system, no fixed point.
     electric = 0.0 if reference_electric is None else reference_electric
     diff = 0.0
     for iteration in range(CALIBRATION_MAX_ITER):
@@ -339,8 +311,6 @@ def _calibrate_house_year(
             return _split_input_energy(
                 result, heat_electric=heat_electric, heating_booked=heating_booked
             )
-        # Damped update: the bang-bang heat pump makes the draw jump in steps, an undamped
-        # update can cycle between two values.
         electric = new_electric if iteration < 2 else 0.5 * (electric + new_electric)
         start_h = house_h
     raise RuntimeError(
@@ -350,17 +320,14 @@ def _calibrate_house_year(
 
 
 def _override_h(override: float | None) -> float | None:
-    """The configured envelope H when set and > 0, else None (calibrate)."""
     return float(override) if override is not None and float(override) > 0.0 else None
 
 
 def _grundlast_converged(diff: float, new_electric: float) -> bool:
-    """The Grundlast ↔ heating-electric fixed point holds within the calibration tolerance."""
     return diff <= max(CALIBRATION_ENERGY_TOL_KWH, CALIBRATION_REL_TOL * new_electric)
 
 
 def _reference_heating_electric_kwh(call_kwargs: dict) -> float:
-    """Annual electric draw of the installed heating (scenario variant, Grundlast basis)."""
     gains = dict(call_kwargs["internal_gains"])
     reference = gains.pop("reference_heating")
     kwargs = {**call_kwargs, **reference}
@@ -376,7 +343,7 @@ def annual_space_heat_target_kwh(
     hwb_kwh_m2: float | None,
     gross_floor_area_m2: float | None = None,
 ) -> float:
-    """HWB × Bruttogrundfläche (BGF explicit, else Wohnfläche × 1.25; SUSI P2)."""
+    """Annual space heat target (kWh)."""
     from data.heating_need import specific_heating_kwh_m2
     from house_config.house_gains import hwb_reference_area_m2
 
@@ -400,7 +367,6 @@ def _house_year_shared_params(
     house_tolerance_c: float | None,
     heat_storage: dict | None,
 ) -> dict:
-    """Heat-demand, heat-pump and house-RC inputs shared by both climate sources."""
     from data.heating_need import warm_water_kwh_week
     from optimizer.thermal_coupled import (
         heat_storage_enabled,

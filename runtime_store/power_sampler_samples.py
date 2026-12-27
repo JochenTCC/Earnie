@@ -1,7 +1,4 @@
-"""Sample records of the power interval sampler: timestamps, ordering, slot matching, means.
-
-Split from ``runtime_store.power_interval_sampler`` (pure move); state and locking stay there.
-"""
+"""Sample records of the power interval sampler: timestamps, ordering, slot matching, means."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -28,11 +25,6 @@ def _iso(moment: datetime) -> str:
 
 
 def _utc_instant(now: datetime | None) -> datetime:
-    """The instant of a sample or close: the clock's UTC time without ``now``.
-
-    ``datetime.now()`` cannot tell the two passes of the repeated autumn hour apart, so the
-    instant comes from the UTC clock; a given naive ``now`` is a host clock time.
-    """
     if now is None:
         return datetime.now(timezone.utc)
     if now.tzinfo is None:
@@ -43,11 +35,6 @@ def _utc_instant(now: datetime | None) -> datetime:
 
 
 def _interval_start_instant(start: datetime, closed_at_utc: datetime) -> datetime:
-    """Instant of a naive host-clock interval start closed at ``closed_at_utc``.
-
-    In the repeated autumn hour the wall clock has two instants; the interval is the latest
-    one that does not lie after the close.
-    """
     from runtime_store.capacity_peak_store import host_aware
 
     candidates = sorted(
@@ -90,12 +77,6 @@ def _sample_from_snapshot(
 
 
 def _append_sample(state: dict[str, Any], sample: dict[str, Any]) -> None:
-    """Add ``sample`` in time order.
-
-    A tick stores its sample after its live reads, so the cycle's decision sample can come
-    in between with a later time; start and end values of a slot (SoC, import window) and
-    ``latest_sample`` need the samples in time order.
-    """
     samples = list(state.get("samples") or [])
     at = _sample_instant(sample)
     index = len(samples)
@@ -115,8 +96,6 @@ def _samples_in_interval(
     *,
     start_utc: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Samples of ``[interval_start, +QH)``: by instant where sample and interval have one,
-    else by wall clock (older samples; both passes of the repeated hour match there)."""
     start = interval_start.replace(tzinfo=None) if interval_start.tzinfo else interval_start
     end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
     end_utc = None if start_utc is None else start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
@@ -141,11 +120,6 @@ def _max_sample_gap_sec(
     *,
     start_utc: datetime | None = None,
 ) -> float | None:
-    """Longest stretch of ``[interval_start, +QH)`` without a sample, slot edges included.
-
-    By instant where every sample has one (as ``_samples_in_interval`` matches them), else by
-    wall clock; ``None`` without samples or when a sample has no time.
-    """
     if not samples:
         return None
     span = timedelta(minutes=QUARTER_HOUR_MINUTES)
@@ -180,7 +154,6 @@ def _mean_flex(samples: list[dict[str, Any]]) -> dict[str, float]:
 def _closing_slot_start(
     interval_start: datetime, closed_at_utc: datetime
 ) -> tuple[datetime, datetime]:
-    """``(naive wall-clock slot start, its UTC instant)`` of the slot to close."""
     start = quarter_hour_slot_start(interval_start)
     if start.tzinfo is not None:
         return start.replace(tzinfo=None), start.astimezone(timezone.utc)
@@ -194,12 +167,6 @@ def _drop_up_to_closed_slot(
     end: datetime,
     start_utc: datetime,
 ) -> None:
-    """Keep only samples and anchors after the closed slot.
-
-    Also drops what lies before the closed slot: samples and anchors of slots no cycle closed
-    (restart, skipped cycle) are never asked for again. The last minutes stay apart in
-    ``closed_samples`` for ``recent_samples`` (a regular cycle closes the slot before it plans).
-    """
     end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
     since = end_utc - timedelta(seconds=STEADY_BASELOAD_WINDOW_SEC)
     state["closed_samples"] = [
@@ -215,7 +182,6 @@ def _drop_up_to_closed_slot(
         for key, anchor in (state.get("energy_anchors") or {}).items()
         if (_parse_ts(key) or end) >= end
     }
-    # The boundary at ``end`` closed this slot and opened the next (its anchor holds it).
     state["energy_boundaries"] = {
         key: readings
         for key, readings in (state.get("energy_boundaries") or {}).items()
@@ -224,7 +190,6 @@ def _drop_up_to_closed_slot(
 
 
 def _sample_after_slot(sample: dict[str, Any], *, end: datetime, end_utc: datetime) -> bool:
-    """By instant where the sample has one, else by wall clock; unparsable samples stay."""
     instant = _sample_instant(sample)
     if instant is not None:
         return instant >= end_utc

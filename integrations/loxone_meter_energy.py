@@ -57,12 +57,7 @@ def energy_binding_activated(
     *,
     qualified_id: str | None = None,
 ) -> bool:
-    """True when the energy field key is present (Merker name may be empty).
-
-    Consumers may hold the kind bare (``sens_energy_total``, meter import) or under the
-    qualified id the mapping page stores (``consumer.kochen.sens_energy_total``); pass that
-    consumer's own ``qualified_id`` so both count, and only for this consumer.
-    """
+    """True when ``field`` or ``qualified_id`` is a key of ``bindings`` (value may be empty)."""
     if not isinstance(bindings, dict):
         return False
     return field in bindings or (qualified_id is not None and qualified_id in bindings)
@@ -98,10 +93,7 @@ def activate_plant_energy_bindings(
 
 
 def activate_consumer_energy_bindings(consumer: dict[str, Any]) -> None:
-    """Activate consumer energy push field on ``ehal_bindings`` (in-place).
-
-    Consumers are mono only (``sens_energy_total``); they cannot export energy.
-    """
+    """Activate ``sens_energy_total`` on the consumer's ``ehal_bindings`` (in place)."""
     bindings = (
         dict(consumer["ehal_bindings"])
         if isinstance(consumer.get("ehal_bindings"), dict)
@@ -116,11 +108,7 @@ def activate_battery_energy_bindings(
     *,
     bidirectional: bool = True,
 ) -> None:
-    """Activate ESS energy push fields on ``batteries[].ehal_bindings`` (in-place).
-
-    Storage meters are bipolar by default (charge + discharge). Keys are entity-scoped
-    ``ess.{id}.sens_ess_energy_*`` when the battery has an id, else flat kinds.
-    """
+    """Activate the ESS energy fields on the battery's ``ehal_bindings`` (in place)."""
     from ehal.ess_fields import ess_field
 
     bindings = (
@@ -168,7 +156,6 @@ def read_plant_energy_readings(
     )
     readings: dict[str, dict[str, float]] = {}
     if energy_binding_activated(bindings, FIELD_PV_ENERGY):
-        # PV still bare plant (grid.meter-style pv.* deferred — see backlog 2.7.n).
         total = _read_counter(FIELD_PV_ENERGY, read_counter=read_counter, now=now)
         if total is not None:
             readings[CHANNEL_PV] = {"total": float(total)}
@@ -185,7 +172,6 @@ def _read_grid_energy(
     read_counter: Callable[..., float | None] | None,
     now: Any,
 ) -> dict[str, float]:
-    """``{total[, total_neg]}`` of the grid meter (import, export when activated)."""
     from ehal.qualified_ids import qualified_plant_id
 
     grid: dict[str, float] = {}
@@ -327,7 +313,6 @@ def _flex_counter_delta(
     dt_h: float,
     mean_kw: Any,
 ) -> float | None:
-    """ΔkWh of one flex meter, ``None`` when missing or rejected (noted in ``out``)."""
     if not isinstance(open_read, dict) or not isinstance(end_read, dict):
         return None
     if counter_readings_too_coarse(*_channel_readings(open_read, end_read)):
@@ -390,29 +375,20 @@ def _overlay_flex_counters(
     sources["flex"] = flex_sources
 
 
-# A counter whose readings only show 0.1 kWh steps or coarser (Loxone PV meter: whole kWh)
-# misstates a quarter hour by >= 0.4 kW: one slot gets the whole step, its neighbours 0.
 COUNTER_MAX_STEP_KWH = 0.01
 _warned_coarse_channels: set[str] = set()
 
 
 def _reading_step_kwh(value: float) -> float:
-    """Finest decimal step the reading shows (1, 0.1, 0.01, 0.001 or finer)."""
     for digits in range(4):
         scaled = float(value) * 10**digits
-        # Fixed tolerance in step units: float noise only, also on large totals.
         if abs(scaled - round(scaled)) < 1e-3:
             return 10.0**-digits
     return 10.0**-4
 
 
 def counter_readings_too_coarse(*values: float | None) -> bool:
-    """True when every reading shows only steps above ``COUNTER_MAX_STEP_KWH``.
-
-    One reading with finer decimals proves the counter resolves finely. A fine counter
-    lands on two round readings in a row only by chance (about 1 in 10 000 slots); that
-    slot then keeps the sample mean.
-    """
+    """True when every given reading [kWh] is too coarse a step; False without readings."""
     present = [float(v) for v in values if v is not None]
     if not present:
         return False
@@ -463,13 +439,11 @@ def coarse_channel_label(channel: str, consumers: list[dict[str, Any]] | None = 
     return channel
 
 
-# No house draws or feeds this much; a counter step above it in one window is a rescale
-# or a replaced meter (Loxone 923.0 -> 9233.11 kWh), not energy.
 COUNTER_MAX_POWER_KW = 250.0
 
 
 def counter_delta_implausible(delta_kwh: float | None, *, dt_h: float) -> bool:
-    """True when ``delta_kwh`` over ``dt_h`` hours means more than ``COUNTER_MAX_POWER_KW``."""
+    """True when ``delta_kwh`` [kWh] in ``dt_h`` [h] is an implausibly high power; False for None."""
     if delta_kwh is None or dt_h <= 0:
         return False
     return abs(float(delta_kwh)) > COUNTER_MAX_POWER_KW * dt_h
@@ -478,7 +452,6 @@ def counter_delta_implausible(delta_kwh: float | None, *, dt_h: float) -> bool:
 def _channel_jump_implausible(
     start: dict[str, float] | None, end: dict[str, float] | None, *, dt_h: float
 ) -> bool:
-    """Each register on its own: a rescale of import and export must not cancel out."""
     if not isinstance(start, dict) or not isinstance(end, dict):
         return False
     return any(
@@ -487,38 +460,23 @@ def _channel_jump_implausible(
     )
 
 
-# A counter whose quarter-hour power differs from the sample mean by more than both
-# limits counts something else (production 2026-12-02: Huawei register 32106 is the
-# inverter's AC yield, battery discharge included, not PV). Backtest on 14 days of the
-# maintainer's house: correct counters stay inside, the wrong PV register is caught.
 COUNTER_MISMATCH_MIN_KW = 0.5
 COUNTER_MISMATCH_FRACTION = 0.5
-# Fewer samples than this (restart in the slot) make the mean too weak to judge a counter.
 COUNTER_MISMATCH_MIN_SAMPLES = 10
-# Nor does a mean with a longer stretch of the slot without samples, slot edges included
-# (three sample intervals). Production 2026-12-11: restarts left the last 5 min of a slot
-# without samples while the heat pump started; 0.17 kW mean against a correct 0.92 kW counter.
 COUNTER_MISMATCH_MAX_SAMPLE_GAP_SEC = 90
-# An import-only grid counter overstates the net grid by the slot's export mean. Up to this
-# value the error stays far below the measured counter-vs-mean spread (0.29 kW) and the
-# counter still wins; sample noise around 0 kW (-0.01 kW) must not drop it.
 IMPORT_ONLY_MAX_EXPORT_KW = 0.05
 _warned_mismatch_channels: set[str] = set()
 
 
 def counter_mean_mismatch(counter_kw: float, mean_kw: float) -> bool:
-    """True when counter and sample mean differ by more than 0.5 kW and half the larger."""
+    """True when counter and sample mean power [kW] disagree."""
     diff = abs(float(counter_kw) - float(mean_kw))
     larger = max(abs(float(counter_kw)), abs(float(mean_kw)))
     return diff > max(COUNTER_MISMATCH_MIN_KW, COUNTER_MISMATCH_FRACTION * larger)
 
 
 def mean_judges_counter(closed: dict[str, Any]) -> bool:
-    """Only a mean of known, sufficient samples that cover the slot judges a counter.
-
-    The sampler sets ``sample_count`` and ``max_sample_gap_sec``; without either the mean is
-    no basis to reject a counter.
-    """
+    """True when the slot mean has enough samples to check a counter against it."""
     count = closed.get("sample_count")
     gap = closed.get("max_sample_gap_sec")
     return (
@@ -537,7 +495,6 @@ def _counter_disagrees(
     mean_kw: Any,
     judge: bool,
 ) -> bool:
-    """Note and warn when the counter does not match the sample mean; True → keep mean."""
     if not judge or not isinstance(mean_kw, (int, float)):
         return False
     if not counter_mean_mismatch(counter_kw, float(mean_kw)):
@@ -596,7 +553,7 @@ def channel_delta_kwh(
     *,
     bipolar: bool,
 ) -> float | None:
-    """PV: Δtotal. Grid bipolar: Δtotal − Δtotal_neg (EHAL + = import)."""
+    """Counter energy [kWh] of the window; bipolar: net, + = import; None when not measurable."""
     if not isinstance(start, dict) or not isinstance(end, dict):
         return None
     d_pos = mono_delta_kwh(start.get("total"), end.get("total"))
@@ -613,7 +570,6 @@ def channel_delta_kwh(
 
 
 def _has_export_register(start: Any, end: Any) -> bool:
-    """True when both grid readings carry ``total_neg`` (``channel_delta_kwh`` then nets)."""
     return all(isinstance(read, dict) and "total_neg" in read for read in (start, end))
 
 
@@ -626,7 +582,6 @@ def _checked_channel_delta(
     bipolar: bool,
     dt_h: float,
 ) -> float | None:
-    """Plant channel ΔkWh; ``None`` when missing, too coarse or implausible (noted in ``out``)."""
     delta = channel_delta_kwh(start, end, bipolar=bipolar)
     if delta is None:
         return None
@@ -647,16 +602,7 @@ def overlay_counter_on_closed(
     dt_h: float,
     flex_meter_config: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Prefer measured ΔkWh → avg kW for pv/grid and flex Meters; others stay mean.
-
-    A counter too coarse for a quarter hour (``counter_readings_too_coarse``) keeps the
-    sample mean; its channel is listed in ``coarse_counters``. So does a counter that
-    jumps by more than ``COUNTER_MAX_POWER_KW`` allows (``implausible_counters``), and
-    a PV, grid or flex counter whose power does not match the sample mean
-    (``mismatched_counters``, with both values). A grid import counter without an
-    export counter keeps the grid mean in a slot whose samples show export
-    (``grid_export_kw`` above ``IMPORT_ONLY_MAX_EXPORT_KW``).
-    """
+    """Copy of ``closed`` with PV, grid and flex power [kW] from counters where they are usable."""
     out = dict(closed)
     sources: dict[str, Any] = {
         "pv": "mean",
@@ -693,12 +639,6 @@ def overlay_counter_on_closed(
         bipolar=True,
         dt_h=dt_h,
     )
-    # The grid is judged like PV. Field data (maintainer's house, 2748 quarter hours of
-    # gapless 30-s samples rebuilt from the Prod push feed, 2026-11-12..12-10): the spread
-    # between counter and sample mean stays below 0.29 kW, no slot trips the check
-    # (scripts/evaluate_grid_counter_mean.py, docs/dev/signal-thread.md).
-    # Without an export register the delta is import only: it is judged against the mean
-    # of the positive samples, not the net mean (export would look like a mismatch).
     import_only = not _has_export_register(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))
     if grid_delta is not None and _counter_disagrees(
         out,
@@ -708,8 +648,6 @@ def overlay_counter_on_closed(
         judge=judge,
     ):
         grid_delta = None
-    # An import-only counter is the net grid only in a slot without real export; with export the
-    # counter would drop it (Chart 1 lost the export), so the grid keeps the net mean.
     if (
         grid_delta is not None
         and import_only

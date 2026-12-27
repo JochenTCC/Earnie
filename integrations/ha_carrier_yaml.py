@@ -1,16 +1,7 @@
-"""Home Assistant push carrier YAML package (Binding P5c).
+"""Home Assistant push YAML package from the activated ``ehal_bindings``.
 
-From activated ``ehal_bindings`` keys: rest_command + periodic push automations
-(``time_pattern`` = ``EARNIE_PUSH_REPEAT_S``), heartbeat, REST sensor on
-``status.json``, setpoint automations with ``ENTITY_*`` placeholders, Jinja unit
-conversion to canonical EHAL units, optional ``plant.ha_ess_force`` Huawei setpoint
-automations, and a watchdog that also writes ``plant.ha_fail_safe_values``.
-
-Import facade: shared helpers live in ``integrations.ha_carrier_common``, the Jinja unit
-blocks in ``integrations.ha_carrier_jinja`` and the automations in
-``integrations.ha_carrier_automations``; all are re-exported here. Patch a moved name in the
-sibling that uses it, a patch on this module reaches only code that still lives here
-(see ``.claude/rules/import-facades.md``).
+Import facade of ``ha_carrier_common``, ``ha_carrier_jinja`` and ``ha_carrier_automations``;
+patch a moved name in the sibling that uses it.
 """
 from __future__ import annotations
 
@@ -93,15 +84,7 @@ def _ha_ess_force(house: dict) -> dict[str, Any] | None:
 
 
 def fail_safe_signals(writes: list[Signal], force: dict[str, Any] | None) -> list[Signal]:
-    """Written signals that can take a user's fail-safe value.
-
-    Numbers with a physical unit, and the modes and flags whose safe state depends on the
-    device (``CHOICE_FAIL_SAFE_VALUES``: EV mode, enables). Modes with one neutral state
-    are fixed (``_mode_fail_safe_ids``). With a vendor force the active power has no entity
-    to write to, the watchdog calls the vendor's stop service instead. ``set_ess_min_soc``
-    is never a fail-safe signal: the device keeps the last value (the safe state, it holds
-    the reserve) and each write costs a flash cycle.
-    """
+    """Written signals that can take a user's fail-safe value."""
     return [
         sig
         for sig in writes
@@ -120,7 +103,6 @@ def _fail_safe_values(
     writes: list[Signal],
     force: dict[str, Any] | None,
 ) -> dict[str, float]:
-    """Saved values in signal order. A value the package cannot apply is an error."""
     plant = house.get("plant") if isinstance(house, dict) else None
     raw = plant.get(FAIL_SAFE_VALUES_KEY) if isinstance(plant, dict) else None
     values = normalize_ha_fail_safe_values(raw) or {}
@@ -208,7 +190,6 @@ def _rest_commands(
         "  earnie_push_heartbeat:",
         f'    url: "{base}/ehal/telemetry/{hb.ehal_id}/1{token_q}"',
         "    method: GET",
-        # Reported while a setpoint automation still sees its target differ after the write.
         "  earnie_push_hub_write_failed:",
         f'    url: "{base}/ehal/telemetry/{HUB_WRITE_FAILED_ID}/1{token_q}"',
         "    method: GET",
@@ -238,8 +219,6 @@ def _status_sensor(
         f'    resource: "{base}/ehal/status.json{token_q}"',
         f"    scan_interval: {_scan_interval_s(repeat_s)}",
         f'    value_template: {_q("{{ value_json." + HEARTBEAT_WRITE_ID + " | default(0) }}")}',
-        # No ``json_attributes_path``: HA's jsonpath("$") returns False for a dict,
-        # which leaves the sensor without attributes (no setpoint automation fires).
         "    json_attributes:",
     ]
     for attr in attrs:
@@ -259,16 +238,7 @@ def build_carrier_yaml(
     watchdog_s: float = DEFAULT_WATCHDOG_TIMEOUT_S,
     boolean_invert: dict[str, str],
 ) -> str:
-    """Return a full HA YAML package for activated push signals.
-
-    ``boolean_invert``: ``ehal.ha.boolean_invert`` of the installation's ``config.json``
-    (``{}`` when none is set); the watchdog's fixed modes need the same polarity as the
-    values Earnie publishes.
-
-    ``watchdog_s``: seconds of an unreachable ``status.json`` after which a forced ESS
-    active power is released and ``plant.ha_fail_safe_values`` are written (0 = no
-    watchdog automation). Raises ``ValueError`` for a saved value without a usable signal.
-    """
+    """HA YAML package; ``watchdog_s`` [s], 0 = no watchdog; ``ValueError`` on an unusable fail-safe value."""
     cadence = _repeat_s(repeat_s)
     base = f"http://{earnie_host}:{earnie_port}"
     token_q = f"?t={token}"

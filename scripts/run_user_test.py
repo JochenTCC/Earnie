@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""User test environment: starts Earnie on an empty workspace and resets it between two persons.
+"""User test environment: Earnie on an empty workspace; internal doc setup-assistant-user-test.
 
-    python -m scripts.run_user_test --root C:\\path\\to\\test-folder
-
-Design: docs/dev/setup-assistant-user-test.md. The app only asks for a reset; this launcher ends
-it, deletes the workspace and starts it again, so nothing of the first person stays in memory.
+python -m scripts.run_user_test --root <test folder>
 """
 from __future__ import annotations
 
@@ -33,7 +30,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PORT = 8534
 _POLL_S = 0.5
 _START_TIMEOUT_S = 90.0
-# Inherited settings of another installation must not reach the test environment.
 _FOREIGN_PREFIXES = ("EARNIE_", "LOXONE_", "EHAL_", "ENTSOE_")
 
 
@@ -46,9 +42,7 @@ def child_env(root: Path, commit: str, base: Mapping[str, str]) -> dict[str, str
             f"EARNIE_{ROOT_ENV_SUFFIX}": str(root),
             f"EARNIE_{COMMIT_ENV_SUFFIX}": commit,
             "EARNIE_ENV_PATH": str(workspace),
-            # Without it Earnie falls back to a .env in the checkout when the workspace has none.
             "EARNIE_DOTENV_PATH": str(workspace / "config" / ".env"),
-            # The file names of the weather cache contain the coordinates.
             "EARNIE_OPEN_METEO_CACHE_PATH": str(workspace / "cache" / "open_meteo_utc"),
             "EARNIE_UI_MODES": "scenario_explorer",
             "EARNIE_USAGE_PING": "off",
@@ -82,7 +76,7 @@ def start_app(env: dict[str, str], port: int) -> subprocess.Popen:
             "--server.headless", "true",
             "--server.fileWatcherType", "none",
             "--browser.gatherUsageStats", "false",
-            "--client.toolbarMode", "viewer",  # no developer menu for test persons
+            "--client.toolbarMode", "viewer",
         ],
         cwd=REPO_ROOT,
         env=env,

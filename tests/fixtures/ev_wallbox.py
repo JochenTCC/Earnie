@@ -1,11 +1,4 @@
-"""Test helper: old inline EV shape (data model 5) → real file shape (data model 6).
-
-Tests often write an EV consumer inline in the old shape (``nominal_power_kw``,
-``min_power_kw``, voltage / phases in ``charging_schedule``, charger bindings on the EV).
-``split_inline_wallboxes`` runs the real ``dm6.wallboxes`` step on it: the EV gets currents and
-``wallbox_assignment``, the charger moves to a wallbox entry for ``components.json``. The loaded
-consumer keeps the old ``nominal_power_kw`` / ``min_power_kw`` through the pair view.
-"""
+"""Test helper: old inline EV shape (data model 5) → real file shape (data model 6)."""
 from __future__ import annotations
 
 import copy

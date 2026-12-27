@@ -1,4 +1,4 @@
-"""Cockpit demo mode (P7, P7b): switch, clock of the time lapse, example house and its plans."""
+"""Cockpit demo mode: switch, clock of the time lapse, example house and its plans."""
 from __future__ import annotations
 
 from datetime import date, datetime, time
@@ -32,7 +32,7 @@ def test_switch_rejects_other_values(monkeypatch):
         demo.active()
 
 
-# --- clock ----------------------------------------------------------------------------------
+# --- clock
 
 
 def test_a_halted_clock_does_not_move():
@@ -68,10 +68,10 @@ def test_scene_titles_name_their_clock_time(index, title):
     "today, expected",
     [
         (THURSDAY, THURSDAY),
-        (date(2027, 1, 15), THURSDAY),  # Friday: the next morning would be a Saturday
+        (date(2027, 1, 15), THURSDAY),
         (date(2027, 1, 17), THURSDAY),
-        (date(2027, 3, 28), date(2027, 3, 25)),  # spring clock change
-        (date(2027, 10, 31), date(2027, 10, 28)),  # autumn clock change
+        (date(2027, 3, 28), date(2027, 3, 25)),
+        (date(2027, 10, 31), date(2027, 10, 28)),
     ],
 )
 def test_story_starts_on_a_plain_working_day(today, expected):
@@ -83,7 +83,7 @@ def test_slot_index_is_the_inverse_of_slot_clock():
         assert house.slot_index(*house.slot_clock(index)) == index
 
 
-# --- the planned day ------------------------------------------------------------------------
+# --- the planned day
 
 
 @pytest.fixture(scope="module")
@@ -153,12 +153,12 @@ def test_the_day_is_cheaper_than_without_earnie(base):
     other = house.without_earnie(base, 80.0)
     assert other[END].ev_soc == pytest.approx(80.0, abs=0.2)
     heat = [sum(s.heat_kw for s in slots[:92]) for slots in (base, other)]
-    assert heat[0] >= heat[1] - 0.1  # the comparison heats no more than Earnie does
-    assert base[END].battery_soc >= other[END].battery_soc  # nor does Earnie leave it emptier
+    assert heat[0] >= heat[1] - 0.1
+    assert base[END].battery_soc >= other[END].battery_soc
     assert house.cost_euro(base, END) < house.cost_euro(other, END) - 3.0
 
 
-# --- planning again -------------------------------------------------------------------------
+# --- planning again
 
 
 def test_earlier_and_fuller_is_ready_in_time_and_keeps_the_past(base):
@@ -182,7 +182,7 @@ def test_charge_now_before_the_car_is_home_starts_at_its_arrival(base):
 
 
 def test_a_half_hour_deadline_is_kept_exactly(base):
-    """The optimizer reads clock times in full hours; the windows name the slots instead."""
+    """A deadline on a half hour is kept exactly by the charging plan."""
     slots = house.plan(base[:HOME], house.CarWish(HOME + 2, 80.0))
     assert _charging(slots) == [HOME, HOME + 1]
 
@@ -231,6 +231,6 @@ def test_now_is_the_first_plan_slot(base):
 
 
 def test_the_weekly_plan_assumes_the_charge_the_car_comes_home_with():
-    """The weekly plan shows this value; it said 60 % while the car arrived with 35 %."""
+    """The rest SoC of the weekly plan equals the example house's arrival SoC."""
     weekday = demo._EV["charging_schedule"]["weekday"]
     assert weekday["daily_rest_soc"] == house.EV_SOC_ARRIVAL

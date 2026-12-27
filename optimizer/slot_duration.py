@@ -1,7 +1,4 @@
-"""MILP / planning-matrix slot length (hours).
-
-Version 2.5.e+: matrix and MILP use quarter-hour slots (``DEFAULT_DT_H = 0.25``).
-"""
+"""MILP / planning-matrix slot length (hours)."""
 from __future__ import annotations
 
 import math
@@ -13,7 +10,7 @@ SLOTS_PER_HOUR = int(round(1.0 / DEFAULT_DT_H))
 
 
 def validate_dt_h(dt_h: float) -> float:
-    """Return ``dt_h`` if positive; raise otherwise."""
+    """``dt_h`` if positive; ``ValueError`` otherwise."""
     value = float(dt_h)
     if value <= 0.0:
         raise ValueError(f"dt_h must be > 0 (got {dt_h!r})")
@@ -44,11 +41,7 @@ def floor_to_hour_slot(moment: datetime) -> datetime:
 
 
 def slot_zone(moment: datetime) -> tzinfo:
-    """Zone whose local time the slots of ``moment`` show.
-
-    A ``ZoneInfo`` tzinfo is that zone; any other tzinfo (UTC, a fixed offset from an earlier
-    slot) means the planning timezone from the config.
-    """
+    """Zone whose local time the slots of ``moment`` show."""
     if moment.tzinfo is None:
         raise ValueError(f"Slot-Zeitpunkt {moment} muss timezone-aware sein.")
     if isinstance(moment.tzinfo, ZoneInfo):
@@ -59,12 +52,7 @@ def slot_zone(moment: datetime) -> tzinfo:
 
 
 def fixed_offset_local(moment: datetime, zone: tzinfo) -> datetime:
-    """``moment`` in the local time of ``zone`` with a fixed-offset tzinfo.
-
-    Slot keys use this form: hour and minute are the local wall clock, while the two
-    occurrences of the repeated autumn hour stay distinct (a ``ZoneInfo`` datetime ignores
-    ``fold`` in comparisons and hashing) and ``+ timedelta`` is exact.
-    """
+    """``moment`` in the local time of ``zone`` with a fixed-offset tzinfo."""
     local = moment.astimezone(zone)
     return local.replace(tzinfo=timezone(local.utcoffset()))
 
@@ -77,12 +65,7 @@ def quarter_hour_grid(
     include_end: bool,
     zone: tzinfo | None = None,
 ) -> list[datetime]:
-    """Slot starts from ``start`` to ``end``, stepped in real time across DST changes.
-
-    ``start`` must lie on the grid. Each slot carries the fixed offset of ``zone`` at its
-    instant (``fixed_offset_local``), so a spring DST day has 92 and an autumn one 100
-    quarter-hour slots.
-    """
+    """Slot starts from ``start`` to ``end``, stepped in real time across DST changes."""
     if start.tzinfo is None or end.tzinfo is None:
         raise ValueError("start und end müssen timezone-aware sein.")
     target_zone = zone if zone is not None else slot_zone(start)

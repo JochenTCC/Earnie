@@ -1,4 +1,4 @@
-"""2.7.p — virtual powerstation consumer-start release (refill: Reserve P2, price-aware floor)."""
+"""Virtual powerstation: release on consumer start and refill."""
 from __future__ import annotations
 
 
@@ -80,7 +80,6 @@ def test_digital_trigger_releases_protected_floor(tmp_path, monkeypatch):
             "battery_capacity_kwh": 5.0,
         }
     ]
-    # Seed standby reserve
     states = store.load_reserve_states()
     entry = store.get_or_init_state(states, "vps", target_kwh=2.0)
     entry["state"] = store.STATE_STANDBY
@@ -136,7 +135,6 @@ def test_power_threshold_trigger_from_telemetry(tmp_path, monkeypatch):
     t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
     telemetry = {"flex.trockner.sens_power_act": 0.2}
     reserves = collect_active_reserves(appliances=appliances, powerstations=powerstations)
-    # Power alone releases only once confirmed (second reading 10 min after the first).
     sync_triggers_from_telemetry(telemetry, reserves, now=t0)
     assert store.load_reserve_states()["vps"]["state"] == store.STATE_STANDBY
     sync_triggers_from_telemetry(
@@ -180,7 +178,6 @@ def test_inactive_keeps_draining_then_opens_refill(tmp_path, monkeypatch):
     store.clear_refill_opened(entry)
     store.save_reserve_states(states)
 
-    # Inactive telemetry must not wipe leftover.
     sync_triggers_from_telemetry(
         {"consumer.waschmaschine.sens_consumer_active": 0.0},
         collect_active_reserves(appliances=appliances, powerstations=powerstations),
@@ -189,7 +186,6 @@ def test_inactive_keeps_draining_then_opens_refill(tmp_path, monkeypatch):
     assert entry["state"] == store.STATE_DISCHARGING
     assert entry["stored_kwh"] == pytest.approx(1.0)
 
-    # Drained during the run: still released (pause gap), empty once the run is over.
     from datetime import datetime, timedelta, timezone
 
     t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
@@ -202,7 +198,6 @@ def test_inactive_keeps_draining_then_opens_refill(tmp_path, monkeypatch):
     assert entry["stored_kwh"] == pytest.approx(0.0)
     assert entry["target_kwh"] == pytest.approx(2.0)
     assert entry.get("refill_opened_at")
-    # Reserve P2: no fixed refill deadline; an emptied reserve has no fill basis.
     assert entry.get("fill_basis_price") is None
 
 
@@ -226,11 +221,7 @@ def test_ui_reset_wipes_and_reopens_refill(tmp_path, monkeypatch):
 
 
 def test_advance_and_trigger_preserve_target_kwh(tmp_path, monkeypatch):
-    """Regression: advance/set_trigger must not wipe target with placeholder 0.
-
-    Prod (Nas, 2026-10-10): virtual_gs stayed empty after MILP charge because
-    advance_reserve_after_slot called get_or_init_state(..., target_kwh=0.0).
-    """
+    """Regression: advance and set_trigger keep target_kwh."""
     from optimizer.powerstation_reserve import advance_reserve_after_slot
     from runtime_store import powerstation_reserves as store
 

@@ -1,9 +1,4 @@
-"""HA adapter setpoint write paths (push publish only) as a mixin.
-
-Split out of ``integrations.ha_adapter``; ``HaAdapter`` inherits these methods.
-Binding P5e: REST service writes and ``ha_ess_force`` Huawei REST are removed;
-``plant.ha_ess_force`` is owned by the HA YAML package automations.
-"""
+"""Setpoint writes of ``HaAdapter`` as a mixin."""
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -29,14 +24,13 @@ from integrations.ha_adapter_core import (
 
 
 class HaWriteMixin:
-    """Setpoint writes via status.json publish (push-only)."""
+    """Setpoint writes published to status.json."""
 
     def _invalid_setpoint_error(
         self,
         raw: dict[str, Any],
         exc: EhalValidationError,
     ) -> EhalWriteError:
-        """Write-Error für ein Setpoint-Dokument, das die Validierung nicht besteht."""
         known = [k for k in SETPOINT_FIELDS if k in raw]
         return self._record_write_error(
             failed_fields=known or ["set_ess_charge_power_limit"],
@@ -64,7 +58,6 @@ class HaWriteMixin:
         *,
         supported: bool,
     ) -> None:
-        """Write ``field_name`` when present in ``doc``; skip when unsupported."""
         if field_name not in doc:
             return
         if not supported:
@@ -79,7 +72,6 @@ class HaWriteMixin:
         doc: dict[str, Any],
         outcome: _HaWriteOutcome,
     ) -> None:
-        """ESS power/limits and mode via status.json (YAML may own ha_ess_force)."""
         for field_name in (
             "set_ess_active_power",
             "set_ess_charge_power_limit",
@@ -99,7 +91,6 @@ class HaWriteMixin:
             if not ok:
                 self._record_write_failure(outcome, field_name, status, msg)
 
-        # Push bindings are activation flags with empty values: test the key, not the value.
         mode_activated = any(
             ess_field_kind(key) == "set_ess_mode" for key in self.cfg.live_battery_entities()
         )
@@ -149,14 +140,10 @@ class HaWriteMixin:
         voltage_v: float,
         phases: int,
     ) -> EhalWriteError | None:
-        """Current and mode of one charger (``evcs.<charger_id>.*``) via status.json.
-
-        A failed publish is reported for this charger only and retried on the next cycle.
-        Skipped / failed fields are reported bare (``set_evcs_max_current``).
-        """
+        """Publish current [A] and mode of one charger; returns the write error or None."""
         from ehal.qualified_ids import qualified_charger_id
 
-        del voltage_v, phases  # HA takes the current in A
+        del voltage_v, phases
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -171,7 +158,6 @@ class HaWriteMixin:
                 self._skip(field_name, outcome)
                 continue
             value = doc[field_name]
-            # Setpoints are numbers on the HA push contract: mode off=0 / pv=1 / now=2.
             numeric = (
                 EVCS_MODE_VALUES[str(value)]
                 if field_name == "set_evcs_mode"
@@ -195,10 +181,7 @@ class HaWriteMixin:
         self,
         setpoint: EhalSetpoint | dict[str, Any],
     ) -> EhalWriteError | None:
-        """Write plant / ESS setpoints; on failure return write_error (retried next cycle).
-
-        Charger setpoints go through :meth:`write_evcs_setpoints` (one call per charger).
-        """
+        """Publish plant / ESS setpoints; returns the write error or None."""
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -233,7 +216,6 @@ class HaWriteMixin:
             )
 
     def _warn_if_hub_reports_unapplied(self) -> None:
-        """Setpoints are only *published* here; HA reports back when it could not apply them."""
         from runtime_store.ehal_push_inbox import hub_write_failure_age_s
 
         age = hub_write_failure_age_s()
@@ -253,20 +235,12 @@ class HaWriteMixin:
     def write_published_fields(
         self, fields: dict[str, float | int | str]
     ) -> EhalWriteError | None:
-        """Publish activated qualified setpoints that have no adapter key (flex ``set_enable``).
-
-        Raises ``ValueError`` for a field that is not activated: the write-error document
-        only names the fixed ESS / EVCS setpoint fields.
-        """
+        """Publish qualified setpoints (e.g. flex ``set_enable``); ``ValueError`` for an unactivated one."""
         bound = self.check_published_bindings(fields)
         return self._write_bound_fields(fields, bound=bound)
 
     def check_published_bindings(self, fields: Iterable[str]) -> set[str]:
-        """Raise ``ValueError`` unless every key has an activated push setpoint binding.
-
-        Writes nothing, so callers can validate a whole batch before the first publish.
-        Returns the set of bound qualified IDs.
-        """
+        """Set of bound qualified ids; ``ValueError`` if a field has no setpoint binding."""
         bound = set(self.cfg.setpoint_qids.values())
         missing = [key for key in fields if key not in bound]
         if missing:
@@ -346,8 +320,6 @@ class HaWriteMixin:
         hub_status: str | None,
         retryable: bool,
     ) -> EhalWriteError:
-        # Capabilities stay as configured: a failed write is reported on every cycle
-        # and retried on the next one instead of disabling control for the process.
         logger.warning(
             "HA setpoint publish failed adapter_id=%s fields=%s: %s",
             self.cfg.adapter_id,

@@ -1,4 +1,4 @@
-"""Tests für Backtesting-Abweichungsliste (1.25.d)."""
+"""Tests für die Backtesting-Abweichungsliste."""
 from __future__ import annotations
 
 from simulation.engine import HISTORICAL_REFERENCE_ID

@@ -1,9 +1,4 @@
-"""Persist last inbound Miniserver HTTP callback (daemon → Streamlit).
-
-The :8541 listener runs in ``main.py``; Streamlit is a separate process, so the
-peer IP/time are written under ``runtime/`` for the UI to read. The hub calls every few seconds:
-the file is written at most once a minute (the UI shows minutes), the daemon reads its own memory.
-"""
+"""Last inbound Miniserver HTTP callback, persisted for the UI (daemon to Streamlit)."""
 from __future__ import annotations
 
 import json
@@ -21,10 +16,9 @@ logger = logging.getLogger(__name__)
 CALLBACK_FILENAME = "loxone_last_callback.json"
 CALLBACK_WRITE_INTERVAL_S = 60.0
 
-# Newest callback of this process per file, and when it was last written (monotonic).
+# path -> (newest callback, last write [monotonic s])
 _memory: dict[str, tuple[dict[str, Any], float]] = {}
 
-# The listener answers every request in its own thread.
 _record_lock = threading.Lock()
 
 
@@ -50,13 +44,7 @@ def _load_raw(path: str) -> dict[str, Any]:
 
 
 def record_loxone_callback(client_ip: str, *, status_json: bool = False) -> None:
-    """Atomically store last callback time (UTC ISO) and client IP.
-
-    ``status_json=True`` marks a ``status.json`` fetch: ``status_json_ts`` is
-    the proof that the hub actually polled the setpoints (incl.
-    ``heartbeat_earnie``). Other callbacks (heartbeat push) keep the previous
-    ``status_json_ts``.
-    """
+    """Record time and client IP of a callback; ``status_json`` also sets ``status_json_ts``."""
     with _record_lock:
         _record(str(client_ip or "").strip() or "?", status_json)
 
@@ -81,13 +69,11 @@ def _record(ip: str, status_json: bool) -> None:
 
 
 def _current(path: str) -> dict[str, Any]:
-    """The newest callback: this process's own, else the file (UI, first call after a start)."""
     known = _memory.get(path)
     return dict(known[0]) if known is not None else _load_raw(path)
 
 
 def _can_wait(written: dict[str, Any], payload: dict[str, Any]) -> bool:
-    """Only the times are new: same hub, and no first ``status.json`` fetch."""
     return written["client_ip"] == payload["client_ip"] and (
         bool(written.get("status_json_ts")) == bool(payload.get("status_json_ts"))
     )
@@ -117,10 +103,7 @@ def _write(path: str, payload: dict[str, Any]) -> None:
 
 
 def load_loxone_callback_status() -> dict[str, Any] | None:
-    """Return ``{ts, client_ip, status_json_ts}`` or ``None`` if missing/invalid.
-
-    ``status_json_ts`` is ``None`` until the hub fetched ``status.json``.
-    """
+    """``{ts, client_ip, status_json_ts}`` or ``None``; ``status_json_ts`` may be ``None``."""
     data = _current(_callback_path())
     ts = str(data.get("ts") or "").strip()
     ip = str(data.get("client_ip") or "").strip()

@@ -1,4 +1,4 @@
-"""Planungsfenster: Sunset-Horizont (Live) und UI sunrise→sunrise."""
+"""Planungsfenster: Live (jetzt → SA₂) und UI sunrise→sunrise. Import-Fassade von ``planning_window_zones``."""
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -48,7 +48,7 @@ ChartSpan = Literal["segment", "full"]
 
 @dataclass(frozen=True)
 class UiChartWindow:
-    """S-2-Chart-Fenster: Segment SA₀→SA₁ / SA₁→SA₂ oder Desktop-Span SA₀→SA₂."""
+    """Chart-Fenster: Segment SA₀→SA₁ / SA₁→SA₂ oder Desktop-Span SA₀→SA₂."""
 
     start: datetime
     end: datetime
@@ -108,7 +108,7 @@ def normalize_hour_slot(moment: datetime) -> datetime:
 
 
 def parse_row_slot_datetime(row: dict) -> datetime | None:
-    """slot_datetime aus Chart-/Matrix-Zeile (datetime, ISO-String oder Timestamp)."""
+    """Stunden-Slot der Zeile in der Planungszeitzone; None ohne oder bei ungültigem ``slot_datetime``."""
     parsed = _parse_row_slot_datetime_raw(row)
     if parsed is None:
         return None
@@ -238,11 +238,7 @@ def previous_sunrise_before(
 
 
 def hourly_slots_inclusive(start: datetime, end: datetime) -> tuple[datetime, ...]:
-    """Planning slots from floor(start) to floor(end) inclusive (QH step since 2.5.e).
-
-    Stepped in real time: on DST days the slots carry the fixed local offset of their
-    instant (``optimizer.slot_duration.quarter_hour_grid``), so no hour is lost or doubled.
-    """
+    """Quarter-hour planning slots from floor(start) to floor(end) inclusive; naive bounds raise."""
     from optimizer.slot_duration import normalize_quarter_hour_slot, quarter_hour_grid, slot_step
 
     if start.tzinfo is None or end.tzinfo is None:
@@ -266,11 +262,7 @@ def compute_planning_window(
     longitude: float,
     timezone_name: str,
 ) -> PlanningWindow:
-    """
-    MILP-Fenster: Jetzt → SA₂ (übernächster Sonnenaufgang, UI-konsistent).
-
-    SU₁/SU₂ = Sonnenuntergänge (Chart-Marker). SOC-Anker = erster Sonnenaufgang nach now.
-    """
+    """MILP-Fenster jetzt → SA₂ mit Slots, Sonnenuntergängen und SOC-Anker (nächster Sonnenaufgang)."""
     if now.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     sunset_1 = next_sunset_after(now, latitude, longitude, timezone_name)
@@ -312,11 +304,6 @@ def _shift_sunrise_anchors_back(
     longitude: float,
     timezone_name: str,
 ) -> SunriseAnchors:
-    """Verschiebt SA₀/SA₁/SA₂ um einen Sonnenaufgang-Zyklus zurück.
-
-    In the sunrise hour SA₀ is *now*, just after today's sunrise: the cycle before starts at
-    the sunrise before today's (not today's, which would give a window of minutes).
-    """
     todays_sunrise, _ = official_sun_times(
         anchors.sa0.date(), latitude, longitude, timezone_name
     )
@@ -337,13 +324,7 @@ def compute_sunrise_anchors(
     *,
     cycle_offset: int = 0,
 ) -> SunriseAnchors:
-    """
-    SA₀/SA₁/SA₂ für die S-2-UI.
-
-    In der SA-Stunde: SA₀=jetzt, SA₁=morgen, SA₂=übermorgen.
-    Sonst: SA₀=letzter SA, SA₁=nächster SA, SA₂=übernächster SA.
-    cycle_offset verschiebt alle Anker um ganze SA-Zyklen zurück.
-    """
+    """SA₀/SA₁/SA₂ um ``now`` (SA-Stunde: SA₀ = jetzt), um ``cycle_offset`` Zyklen zurück."""
     if now.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     if cycle_offset < 0:
@@ -431,7 +412,7 @@ def compute_ui_chart_window(
     cycle_offset: int = 0,
     span: ChartSpan = "segment",
 ) -> UiChartWindow:
-    """S-2-Chart-Fenster um now (Standard: Segment SA₀→SA₁)."""
+    """Chart-Fenster um now (Standard: Segment SA₀→SA₁)."""
     anchors = compute_sunrise_anchors(
         now, latitude, longitude, timezone_name, cycle_offset=cycle_offset
     )
@@ -448,7 +429,7 @@ def compute_ui_chart_window_with_offset(
     segment_index: int = 0,
     span: ChartSpan = "segment",
 ) -> UiChartWindow:
-    """Verschiebt SA-Anker um offset_cycles Zyklen zurück (Kompatibilität)."""
+    """Chart-Fenster mit um ``offset_cycles`` Zyklen zurückverschobenen SA-Ankern."""
     return compute_ui_chart_window(
         now,
         latitude,
@@ -468,12 +449,7 @@ def chart_now_in_window(chart: UiChartWindow, now: datetime) -> bool:
 
 
 def chart_uses_live_zones(chart: UiChartWindow, now: datetime) -> bool:
-    """
-    True, wenn grau/neutral/grün anhand von ``now`` gesetzt werden.
-
-    Volle Grauzone nur, wenn das Fenster vollständig vor der Log-Grenze liegt.
-    SA₁→SA₂ (segment) nutzt eigene Zonen ohne dieses Flag.
-    """
+    """True, wenn die Zonen nach ``now`` gesetzt werden; False für SA₁→SA₂ und vergangene Fenster."""
     if now.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     if chart.span == "segment" and chart.segment_index == 1:
@@ -483,7 +459,7 @@ def chart_uses_live_zones(chart: UiChartWindow, now: datetime) -> bool:
 
 
 def slot_index_at_or_before(slots: tuple[datetime, ...], moment: datetime) -> int:
-    """Index des letzten Slots mit slot <= moment (QH-floor seit 2.5.e)."""
+    """Index des letzten Slots bis zur Viertelstunde von ``moment``, sonst 0; ohne Slots ValueError."""
     from optimizer.slot_duration import normalize_quarter_hour_slot
 
     if not slots:
@@ -528,11 +504,7 @@ def last_completed_hour_boundary(now: datetime) -> datetime:
 
 
 def history_boundary_exclusive(now: datetime) -> datetime:
-    """
-    Exklusives Ende des Produktiv-Log-Bereichs (Spec ui-sunset2sunset v0.6 §6).
-
-    x:00–x:14: letzte volle Stunde. Ab x:15: Beginn des laufenden Viertelstunden-Slots.
-    """
+    """Exklusives Ende des Log-Bereichs zu ``now`` (Start der Stunde oder der Viertelstunde)."""
     if now.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     if now.minute < 15:
@@ -552,11 +524,9 @@ def _clip_zone_end(start: datetime, end: datetime, boundary: datetime) -> dateti
     return clipped
 
 
-# Re-export zone builders (API stability: from data.planning_window import ui_chart_zones)
 from data.planning_window_zones import ui_chart_zones  # noqa: E402
 from data.planning_window_zones import ui_chart_zone_indices as ui_chart_zone_indices  # noqa: E402
 
-# Keep public names visible to static analyzers (tests import both from this module).
 _ZONE_REEXPORTS = (ui_chart_zones, ui_chart_zone_indices)
 
 

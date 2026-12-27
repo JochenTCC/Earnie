@@ -1,4 +1,4 @@
-"""Generate a HouseSim archetype directory from an Earnie configuration pack (HA Testbed P1)."""
+"""Generate a HouseSim archetype directory from an Earnie configuration pack."""
 from __future__ import annotations
 
 import argparse

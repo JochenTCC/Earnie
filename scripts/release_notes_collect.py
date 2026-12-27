@@ -27,7 +27,6 @@ _ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)\b")
 _PREFIX_RE = re.compile(r"^([a-zA-Z0-9_\-]+)(?:\(([^)]*)\))?:")
 _NOISE_PREFIXES = frozenset({"backlog", "merge"})
 _AUDIENCE_RE = re.compile(r"\[(feat|fix|qual|dev)\]")
-# Internal backlog version chapters (2.7.n, 2.6.a, 2.+1) — never shown to readers.
 BACKLOG_ID_RE = re.compile(r"\b[1-3]\.\d+\.[a-z]\b|\b\d+\.\+\d+\b")
 
 
@@ -92,7 +91,6 @@ def current_version(repo: Path = _REPO_ROOT) -> str:
     match = re.search(r'__version__\s*=\s*"([^"]+)"', text)
     if not match:
         raise ValueError("__version__ not found in version.py")
-    # Strip temporary debug suffix (e.g. -dev.48D1) like version.normalize_for_image_build.
     return re.sub(r"^(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc|dev)\.\d+)?).*$", r"\1", match.group(1))
 
 
@@ -124,8 +122,7 @@ def published_release_tags(repo: Path = _REPO_ROOT) -> frozenset[str]:
 
 
 def pick_baseline(tags_merged: list[str], published: frozenset[str]) -> str:
-    """Newest productive tag among tags merged into HEAD (input newest first) that
-    also has a published GitHub Release (declined candidates stay drafts)."""
+    """First productive tag in ``tags_merged`` (newest first) with a published release; none raises."""
     for tag in tags_merged:
         if _PRODUCTIVE_TAG_RE.match(tag) and tag in published:
             return tag
@@ -161,11 +158,7 @@ def load_audience_config(path: Path = _AUDIENCE_TOML) -> dict:
 
 
 def classify_entry(text: str, section_title: str, cfg: dict) -> dict:
-    """Audience of one backlog entry (first line ``text``).
-
-    Explicit marker wins. Bugfix sections/entries count as ``fix``. Everything else is
-    ``unmarked`` with a ``suggestion`` from ``dev_terms`` (never auto-decided).
-    """
+    """Audience of one backlog entry as ``{audience, suggestion}``."""
     marker = _AUDIENCE_RE.search(text)
     if marker:
         return {"audience": marker.group(1), "suggestion": None}
@@ -185,7 +178,7 @@ def classify_subject(subject: str) -> str:
 
 
 def group_commits(commits: list[dict]) -> tuple[dict[str, list[dict]], list[dict]]:
-    """Split commits into (groups by prefix, noise). Dev groups are split at render time."""
+    """Split commits into ``(groups by subject prefix, noise commits)``."""
     groups: dict[str, list[dict]] = defaultdict(list)
     noise: list[dict] = []
     for commit in commits:
@@ -198,11 +191,7 @@ def group_commits(commits: list[dict]) -> tuple[dict[str, list[dict]], list[dict
 
 
 def parse_erledigt(text: str, since: date, cfg: dict | None = None) -> list[dict]:
-    """Archive sections whose heading date is on/after ``since``.
-
-    Each section has ``title``, ``date``, ``body`` and (when ``cfg`` is given) ``entries``:
-    top-level checkbox lines with their audience classification.
-    """
+    """Archive sections dated on/after ``since``: title, date, body; with ``cfg`` also the entries."""
     sections: list[dict] = []
     current: dict | None = None
     for line in text.splitlines():
@@ -360,7 +349,7 @@ def render_markdown(ev: dict) -> str:
     for item in ev["archived_items"]:
         entries = item.get("entries", [])
         if entries and all(e["audience"] == "dev" for e in entries):
-            continue  # listed under "Internal" below
+            continue
         out += [f"### {item['title']} ({item['date']})", ""]
         out += [_entry_line(e) for e in entries if e["audience"] != "dev"]
         out += ["", item["body"], ""]

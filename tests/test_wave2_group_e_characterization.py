@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-2 complexity splits, group E (docs/dev/complexity-gate-15.md).
-
-Inputs -> today's output for branches the existing tests do not reach. Pure refactor guard:
-these were written and run green before the split.
-"""
+"""Characterization tests of secrets, history, idle drain, sampler and ledger; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import json
@@ -28,7 +24,7 @@ from runtime_store.history_chart_rows import (
 from runtime_store.migration.steps import netznutzung_split as nn
 from runtime_store.migration.types import HANDOFF_USER_GRID_AREAS
 
-# --- ha_secrets_migrate.migrate_ha_secrets_to_dotenv ----------------------------------------
+# --- ha_secrets_migrate.migrate_ha_secrets_to_dotenv
 
 
 @pytest.fixture
@@ -83,7 +79,7 @@ def test_migrate_env_has_both_keys_no_write(tmp_dotenv: Path, monkeypatch) -> No
     calls = []
     monkeypatch.setattr(hsm, "upsert_dotenv_keys", lambda updates: calls.append(updates))
     _out, changed = hsm.migrate_ha_secrets_to_dotenv(_ha_config(base_url="http://json", token="tok"))
-    assert changed is True  # the strip alone
+    assert changed is True
     assert calls == []
 
 
@@ -121,7 +117,7 @@ def test_migrate_write_error_is_logged_and_still_strips(tmp_dotenv: Path, monkey
     assert "migrate_ha_secrets_to_dotenv: could not write .env: disk full" in caplog.text
 
 
-# --- history_chart_rows._reconcile_history_battery_with_soc ---------------------------------
+# --- history_chart_rows._reconcile_history_battery_with_soc
 
 _PARAMS = {
     "battery_capacity_kwh": 5.0,
@@ -145,8 +141,8 @@ def test_reconcile_single_row_returns_the_same_list() -> None:
 @pytest.mark.parametrize(
     "first,second,qualities,mean_usable",
     [
-        (_row("x", -2.5), _row(50.0, 0.0), None, None),  # unparseable SoC
-        (_row(42.0, "bad"), _row(50.0, 0.0), None, None),  # unparseable Ist
+        (_row("x", -2.5), _row(50.0, 0.0), None, None),
+        (_row(42.0, "bad"), _row(50.0, 0.0), None, None),
         (_row(math.nan, -2.5), _row(50.0, 0.0), None, None),
         (_row(42.0, math.nan), _row(50.0, 0.0), None, None),
         (_row(42.0, -2.5), _row(math.nan, 0.0), None, None),
@@ -155,7 +151,7 @@ def test_reconcile_single_row_returns_the_same_list() -> None:
         (_row(42.0, -2.5), _row(50.0, 0.0), ["missing", SLOT_PRESENT], None),
         (_row(42.0, -2.5), _row(50.0, 0.0), [SLOT_PRESENT, "missing"], None),
         (_row(42.0, -2.5), _row(50.0, 0.0), None, [True]),
-        (_row(42.0, 2.5), _row(50.0, 0.0), None, None),  # no contradiction
+        (_row(42.0, 2.5), _row(50.0, 0.0), None, None),
     ],
 )
 def test_reconcile_keeps_the_ist_value(first, second, qualities, mean_usable) -> None:
@@ -164,7 +160,7 @@ def test_reconcile_keeps_the_ist_value(first, second, qualities, mean_usable) ->
     out = _reconcile_history_battery_with_soc(
         rows, qualities, mean_usable=mean_usable, battery_params=_PARAMS
     )
-    assert out == [first, second]  # NaN objects compare equal by identity here
+    assert out == [first, second]
     assert out is not rows
     assert out[0] is not first
     assert out[0][CHART_IST_BATTERY_KW_COLUMN] is first[CHART_IST_BATTERY_KW_COLUMN]
@@ -180,7 +176,7 @@ def test_reconcile_short_mean_usable_list_and_string_numbers() -> None:
     assert out[2][CHART_IST_BATTERY_KW_COLUMN] == 1.0
 
 
-# --- idle_drain_learner.observe_sample -----------------------------------------------------
+# --- idle_drain_learner.observe_sample
 
 T0 = datetime(2026, 11, 21, 18, 0)
 
@@ -230,28 +226,21 @@ def test_observe_state_sequence(tmp_path) -> None:
     first = _state(path)
     assert first["anchor"] is None
     assert first["last"] == {"ts": "2026-11-21T18:00:00", "soc": 12.0}
-    # the same sample again: no change at all
     before = path.read_text(encoding="utf-8")
     assert _observe(path, 0, 11.0) is None
     assert path.read_text(encoding="utf-8") == before
-    # a drop: anchor, down, idle
     assert _observe(path, 10, 11.0) is None
     assert _state(path)["anchor"] == {"ts": "2026-11-21T18:10:00", "soc": 11.0, "down": True, "idle": True}
-    # not idle afterwards: the anchor stays but is no longer idle
     assert _observe(path, 11, 11.0, kw=1.0) is None
     assert _state(path)["anchor"]["idle"] is False
-    # next drop half a minute later: no episode (anchor not idle), new anchor
     assert _observe(path, 11.5, 10.0) is None
     assert _state(path)["anchor"] == {"ts": "2026-11-21T18:11:30", "soc": 10.0, "down": True, "idle": True}
-    # a gap too long resets anchor and last
     gap_min = learner.MAX_SAMPLE_GAP_SEC / 60.0 + 100
     assert _observe(path, 11.5 + gap_min, 9.0) is None
     state = _state(path)
     assert state["anchor"] is None
-    # time going back resets too
     assert _observe(path, 50, 8.0) is None
     assert _state(path)["anchor"] is None
-    # a rise: anchor up
     assert _observe(path, 51, 9.0) is None
     assert _state(path)["anchor"]["down"] is False
 
@@ -284,7 +273,6 @@ def test_observe_episode_and_floor(tmp_path) -> None:
     assert episode is not None
     assert episode["drain_kw"] == pytest.approx(0.125)
     assert _state(path)["episodes"] == [episode]
-    # the same pattern ending at the floor: no episode
     path2 = tmp_path / "s2.json"
     for minute in range(0, 11):
         _observe(path2, minute, 12.0 if minute < 10 else 11.0, floor_soc_pct=10.0)
@@ -295,7 +283,7 @@ def test_observe_episode_and_floor(tmp_path) -> None:
     assert _observe(path2, 82, 10.0, floor_soc_pct=10.0) is None
 
 
-# --- netznutzung_split.apply / _split_profile ----------------------------------------------
+# --- netznutzung_split.apply / _split_profile
 
 
 def _docs(profiles, **extra) -> dict:
@@ -373,7 +361,7 @@ def test_apply_without_house_doc() -> None:
     assert result.changed_files == ("config.json",)
 
 
-# --- offline_demo_seed._first_fixed_export_id / _fill_empty_refs ---------------------------
+# --- offline_demo_seed._first_fixed_export_id / _fill_empty_refs
 
 
 @pytest.mark.parametrize(
@@ -424,12 +412,10 @@ def test_fill_empty_refs(settings, defaults, filled, after) -> None:
     assert list(settings) == list(after)
 
 
-# --- power_interval_sampler._default_read_energy -------------------------------------------
+# --- power_interval_sampler._default_read_energy
 
 
 class _Env:
-    """Patch the modules ``_default_read_energy`` imports."""
-
     def __init__(self, monkeypatch):
         import config
         from integrations import ehal_live, ha_meter_energy, loxone_meter_energy
@@ -553,7 +539,7 @@ def test_default_read_energy_import_failure(monkeypatch) -> None:
     assert sampler._default_read_energy() is None
 
 
-# --- power_interval_sampler.finalize_closed_interval ---------------------------------------
+# --- power_interval_sampler.finalize_closed_interval
 
 
 def _sample(ts: datetime, pv: float, *, utc: datetime | None = None) -> dict:
@@ -625,7 +611,7 @@ def test_finalize_without_matching_samples_keeps_the_file(tmp_path: Path) -> Non
     assert path.read_text(encoding="utf-8") == before
 
 
-# --- savings_ledger_flex.consumer_windows --------------------------------------------------
+# --- savings_ledger_flex.consumer_windows
 
 _DAY = datetime(2026, 7, 14, 6, 0)
 _STARTS = [_DAY + timedelta(minutes=15 * i) for i in range(96)]
@@ -647,7 +633,7 @@ def test_consumer_windows_plain_consumer() -> None:
         ({"native_start_hour": 10}, None, None, None),
         ({}, None, None, None),
         ({"native_start_hour": 10, "native_duration_hours": 1}, {"native_start_hour": 7, "native_duration_hours": 0.5},
-         frozenset({4, 5}), slf.NATIVE_SOURCE_LOG),  # 07:00 to 07:30
+         frozenset({4, 5}), slf.NATIVE_SOURCE_LOG),
     ],
 )
 def test_consumer_windows_filter_sources(fallback, logged, native, source) -> None:

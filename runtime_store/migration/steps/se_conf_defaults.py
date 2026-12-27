@@ -1,9 +1,4 @@
-"""Step dm4.se_conf_defaults — fill missing scenario_explorer_conf keys from example.
-
-Detect-based (no data-model bump). Existing keys stay unchanged; only keys
-present in the bundled ``config.example.json`` block are added when missing.
-Legacy SE path keys are never copied.
-"""
+"""Step dm4.se_conf_defaults: fill missing ``scenario_explorer_conf`` keys from the example."""
 from __future__ import annotations
 
 import copy
@@ -23,7 +18,6 @@ from runtime_store.migration.types import (
 STEP_ID = "dm4.se_conf_defaults"
 _BLOCK = "scenario_explorer_conf"
 _LEGACY_KEYS = frozenset({"path_consumption", "path_production"})
-# Absolute: import/migrate may run after chdir (config-pack tests, containers).
 _EXAMPLE_PATH = (
     Path(__file__).resolve().parents[3] / "share" / "config" / "config.example.json"
 )
@@ -57,7 +51,6 @@ def detect(docs: Docs) -> bool:
     config = docs.get("config.json")
     if not isinstance(config, dict):
         return False
-    # Only after structural dm4 migration — never stamp v1/v2/v3 packs via this fill.
     version = read_data_model(config)
     if version is None or version < 4:
         return False

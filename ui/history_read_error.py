@@ -1,4 +1,4 @@
-"""Show an unreadable Produktiv-Log on a page instead of a traceback (review 2026-11-30)."""
+"""Show an unreadable production log on a page."""
 from __future__ import annotations
 
 from ui.frontend import st

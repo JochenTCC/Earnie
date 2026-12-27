@@ -1,9 +1,4 @@
-"""HA backend: the live cycle publishes ``set_evcs_mode`` next to the EV current (bench B4).
-
-Only the EV current used to go out. "Sofort laden" (immediate charge) therefore wrote 0 A and
-stopped the charge the user asked for, while the Loxone path sends mode ``now`` and no current.
-Setpoints stay numbers for 2.7 (§ 3g): the mode is published as off=0 / pv=1 / now=2.
-"""
+"""HA backend: the live cycle publishes ``set_evcs_mode`` (off=0, pv=1, now=2) next to the EV current."""
 from __future__ import annotations
 
 import pytest
@@ -20,7 +15,7 @@ EV = {
     "id": "e_auto",
     "name": "E-Auto",
     "type": "ev",
-    "charger_id": "e_auto",  # the pair view's wallbox (resolve_ev_pair, M4)
+    "charger_id": "e_auto",
     "nominal_power_kw": 11.0,
     "min_power_kw": 1.4,
     "max_power_kw": 11.0,
@@ -28,7 +23,6 @@ EV = {
 
 
 def _adapter(*, mode_activated: bool, chargers: tuple[str, ...] = ("e_auto",)) -> HaAdapter:
-    # Multi-EV M2: charger keys per EV, ``evcs.<Kennung>.<kind>`` (aggregate_ha_entities).
     entities: dict[str, str] = {}
     qids: dict[str, str] = {}
     for charger in chargers:
@@ -115,7 +109,7 @@ def test_immediate_charge_publishes_mode_now_and_no_current(ha_cycle) -> None:
     assert error is None
     published = load_published()
     assert published[MODE_QID] == 2.0
-    assert CURRENT_QID not in published  # a 0 A here would stop the requested charge
+    assert CURRENT_QID not in published
     assert [row["field"] for row in rows] == [MODE_QID]
 
 
@@ -130,7 +124,7 @@ def test_mode_is_not_published_when_not_activated(ha_cycle) -> None:
 
 
 def test_two_evs_each_write_their_own_charger(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Multi-EV M2: one write per EV ↔ wallbox pair, with the pair's own voltage / phases."""
+    """One current per EV and wallbox pair, with the pair's own voltage and phases."""
     adapter = _adapter(mode_activated=True, chargers=("auto_a", "auto_b"))
     three_phase = dict(EV, id="auto_b", charger_id="auto_b", charging_schedule={
         "nominal_power_voltage_v": 230.0, "nominal_power_phases": 3,

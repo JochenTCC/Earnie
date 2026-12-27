@@ -1,11 +1,6 @@
 """Subprocess entry for ``run_regression --compare-at``: run one case in a given tree.
 
     python tests/regression/trace.py <tree> <case_dir> <out_dir>
-
-Imports Earnie code from ``<tree>`` (any commit that has the regression harness).
-Only ``fingerprint.py`` is loaded from the calling checkout, so both sides of a
-comparison are hashed identically. Writes ``<out_dir>/trace.json`` and, for L2,
-``<out_dir>/slots.csv`` (per-slot inputs and decisions).
 """
 from __future__ import annotations
 
@@ -45,7 +40,6 @@ def _load_fingerprint_module() -> Any:
 
 
 def _prepare_process(tree: Path) -> None:
-    """Import from ``tree`` only; bind config to its offline fixtures (no earnie_env)."""
     script_dir = str(Path(__file__).resolve().parent)
     sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(script_dir)]
     sys.path.insert(0, str(tree))
@@ -59,7 +53,6 @@ def _prepare_process(tree: Path) -> None:
 
 
 def _patch_pv_column() -> None:
-    """Trees before f43e8bec lack ``pv_kw`` in the result frame; add it from the chart rows."""
     import simulation.engine as engine
 
     original = engine._finalize_simulation_result
@@ -74,11 +67,7 @@ def _patch_pv_column() -> None:
 
 
 def capturing_metrics(original: Any, captured: dict[str, Any]) -> Any:
-    """Wrap ``l2_runner.metrics_from_l2_frame``: keep the result frame, pass every argument on.
-
-    The keywords (``scenario``, ``consumers``, ``priced_consumers``) came later; a wrapper
-    with a fixed signature made ``--compare-at`` fail on every L2 case.
-    """
+    """Wrap ``l2_runner.metrics_from_l2_frame`` to keep the result frame in ``captured``."""
 
     def capture(df, *args, **kwargs):
         captured["df"] = df
@@ -94,13 +83,12 @@ def _trace_l2(case: Any, tree: Path, out_dir: Path, fp: Any) -> dict[str, Any]:
     captured: dict[str, Any] = {}
     l2.metrics_from_l2_frame = capturing_metrics(l2.metrics_from_l2_frame, captured)
     if hasattr(l2, "assert_pv_day_shape"):
-        # Record the PV-shape guard instead of aborting: the trace is wanted most then.
         guard = l2.assert_pv_day_shape
 
         def record_guard(df, *, case_id):
             try:
                 guard(df, case_id=case_id)
-            except ValueError as exc:  # ImplausiblePvInputError
+            except ValueError as exc:
                 captured["pv_shape_error"] = str(exc)
 
         l2.assert_pv_day_shape = record_guard
@@ -132,7 +120,6 @@ def _trace_l1(case: Any, fp: Any) -> dict[str, Any]:
     tree_inputs = metrics.pop("inputs", None) or {}
     plan_hash = metrics.pop("plan_hash", None)
     inputs = fp.l1_input_fingerprint(entry=entry, recorder_root=recorder_root)
-    # Climate digests come from the tree's runner (the files it actually read).
     inputs["files"].update(
         {k: v for k, v in (tree_inputs.get("files") or {}).items() if k.startswith("open_meteo/")}
     )

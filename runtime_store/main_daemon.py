@@ -69,7 +69,6 @@ def _subprocess_env() -> dict[str, str]:
             del env[key]
     existing = env.get("PYTHONPATH", "").strip()
     env["PYTHONPATH"] = f"{root}{os.pathsep}{existing}" if existing else root
-    # Child stderr is captured into main_stdio.log — skip console log mirror.
     env["EARNIE_DAEMON_STDIO_CAPTURE"] = "1"
     return env
 
@@ -81,7 +80,6 @@ def _stdio_log_path() -> Path:
 
 
 def _stdio_needs_rotation(path: Path, *, now: float | None = None) -> bool:
-    """True if non-empty stdio log is oversized or from a prior calendar month."""
     if not path.is_file():
         return False
     try:
@@ -99,7 +97,6 @@ def _stdio_needs_rotation(path: Path, *, now: float | None = None) -> bool:
 
 
 def _maybe_rotate_stdio_on_spawn(path: Path, *, now: float | None = None) -> bool:
-    """Archive main_stdio.log on size/month; prune to 12 siblings. Returns did_rotate."""
     from runtime_store.month_file_rotation import (
         DEFAULT_BACKUP_COUNT,
         prune_archives,
@@ -118,7 +115,6 @@ def _maybe_rotate_stdio_on_spawn(path: Path, *, now: float | None = None) -> boo
 
 
 def _open_daemon_stdio():
-    """Append handle for child stdout+stderr; caller closes after Popen."""
     path = _stdio_log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     _maybe_rotate_stdio_on_spawn(path)
@@ -156,12 +152,12 @@ def _status_from_probe(probe: InstanceProbe) -> DaemonStatus:
 
 
 def status() -> DaemonStatus:
-    """Return daemon state from main.lock and PID liveness."""
+    """Daemon state (running, stopped, unknown) from main.lock and PID liveness."""
     return _status_from_probe(probe_instance(MAIN_INSTANCE_NAME))
 
 
 def start(*, wait_sec: float = _START_WAIT_SEC) -> DaemonStatus:
-    """Spawn ``python main.py`` if not already running."""
+    """Spawn ``main.py`` and return its status; ``DaemonError`` when running, refused or not starting."""
     from runtime_store.migration.gate import (
         daemon_refuse_message,
         migration_blocks_normal_startup,
@@ -181,11 +177,6 @@ def start(*, wait_sec: float = _START_WAIT_SEC) -> DaemonStatus:
     if not main_py.is_file():
         raise DaemonError(f"main.py nicht gefunden: {main_py}")
 
-    # Detach from the parent console/stdin. Under VS Code debugpy
-    # (integratedTerminal), a console-sharing child can deliver
-    # KeyboardInterrupt to the Streamlit parent right after spawn.
-    # Capture child stdio under runtime/ (never DEVNULL) so logging /
-    # startup failures remain diagnosable when FileHandler misbehaves.
     try:
         stdio = _open_daemon_stdio()
     except OSError as exc:
@@ -200,8 +191,6 @@ def start(*, wait_sec: float = _START_WAIT_SEC) -> DaemonStatus:
         "stderr": subprocess.STDOUT,
     }
     if sys.platform == "win32":
-        # CREATE_NO_WINDOW: no console inheritance (debugpy-safe).
-        # CREATE_NEW_PROCESS_GROUP: Ctrl+C does not target the daemon.
         popen_kwargs["creationflags"] = (
             subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         )
@@ -223,9 +212,6 @@ def start(*, wait_sec: float = _START_WAIT_SEC) -> DaemonStatus:
 def _wait_for_main_loop(
     proc: subprocess.Popen, spawn_ts: int, wait_sec: float
 ) -> DaemonStatus:
-    """Status once the spawned daemon runs its main loop; ``DaemonError`` on early exit."""
-    # The lock is taken early in main.py; startup can still fail after it (F2, B3).
-    # "Started" means the daemon reached its main loop (fresh heartbeat).
     deadline = time.monotonic() + max(0.5, wait_sec)
     while time.monotonic() < deadline:
         if proc.poll() is not None:
@@ -326,7 +312,6 @@ def restart(
     current = status()
     if current.state != "stopped":
         stop(timeout_sec=stop_timeout_sec)
-        # Brief pause so the OS releases the lock file handle
         time.sleep(0.4)
         after = status()
         if after.state == "running":
@@ -337,11 +322,7 @@ def restart(
 
 
 def maybe_auto_start() -> DaemonStatus | None:
-    """
-    Start main.py when EARNIE_AUTO_START_MAIN=1 and daemon is stopped.
-
-    Returns the new status if a start was attempted, else None.
-    """
+    """Start main.py if EARNIE_AUTO_START_MAIN is set and it is not running; new status, else None."""
     from runtime_store.env_vars import is_truthy
 
     if not is_truthy("AUTO_START_MAIN"):
@@ -353,7 +334,6 @@ def maybe_auto_start() -> DaemonStatus | None:
             current.pid,
         )
         return None
-    # H7: wait for HA Core API before first EHAL cycle (add-on only).
     try:
         from integrations.ha_supervisor import (
             is_homeassistant_addon_context,

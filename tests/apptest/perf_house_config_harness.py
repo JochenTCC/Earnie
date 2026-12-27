@@ -1,19 +1,10 @@
 """Profiling harness for the Hauskonfigurator page (not collected by the suite).
 
-Runs the real page through ``AppTest`` (same offline isolation as the AppTests,
-``tests/apptest/conftest.py``) and profiles every script run inside the script
-thread with pyinstrument. Scenarios: cold open, warm rerun, three field edits,
-tab switches — for the test fixture profile and for the richer example profile
-(heat pump + EV + three appliances, ``share/config/house_profiles.example.json``).
-
-Run (needs ``pip install pyinstrument``; the file name is not a ``test_*`` pattern,
-so pass it explicitly):
+Run (needs ``pip install pyinstrument``; pass the file explicitly):
 
     PROFILE_OUT=/tmp/hk-prof python -m pytest tests/apptest/perf_house_config_harness.py -q -n 0
 
-Output in ``$PROFILE_OUT``: ``timings.txt`` (wall time per run), ``*.tree.txt`` /
-``*.html`` (pyinstrument call trees) and ``cache_keys.txt`` (year-model cache
-hits / misses). Results and findings: ``docs/dev/hk-page-profiling.md``.
+Results: internal doc ``hk-page-profiling``.
 """
 from __future__ import annotations
 
@@ -36,7 +27,6 @@ _CURRENT = {"label": "", "n": 0}
 
 
 def _install_render_profiler(monkeypatch):
-    """Profile inside the script thread: wrap page render() with pyinstrument."""
     from pyinstrument import Profiler
     from ui.pages import page_house_config
 
@@ -94,11 +84,9 @@ def _profile(label: str, fn):
 
 
 def _use_example_profile(monkeypatch):
-    """Swap the fixture profile for share/config/house_profiles.example.json (WP + EV + 3 generic)."""
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     doc = json.loads((ROOT / "share/config/house_profiles.example.json").read_text("utf-8"))
     fixture = json.loads(path.read_text("utf-8"))
-    # keep fixture netznutzung (user_test_home) so grid-fee resolution works offline
     for p in doc["profiles"]:
         p["netznutzung"] = fixture["profiles"][0].get("netznutzung")
         p["id"] = "test_home"
@@ -126,18 +114,15 @@ def test_profile_house_config(monkeypatch, variant):
     assert not at.exception, at.exception
     _profile(f"{variant}_02_warm_rerun", lambda: at.run())
     assert not at.exception
-    # widget change: Jahresverbrauch +100
     ni = [w for w in at.number_input if "annual_kwh" in (w.key or "")]
     assert ni, [w.key for w in at.number_input]
     ni[0].set_value(float(ni[0].value) + 100.0)
     _profile(f"{variant}_03_edit_annual_kwh", lambda: at.run())
     assert not at.exception
-    # second edit (caches warm for everything that is keyed on unchanged inputs)
     ni = [w for w in at.number_input if "annual_kwh" in (w.key or "")]
     ni[0].set_value(float(ni[0].value) + 100.0)
     _profile(f"{variant}_04_edit_annual_kwh_again", lambda: at.run())
     assert not at.exception
-    # toggle a heating-related input if present (persons)
     pers = [w for w in at.number_input if "house_persons" in (w.key or "")]
     if pers:
         pers[0].set_value(int(pers[0].value) + 1)
@@ -149,7 +134,6 @@ def test_profile_house_config(monkeypatch, variant):
         _profile(f"{variant}_06_tab_{tab}", lambda: at.run())
         assert not at.exception, at.exception
         [tabs] = at.segmented_control
-    # widget census
     with open(OUT / "timings.txt", "a", encoding="utf-8") as fh:
         fh.write(f"{variant}: widgets number_input={len(at.number_input)} selectbox={len(at.selectbox)} "
                  f"checkbox={len(at.checkbox)} text_input={len(at.text_input)} markdown={len(at.markdown)}\n")

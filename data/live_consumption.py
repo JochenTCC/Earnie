@@ -1,8 +1,4 @@
-"""
-live_consumption.py – Read-only Live-Snapshot aus Loxone für app.py (Sankey, What-if).
-
-Schreibt keine cons_data; nur Lesen über ehal_live.
-"""
+"""Read-only Live-Snapshot des Verbrauchs für app.py (Sankey, What-if)."""
 from __future__ import annotations
 
 import copy
@@ -22,20 +18,13 @@ logger = logging.getLogger(__name__)
 
 _DEAD_TELEMETRY_EPS = 1e-6
 
-# Samples of this time decide on the base load the plan starts with. The grid meter of a smart
-# home can follow a device by most of a minute (seen live: about 50 s), so the readings of one
-# moment may not fit together; over five minutes such a stretch stays in the minority.
 STEADY_BASELOAD_WINDOW_SEC = 5 * 60
 _MIN_STEADY_READINGS = 3
-_BASELOAD_TOLERANCE_KW = 0.15  # meters that agree still differ by this much
+_BASELOAD_TOLERANCE_KW = 0.15
 
 
 def is_dead_telemetry_snapshot(snapshot: dict[str, Any] | None) -> bool:
-    """
-    True when live meters all read exactly zero (EHAL/Loxone outage pattern).
-
-    Observed in prod when Chart 1 shows empty history bars despite present log slots.
-    """
+    """True when house, PV, grid and battery power all read zero."""
     if not snapshot:
         return False
     for key in ("house_kw", "pv_kw", "grid_kw", "battery_kw"):
@@ -45,11 +34,7 @@ def is_dead_telemetry_snapshot(snapshot: dict[str, Any] | None) -> bool:
 
 
 def reject_live_matrix_snapshot_reason(snapshot: dict[str, Any] | None) -> str | None:
-    """Why a live snapshot must not overwrite the forecast matrix (or None if OK).
-
-    Negative ``house_kw`` collapses ``baseload_kw`` to 0 via ``max(0, house-flex)``
-    and can flip full-control from Entladesperre to Automatik (dump 20261011_082448).
-    """
+    """``all_zero`` or ``negative_house`` when the snapshot must not enter the matrix, else None."""
     if not snapshot:
         return None
     if is_dead_telemetry_snapshot(snapshot):
@@ -81,15 +66,7 @@ def build_consumption_snapshot(
 def steady_baseload_kw(
     snapshot: dict[str, Any], samples: list[dict[str, Any]]
 ) -> float | None:
-    """Base load to plan with: median over ``samples`` and the reading of now.
-
-    House minus the devices of ``snapshot``, per sample and not cut off at 0. A sample holds
-    only measured devices: one that is missing there and takes power now makes the sample not
-    comparable, one at 0 now (also a device without a meter) counts as 0. Samples of a meter
-    outage (all exactly 0) are left out. With fewer than three readings the one of now counts.
-    ``None``: the devices take more than the house gets, so their readings say nothing about
-    the base load. Without measured devices the house is the base load, nothing to compare.
-    """
+    """Base load [kW] from ``samples`` and now; None when the devices take clearly more than the house."""
     devices = snapshot["flex_kw"]
     now_kw = float(snapshot["house_kw"]) - sum(devices.values())
     if not devices:
@@ -107,12 +84,10 @@ def steady_baseload_kw(
 
 
 def _ui_slot_datetime() -> datetime:
-    """Aktueller Zeitpunkt für Live-UI (Filter-Inferenz im nativen Fenster), Planungszeitzone."""
     return datetime.now(tz=ZoneInfo(config.get_planning_timezone()))
 
 
 def _filter_contexts_from_config_fallback() -> dict[str, dict]:
-    """Minimale Fenster-Infos aus config_fallback, wenn run_state keine hat."""
     contexts: dict[str, dict] = {}
     for consumer in config.get_flexible_consumers():
         if not filter_schedule_enabled(consumer):
@@ -131,7 +106,7 @@ def _filter_contexts_from_config_fallback() -> dict[str, dict]:
 
 
 def filter_contexts_for_ui(main_state: dict[str, Any] | None) -> dict[str, dict] | None:
-    """Filter-Fenster für Live-UI: run_state oder config_fallback."""
+    """Filter-Kontexte für die Live-UI aus run_state, sonst aus der Konfiguration; None ohne beides."""
     if main_state:
         stored = main_state.get("filter_contexts")
         if stored:
@@ -141,11 +116,7 @@ def filter_contexts_for_ui(main_state: dict[str, Any] | None) -> dict[str, dict]
 
 
 def fetch_live_flex_kw_for_ui(main_state: dict[str, Any] | None = None) -> dict[str, float]:
-    """
-    Flex-Leistungen für Sankey/Live-UI mit Filter-Inferenz (Fall B).
-
-    Nutzt filter_contexts aus dem letzten Produktiv-Lauf oder config_fallback.
-    """
+    """Flex-Leistungen ``{id: kW}`` für Sankey / Live-UI."""
     return ehal_live.resolve_flexible_consumers_live_power(
         filter_contexts=filter_contexts_for_ui(main_state),
         slot_datetime=_ui_slot_datetime(),
@@ -155,12 +126,7 @@ def fetch_live_flex_kw_for_ui(main_state: dict[str, Any] | None = None) -> dict[
 def fetch_live_consumption_snapshot(
     main_state: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """
-    Aktueller Verbrauchs-Snapshot: Haus gesamt, Grundlast, Flex je id, PV/Netz/Batterie.
-
-    PV/Netz/Batterie aus ``ehal_live.read_live_power_kw`` (EHAL-Adapter, wie das
-    Live-Sankey); ``None``, wenn der EHAL-Read fehlschlägt (geloggt).
-    """
+    """Verbrauchs-Snapshot [kW]: Haus, Grundlast, Flex je id, PV, Netz, Batterie; None bei Lesefehler."""
     live_power = ehal_live.read_live_power_kw()
     if live_power is None:
         return None
@@ -175,10 +141,7 @@ def apply_live_snapshot_to_matrix(
     *,
     baseload_kw: float | None,
 ) -> list:
-    """Ersetzt die aktuelle Stunde in der Optimierungsmatrix durch Live-Messwerte.
-
-    ``baseload_kw`` ``None``: the base load of the forecast stays (``steady_baseload_kw``).
-    """
+    """Kopie der Matrix mit Live-Werten in Zeile ``hour_index``; ``baseload_kw=None``: Prognose bleibt."""
     if not matrix or not snapshot:
         return matrix
     if hour_index < 0 or hour_index >= len(matrix):

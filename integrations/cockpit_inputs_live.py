@@ -1,13 +1,4 @@
-"""Daemon side of the Cockpit inputs E1–E3 (Cockpit P3, rule D4).
-
-Once per cycle: read the bound smarthome values of every EV input, run
-``optimizer.cockpit_inputs_resolve.observe``, save the file (merged onto a fresh read), and
-install the winning Cockpit values as the overlay the resolvers consult. Design:
-``docs/dev/cockpit-inputs.md`` § 5, § 7, § 10.
-
-A file that cannot be read is logged as an error and the cycle plans without any Cockpit
-value (decided 2026-12-12, Q6); the file stays untouched so the Cockpit can show the error.
-"""
+"""Daemon side of the Cockpit EV inputs. internal doc ``cockpit-inputs``"""
 from __future__ import annotations
 
 import logging
@@ -65,11 +56,6 @@ def ev_consumers(consumers: list[dict]) -> list[dict]:
 
 
 def _in_range(qid: str, kind: str, reading: Reading) -> Reading:
-    """E2 / E3 outside 0–100: E3 ≤ 0 is „off“ (0), anything else is a failed read (logged).
-
-    The inputs file accepts 0–100 only; an unchecked value would make the save fail and the
-    tick drop every Cockpit value.
-    """
     value = reading.value
     if value is None or kind == store.KIND_READY_BY:
         return reading
@@ -84,7 +70,7 @@ def _in_range(qid: str, kind: str, reading: Reading) -> Reading:
 
 
 def read_smarthome(consumers: list[dict], now: datetime) -> dict[str, Reading]:
-    """This tick's readings of every EV input; a backend error is a failed read (logged)."""
+    """``{qualified id: Reading}`` of every EV input; a failed read is logged and marked bound without value."""
     readings: dict[str, Reading] = {}
     for consumer in ev_consumers(consumers):
         for kind, read in _readers().items():
@@ -98,9 +84,7 @@ def read_smarthome(consumers: list[dict], now: datetime) -> dict[str, Reading]:
 
 
 def run_daemon_tick(consumers: list[dict], now: datetime) -> dict[str, Any]:
-    """Observe, save and install the overlay; returns the winning Cockpit values (for the log)."""
-    # In the planning time zone, not a fixed offset: a text ready-by time read before and
-    # after a DST switch must parse to the same instant (naive ``now`` is host-local time).
+    """Read, save and install the EV inputs; returns the winning Cockpit values, ``{}`` on a file error."""
     import config
     from zoneinfo import ZoneInfo
 

@@ -1,10 +1,4 @@
-"""Network EVCS write (HA / OpenEMS) uses the same current rule as the Loxone path.
-
-``_write_one_charger`` used to convert the raw planned kW straight to amps: a plan below the
-wallbox minimum went out below the minimum (charging stops, the HA number rejects it) and PV
-follow sent mode ``pv`` with the current capped at the plan average. The Loxone path clamps
-to 0 or [min_power_kw, nominal] and sends P_max with PV follow (``loxone_control_outputs``).
-"""
+"""Network EVCS write (HA / OpenEMS) uses the same current rule as the Loxone path."""
 from __future__ import annotations
 
 import pytest
@@ -17,7 +11,7 @@ from integrations.loxone_writes import flex_consumer_setpoint_amps
 CURRENT_QID = "evcs.e_auto.set_evcs_max_current"
 MODE_QID = "evcs.e_auto.set_evcs_mode"
 
-# 3 phases at 230 V: 6 A = 4.14 kW minimum, 16 A = 11.04 kW nominal.
+# 3 phases at 230 V: 6 A = 4.14 kW minimum, 16 A = 11.04 kW nominal
 EV = {
     "id": "e_auto",
     "name": "E-Auto",
@@ -64,7 +58,7 @@ def test_plan_below_minimum_is_raised_to_the_wallbox_minimum(network_cycle) -> N
     assert error is None
     published = load_published()
     assert published[CURRENT_QID] == pytest.approx(6.0)
-    assert published[MODE_QID] == 2.0  # now
+    assert published[MODE_QID] == 2.0
 
 
 def test_plan_above_nominal_is_capped(network_cycle) -> None:
@@ -78,7 +72,7 @@ def test_pv_follow_sends_p_max_with_mode_pv(network_cycle) -> None:
     ehal_live.write_evcs_max_current_from_consumers({"e_auto": 2.0}, PLUGGED, {"e_auto": 1})
     published = load_published()
     assert published[CURRENT_QID] == pytest.approx(16.0)
-    assert published[MODE_QID] == 1.0  # pv
+    assert published[MODE_QID] == 1.0
 
 
 def test_pv_follow_without_planned_power_is_off(network_cycle) -> None:
@@ -86,7 +80,7 @@ def test_pv_follow_without_planned_power_is_off(network_cycle) -> None:
     ehal_live.write_evcs_max_current_from_consumers({"e_auto": 0.0}, PLUGGED, {"e_auto": 1})
     published = load_published()
     assert published[CURRENT_QID] == 0.0
-    assert published[MODE_QID] == 0.0  # off
+    assert published[MODE_QID] == 0.0
 
 
 @pytest.mark.parametrize(

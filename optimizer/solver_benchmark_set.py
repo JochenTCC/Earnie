@@ -1,13 +1,4 @@
-"""Synthetic MILPs of the solver benchmark (``optimizer.solver_index``).
-
-The set is frozen: the reference times belong to exactly these models. A change here needs a new ``SET_VERSION`` and new reference times. The models do not use
-the planner's model builder on purpose, a planner change must not move the index.
-
-Each model is a made-up day in quarter-hour slots: a battery with separate charge and discharge
-states, a car with a minimum charging power and shiftable appliances under a limited grid
-connection. All numbers come from ``random.Random(seed)`` and are rounded, so every platform gets
-the same model.
-"""
+"""Synthetic MILPs of the solver benchmark (``optimizer.solver_index``)."""
 from __future__ import annotations
 
 import random
@@ -23,8 +14,7 @@ class BenchmarkCase:
     seed: int
     slots: int
     grid_limit_kw: float
-    # Solve time on the reference device (index 1.0): PC with Intel Core Ultra 9 275HX, Windows,
-    # HiGHS 1.15.1, one thread; median of 7 runs on 2026-12-18.
+    # Seconds on the reference device.
     reference_sec: float
 
 
@@ -42,13 +32,12 @@ CASES = (
 
 
 def _bell(position: float) -> float:
-    """PV shape over the day (0..1) without ``sin``: same result on every platform."""
     distance = abs(position - 0.5) / 0.22
     return max(0.0, 1.0 - distance * distance)
 
 
 def build_case(case: BenchmarkCase) -> pulp.LpProblem:
-    """The cost minimisation of one synthetic day."""
+    """Model of one synthetic day."""
     rng = random.Random(case.seed)
     slots = range(case.slots)
     dt_h = 0.25
@@ -91,7 +80,6 @@ def build_case(case: BenchmarkCase) -> pulp.LpProblem:
 
 
 def _add_appliances(prob: pulp.LpProblem, case: BenchmarkCase, rng: random.Random) -> list:
-    """Appliances that run once, uninterrupted; their power per slot as expressions."""
     power = [pulp.LpAffineExpression() for _ in range(case.slots)]
     for number in range(APPLIANCES):
         duration = rng.randint(4, 10)

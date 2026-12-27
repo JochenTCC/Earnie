@@ -1,10 +1,4 @@
-"""Fixed earnie-server base URL and path constants.
-
-Production posts go to ``SERVER_BASE`` (HTTPS via Caddy, no port) plus a path.
-Tests inject a full URL via ``endpoint_url`` / ``resolve_endpoint`` and stay
-offline. ``post_json`` POSTs with default certificate verification (no
-``verify=False``) and never falls back to HTTP.
-"""
+"""Fixed earnie-server base URL, path constants and the HTTPS JSON POST."""
 from __future__ import annotations
 
 import logging
@@ -28,11 +22,7 @@ def url_for(path: str) -> str:
 
 
 def resolve_endpoint(path: str, override: str | None) -> str:
-    """Return the production URL for ``path``, or a non-empty ``override``.
-
-    ``override is None`` → ``url_for(path)``. A blank string raises ``ValueError``
-    (tests must pass a real URL or omit the argument).
-    """
+    """Production URL of ``path``, or ``override`` when given; a blank override raises ``ValueError``."""
     if override is None:
         return url_for(path)
     text = str(override).strip()
@@ -50,12 +40,7 @@ def _is_ssl_failure(exc: BaseException) -> bool:
 
 
 def post_json(url: str, body: bytes, timeout: float, *, log_name: str) -> int:
-    """POST JSON body; return HTTP status or 0 on transport failure.
-
-    Uses the default SSL context (certificate verification on). Certificate
-    errors are logged at ERROR; other transport failures at WARNING. Never
-    rewrites the URL to HTTP.
-    """
+    """POST a JSON body over verified TLS; returns the HTTP status, 0 on transport failure."""
     request = urllib_request.Request(
         url,
         data=body,

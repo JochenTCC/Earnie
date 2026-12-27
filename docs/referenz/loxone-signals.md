@@ -85,7 +85,7 @@ The Loxone import takes over the meter blocks attached to the Energy Flow Monito
 
 Power Merker (`Earnie_Netzleistung`, `Earnie_PV_Leistung`, …) **can** come from the EFM. Earnie prefers the EFM name in the binding when one exists.
 
-**EV ready-by time.** The Loxone import binds **AlarmClock** blocks to `get_evcs_ready_by_time` of the EV entity that already has meter/power bindings (same convention as for the meter name). Optional analog VO: `/ehal/telemetry/ev.<id>.get_evcs_ready_by_time/<v>` (numeric next entry; the inbox also accepts short text in Tna style). Bound ready-by fields always use the push inbox.
+**EV ready-by time.** The Loxone import binds **AlarmClock** blocks to `get_evcs_ready_by_time` of the EV entity that already has meter/power bindings (same convention as for the meter name). Optional analog VO: `/ehal/telemetry/ev.<id>.get_evcs_ready_by_time/<v>` (the text of the AlarmClock output, e.g. `Morgen, 07:00`; a number is accepted too). Bound ready-by fields always use the push inbox.
 
 ### 2. Loxone import in Earnie
 
@@ -120,7 +120,7 @@ Create the folders if needed. Then **restart Loxone Config**. The templates appe
 
 ### 5. Earnie address and push token
 
-Host and port are already in the exported templates. If Earnie's address changes, export the templates again or adjust the address in Config. The Streamlit UI typically uses port **8501**, the **daemon HTTP** (Virtual In status, telemetry, `Earnie_Request_Optimize`) port **8541**. See [Streamlit ports](../dev/streamlit-ports.md) (developer docs).
+Host and port are already in the exported templates. If Earnie's address changes, export the templates again or adjust the address in Config. The Streamlit UI typically uses port **8501**, the **daemon HTTP** (Virtual In status, telemetry, `Earnie_Request_Optimize`) port **8541**. See [Streamlit ports](streamlit-ports.md).
 
 The VO commands carry the push token as `?t=<token>`. The export form has a field **Push-Token**, filled with `EARNIE_PUSH_TOKEN` when it is set; the token is then already in every command. Left empty, the commands carry the placeholder `PUSH_TOKEN_HIER_ERSETZEN`, which Earnie ignores as long as no token is set. If a token is set later, export the templates again.
 
@@ -138,7 +138,7 @@ The telemetry VOs (`VO_Earnie_*`) also target the daemon port **8541**. The tele
 - **Inbox reading:** All pushable `sens_*` / `get_*` fields are read from the inbox (no Merker polling). This includes the **meter energy readings** of consumers (`consumer.<id>.sens_energy_total`) and batteries (`ess.<id>.sens_ess_energy_charge` / `_discharge`). Earnie computes the actual values per quarter hour from the power values (sampled every 30 s and averaged); meter readings refine them but are not required.
 - **Repeat interval / zero rule:** see [Push cadence (Loxone and Home Assistant)](#push-cadence-sb-neutral).
 - **Heartbeat:** The synthetic heartbeat VO is always push.
-- **Ready-by time** (`ev.<id>.get_evcs_ready_by_time`): pushed as an analog VO. A numeric value for the next entry is preferred: Unix time or Loxone time (seconds since 2009-01-01 00:00 UTC). Text in Tna style such as `Morgen, 07:00` is accepted too and parsed by the optimizer. If the smarthome stops repeating the value (a Loxone AlarmClock output can pause for hours), the last received time stays valid until it is over or a new value arrives. An empty value, `0` or `-` means that no alarm is set; the house profile's ready-by time then applies. An alarm switched off without a push goes unnoticed.
+- **Ready-by time** (`ev.<id>.get_evcs_ready_by_time`): the normal case is the text output of the AlarmClock (Tna), such as `Morgen, 07:00`; the optimizer parses it. A number for the next entry is accepted too: Unix time or Loxone time (seconds since 2009-01-01 00:00 UTC). If the smarthome stops repeating the value (a Loxone AlarmClock output can pause for hours), the last received time stays valid until it is over or a new value arrives. An empty value, `0` or `-` means that no alarm is set; the house profile's ready-by time then applies. An alarm switched off without a push goes unnoticed.
 - **Value placeholder:** A Virtual Output command uses `<v>` (in XML as `&lt;v&gt;`). `<v>` sends the value rounded to an integer, `<v.1>` to `<v.3>` send it with 1 to 3 decimal places. The templates set the decimal places to match the signal: power, energy and power factor `<v.3>`, grid current `<v.2>`; voltage, charge level, temperature and EV current `<v.1>`. Loxone does not replace more than 3 decimal places: `<v.4>` arrives as text and Earnie cannot read the value. `\v` is the placeholder for the Virtual **Input** check and arrives in an output as control character 0x0B.
 
 <a id="push-cadence-sb-neutral"></a>
@@ -379,7 +379,7 @@ Earnie does not filter the value itself.
 | `sens_evcs_bat_capacity`       | Read      | `Earnie_EAuto_Kapazitaet`                                        | kWh                                                                                                                                         |
 | `ev.{id}.sens_ev_charge_power` | Read | your own Merker (optional) | Charge power reported by the **car** in **W** (not kW); only for the test charge of the dynamic wallbox assignment |
 | `get_evcs_nominal_current`     | Read      | `Earnie_EAuto_MaxStrom`                                          | A                                                                                                                                           |
-| `get_evcs_ready_by_time`       | Read      | AlarmClock name (e.g. `Ladewecker`); VO title `Push_ev_<id>_get_evcs_ready_by_time` | Push inbox: numeric analog VO value for the next entry preferred; Tna text (`Morgen, 07:00`) is accepted too. The last received time stays valid until it is over, also without repeats. |
+| `get_evcs_ready_by_time`       | Read      | AlarmClock name (e.g. `Ladewecker`); VO title `Push_ev_<id>_get_evcs_ready_by_time` | Push inbox: text of the AlarmClock output (Tna, `Morgen, 07:00`); a number (Unix or Loxone time) is accepted too. The last received time stays valid until it is over, also without repeats. |
 | `get_evcs_limit_soc`           | Read      | `Earnie_EAuto_LimitSOC`                                          | Target charge SOC %                                                                                                                         |
 | `get_evcs_soc_min_immediate`   | Read      | `Earnie_EAuto_SOCMinSofort`                                      | Immediate minimum SOC %; ≤0 or empty = inactive; capped at the limit SOC                                                                    |
 | `set_evcs_max_current`         | Write     | `Earnie_EAuto_Soll_A`                                            | Setpoint/maximum current A                                                                                                                  |
@@ -407,7 +407,7 @@ Ad hoc optimization runs of the optimizer service (between the quarter hours) ar
 
 The connection proof (hub → Earnie) is the repeating telemetry VO **`Push_Earnie_Heartbeat`** → `GET /ehal/telemetry/heartbeat_smarthome/<v>` from `VO_Earnie_Heartbeat.xml`.
 
-Compose production stacks publish container port **8541** (see [Streamlit ports](../dev/streamlit-ports.md) (developer docs)).
+Compose production stacks publish container port **8541** (see [Streamlit ports](streamlit-ports.md)).
 
 ## Example mapping
 

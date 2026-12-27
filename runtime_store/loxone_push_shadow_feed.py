@@ -1,4 +1,4 @@
-"""Shadow-feed mirror and overlay for Loxone push reads (split from loxone_push_inbox)."""
+"""Shadow-feed mirror and overlay for Loxone push reads."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -22,11 +22,6 @@ def _record_push_to_shadow_feed(
     changed_ts: str | None = None,
     change_ema_s: float | None = None,
 ) -> None:
-    """Prod: mirror VO push into the shadow feed (never raises).
-
-    ``changed_ts`` / ``change_ema_s`` carry Prod's change tracking, so Shadow places its counter
-    reads by Prod's clock (``push_change_info``).
-    """
     try:
         from runtime_store.shadow.hooks import record_transport
 
@@ -46,10 +41,6 @@ def _record_push_to_shadow_feed(
 
 
 def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
-    """Shadow: inbox-shaped row from ``loxone:io:<id>``, or None if missing/stale.
-
-    Does not warn on miss — callers warn if the feed has no row for *ehal_id*.
-    """
     record = _shadow_feed_record(ehal_id)
     if not isinstance(record, dict):
         return None
@@ -81,7 +72,6 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
 
 
 def _shadow_feed_record(ehal_id: str) -> Any:
-    """Shadow feed record of ``loxone:io:<id>``; None outside Shadow mode or on error."""
     try:
         from runtime_store.shadow.mode import is_shadow_mode
         from runtime_store.shadow.hooks import lookup_record
@@ -102,7 +92,6 @@ def _raw_from_payload(payload: Any) -> str:
 
 
 def _copy_change_info(row: dict[str, Any], payload: Any) -> None:
-    """Prod's change tracking (``changed_ts`` / ``change_ema_s``) from the LL entry."""
     entry = payload.get("LL") if isinstance(payload, dict) else None
     if isinstance(entry, dict):
         for key in ("changed_ts", "change_ema_s"):
@@ -111,7 +100,6 @@ def _copy_change_info(row: dict[str, Any], payload: Any) -> None:
 
 
 def _shadow_feed_signals_for_read(ehal_id: str) -> dict[str, dict[str, Any]]:
-    """Feed rows for *ehal_id* (+ heartbeat). Feed-only — no Prod-inbox file."""
     out: dict[str, dict[str, Any]] = {}
     for key_id in (ehal_id, HEARTBEAT_ID):
         row = _inbox_row_from_shadow_feed(key_id)
@@ -128,7 +116,6 @@ def _shadow_feed_signals_for_read(ehal_id: str) -> dict[str, dict[str, Any]]:
 
 
 def _shadow_feed_overlay_if_active(ehal_id: str) -> dict[str, dict[str, Any]]:
-    """Shadow-only: feed rows for *ehal_id*; else ``{}``."""
     try:
         from runtime_store.shadow.mode import is_shadow_mode
 

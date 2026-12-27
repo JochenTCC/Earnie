@@ -1,8 +1,4 @@
-"""AppTest of the Cockpit demo mode (P7, P7b): the page without a backend, inputs only in the session.
-
-Every backend read the page uses outside demo mode raises here, so a page that still reached
-one would fail. The inputs file and the house profile must stay untouched.
-"""
+"""AppTest of the Cockpit demo mode: no backend, inputs only in the session, no file writes."""
 from __future__ import annotations
 
 import json
@@ -148,7 +144,7 @@ def test_the_time_lapse_plays_to_the_next_scene(files, monkeypatch):
 
 
 def test_an_input_plans_the_day_again(files):
-    """Test task 1: ready by 6:30 at 90 %; the car must have it when the time comes."""
+    """Changed ready-by time and charge limit are met by the replanned day."""
     at = _ready_at(_cockpit(), time(6, 30))
     at.select_slider(key=f"cockpit_input::{_EV}::limit").set_value(90).run(timeout=30)
     assert not at.exception, at.exception
@@ -157,7 +153,9 @@ def test_an_input_plans_the_day_again(files):
     _untouched(files)
 
 
-def test_charge_now_starts_charging_and_can_be_withdrawn(files):
+def test_charge_now_starts_charging_and_can_be_withdrawn(files, monkeypatch):
+    runs = []
+    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", lambda: runs.append(1))
     at = _cockpit()
     key = f"cockpit_input::{_EV}::now"
     at.toggle(key=key).set_value(True).run(timeout=30)
@@ -165,6 +163,7 @@ def test_charge_now_starts_charging_and_can_be_withdrawn(files):
     assert "Das Auto lädt gerade" in _texts(at)
     at.toggle(key=key).set_value(False).run(timeout=30)
     assert "Die Batterie versorgt gerade das Haus" in _texts(at)
+    assert runs == []
     _untouched(files)
 
 
@@ -173,20 +172,19 @@ def test_the_weekly_plan_plans_the_day_again(files):
     at.selectbox(key=f"cockpit_week::{_EV}::weekday::ready").set_value(3).run(timeout=30)
     assert not at.exception, at.exception
     slots = at.session_state["cockpit_demo::run"].slots
-    assert max(i for i, slot in enumerate(slots) if slot.ev_kw > 0) < 80  # before 3:00
+    assert max(i for i, slot in enumerate(slots) if slot.ev_kw > 0) < 80
 
 
 def test_the_end_compares_with_the_house_without_earnie(files):
     at = _click(_cockpit(), "cockpit_demo::scene::96")
     assert len(at.success) == 1
     assert "ohne Earnie" in at.success[0].value and "kein Durchschnitt" in at.success[0].value
-    # Review: without the battery levels a day with „Jetzt laden“ looked like a loss.
     assert "Batterie ist dabei noch zu 9" in at.success[0].value
     assert "ohne Earnie zu 10 %" in at.success[0].value
 
 
 def test_a_jump_ends_like_the_played_day(files, monkeypatch):
-    """Review: an exception that ended on the way kept ruling the hours a jump skipped."""
+    """Jumping ahead ends in the same slots as playing the day through, with an exception set."""
     seconds = [0.0]
     monkeypatch.setattr(demo.clock_time, "monotonic", lambda: seconds[0])
 
@@ -221,7 +219,7 @@ def _controls_or_another_page():
 
 
 def test_the_halt_setting_survives_a_page_change(files):
-    """Review: Streamlit drops the toggle's value with the widget, so halting came back on."""
+    """The switched-off halt toggle stays off after a page change."""
     at = AppTest.from_function(_controls_or_another_page).run(timeout=30)
     at.toggle(key=demo._STOPS_WIDGET_KEY).set_value(False).run(timeout=30)
     at.session_state["other_page"] = True

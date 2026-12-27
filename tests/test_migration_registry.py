@@ -1,4 +1,4 @@
-"""ConfigMigration P1 — registry, chain, planner, runner, goldens."""
+"""ConfigMigration: registry, chain, planner, runner and goldens."""
 from __future__ import annotations
 
 import io
@@ -36,7 +36,6 @@ from runtime_store.migration.validate import validate_migrated_docs
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "migration"
 GOLDENS = FIXTURES / "goldens"
 
-# Goldens keep the Loxone Merker names (dm4.loxone_binding_names "Behalten").
 KEEP_NAMES = {Q_NAMES: CHOICE_KEEP}
 
 HAPPY_SNAPSHOTS = (
@@ -90,7 +89,6 @@ def test_chain_golden_and_idempotent(tmp_path, name):
         for p in config_dir.iterdir()
         if p.is_file() and p.suffix == ".json"
     }
-    # Second run is a no-op (no pending steps)
     assert run_migration(config_dir, {}).applied_step_ids == ()
     after = {
         p.name: p.read_text(encoding="utf-8")
@@ -107,7 +105,6 @@ def test_v3_last_multi_battery_blocker(tmp_path):
     assert any(b.step_id == "dm4.v3_to_v4" for b in plan.blockers)
     with pytest.raises(MigrationError, match="batteries"):
         run_migration(config_dir, {})
-    # Originals untouched
     original = (FIXTURES / "v3_last" / "components.json").read_text(encoding="utf-8")
     assert (config_dir / "components.json").read_text(encoding="utf-8") == original
 
@@ -315,7 +312,6 @@ def test_dual_track_synthetic_step(tmp_path):
         detect=detect,
         apply=apply,
     )
-    # Skip production steps that would also detect (pool_filter etc.)
     report = run_migration(config_dir, {}, steps=(step,))
     assert "test.dual_track" in report.applied_step_ids
     fees = json.loads((config_dir / "grid_fees.json").read_text(encoding="utf-8"))
@@ -418,7 +414,6 @@ def test_run_rejects_unknown_house_profile_ref_before_writing(tmp_path):
     doc["scenarios"][0]["settings"]["house_profile_id"] = "example_efh"
     path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
     before = {p.name: p.read_text(encoding="utf-8") for p in config_dir.glob("*.json")}
-    # 2d-9: a MigrationError, so the wizard and the CLI show it instead of a traceback.
     with pytest.raises(MigrationError, match="ungültig.*example_efh"):
         run_migration(config_dir, KEEP_NAMES)
     after = {p.name: p.read_text(encoding="utf-8") for p in config_dir.glob("*.json")}
@@ -462,7 +457,6 @@ def test_v3_loxone_names_clear_keeps_activation_keys(tmp_path):
 
     kept = _binding_maps(keep_dir)
     cleared = _binding_maps(clear_dir)
-    # Same keys (ESS keys moved onto the battery first), all values empty.
     assert [sorted(m) for m in cleared] == [sorted(m) for m in kept]
     assert any(k.startswith("ess.") for m in cleared for k in m)
     assert all(v == "" for m in cleared for v in m.values())
@@ -474,7 +468,7 @@ def test_v3_loxone_names_clear_keeps_activation_keys(tmp_path):
 
 
 def test_loxone_names_question_not_asked_on_v4(tmp_path):
-    """Model-4 packs with names (pre-Q8 dev installs) are never asked again."""
+    """Model-4 packs with binding names are not asked the Loxone names question."""
     config_dir = _copy_snapshot(tmp_path, "v4_pre_quellenwahl")
     assert any(v for m in _binding_maps(config_dir) for v in m.values())
     plan = plan_migration(config_dir)
@@ -495,7 +489,7 @@ def test_loxone_names_question_not_asked_for_home_assistant(tmp_path):
 
 
 def test_loxone_names_unknown_backend_surfaces_error(tmp_path):
-    """Regression: typo like 'homeassistant' must not offer the Loxone names step."""
+    """An unknown ``ehal.backend`` blocks the plan with a message naming it."""
     config_dir = _copy_snapshot(tmp_path, "v3_single_battery")
     path = config_dir / "config.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
@@ -513,7 +507,7 @@ def test_loxone_names_unknown_answer_blocks(tmp_path):
     assert not (config_dir / "backups").exists()
 
 
-# --- dm4.ha_sign (issue #56): leftover ehal.ha.sign after 2.6 -> 2.7 -------------------
+# --- dm4.ha_sign (issue #56)
 
 
 def _read_config(config_dir: Path) -> dict:
@@ -590,7 +584,7 @@ def test_ha_sign_not_asked_for_loxone_or_empty_sign(tmp_path):
 
 
 def test_inverters_step_lists_pv_systems_put_on_wr_main(tmp_path):
-    """Issue #61: the migration cannot know the PV wiring; the report says what it assumed."""
+    """Issue #61: the plan lists the PV systems put on wr_main."""
     config_dir = _copy_snapshot(tmp_path, "v4_pre_inverter_gridfee")
     plan = plan_migration(config_dir)
     todo = next(t for t in plan.manual_todos if t.step_id == "dm4.inverters")
@@ -610,7 +604,7 @@ def test_inverters_todo_absent_when_every_pv_system_has_an_inverter(tmp_path):
 
 
 def test_v3_path_lists_pv_systems_put_on_wr_main(tmp_path):
-    """The 2.6 path assigns the PV systems inside dm4.v3_to_v4, not in dm4.inverters."""
+    """The v3 path lists the PV systems on wr_main under dm4.v3_to_v4."""
     config_dir = _copy_snapshot(tmp_path, "v3_single_battery")
     plan = plan_migration(config_dir)
     todo = next(t for t in plan.manual_todos if t.step_id == "dm4.v3_to_v4")
@@ -621,8 +615,7 @@ def test_v3_path_lists_pv_systems_put_on_wr_main(tmp_path):
 
 
 def test_v3_path_splits_lumped_battery_efficiency(tmp_path):
-    """2.6 packs: η_inv was set while creating inverters[], so dm4.conversion_efficiency
-    never ran and the storage path got η_inv twice (0.97 · 0.97 instead of 0.97)."""
+    """The v3 path splits a lumped battery efficiency into inverter and battery efficiency."""
     config_dir = _copy_snapshot(tmp_path, "v3_single_battery")
     plan = plan_migration(config_dir)
     assert "dm4.conversion_efficiency" in plan.pending_step_ids

@@ -59,7 +59,6 @@ def iso_weeks_in_timestamps(
 
 
 def _month_key(ts_raw: str) -> str:
-    """``YYYY-MM`` of one timestamp; ISO strings are sliced, anything else parsed."""
     if len(ts_raw) >= 7 and ts_raw[4] == "-" and ts_raw[:4].isdigit() and ts_raw[5:7].isdigit():
         return ts_raw[:7]
     ts = parse_timestamp(ts_raw)
@@ -67,7 +66,7 @@ def _month_key(ts_raw: str) -> str:
 
 
 def month_keys(timestamps: list[str]) -> list[str]:
-    """``YYYY-MM`` per timestamp (computed once per bundle, shared by all series)."""
+    """``YYYY-MM`` per timestamp."""
     return [_month_key(ts_raw) for ts_raw in timestamps]
 
 
@@ -84,7 +83,7 @@ def monthly_kwh_from_series(values: list[float], timestamps: list[str]) -> dict[
 
 @dataclass(frozen=True)
 class MonthlyCoverage:
-    """kWh of the covered hours of one month and how many hours were covered."""
+    """Energy [kWh] of the covered hours of one month, covered hours and total hours."""
 
     kwh: float
     covered_hours: int
@@ -99,12 +98,7 @@ def monthly_kwh_with_coverage(
     values: list[float],
     timestamps: list[str],
 ) -> dict[str, MonthlyCoverage]:
-    """Monthly kWh of an hourly kW series with gaps (NaN = hour not covered).
-
-    Only covered hours are summed; ``covered_hours`` against ``total_hours`` (hours of
-    the month in ``timestamps``) tells whether the month is partial. A month with no
-    covered hour has ``covered_hours == 0`` and ``kwh == 0`` — callers draw it as a gap.
-    """
+    """Month → ``MonthlyCoverage`` of an hourly kW series; NaN = hour not covered, no covered hour = 0 kWh."""
     kwh: dict[str, float] = defaultdict(float)
     covered: dict[str, int] = defaultdict(int)
     total: dict[str, int] = defaultdict(int)
@@ -124,7 +118,7 @@ def monthly_kwh_with_coverage(
 def monthly_kwh_by_consumer(
     bundle: ConsumptionSeriesBundle,
 ) -> dict[str, dict[str, float]]:
-    """Monat → Verbraucher-ID → kWh."""
+    """Monat → Verbraucher-ID bzw. ``baseload`` → Energie [kWh]."""
     keys = month_keys(bundle.timestamps)
     result: dict[str, dict[str, float]] = defaultdict(dict)
     for consumer_id, series in bundle.consumer_series.items():
@@ -278,7 +272,6 @@ def _slice_bundle(bundle: ConsumptionSeriesBundle, indices: list[int]) -> Consum
 
 
 HOURS_PER_YEAR = 8760
-# A full calendar year in local time has 8759 rows (no spring hour, the autumn hour once); a day may be missing.
 _FULL_YEAR_MIN_HOURS = HOURS_PER_YEAR - 24
 
 
@@ -313,13 +306,13 @@ def short_period_label(bundle: ConsumptionSeriesBundle) -> str | None:
 
 
 def annual_kwh_from_bundle(bundle: ConsumptionSeriesBundle) -> float:
-    """Sum model energy over the trailing 12 months (8760 h), not the full CSV horizon."""
+    """Model energy [kWh] of the last 8760 hourly samples."""
     window = slice_bundle_trailing_hours(bundle)
     return sum(monthly_total_kwh(window).values())
 
 
 def annual_kwh_actual(bundle: ConsumptionSeriesBundle) -> float:
-    """Sum Ist energy over the trailing 12 months (8760 h), not the full CSV horizon."""
+    """Ist energy [kWh] of the last 8760 hourly samples; 0.0 without Ist values."""
     if bundle.actual_total is None:
         return 0.0
     window = slice_bundle_trailing_hours(bundle)

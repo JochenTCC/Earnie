@@ -1,8 +1,4 @@
-"""Flexible consumer output values (Merker → value) for the Loxone/EHAL write path.
-
-Pure value computation without publishing. Split from ``integrations.loxone_writes``
-(2.8 quality gate); that module stays the import facade and re-exports these names.
-"""
+"""Flexible consumer output values (Merker → value) for the Loxone/EHAL write path."""
 from __future__ import annotations
 
 import logging
@@ -17,7 +13,6 @@ from settings.ehal_marker_resolve import (
 )
 from settings.ev_power import ev_nominal_power_conversion, kw_to_ampere
 
-# Same logger name as before the split, so log filters and captures stay unchanged.
 logger = logging.getLogger("integrations.loxone_writes")
 
 
@@ -55,7 +50,7 @@ def flex_consumer_power_setpoint_kw(
     charging_contexts: dict[str, dict],
     consumer_pv_follow: dict[str, int] | None = None,
 ) -> float | None:
-    """kW-Sollwert aus MILP (None wenn kein set_evcs_max_current / power_setpoint)."""
+    """Sollwert [kW] aus dem Plan; None ohne Merker ``set_evcs_max_current``."""
     from optimizer.consumer_power import loxone_control_outputs
 
     if not marker_set_evcs_max_current(consumer):
@@ -74,7 +69,7 @@ def flex_consumer_setpoint_amps(
     charging_contexts: dict[str, dict],
     consumer_pv_follow: dict[str, int] | None = None,
 ) -> float | None:
-    """set_evcs_max_current (A) from planned kW; None wenn kein Current-Merker."""
+    """set_evcs_max_current [A] aus dem Plan; None ohne Strom-Merker."""
     setpoint_kw = flex_consumer_power_setpoint_kw(
         consumer, consumer_powers, charging_contexts, consumer_pv_follow
     )
@@ -101,7 +96,6 @@ def _append_evcs_mode_writes(
     *,
     mode: str | None,
 ) -> None:
-    """Write the canonical ``set_evcs_mode`` Merker (off=0, pv=1, now=2)."""
     mode_name = marker_set_evcs_mode(consumer)
     if not mode_name:
         return
@@ -193,12 +187,6 @@ def _sg_ready_state_output_values(
     *,
     forced: bool = False,
 ) -> dict[str, float]:
-    """Heat pump operating state (HeatControl P2): 3 where the plan runs it, else 2.
-
-    ``forced`` (HeatControl P5): the plan runs it on a negative price or on surplus that
-    would be curtailed, the state is 4. Sent next to ``set_enable`` when the key is mapped;
-    it never replaces it.
-    """
     from ehal.heat_fields import sg_ready_state_for_plan
 
     state_name = marker_set_sg_ready_state(consumer)
@@ -222,11 +210,6 @@ def _store_target_output_values(
     consumer: dict,
     heat_storage_targets: dict[str, float] | None,
 ) -> dict[str, float]:
-    """Store charge target (HeatControl P3): the plan's target, 0 = no target.
-
-    ``None``: no plan was made in this call (e.g. the watchdog's snapshot); nothing is
-    written then. A heat pump without a computed target gets 0 (no target).
-    """
     if heat_storage_targets is None:
         return {}
     name = marker_set_store_target(consumer)
@@ -246,11 +229,6 @@ def _room_offset_output_values(
     consumer: dict,
     room_offsets: dict[str, float] | None,
 ) -> dict[str, float]:
-    """Room offset (HeatControl P6): the plan's offset in K, 0 = no shift.
-
-    ``None``: no plan was made in this call; nothing is written. A heat pump without a planned
-    building level gets 0.
-    """
     if room_offsets is None:
         return {}
     name = marker_set_room_offset(consumer)
@@ -275,7 +253,6 @@ def _flexible_consumer_output_values(
     heat_forced_charge: frozenset[str] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """Berechnet Loxone-Merker → Wert für einen flexiblen Verbraucher (ohne HTTP)."""
     if _skip_flexible_consumer_output(consumer, charging_contexts):
         return _immediate_skip_output_values(consumer)
 

@@ -57,7 +57,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    # Stale se_calc_test cell overlays must not win over the env's house_profiles.
     for key in (
         "EARNIE_HOUSE_PROFILES_PATH",
         "EARNIE_HOUSE_PROFILES_PATH",

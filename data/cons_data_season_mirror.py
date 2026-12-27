@@ -70,10 +70,6 @@ def _source_year_for_month(
     required_days: set[int],
     timezone: str,
 ) -> int:
-    """Most recent year whose calendar month fully covers *required_days* (24h each).
-
-    The spring DST gap hour of *timezone* does not exist in the source and is not required.
-    """
     years = sorted(
         {int(ts.year) for ts in df.index if int(ts.month) == month},
         reverse=True,
@@ -105,11 +101,9 @@ def _mirrored_source_ts(
     src_year: int,
     tz_name: str,
 ) -> pd.Timestamp | None:
-    """Source hour for target hour *ts*; ``None`` when the source has no row for it."""
     try:
         src_ts = ts.replace(year=src_year)
     except ValueError:
-        # e.g. Feb 29 → non-leap source year
         return None
     if src_ts not in source.index and is_dst_gap_hour(src_ts, tz_name):
         src_ts = src_ts - pd.Timedelta(hours=1)
@@ -143,17 +137,7 @@ def season_mirror_cons_dataframe(
     target_end: pd.Timestamp,
     timezone: str | None = None,
 ) -> pd.DataFrame:
-    """
-    Map hourly rows by calendar month onto [target_start, target_end] (inclusive days).
-
-    For each target month, use the most recent same calendar month in *df* that
-    fully covers the required target days. Hours that do not exist in the target
-    month are dropped. Missing source days raise a clear error.
-
-    The source's spring DST gap hour (02:00 on that day in *timezone*, default the
-    planning timezone) has no row by nature: a target hour that maps onto it takes the
-    value of the source hour before it (01:00).
-    """
+    """Hourly rows mapped by calendar month onto the target days; missing source hours raise ``ValueError``."""
     tz_name = timezone or _planning_timezone()
     if df.empty:
         raise ValueError("Season-Mirror: cons_data ist leer.")

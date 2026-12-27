@@ -1,8 +1,4 @@
-"""Hints for ``monthly_table`` tariffs whose next month has no rate yet (UI only).
-
-Pricing itself (including the prior-year / prior-month fallback) is Earnie-TarEd's; these helpers
-only tell the user, near the month end, that the catalog copy needs the next month's rate.
-"""
+"""Hints for ``monthly_table`` tariffs whose next month has no rate yet."""
 from __future__ import annotations
 
 from calendar import monthrange
@@ -23,11 +19,7 @@ def is_within_days_of_next_month(
     *,
     days: int = 2,
 ) -> bool:
-    """True in the last ``days`` calendar days of ``when``'s month.
-
-    Used to surface missing next-month ``monthly_table`` rates only when the
-    ~48h planning horizon can reach into the next month (default: last 2 days).
-    """
+    """True in the last ``days`` calendar days of the month."""
     if days < 1:
         raise ValueError("days must be >= 1.")
     day = when.day
@@ -36,7 +28,6 @@ def is_within_days_of_next_month(
 
 
 def _monthly_months(tariff: dict[str, Any]) -> set[tuple[int, int]]:
-    """``(year, month)`` keys of catalog rows or ``(year, month, cent)`` triples."""
     months: set[tuple[int, int]] = set()
     for index, row in enumerate(tariff.get("monthly_rates") or ()):
         if isinstance(row, dict):

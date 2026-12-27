@@ -32,12 +32,7 @@ from .thermal import simulate_next_temp_c
 
 @dataclass(frozen=True)
 class EssSetpoints:
-    """Battery setpoints for one tick (EHAL: + discharge, − charge).
-
-    ``self_consumption``: the archetype has no active-power setpoint entity, so
-    the battery follows PV surplus / house deficit within the limits (typical
-    vendor default mode, e.g. Huawei "Maximise self consumption").
-    """
+    """Battery setpoints [W] for one tick (+ discharge, − charge)."""
 
     active_power_w: float = 0.0
     charge_limit_w: float | None = None
@@ -49,8 +44,7 @@ def ess_setpoints_from_lookup(
     package: ArchetypePackage,
     lookup: Callable[[str], float | None],
 ) -> EssSetpoints:
-    """Build setpoints from mapped entities; ``lookup(entity_id)`` returns the
-    raw numeric state in the entity's own unit (W or kW)."""
+    """EssSetpoints [W] from mapped entities; ``lookup(entity_id)`` returns values in the entity's unit."""
     entities = package.ehal_entities
 
     def _watts(field: str) -> float | None:
@@ -77,11 +71,7 @@ def wallbox_setpoints_from_lookup(
     numeric: Callable[[str], float | None],
     text: Callable[[str], str | None],
 ) -> dict[str, WallboxSetpoints]:
-    """Wallbox setpoints from mapped vendor entities (``house_params.wallboxes``).
-
-    ``numeric(entity_id)`` returns the raw number, ``text(entity_id)`` the raw
-    state string. The current entity must be in A (or carry no unit).
-    """
+    """Wallbox setpoints from mapped vendor entities; a current entity not in A raises."""
     wallboxes = parse_wallboxes(package.house_params)
     for wallbox in wallboxes:
         entity_id = wallbox.entities.max_current
@@ -121,13 +111,7 @@ class ScenarioOverlay:
         ev: str | None = None,
         soc_pct: float | None = None,
     ) -> None:
-        """Plug a car in.
-
-        With ``wallbox`` and ``ev`` (archetype with ``house_params.wallboxes``) the
-        EV is plugged into that wallbox at the next tick and charges by setpoint.
-        Without them (archetype without a wallbox model) the wallbox draws the
-        fixed ``power_w``.
-        """
+        """Plug ``ev`` into ``wallbox`` at the next tick, or without both draw a fixed ``power_w`` [W]."""
         if wallbox is None and ev is None:
             self.evcs_power_override_w = float(power_w)
             return
@@ -159,7 +143,6 @@ class PhysicsState:
     ambient_c: float | None
     ess_charge_energy_kwh: float = 0.0
     ess_discharge_energy_kwh: float = 0.0
-    # Wallbox model (``house_params.wallboxes``); empty for archetypes without it.
     evcs: EvcsState = field(default_factory=EvcsState)
 
     def as_dict(self) -> dict[str, Any]:
@@ -192,7 +175,6 @@ def _fixture_energy_kwh(package: ArchetypePackage, field: str, default: float) -
 
 
 def _fixture_state_kwh(package: ArchetypePackage, entity_id: str, default: float) -> float:
-    """Initial counter in kWh (fixture state may be in Wh)."""
     if not entity_id:
         return float(default)
     for item in package.entities:
@@ -260,7 +242,6 @@ def _step_wallboxes(
     wallbox_setpoints: Mapping[str, WallboxSetpoints] | None,
     dt_h: float,
 ) -> tuple[float, EvcsState]:
-    """Wallbox power (W) for this tick and the new wallbox / EV state."""
     params = package.house_params
     if not has_wallbox_model(params):
         if overlay is not None and overlay.evcs_events:
@@ -280,7 +261,6 @@ def _step_wallboxes(
     evs = parse_evs(params)
     evcs = state.evcs
     if overlay is not None and overlay.evcs_events:
-        # Take the events first: a bad event must not repeat on every tick.
         events = list(overlay.evcs_events)
         overlay.evcs_events.clear()
         evcs = apply_events(evcs, events, wallboxes=wallboxes, evs=evs)
@@ -300,10 +280,6 @@ def resolve_ess_power_w(setpoints: EssSetpoints) -> float:
 
 
 def _cap_w(explicit: float | None, params: dict[str, Any], key: str) -> float:
-    """Charge/discharge cap from a mapped limit, else an explicit house param.
-
-    No silent default: a self-consumption archetype must state the cap.
-    """
     if explicit is not None:
         return abs(float(explicit))
     if key not in params:
@@ -322,11 +298,9 @@ def _self_consumption_power_w(
     capacity_kwh: float,
     dt_h: float,
 ) -> float:
-    """Battery power (EHAL sign) that absorbs surplus / covers deficit."""
     params = package.house_params
     charge_cap = _cap_w(setpoints.charge_limit_w, params, "ess_max_charge_w")
     discharge_cap = _cap_w(setpoints.discharge_limit_w, params, "ess_max_discharge_w")
-    # Energy headroom this tick (no overshoot past 0 / 100 %).
     room_w = (100.0 - soc_pct) / 100.0 * capacity_kwh / dt_h * 1000.0
     avail_w = soc_pct / 100.0 * capacity_kwh / dt_h * 1000.0
     if surplus_kw >= 0:
@@ -352,11 +326,7 @@ def step_physics(
     pv_kw_override: float | None = None,
     wallbox_setpoints: Mapping[str, WallboxSetpoints] | None = None,
 ) -> PhysicsState:
-    """Advance house physics by Δt hours using explicit setpoints.
-
-    ``wallbox_setpoints`` (by wallbox id) drive the wallbox model of archetypes
-    with ``house_params.wallboxes``; plug events in ``overlay`` apply first.
-    """
+    """New PhysicsState after ``dt_h`` hours with the given setpoints."""
     if dt_h <= 0:
         raise ValueError("dt_h must be > 0")
     capacity_kwh = float(package.house_params.get("battery_capacity_kwh", 0.0))
@@ -400,14 +370,14 @@ def step_physics(
     soc = state.soc_pct - (ess_kw * dt_h / capacity_kwh) * 100.0
     soc = max(0.0, min(100.0, soc))
 
-    # EHAL sign: ess + discharge covers load, − charge adds to it; grid + import.
+    # EHAL sign: ess + discharge, − charge; grid + import
     grid_kw = load_kw - pv_kw - ess_kw
     grid_power_w = grid_kw * 1000.0
 
     pv_delta = max(0.0, float(pv_kw)) * float(dt_h)
     import_delta = max(0.0, float(grid_kw)) * float(dt_h)
     export_delta = max(0.0, -float(grid_kw)) * float(dt_h)
-    # EHAL sign: + discharge, − charge.
+    # EHAL sign: + discharge, − charge
     charge_delta = max(0.0, -ess_kw) * float(dt_h)
     discharge_delta = max(0.0, ess_kw) * float(dt_h)
 
@@ -462,12 +432,7 @@ def run_ticks(
     wallbox_setpoints: Mapping[str, WallboxSetpoints] | None = None,
     read_wallbox_setpoints=None,
 ) -> PhysicsState:
-    """Run n closed-loop ticks; project physics onto the store after each step.
-
-    ``read_setpoints`` if provided is ``callable(store, package) -> EssSetpoints``
-    and is called before each tick (mock adapter). Otherwise ``setpoints`` is reused.
-    ``read_wallbox_setpoints`` / ``wallbox_setpoints`` work the same way for wallboxes.
-    """
+    """Run n closed-loop ticks, writing physics to the store after each; returns the final state."""
     state = physics or initial_physics(package)
     project_physics_to_store(store, package=package, physics=state.as_dict())
     current = setpoints or EssSetpoints()

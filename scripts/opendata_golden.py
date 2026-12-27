@@ -30,11 +30,8 @@ FIXTURE_DIR = Path("tests/fixtures/opendata")
 RESPONSES_FILE = "responses.json.gz"
 EXPECTED_FILE = "expected.json"
 VIENNA = ZoneInfo("Europe/Vienna")
-# Recording moment; the forecast calls count their days from it.
 FROZEN_NOW = datetime(2026, 10, 27, 18, 0, tzinfo=VIENNA)
-# Archive window across the autumn clock change (2025-10-26).
 WINDOW = (date(2025, 10, 24), date(2025, 10, 28))
-# Crosses a month boundary (two Energy-Charts chunks).
 MONTH_EDGE = (date(2025, 10, 30), date(2025, 11, 2))
 SITE = {"lat": 47.5, "lon": 14.0}
 SURFACES = ((30.0, 0.0), (90.0, -90.0))
@@ -90,7 +87,7 @@ def _surfaces():
 
 
 def cases() -> dict[str, Callable[[], Any]]:
-    """Name → call of one public entry point (imports inside, so the replay patches apply)."""
+    """Name → call of one public entry point."""
     from data import eu_market_features as eu
     from data import open_meteo_solar_archive as archive
     from data import outdoor_forecast as outdoor
@@ -125,11 +122,7 @@ def _clear_memory_caches() -> None:
 
 @contextmanager
 def frozen_access(get: Callable[..., Any], *, sleep: bool, cache_dir: Path) -> Iterator[None]:
-    """Clock at :data:`FROZEN_NOW`, ``requests.get`` replaced, no shadow-feed writes.
-
-    ``sleep=False`` (replay) skips the pauses and retry waits. ``cache_dir`` is the Energy-Charts /
-    EU archive cache.
-    """
+    """Context: clock at ``FROZEN_NOW``, ``requests.get`` replaced by ``get``, no shadow-feed writes."""
     import time
 
     import time_machine
@@ -175,7 +168,6 @@ def record() -> None:
         response = real_get(url, params=params, **kwargs)
         last_status[request_key(url, params)] = response.status_code
         if response.status_code != 200:
-            # Retries (HTTP 429) are not part of the golden; the replay answers at once.
             return response
         responses[request_key(url, params)] = {
             "url": url,

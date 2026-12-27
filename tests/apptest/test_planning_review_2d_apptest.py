@@ -1,4 +1,4 @@
-"""Planning forms from the ui slice 2 review, package 2d (battery, wallbox)."""
+"""Planning forms: battery and wallbox."""
 from __future__ import annotations
 
 import json
@@ -56,7 +56,7 @@ def _key(suffix: str) -> str:
 
 
 def test_hidden_wear_fields_keep_their_values():
-    """2d-1: re-ticking Verschleiß brought back 0.01 € / 1 cycle and saved them."""
+    """Unticking and re-ticking Verschleiß keeps the entered values."""
     at = _session("Batterien")
     at.checkbox(key=_key("planning_battery_wear_enabled")).check().run(timeout=_TIMEOUT_S)
     at.number_input(key=_key("planning_battery_wear_replacement_cost")).set_value(2345.0)
@@ -72,14 +72,12 @@ def test_hidden_wear_fields_keep_their_values():
 
 
 def test_house_battery_becomes_a_physical_powerstation():
-    """2d-2: stored regulates_on blocked the switch; 2d-3: the new inverter kept η 0.97."""
+    """A house battery becomes a physical Powerstation with its own new inverter."""
     from house_config.inverter import DEFAULT_INVERTER_EFFICIENCY
 
     at = _session("Batterien")
-    # Opening the tab writes nothing (review 2026-11-28 #7): compare with the file as is.
     stored = _battery()
     at.selectbox(key=_key("planning_battery_type")).set_value("Powerstation")
-    # Backing starts at Virtuell, which needs a second house battery: refused, no write.
     at.run(timeout=_TIMEOUT_S)
     assert not at.exception
     assert not any("regulates_on" in e.value for e in at.error)
@@ -99,7 +97,7 @@ def test_house_battery_becomes_a_physical_powerstation():
 
 
 def test_deleting_the_last_wallbox_does_not_recreate_one():
-    """2d-6: the "— neu —" draft after the delete auto-saved a default wallbox."""
+    """Deleting the last wallbox does not auto-save a new one."""
     at = _session("Wallboxen")
     at.button(key="planning_wb_delete").click().run(timeout=_TIMEOUT_S)
     _ok(at.run(timeout=_TIMEOUT_S))

@@ -1,4 +1,4 @@
-"""Fixes from the code review of ``ehal/`` (2026-11-21)."""
+"""Tests of the ``ehal/`` package."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -26,7 +26,6 @@ _WALLBOX = {
 
 
 def _fixed_ev_docs() -> tuple[dict, dict]:
-    """EV ``tesla`` at the fixed wallbox ``garage`` (loader view: wallbox bindings merged)."""
     ev = {
         "id": "tesla",
         "type": "ev",
@@ -46,7 +45,7 @@ def _iso(delta_s: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(seconds=delta_s)).isoformat()
 
 
-# --- Signal list: charger signals belong to the wallbox ---------------------------------
+# --- Signal list: charger signals belong to the wallbox
 
 
 def test_catalog_lists_charger_signals_under_the_wallbox() -> None:
@@ -59,13 +58,11 @@ def test_catalog_lists_charger_signals_under_the_wallbox() -> None:
     assert current.is_required and current.is_activated
     assert entries["evcs.garage.sens_evcs_active_power"].is_activated
     assert not entries["evcs.garage.sens_evcs_connected"].is_activated
-    # The vehicle side stays with the EV.
     assert entries["ev.tesla.sens_evcs_soc_act"].is_activated
 
 
 def test_export_matches_the_inbox_index_and_the_write_path() -> None:
     house, components = _fixed_ev_docs()
-    # A saved house has its required plant signal activated; the export refuses it otherwise.
     house.setdefault("plant", {}).setdefault("ehal_bindings", {})["sens_grid_power_active"] = ""
     reads, writes = signals_for_export(house, components, mode="needed", backend="loxone")
 
@@ -106,7 +103,6 @@ def test_wallbox_toggle_writes_the_wallbox_and_keeps_one_key_per_kind() -> None:
     )
     assert on["wallboxes"][0]["ehal_bindings"]["evcs.garage.sens_evcs_connected"] == ""
 
-    # Stored bare: the qualified toggle key finds it, adds no twin and removes it.
     _h, same = set_binding_activation(
         house,
         components,
@@ -127,7 +123,7 @@ def test_wallbox_toggle_writes_the_wallbox_and_keeps_one_key_per_kind() -> None:
     assert off["wallboxes"][0]["ehal_bindings"] == {"set_evcs_max_current": ""}
 
 
-# --- Signal list: match status ----------------------------------------------------------
+# --- Signal list: match status
 
 
 def test_write_published_after_the_last_fetch_awaits_the_hub() -> None:
@@ -147,7 +143,7 @@ def test_digital_read_is_not_stale_without_an_edge() -> None:
     assert _read_match(analog, {analog: {"last_ts": ts}})[0] == "stale"
 
 
-# --- Export: IDs the inbox would refuse -------------------------------------------------
+# --- Export: IDs the inbox would refuse
 
 
 def test_export_rejects_an_id_the_inbox_refuses() -> None:
@@ -159,7 +155,7 @@ def test_export_rejects_an_id_the_inbox_refuses() -> None:
         signals_for_export(house, components, mode="needed", backend="loxone")
 
 
-# --- Control capability: activation flags next to a kept hub address --------------------
+# --- Control capability: activation flags next to a kept hub address
 
 
 def test_activation_flags_count_next_to_a_kept_address() -> None:
@@ -175,7 +171,7 @@ def test_activation_flags_count_next_to_a_kept_address() -> None:
     assert inverter_control_capability_warnings(control="full", ehal_map=inverter) == []
 
 
-# --- House profile: one EHAL Kennung for two consumers ----------------------------------
+# --- House profile: one EHAL Kennung for two consumers
 
 
 def _generic(consumer_id: str) -> dict:
@@ -210,7 +206,7 @@ def test_distinct_kennungen_load() -> None:
     assert [c["id"] for c in doc["profiles"]["p1"]["consumers"]] == ["zaehler_sauna", "kochen"]
 
 
-# --- Functions: fields of one device type sit on one entity -----------------------------
+# --- Functions: fields of one device type sit on one entity
 
 
 def test_limits_of_two_batteries_are_not_one_function() -> None:
@@ -221,7 +217,6 @@ def test_limits_of_two_batteries_are_not_one_function() -> None:
     status = {s.function.id: s for s in function_statuses(split)}["ess_limits"]
     assert status.state == "incomplete" and len(status.missing) == 1
 
-    # A second battery without limits is no gap; flat keys count as before.
     both = {
         "ess.a.set_ess_charge_power_limit": "x",
         "ess.a.set_ess_discharge_power_limit": "y",
@@ -232,7 +227,7 @@ def test_limits_of_two_batteries_are_not_one_function() -> None:
     assert "ess_limits" in available_functions(flat)
 
 
-# --- Consumer bindings: an address is never replaced by an empty flag -------------------
+# --- Consumer bindings: an address is never replaced by an empty flag
 
 
 def test_address_wins_over_an_empty_stub_in_either_order() -> None:
@@ -243,12 +238,11 @@ def test_address_wins_over_an_empty_stub_in_either_order() -> None:
     stub_last = {"consumer.x.sens_power_act": "Merker_X", "flex.power_name": ""}
     assert canonicalize_consumer_bindings(stub_first, "x", "generic") == expected
     assert canonicalize_consumer_bindings(stub_last, "x", "generic") == expected
-    # Two addresses: the first one stays.
     two = {"flex.power_name": "A", "consumer.x.sens_power_act": "B"}
     assert canonicalize_consumer_bindings(two, "x", "generic") == {"consumer.x.sens_power_act": "A"}
 
 
-# --- Push binding index: a failed build is not kept as the answer -----------------------
+# --- Push binding index: a failed build is not kept as the answer
 
 
 def test_failed_index_build_keeps_the_last_good_index_and_retries(monkeypatch) -> None:
@@ -268,11 +262,9 @@ def test_failed_index_build_keeps_the_last_good_index_and_retries(monkeypatch) -
     try:
         assert src.resolve_push_binding("Netz_kW") is not None
 
-        # The file changes and does not load: the last good index answers.
         state.update(fail=True, mtime=(2.0, 1.0))
         assert src.resolve_push_binding("Netz_kW") is not None
 
-        # No index yet and the build fails: empty, but the next read builds it.
         src.clear_source_caches()
         assert src.resolve_push_binding("Netz_kW") is None
         state["fail"] = False

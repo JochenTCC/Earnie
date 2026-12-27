@@ -1,15 +1,4 @@
-"""Derivation of the heating (step Heizung) → heating system, ``thermal_annual`` consumer and
-the building fields of the house profile (SetupAssistant P5).
-
-Heat demand per year = living area × specific demand of the building class (Earnie's model
-values) + hot water (2 kWh per person and day, same model). The proposal shows this as an
-estimate without weather; the Szenario-Explorer later uses the weather at the place.
-Heating power = the user's value, else space heating per year / full-load hours of the class
-(type defaults ``heating``, sourced in P5a). Electricity per year = heat / JAZ for heat
-pumps and direct heating; other sources use no electricity. A heat pump gets the
-heating-surface power suggested for the building class (``house_config.heating_surface``,
-SUSI P7), which sets the flow temperature of its COP curve.
-"""
+"""Derivation of the heating (step Heizung) → heating system, consumer and building fields."""
 from __future__ import annotations
 
 import math
@@ -45,7 +34,6 @@ WEEKS_PER_YEAR = 52
 class HeatingProposal:
     system: dict[str, Any] | None
     consumer: dict[str, Any] | None
-    # House-profile building fields („thermal“ block) the assistant sets.
     thermal: dict[str, Any] | None
     card: Card
     annual_electric_kwh: float
@@ -107,7 +95,6 @@ def derive_heating(answers: dict[str, dict[str, Any]], defaults: dict[str, Any])
         "id": "heizung",
         "label": HEATING_LABEL,
         "type": "thermal_annual",
-        # ``apply`` points this to the heating system id it writes.
         "heating_system_id": system["id"],
     }
     thermal = {"living_area_m2": area, "building_class": building_class}

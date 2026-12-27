@@ -1,13 +1,4 @@
-"""PV snow switch: scaled forecast and release check (``docs/dev/pv-snow-switch.md``).
-
-The factor multiplies the raw per-plane weather forecast in every planning slot; slot 0
-is overwritten with the measured plant PV afterwards (``live_consumption``), as before.
-
-Errors of the switch never stop a daemon cycle: :func:`run_daemon_check` logs them as
-ERROR and returns ``{"error": …}`` for the run log; the matrix then uses the unscaled
-forecast (``live_planning_matrix._snow_factors_for_planning``), and the Monitor panel
-shows the error.
-"""
+"""PV snow switch: scaled forecast and release check (internal doc ``pv-snow-switch``)."""
 from __future__ import annotations
 
 import logging
@@ -19,7 +10,6 @@ from runtime_store import pv_snow_state
 
 logger = logging.getLogger(__name__)
 
-# Release rule (decided 2026-11-29: constants, not configuration).
 RELEASE_SHARE = 0.5
 RELEASE_QUARTER_HOURS = 3
 JUDGEABLE_KW_PER_KWP = 0.1
@@ -31,12 +21,7 @@ def apply_snow_factors(
     *,
     slot_starts: list[datetime],
 ) -> dict[str, list[float]]:
-    """Per-plane series × factor for the marked planes, only in slots before ``until``.
-
-    ``entries``: plane id → (factor, until). Slots that start at or after a plane's
-    ``until`` keep the raw forecast: the switch has ended by then at the latest. Other
-    planes stay unchanged.
-    """
+    """Copy of the per-plane series [kW]; marked planes scaled in slots starting before their ``until``."""
     unknown = sorted(set(entries) - set(by_system))
     if unknown:
         raise ValueError(
@@ -62,7 +47,7 @@ def apply_snow_factors(
 
 
 def markable_planes(pv_systems: list[dict]) -> list[dict]:
-    """Planes the switch can mark: with an inverter (release check) and kWp > 0."""
+    """Planes the switch can mark: with an inverter and a peak power above 0 kWp."""
     return [
         p
         for p in pv_systems
@@ -79,7 +64,7 @@ class GroupCheck:
     """One measurement group of the release check (a plane or an inverter)."""
 
     planes: list[str]
-    source: str  # measured field id, or why the group cannot be measured
+    source: str  # field id of the measurement, or why it cannot be measured
     measured_kw: float | None = None
     expected_kw: float = 0.0
     kwp: float = 0.0
@@ -113,13 +98,7 @@ def build_groups(
     raw_kw: dict[str, float],
     scoped_live_w: dict[str, float],
 ) -> list[GroupCheck]:
-    """Measurement groups of the marked (configured) planes.
-
-    A plane with its own pushed / read ``pv.{id}.sens_pv_production_active`` is its own
-    group; the others are grouped by inverter, measured = inverter PV minus the other
-    planes on it (their own measurement if present, else their raw forecast). A group
-    that cannot be measured keeps ``measured_kw`` None (named in ``source``).
-    """
+    """``GroupCheck`` list of the marked planes; ``measured_kw`` [kW] is None if not measurable."""
     by_id = {str(p["id"]): p for p in pv_systems}
     groups: list[GroupCheck] = []
     by_inverter: dict[str, list[str]] = {}
@@ -152,7 +131,6 @@ def build_groups(
 
 
 def _own_kw(pid: str, scoped_live_w: dict[str, float]) -> float | None:
-    """The plane's own measured PV in kW (floored at 0); None without a measurement."""
     value = scoped_live_w.get(_pv_key(pid))
     return None if value is None else max(0.0, float(value)) / 1000.0
 
@@ -169,7 +147,6 @@ def _inverter_group(
     raw_kw: dict[str, float],
     scoped_live_w: dict[str, float],
 ) -> GroupCheck:
-    """Group of the marked planes on inverter ``iid`` without their own measurement."""
     group = GroupCheck(
         planes=sorted(planes),
         source=_inv_key(iid),
@@ -205,11 +182,7 @@ def evaluate_release(
     raw_slot0_kw: dict[str, float],
     scoped_live_w: dict[str, float],
 ) -> ReleaseResult:
-    """Time limit, removed planes and the measured-share rule at ``now``.
-
-    The share rule counts judged quarter-hours: the first judged cycle of a quarter-hour
-    counts (or resets), later cycles in the same quarter-hour are ignored.
-    """
+    """``ReleaseResult`` at ``now`` with the new state and released (plane, reason) pairs."""
     known = {str(p["id"]) for p in pv_systems}
     state, released = pv_snow_state.expire(state, now=now, known_planes=known)
     marked = sorted(state["planes"])
@@ -241,11 +214,6 @@ def evaluate_release(
 
 
 def _judge_group(group: GroupCheck, planes: dict[str, dict], *, slot: str) -> bool:
-    """Share rule for one measured group; True when all its planes reached the release count.
-
-    Sets ``group.judgeable`` / ``group.share`` and counts (or resets) the quarter-hour
-    ``slot`` once per plane in ``planes`` (updated in place).
-    """
     group.judgeable = (
         group.kwp > 0.0
         and group.expected_kw > 0.0
@@ -265,11 +233,11 @@ def _judge_group(group: GroupCheck, planes: dict[str, dict], *, slot: str) -> bo
     return all(planes[p]["good_cycles"] >= RELEASE_QUARTER_HOURS for p in group.planes)
 
 
-# --- frost-free day (decided 2026-11-29) ---------------------------------------
+# --- frost-free day ---
 
 FREEZING_C = 0.0
 FROST_DAY_MIN_SAMPLE_SHARE = 0.8
-FORECAST_DAYS_MAX = 15  # Open-Meteo serves up to 16 days from today
+FORECAST_DAYS_MAX = 15  # [days]; Open-Meteo serves up to 16 days from today
 
 SOURCE_MEASURED = "sens_temperature_outside"
 SOURCE_OPEN_METEO = "open_meteo"
@@ -295,13 +263,7 @@ def _since_date(entry: dict[str, Any], plane: str, tz: tzinfo) -> date:
 def sample_frost(
     state: dict[str, Any], *, now: datetime, temp_c: float | None
 ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-    """One outdoor sample per quarter-hour per plane; release after a frost-free day.
-
-    A finished calendar day D (planning timezone) counts when D lies after the activation
-    day and has samples for at least 80 % of its quarter-hours; it releases the plane when
-    no sample was below 0 °C. A day with too few samples does not count (WARNING).
-    ``temp_c`` None (no source) adds no sample.
-    """
+    """(New state, released (plane, reason) pairs) after adding the outdoor sample [°C]; None adds none."""
     tz = now.tzinfo
     slot = quarter_hour_start(now).isoformat()
     today = now.date()
@@ -326,11 +288,6 @@ def sample_frost(
 def _finished_day_releases(
     plane: str, entry: dict[str, Any], bucket: dict[str, Any], tz: tzinfo
 ) -> bool:
-    """True when the finished day of ``bucket`` counts and had no frost sample.
-
-    A day not after the activation day never counts; one with too few samples is
-    logged (WARNING) and does not count either.
-    """
     day = date.fromisoformat(bucket["date"])
     total = quarter_hours_in_day(day, tz)
     if day <= _since_date(entry, plane, tz):
@@ -356,7 +313,6 @@ def _record_frost_sample(
     slot: str,
     today: date,
 ) -> None:
-    """Store today's bucket in ``entry``, plus the sample when this quarter-hour has none yet."""
     if temp_c is None or entry["last_temp_slot"] == slot:
         entry["frost_day"] = bucket
         return
@@ -371,12 +327,7 @@ def _record_frost_sample(
 
 
 def read_outdoor_now_c(now: datetime) -> tuple[float | None, str | None]:
-    """Measured ``sens_temperature_outside`` if readable, else Open-Meteo for this hour.
-
-    "Measured" is the plant binding of the house profile read from the EHAL push inbox
-    (Loxone push, HA push carrier). Without a binding (or on backends without a push value,
-    e.g. OpenEMS) Earnie uses Open-Meteo; a mapped binding without a value is logged.
-    """
+    """(Outdoor temperature [°C], source): measured sensor, else Open-Meteo; (None, None) if both fail."""
     from data.outdoor_forecast import get_hourly_outdoor_forecast_c
 
     measured = _read_measured_outdoor_c()
@@ -396,7 +347,6 @@ def read_outdoor_now_c(now: datetime) -> tuple[float | None, str | None]:
 
 
 def _read_measured_outdoor_c() -> float | None:
-    """``sens_temperature_outside`` of the house profile; None when unmapped or no value."""
     from house_config.profiles_store import load_default_house_profiles_doc
     from integrations.ehal_live import read_optional_temp_c
     from settings.ehal_marker_resolve import marker_sens_temperature_outside
@@ -411,7 +361,7 @@ def _read_measured_outdoor_c() -> float | None:
             return None
         address = marker_sens_temperature_outside(house_doc=house)
         if not address:
-            return None  # not mapped: Open-Meteo by design (documented)
+            return None
         value = read_optional_temp_c(address)
     except Exception as exc:  # noqa: BLE001 — sample from Open-Meteo instead, logged
         logger.warning(
@@ -428,10 +378,9 @@ def _read_measured_outdoor_c() -> float | None:
 
 
 def fetch_day_forecasts(now: datetime, *, days: int) -> dict[date, list[float]]:
-    """Open-Meteo hourly °C per local day from today 00:00 (complete days only)."""
+    """Open-Meteo hourly [°C] per local day from today 00:00 (complete days only)."""
     from data.outdoor_forecast import get_hourly_outdoor_forecast_c
 
-    # Wall clock (naive): every day has its 24 hours here, also at a clock change.
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     values = get_hourly_outdoor_forecast_c(horizon=24 * days, start=midnight)
     return {
@@ -447,13 +396,7 @@ def planned_end(
     now: datetime,
     day_forecasts: dict[date, list[float]] | None,
 ) -> tuple[datetime, str]:
-    """When the planner stops treating ``plane`` as covered.
-
-    End of the first day D after the activation day that is frost-free: for today the
-    samples seen so far plus the forecast from the current hour on, for later days the
-    whole-day forecast. None found → the safety limit ``until``. ``day_forecasts`` None
-    (forecast failed, logged by :func:`planned_ends`) → ``until`` as well.
-    """
+    """(Planned end of the switch for ``plane``, reason code); never after its ``until``."""
     tz = now.tzinfo
     until = pv_snow_state.plane_until(entry, plane)
     if day_forecasts is None:
@@ -482,7 +425,7 @@ def planned_end(
 def planned_ends(
     state: dict[str, Any], *, now: datetime
 ) -> dict[str, tuple[datetime, str]]:
-    """Planned end per active plane; one forecast fetch for all planes."""
+    """Dict plane id -> (planned end, reason code) of the active planes."""
     active = pv_snow_state.active_factors(state, now=now)
     if not active:
         return {}
@@ -504,16 +447,11 @@ def planned_ends(
     }
 
 
-PANEL_FROST_DAYS = 2  # today and tomorrow (decided 2026-12-10)
+PANEL_FROST_DAYS = 2
 
 
 def frost_today_or_tomorrow(now: datetime) -> bool:
-    """True when the Open-Meteo forecast has an hour below 0 °C today or tomorrow.
-
-    Decides whether the Monitor panel shows the switch (whole days, so a frosty night
-    that has already passed still counts today). Raises when the forecast cannot be
-    fetched or lacks one of the days; the panel then shows itself with a hint.
-    """
+    """True when the forecast shows frost today or tomorrow; raises unless both days are covered."""
     days = fetch_day_forecasts(now, days=PANEL_FROST_DAYS)
     wanted = [now.date() + timedelta(days=i) for i in range(PANEL_FROST_DAYS)]
     missing = [d.isoformat() for d in wanted if d not in days]
@@ -535,11 +473,7 @@ def run_log_entry(state: dict[str, Any], *, now: datetime) -> dict[str, Any] | N
 
 
 def run_daemon_check(optimization_matrix: list) -> dict[str, Any] | None:
-    """Release check of one daemon cycle; persists the state, returns the run-log field.
-
-    Never raises: an error is logged as ERROR and returned as ``{"error": …}`` so the
-    cycle goes on planning and writing setpoints.
-    """
+    """Release check of one cycle, saves the state; run-log field, None or {error: …}; never raises."""
     try:
         return _run_daemon_check(optimization_matrix)
     except Exception as exc:  # noqa: BLE001 — the switch must not stop the cycle
@@ -560,7 +494,6 @@ def _run_daemon_check(optimization_matrix: list) -> dict[str, Any] | None:
     now = planning_now(ZoneInfo(config.get_planning_timezone()))
     pv_systems = list(config.get_planning_pv_systems())
     row0 = optimization_matrix[0] if optimization_matrix else {}
-    # Without an active factor at matrix time the per-plane series of slot 0 is raw.
     raw = row0.get("expected_p_pv_by_system_raw")
     if raw is None:
         raw = row0.get("expected_p_pv_by_system") or {}
@@ -594,7 +527,6 @@ def _run_daemon_check(optimization_matrix: list) -> dict[str, Any] | None:
     for plane, (end, reason) in planned_ends(state, now=now).items():
         state["planes"][plane]["planned_end"] = end.isoformat()
         state["planes"][plane]["planned_end_reason"] = reason
-    # Re-read right before saving: a UI click during the live read must not be lost.
     merged = pv_snow_state.merge_daemon_result(pv_snow_state.load_state(), base, state)
     pv_snow_state.save_state(merged)
     for plane, reason in released:

@@ -15,4 +15,4 @@ private operations notes (not published).
 [`examples/dev_entitlement.json`](examples/dev_entitlement.json) uses secret
 `example-dev-secret` and the empty-parts fingerprint.
 
-See [`docs/workflow/hardware-registry-layer-c.md`](../../docs/workflow/hardware-registry-layer-c.md).
+See internal doc `hardware-registry-layer-c`.

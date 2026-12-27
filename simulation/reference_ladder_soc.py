@@ -1,7 +1,4 @@
-"""SE reference ladder: end-of-period SoC correction and the L1 / L2 sharing key.
-
-Split from ``simulation.reference_ladder``, which re-exports every name here.
-"""
+"""SE reference ladder: end-of-period SoC correction and the L1 / L2 sharing key."""
 from __future__ import annotations
 
 import json
@@ -16,7 +13,7 @@ P_REF_TIME_MEAN = "time_mean"
 
 
 def soc_kwh_per_percent(scenario_params: dict) -> float:
-    """Usable energy of one SoC percent, as the ledger's correction counts it."""
+    """Usable battery energy [kWh] per SoC percent."""
     from simulation.engine_scenario import _scenario_to_battery_params
 
     battery = _baseline_battery_params(_scenario_to_battery_params(scenario_params))
@@ -26,7 +23,7 @@ def soc_kwh_per_percent(scenario_params: dict) -> float:
 def soc_correction_eur(
     l3_soc: float, step_soc: float, kwh_per_percent: float, p_ref_cent: float
 ) -> float:
-    """Positive when L3 ends fuller than the step: the step's cost is that much too low."""
+    """Value [EUR] of the end SoC gap to L3; positive when L3 ends fuller than the step."""
     return (l3_soc - step_soc) * kwh_per_percent * p_ref_cent / 100.0
 
 
@@ -41,7 +38,7 @@ def period_end_exclusive(period_end: pd.Timestamp | str) -> pd.Timestamp:
 
 
 def soc_at_period_end(frame: pd.DataFrame, end_exclusive: pd.Timestamp) -> float:
-    """SoC where the booked period ends: the next slot's start SoC, else the run's end SoC."""
+    """SoC [%] at the end of the booked period; raises when the run has none."""
     index = pd.DatetimeIndex(frame.index)
     later = frame.loc[index >= end_exclusive]
     if not later.empty:
@@ -52,10 +49,6 @@ def soc_at_period_end(frame: pd.DataFrame, end_exclusive: pd.Timestamp) -> float
 
 
 def _reference_buy_price_cent(l3_frame: pd.DataFrame, end_exclusive: pd.Timestamp) -> tuple[float, str]:
-    """``p_ref``: L3's import-weighted buy price of the period's last day, as the ledger does.
-
-    A day without import takes the time mean, as an explicit rule (``savings-ledger.md`` § 3).
-    """
     index = pd.DatetimeIndex(l3_frame.index)
     day = l3_frame.loc[(index >= end_exclusive - pd.Timedelta(days=1)) & (index < end_exclusive)]
     if day.empty:
@@ -73,12 +66,7 @@ def ladder_soc_correction(
     scenario_params: dict,
     period_end: pd.Timestamp | str,
 ) -> dict:
-    """Value each step's end-of-period SoC difference to L3 (spec § 3.3, ledger formula).
-
-    ``correction_eur`` is positive when L3 ends fuller than the step: the step's cost is
-    that much too low for the comparison. ``results`` are not clipped to the period, since
-    the SoC at the period's end is the start SoC of the slot behind it.
-    """
+    """End SoC [%] and correction [EUR] per step against L3; ``results`` not clipped to the period."""
     end_exclusive = period_end_exclusive(period_end)
     kwh_per_percent = soc_kwh_per_percent(scenario_params)
     l3_frame = results[scenario_id]
@@ -100,11 +88,7 @@ def ladder_soc_correction(
 
 
 def ladder_reference_fingerprint(scenario_params: dict) -> tuple:
-    """Sharing key of L1 / L2 runs: L0's key plus the house, the battery and the flex consumers.
-
-    L0 ignores storage and flex, so ``reference_fingerprint`` stays as it is; L1 and L2
-    depend on them and may only be shared between identical setups.
-    """
+    """Sharing key of L1 / L2 runs: L0's key plus house, battery and flex consumers."""
     from house_config.planning_flex_bridge import reference_fingerprint
     from simulation.engine_scenario import (
         _flexible_consumers_from_scenario,

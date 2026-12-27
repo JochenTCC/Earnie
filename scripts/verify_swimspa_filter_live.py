@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-r"""Live-Abnahme Pool/SwimSpa-Filter: Loxone-Formate und natives Fenster prüfen.
+"""Live-Abnahme Pool/SwimSpa-Filter: Loxone-Formate und natives Fenster prüfen.
 
-Aufruf (Miniserver erreichbar, .env gesetzt):
-    .venv\Scripts\python.exe -m scripts.verify_swimspa_filter_live
-
-Prüft pool_filter aus config.json / Hausprofil:
-  - get_filter_remaining_hours (Float, Schulden in h)
-  - get_filter_native_start_hour / get_filter_native_duration_hours
-  - sens_filter_active (binär, Filter läuft)
-  - flex.pool_filter.set_enable (Schreib-Merker lesbar)
+python -m scripts.verify_swimspa_filter_live
 """
 from __future__ import annotations
 

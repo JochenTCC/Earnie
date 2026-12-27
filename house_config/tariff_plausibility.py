@@ -22,7 +22,6 @@ def _user_fixed_cent_error(
     side: str,
     settings: dict,
 ) -> str | None:
-    """Return error text when user-fixed tariff lacks a valid cent value."""
     if side == "import":
         key = USER_IMPORT_CENT_KEY
         label = "import_tariff_id"
@@ -82,7 +81,7 @@ def collect_scenario_tariff_ref_errors(
     scenarios_path: str,
     tariffs_path: str,
 ) -> list[str]:
-    """Prüft import/export_tariff_id aller Szenarien gegen den Katalog."""
+    """Fehler der import/export_tariff_id aller Szenarien (leer = ok)."""
     doc = load_backtesting_scenarios_document(scenarios_path)
     scenarios = doc.get("scenarios")
     if scenarios is None:
@@ -109,7 +108,6 @@ def _scenario_tariff_ref_errors(
     import_map: dict,
     export_map: dict,
 ) -> list[str]:
-    """Errors of one scenario's import/export_tariff_id (empty: ok or not an object)."""
     if not isinstance(entry, dict):
         return []
     scenario_id = str(entry.get("id", "") or "").strip() or f"index_{index}"
@@ -145,7 +143,6 @@ def _tariff_ref_error(
     catalog: dict,
     settings: dict,
 ) -> str | None:
-    """Error text for one tariff reference (``side``: import/export), else None."""
     if not tariff_id:
         return None
     if is_user_fixed_tariff_id(tariff_id):
@@ -184,13 +181,7 @@ def collect_tariff_plausibility_errors(
     grid_fees_path: str | None = None,
     house_profiles_path: str | None = None,
 ) -> list[str]:
-    """Sammelt alle Plausibilitätsfehler (leer = ok).
-
-    ``with_tared``: zusätzlich lädt Earnie-TarEd Katalog, Benutzertarife, ``grid_fees.json`` mit
-    ``user_grid_fees.json``, den Netzbereich (``netznutzung``) und den Preis-Kontext jedes
-    Hausprofils (dieselben Dateien, mit denen Earnie-TarEd bepreist). Start-Check und
-    ``scripts.validate_tariffs``.
-    """
+    """Alle Plausibilitätsfehler (leer = ok); ``with_tared`` prüft auch Netzbereich und Preis-Kontext je Profil."""
     errors: list[str] = []
     if not os.path.isfile(tariffs_path):
         return [f"tariffs.json nicht gefunden: {tariffs_path!r}."]

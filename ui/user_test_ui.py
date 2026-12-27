@@ -26,7 +26,7 @@ from ui.doc_links import PRIVACY_URL
 _log = logging.getLogger(__name__)
 _CHANGES_FAILED_KEY = "user_test_changes_failed"
 
-# Changing this text needs a new CONSENT_TEXT_VERSION in runtime_store/user_test.py.
+# a text change needs a new CONSENT_TEXT_VERSION (runtime_store/user_test.py)
 CONSENT_TEXT = f"""
 Sie richten jetzt Earnie für Ihr Haus oder für ein Beispielhaus ein. Nach dem Termin rechnen wir aus
 den gespeicherten Angaben, was der Strom mit Ihren bisherigen Tarifen und mit den dynamischen
@@ -62,9 +62,6 @@ Verantwortlich und erreichbar: siehe [Datenschutzerklärung]({PRIVACY_URL}).
 """
 
 
-# Streamlit does not bring an open tab back after a restart in reasonable time, and the tab may
-# show a page that the empty environment does not have: wait until the app was gone and answers
-# again, then load the start page.
 _RELOAD_AFTER_RESTART = """
 <script>
 (function () {
@@ -133,9 +130,9 @@ def render_status(root: Path) -> None:
     try:
         stored = _store_once(root)
         changed = stored and has_unstored_changes(root)
-    except Exception as exc:  # shown, never swallowed: the pages and the reset must stay usable
+    except Exception as exc:
         _show_store_error(exc)
-        st.button("Erneut speichern", key="user_test_store_again")  # any rerun tries again
+        st.button("Erneut speichern", key="user_test_store_again")
         with st.sidebar.expander("Test beenden"):
             _render_lossy_reset(root, "Die Angaben dieser Person sind nicht gespeichert.")
         return
@@ -165,10 +162,6 @@ def render_applied() -> None:
 
 
 def _store_once(root: Path) -> bool:
-    """True when the person's house is stored; the first „Übernehmen“ stores it at once.
-
-    Later changes are stored with „Nächste Testperson“, not with every edit of a form.
-    """
     if not is_applied(root):
         return False
     known = current_id(root)
@@ -205,8 +198,8 @@ def _render_reset(root: Path, *, changed: bool) -> None:
     if not st.button("Nächste Testperson", disabled=not confirmed, key="user_test_reset"):
         return
     try:
-        store_house(root, now=_now())  # writes nothing without a change
-    except Exception as exc:  # shown on the rerun, with the explicit choice to go on without
+        store_house(root, now=_now())
+    except Exception as exc:
         _log.exception("user test: storing the changes failed")
         st.session_state[_CHANGES_FAILED_KEY] = _reason(exc)
     else:

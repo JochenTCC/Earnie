@@ -80,7 +80,7 @@ def _slack(model) -> list[float]:
     return [float(var.varValue or 0.0) if var is not None else 0.0 for var in model.import_cap_slack]
 
 
-# --- limits per slot ---------------------------------------------------------------------
+# --- limits per slot
 
 
 def _slots(*moments: datetime) -> list[datetime]:
@@ -121,7 +121,7 @@ def test_no_active_month_gives_no_caps():
     assert import_caps_for_slots(_slots(JAN), CAP, lambda _month: False, {}) is None
 
 
-# --- the model ---------------------------------------------------------------------------
+# --- the model
 
 
 def test_without_caps_the_model_has_nothing_new():
@@ -140,7 +140,7 @@ def test_battery_holds_the_cap_with_no_slack():
 
 
 def test_without_cap_the_same_window_imports_more():
-    """The battery starts at its minimum, so without a cap nothing makes the plan pre-charge it."""
+    """Without a cap the same window imports more than 3 kW."""
     rows = _rows([6.0] * 4 + [0.5] * 4)
     assert max(_buy(_solve(rows, None, soc=10.0))) > 3.0
 
@@ -162,7 +162,7 @@ def test_cap_that_cannot_hold_stays_solvable_and_names_the_slots():
     rows = _rows([0.5, 9.0, 0.5, 0.5])
     model = _solve(rows, _caps(rows, 2.0), battery=_battery(max_power_kw=1.0), soc=100.0)
     slack = _slack(model)
-    assert slack[1] == pytest.approx(9.0 - 1.0 - 2.0, abs=1e-3)  # 1 kW battery, 2 kW limit
+    assert slack[1] == pytest.approx(9.0 - 1.0 - 2.0, abs=1e-3)
     assert slack[0] <= TOLERANCE
 
 
@@ -180,7 +180,7 @@ def test_ev_deadline_beats_the_cap_and_the_slack_shows_it():
 
 
 def test_overshoot_goes_flat_because_the_bill_counts_the_height():
-    """8 kWh in 2 h over a 2 kW limit: 4 kW EV plus 0.5 kW load in every slot, no higher slot."""
+    """An unavoidable cap overshoot is spread evenly over the window."""
     rows = _rows([0.5] * 8)
     model = _solve(
         rows,
@@ -237,7 +237,7 @@ def test_too_few_limits_fail_loud():
         _solve(rows, ImportCaps((2.0,), ("2027-01",)))
 
 
-# --- what the penalty has to beat ---------------------------------------------------------
+# --- penalty
 
 
 @pytest.fixture(params=["highs", "cbc"])
@@ -262,7 +262,7 @@ def test_both_solvers_report_the_same_overshoot(solver):
     assert _slack(model)[1] == pytest.approx(6.0, abs=1e-3)
 
 
-# --- plan output ---------------------------------------------------------------------------
+# --- plan output
 
 
 def test_plan_output_has_the_slack_only_with_a_cap():
@@ -273,7 +273,6 @@ def test_plan_output_has_the_slack_only_with_a_cap():
         import_caps=_caps(rows, 2.0),
     )
     assert with_cap[1]["milp_plan"]["import_cap_slack_kw"] == pytest.approx(6.0, abs=1e-3)
-    # The limit travels with the slack: the control follows the plan's partial discharge.
     assert with_cap[1]["milp_plan"]["import_cap_limit_kw"] == pytest.approx(2.0)
     without = milp_horizon_schedule(
         rows, 100.0, battery_params=battery, k_push=5.0, consumers=[], consumer_remaining_kwh={},

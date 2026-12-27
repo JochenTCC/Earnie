@@ -1,6 +1,4 @@
-"""
-bootstrap.py – Legt fehlende persistente Dateien an (niemals überschreiben).
-"""
+"""bootstrap.py – Legt fehlende persistente Dateien an."""
 from __future__ import annotations
 
 import json
@@ -109,7 +107,6 @@ def _ensure_directory(path: str) -> None:
     logger.info("bootstrap: Verzeichnis bereit: %s", path)
 
 
-# Live Earnie-track pack files (not the tariff track): stamp CURRENT only when newly created.
 _EARNIE_TRACK_LIVE_BASENAMES = frozenset(
     {
         "config.json",
@@ -122,7 +119,6 @@ _EARNIE_TRACK_LIVE_BASENAMES = frozenset(
 
 
 def _stamp_new_earnie_track_live_file(path: str) -> None:
-    """Stamp earnie_data_model on a just-created live pack file (greenfield only)."""
     from pathlib import Path
 
     if Path(path).name not in _EARNIE_TRACK_LIVE_BASENAMES:
@@ -172,7 +168,6 @@ def _copy_schema_if_missing_or_stale(
     bundled_source_path: str,
     label: str,
 ) -> bool:
-    """Create or upgrade site *.schema.json when bundled earnie_data_model const is newer."""
     if not os.path.isfile(bundled_source_path):
         if _is_missing_file(dest_path):
             logger.warning(
@@ -280,7 +275,6 @@ def _bootstrap_backtesting_scenarios_json() -> bool:
 
 
 def _template_stamp_candidates() -> list[str]:
-    """Shipped ``*.example.json`` / ``*.minimal.json`` only (not live pack files)."""
     paths: list[str] = []
     for basename in (
         "config.example.json",
@@ -298,12 +292,6 @@ def _template_stamp_candidates() -> list[str]:
 
 
 def _stamp_template_jsons_to_current_data_model() -> list[str]:
-    """
-    Persist CURRENT_DATA_MODEL on shipped example/minimal templates only.
-
-    Live pack files are never stamped here (ConfigMigration P2 — use the
-    planner / wizard). Skipped when Shadow shares Prod config (read-only).
-    """
     from runtime_store.shadow.mode import is_shadow_config_readonly
 
     if is_shadow_config_readonly():
@@ -322,7 +310,6 @@ def _stamp_template_jsons_to_current_data_model() -> list[str]:
         version = read_data_model(doc)
         if version is not None and version >= CURRENT_DATA_MODEL:
             continue
-        # write_json_dict stamps CURRENT_DATA_MODEL
         write_json_dict(path, doc)
         modified.append(path)
     if modified:
@@ -353,7 +340,6 @@ def _bootstrap_tariffs_schema() -> bool:
 
 
 def _bootstrap_tariffs_json() -> bool:
-    """Seed site tariffs.json from public catalog, else example, else minimal."""
     dest = resolve_tariffs_json_path()
     catalog = resolve_tariffs_catalog_template_path()
     if os.path.isfile(catalog) and os.path.normpath(catalog) != os.path.normpath(dest):
@@ -369,7 +355,6 @@ def _bootstrap_tariffs_json() -> bool:
 
 
 def _bootstrap_grid_fees_json() -> bool:
-    """Seed site grid_fees.json from public catalog (share/config)."""
     dest = resolve_grid_fees_json_path()
     catalog = resolve_grid_fees_catalog_template_path()
     if os.path.normpath(catalog) == os.path.normpath(dest):
@@ -537,11 +522,6 @@ def _bootstrap_dotenv() -> bool:
 
 
 def _config_pack_steps() -> tuple[tuple[Callable[[], bool], Callable[[], str]], ...]:
-    """(bootstrap step, path of its artifact) in creation order, after config.json.
-
-    Built per call: the steps are looked up at call time (tests patch them).
-    """
-
     def example(name: str) -> Callable[[], str]:
         return lambda: config_path(name)
 
@@ -566,10 +546,6 @@ def _config_pack_steps() -> tuple[tuple[Callable[[], bool], Callable[[], str]], 
 
 
 def _bootstrap_config_pack_artifacts() -> tuple[list[str], bool]:
-    """Config/scenarios/tariffs/grid_fees/house/components/deviation artifacts.
-
-    Returns ``(created_paths, config_just_created)``.
-    """
     created: list[str] = []
     if _bootstrap_config_example():
         created.append(config_path("config.example.json"))
@@ -585,7 +561,6 @@ def _bootstrap_config_pack_artifacts() -> tuple[list[str], bool]:
 
 
 def _bootstrap_runtime_data_artifacts(*, shadow: bool = False) -> list[str]:
-    """Local settings, dotenv, cons_data, consumer state, profile CSVs, log."""
     created: list[str] = []
     if not shadow:
         for path in _stamp_template_jsons_to_current_data_model():
@@ -617,7 +592,6 @@ def _bootstrap_runtime_data_artifacts(*, shadow: bool = False) -> list[str]:
 
 
 def _bootstrap_all_artifacts() -> list[str]:
-    """Create missing runtime artifacts; return paths of newly created files."""
     from runtime_store.shadow.mode import is_shadow_config_readonly, is_shadow_mode
 
     if is_shadow_mode() and is_shadow_config_readonly():
@@ -646,16 +620,12 @@ def run() -> None:
 
 
 def run_or_raise() -> None:
-    """Fehlende Laufzeitdateien anlegen; bestehende Dateien bleiben unverändert.
-
-    Raises ``ValueError`` when a config file cannot be read (invalid JSON).
-    """
+    """Fehlende Laufzeitdateien anlegen; ``ValueError``, wenn eine Config-Datei nicht lesbar ist."""
     _ensure_directory(runtime_dir())
     _ensure_directory(config_dir())
 
     from runtime_store.config_write import restore_interrupted_write
 
-    # First: a file that an interrupted migration or import left out is not "missing".
     restore_interrupted_write()
     created = _bootstrap_all_artifacts()
 
@@ -678,8 +648,6 @@ def run_or_raise() -> None:
     if is_cloud_demo():
         logger.debug("bootstrap: cloud demo — skip offline live-scenario seed.")
         return
-    # ConfigMigration P2: do not rewrite pack JSONs while a model bump /
-    # untagged blocker is open (detect-based dm4 steps alone still allow seed).
     if should_skip_offline_seed(plan_for_active_config()):
         logger.info(
             "bootstrap: skip offline demo seed — config migration pending."

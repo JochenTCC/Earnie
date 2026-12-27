@@ -56,7 +56,6 @@ def test_housesim_prod_records_and_shadow_replays(monkeypatch, tmp_path):
         )
     )
 
-    # Simulate Prod recorder: capture live reads into a feed file Shadow will read.
     feed = tmp_path / "shadow_feed"
     feed.mkdir()
     records: dict = {}
@@ -102,7 +101,7 @@ def test_housesim_prod_records_and_shadow_replays(monkeypatch, tmp_path):
 
     shadow = HaAdapter(
         HaConfig(
-            base_url="http://127.0.0.1:9",  # must not be contacted
+            base_url="http://127.0.0.1:9",
             token="unused",
             adapter_id="earnie-hems",
             entities=entities,
@@ -113,13 +112,11 @@ def test_housesim_prod_records_and_shadow_replays(monkeypatch, tmp_path):
     monkeypatch.setattr("integrations.ha_adapter.requests.get", get_spy)
     monkeypatch.setattr("integrations.ha_adapter.requests.post", get_spy)
 
-    # Same entity payloads as Prod recorded
     for key, entry in records.items():
         path = key.removeprefix("ha:get:")
         assert shadow._get_json(path) == entry["payload"]
     get_spy.assert_not_called()
 
-    # Write block
     from runtime_store.shadow.writes import block_write_if_shadow
 
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "shadow_rt"))

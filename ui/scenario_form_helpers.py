@@ -1,4 +1,7 @@
-"""Gemeinsame Hilfen für Szenario-Editor-Selectboxen und Entitäts-ID-Auflösung."""
+"""Gemeinsame Hilfen für Szenario-Editor-Selectboxen und Entitäts-ID-Auflösung.
+
+Import facade of ``scenario_form_refs`` and ``scenario_form_settings``.
+"""
 from __future__ import annotations
 
 import os
@@ -57,12 +60,8 @@ def ordered_user_scenario_ids(
     live_scenario_id: str,
     labels: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Live first, then remaining scenarios in input iteration order (file order).
-
-    Display-order helper only — does not mutate JSON / file order.
-    ``labels`` is accepted for call-site compatibility and ignored.
-    """
-    del labels  # API compat; order is file/array order, not label A–Z.
+    """Unique scenario ids, Live first, the others in input order; ``labels`` is ignored."""
+    del labels
     unique = list(
         dict.fromkeys(str(sid).strip() for sid in scenario_ids if str(sid).strip())
     )
@@ -83,7 +82,7 @@ def options_for_entities(
     *,
     allow_none: bool = False,
 ) -> tuple[list[str], dict[str, str]]:
-    """Build Bezeichnung options (display→id). No ``format_func`` — labels are the options."""
+    """(option labels, label → entity id); ``allow_none`` adds the none label mapped to ""."""
     labels: list[str] = []
     mapping: dict[str, str] = {}
     if allow_none:
@@ -129,7 +128,6 @@ def _rematch_entity_option(
     labels: list[str],
     mapping: dict[str, str],
 ) -> str | None:
-    """Map a stale widget value (old Bezeichnung or legacy ``Label (id)``) to a current option."""
     if current in labels:
         return current
     for display, entity_id in mapping.items():
@@ -137,15 +135,11 @@ def _rematch_entity_option(
             continue
         if current == entity_id or current.endswith(f"({entity_id})"):
             return display
-        # Legacy format_func era: option was id, display was label — already handled above
     return None
 
 
 def format_entity_option(option: str) -> str:
-    """Strip trailing `` (id)`` from legacy entity option keys for display.
-
-    Prefer Bezeichnung-as-option (no format_func). Kept for back-compat callers/tests.
-    """
+    """Option without a trailing `` (id)``; none label and placeholders unchanged."""
     if option == NONE_LABEL or option.startswith(EMPTY_PLACEHOLDER_PREFIX):
         return option
     if option.endswith(")") and " (" in option:
@@ -181,7 +175,6 @@ def backtesting_scenarios_file_stamp() -> str:
         return os.path.abspath(path)
 
 
-# UI-only tariff filters — not part of scenario payload; keep across file reloads.
 SCENARIO_FILTER_KEY_BASES = (
     "scenario_tariff_land",
     "scenario_import_filter_type",
@@ -396,8 +389,6 @@ def _scenario_settings_from_session(
     house_profile_id = lookup_entity_id(prof_map, profile_pick)
     from ui.scenario_heating_picks import heating_picks_from_session
 
-    # The baseline carries settings.heating_system_ids; without the picks every scenario
-    # with a variant looked edited and blocked switching to another scenario.
     heating_system_ids = heating_picks_from_session(
         session_state, session_scope, profiles.get(str(house_profile_id or "")) or {}
     )
@@ -496,7 +487,6 @@ def scenario_form_is_dirty(
         import_tariffs=import_tariffs,
         export_tariffs=export_tariffs,
     )
-    # References the form cannot show stay in the scenario (see carry_missing_refs).
     missing = missing_scenario_refs(
         baseline.get("settings") or {},
         profiles=profiles,

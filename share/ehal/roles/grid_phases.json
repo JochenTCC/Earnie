@@ -16,5 +16,5 @@
     {"field": "sens_grid_power_reactive", "required": false, "kind": "telemetry", "notes": "var, total over all phases; sign as delivered by the meter (not yet verified).", "loxone": {"unit": "kvar", "ehal_unit": "var", "factor": 1000, "sign": 1}},
     {"field": "sens_grid_power_factor", "required": false, "kind": "telemetry", "notes": "Dimensionless, total; sign as delivered by the meter (not yet verified).", "loxone": {"unit": "-", "ehal_unit": "-", "factor": 1, "sign": 1}}
   ],
-  "unit_sign_notes": "See docs/dev/nilm-grid-phase-logging.md."
+  "unit_sign_notes": "See internal doc nilm-grid-phase-logging."
 }

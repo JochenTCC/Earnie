@@ -1,4 +1,4 @@
-"""PV forecasts of the comparison logger for Chart 1 (rule a: latest run before the hour)."""
+"""PV forecasts of the comparison logger for Chart 1."""
 from __future__ import annotations
 
 import json
@@ -34,12 +34,10 @@ def _write(path, lines) -> None:
 def forecasts(tmp_path):
     path = tmp_path / view.FORECASTS_FILENAME
     _write(path, [
-        # 08:05 run: 09 and 10 UTC; 09:05 run changes both.
         _line("2026-11-21T08:05:00+00:00", "forecast_solar", "sued", {"2026-11-21T09:00Z": 1.0, "2026-11-21T10:00Z": 2.0}),
         _line("2026-11-21T08:05:00+00:00", "forecast_solar", "nord", {"2026-11-21T09:00Z": 0.5, "2026-11-21T10:00Z": 0.5}),
         _line("2026-11-21T09:05:00+00:00", "forecast_solar", "sued", {"2026-11-21T09:00Z": 9.0, "2026-11-21T10:00Z": 3.0}),
         _line("2026-11-21T09:05:00+00:00", "forecast_solar", "nord", {"2026-11-21T09:00Z": 9.0, "2026-11-21T10:00Z": 1.0}),
-        # Solcast only for one system in this hour: no partial sum.
         _line("2026-11-21T05:00:00+00:00", "solcast", "sued", {"2026-11-21T09:00Z": 1.2, "2026-11-21T10:00Z": 1.4}),
         _line("2026-11-21T05:00:00+00:00", "solcast", "nord", {"2026-11-21T10:00Z": 0.3}),
     ])
@@ -52,9 +50,7 @@ def _hour(h: int) -> datetime:
 
 def test_each_hour_uses_the_latest_run_before_it_starts(forecasts):
     out = view.series_by_source(forecasts, [_hour(9), _hour(10)])
-    # 09 UTC: the 09:05 run came after the hour started, so the 08:05 run counts.
     assert out["forecast_solar"]["2026-11-21T09:00Z"] == 1.5
-    # 10 UTC: the 09:05 run is the latest before 10:00.
     assert out["forecast_solar"]["2026-11-21T10:00Z"] == 4.0
 
 
@@ -65,7 +61,6 @@ def test_a_missing_system_leaves_the_hour_empty(forecasts):
 
 
 def test_hours_before_any_run_have_no_line(forecasts):
-    # Only later runs exist: no source has a run before these hours, so nothing is drawn.
     assert view.series_by_source(forecasts, [_hour(4)]) == {}
 
 
@@ -80,7 +75,6 @@ def test_future_hours_use_the_latest_run(forecasts):
 
 
 def test_quarter_hour_slots_in_local_time_take_the_hour_value(forecasts):
-    # 11:00 and 11:45 Vienna (CET) = 10 UTC.
     slots = [datetime(2026, 11, 21, 11, 0, tzinfo=VIENNA), datetime(2026, 11, 21, 11, 45, tzinfo=VIENNA)]
     by_source = view.series_by_source(forecasts, slots)
     assert view.slot_series(by_source, slots)["forecast_solar"] == [4.0, 4.0]
@@ -119,7 +113,6 @@ def test_env_switch_off_by_default(monkeypatch):
 
 
 def test_chart_draws_one_dotted_line_per_source_from_hour_centre_to_hour_centre():
-    # 10:30 to 12:30 in quarter hours: half of hour 10, all of 11, half of hour 12.
     start = datetime(2026, 11, 21, 10, 30, tzinfo=VIENNA)
     starts = [start + timedelta(minutes=15 * i) for i in range(8)]
     axis = ChartSlotAxis.from_dataframe(pd.DataFrame({"slot_datetime": starts}))
@@ -131,7 +124,6 @@ def test_chart_draws_one_dotted_line_per_source_from_hour_centre_to_hour_centre(
     trace = fig.data[1]
     assert trace.line.shape is None and trace.line.dash == "dot"
     assert trace.connectgaps is False
-    # One point per hour, in the middle of the hour's shown slots.
     assert list(trace.x) == [
         datetime(2026, 11, 21, 10, 45, tzinfo=VIENNA),
         datetime(2026, 11, 21, 11, 30, tzinfo=VIENNA),

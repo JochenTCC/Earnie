@@ -1,4 +1,4 @@
-"""Scenario-derived consumers, battery params and slot helpers of the simulation engine (split from engine)."""
+"""Scenario-derived consumers, battery params and slot helpers of the simulation engine."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -8,13 +8,6 @@ from data.market_prices import epex_prices_for_slots
 
 
 def _scenario_base_consumers(scenario_params: dict, *, optimizer_only: bool) -> list:
-    """Live consumers to merge under a scenario's own ones.
-
-    A scenario on another house profile than Live (another house, or a heating-system
-    variant of the Live house) plans only its own consumers: the Live consumers come
-    from the Live profile, so merging them would put e.g. the Live heating rod into a
-    variant without one. On the Live profile both lists hold the same consumers.
-    """
     profile = scenario_params.get("_house_profile")
     if profile and profile != config.get_resolved_runtime_settings().get("_house_profile"):
         return []
@@ -22,7 +15,6 @@ def _scenario_base_consumers(scenario_params: dict, *, optimizer_only: bool) -> 
 
 
 def _flexible_consumers_from_scenario(scenario_params: dict | None) -> list:
-    """Optimizer consumers of a scenario; dynamic EVs assigned by D9 (multi-EV M4)."""
     from simulation.ev_wallbox_fcfs import assign_dynamic_evs_fcfs
 
     if not scenario_params:
@@ -31,7 +23,6 @@ def _flexible_consumers_from_scenario(scenario_params: dict | None) -> list:
 
 
 def _scenario_planning_consumers(scenario_params: dict) -> list:
-    """Optimizer consumers of a scenario before the D9 assignment of dynamic EVs."""
     from house_config.planning_flex_bridge import merge_flexible_consumers
 
     base = _scenario_base_consumers(scenario_params, optimizer_only=True)
@@ -40,7 +31,7 @@ def _scenario_planning_consumers(scenario_params: dict) -> list:
 
 
 def scenario_ev_wallbox_lines(scenario_params: dict | None) -> list[str]:
-    """German D9 lines (which car charges where) of a scenario; ``[]`` without dynamic EVs."""
+    """German lines of which car charges at which wallbox; ``[]`` without dynamic EVs."""
     from simulation.ev_wallbox_fcfs import describe_fcfs, fcfs_assignment
 
     consumers = (
@@ -80,9 +71,7 @@ def flex_consumers_for_backtesting_scenario(scenario_id: str) -> list:
 
 
 def flex_consumers_from_snapshot(snapshot: dict) -> list:
-    """
-    Flex registry for backtesting display: MILP meta snapshot first, else scenario resolve.
-    """
+    """Flex consumers for backtesting display: from the snapshot meta, else from the scenario."""
     meta = snapshot.get("meta") or {}
     stored = meta.get("_flexible_consumers")
     if isinstance(stored, list) and stored:
@@ -105,11 +94,6 @@ def _charging_schedule_consumer() -> dict | None:
 
 
 def _scenario_to_battery_params(scenario_params: dict) -> dict | list[dict]:
-    """Übersetzt JSON-Szenario-Parameter in das Format des Optimizers.
-
-    Multi-ESS (2.7.c): when ``_planning_batteries`` has 2+ entries, return a list
-    so SE/MILP/chart SoC keep per-battery identity. Singular scenarios stay a dict.
-    """
     from house_config.battery_control import DEFAULT_BATTERY_CONTROL, control_from_battery_params
     from house_config.entity_resolution import (
         battery_params_from_planning,
@@ -129,8 +113,6 @@ def _scenario_to_battery_params(scenario_params: dict) -> dict | list[dict]:
 
     control_raw = scenario_params.get("battery_control", scenario_params.get("control"))
     charge_kw, discharge_kw = split_battery_max_power_kw(scenario_params)
-    # Inline flat scenarios without planning entries: treat battery_efficiency
-    # as full path η (no separate η_inv available).
     return {
         "battery_capacity_kwh": float(scenario_params["battery_capacity_kwh"]),
         "min_soc": float(scenario_params["battery_min_soc"]),
@@ -161,7 +143,6 @@ def _brutto_prices_for_slots(
         pricing_kwargs_from_resolved,
     )
 
-    # No scenario = the live scenario (as for the feed-in settings of a reference run).
     resolved = scenario_params if scenario_params else config.get_resolved_runtime_settings()
     epex = epex_prices_for_slots(prices_df, slot_datetimes)
     return import_brutto_cent_for_slots(
@@ -176,12 +157,6 @@ def _consumption_kw_columns_from_chart_rows(
     chart_rows: list[dict],
     flexible_consumers: list,
 ) -> dict[str, list[float]]:
-    """Extrahiert optimierte Stundenleistungen (Basislast + Flex je ID) aus Chart-Zeilen.
-
-    Fixed load (native filter run, continuous loads) sits inside
-    ``Verbrauch-Prognose`` (see ``simulation.matrix_builder.fixed_load_kw_by_slot``);
-    it is booked on the consumer's column, not as Grundlast.
-    """
     from optimizer.fixed_load import fixed_load_kw_at, resolve_fixed_load_windows
     from optimizer.simulation import flexible_consumer_power_kw
     from optimizer.targets import consumer_column_name
@@ -226,7 +201,7 @@ def _consumption_kw_columns_from_chart_rows(
 
 
 def scenario_standby_power_kw(scenario_params: dict) -> float:
-    """Battery AC standby (kW) the MILP adds to every slot's Verbrauch-Prognose."""
+    """Battery AC standby [kW] of the scenario, summed over batteries."""
     battery_params = _scenario_to_battery_params(scenario_params)
     if isinstance(battery_params, list):
         return float(

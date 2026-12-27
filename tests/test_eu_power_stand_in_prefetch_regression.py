@@ -1,9 +1,4 @@
-"""Regression: the EU power archive was downloaded inside the cycle (backlog, found 2026-12-18).
-
-A day with a stood-in country is kept for an hour only. The prefetch after the previous cycle
-took an entry as fresh that expired before the next cycle read it, so the cycle itself
-downloaded the archive and wrote its setpoints late.
-"""
+"""Regression: the prefetch renews an EU power stand-in day before the cycle reads it."""
 from __future__ import annotations
 
 import time
@@ -44,7 +39,6 @@ def test_prefetch_renews_a_stand_in_day_that_expires_before_the_next_cycle(archi
     now, fetch = archive
     pfl._cached_eu_power_day(DAY)
 
-    # Prefetch 50 min later: still fresh now, expired when the next cycle reads it.
     now[0] += 50 * MINUTE
     next_read = _at(now[0]) + timedelta(minutes=14)
     with cache_valid_until(next_read):

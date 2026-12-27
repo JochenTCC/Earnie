@@ -1,7 +1,4 @@
-"""Cockpit inputs E1–E4: file format and rule D4 „last writer wins“ (Cockpit P3).
-
-Design: docs/dev/cockpit-inputs.md. Fixed clocks, no Streamlit, no backend.
-"""
+"""Cockpit inputs: file format and „last writer wins“; internal doc cockpit-inputs."""
 from __future__ import annotations
 
 import json
@@ -40,7 +37,7 @@ def _cockpit(state, qid, value, now, expires=DEADLINE_7):
     return store.set_cockpit(state, qid, value, now=now, expires_at=expires)
 
 
-# --- qualified IDs ---------------------------------------------------------------------------
+# --- qualified IDs
 
 
 def test_ev_qid_and_kinds():
@@ -53,7 +50,7 @@ def test_ev_qid_and_kinds():
         store.ev_qid("e_golf", "sens_evcs_soc_act")
 
 
-# --- order -----------------------------------------------------------------------------------
+# --- order
 
 
 def test_cockpit_then_smarthome_change_smarthome_wins():
@@ -74,7 +71,7 @@ def test_smarthome_change_then_cockpit_cockpit_wins():
 
 
 def test_same_tick_smarthome_wins():
-    """Cockpit write between two reads, smarthome change detected at the second read (§ 5.4)."""
+    """A smarthome change detected in the read after a Cockpit write wins."""
     state = _tick(store.empty_state(), T0, limit=Reading(True, 80))
     state = _cockpit(state, LIMIT, 60, T0 + timedelta(minutes=10))
     state = _tick(state, T0 + TICK, limit=Reading(True, 70))
@@ -88,14 +85,14 @@ def test_equal_timestamps_smarthome_wins():
     assert rule.winning_cockpit_value(state, LIMIT, T0 + TICK) is None
 
 
-# --- restart ---------------------------------------------------------------------------------
+# --- restart
 
 
 def test_restart_with_unchanged_value_keeps_cockpit(runtime_dir):
     state = _tick(store.empty_state(), T0, limit=Reading(True, 80))
     state = _cockpit(state, LIMIT, 60, T0 + timedelta(minutes=5))
     store.save_state(state)
-    reloaded = store.load_state()  # daemon restart: the last reading comes from the file
+    reloaded = store.load_state()
     after = _tick(reloaded, T0 + 4 * TICK, limit=Reading(True, 80))
     assert rule.winning_cockpit_value(after, LIMIT, T0 + 4 * TICK) == 60
 
@@ -109,7 +106,7 @@ def test_restart_with_value_changed_while_down_smarthome_wins(runtime_dir):
     assert after["signals"][LIMIT]["smarthome"]["changed_at"] == (T0 + 4 * TICK).isoformat()
 
 
-# --- expiry ----------------------------------------------------------------------------------
+# --- expiry
 
 
 def test_expiry_applies_up_to_and_not_at_expires_at():
@@ -133,7 +130,7 @@ def test_after_expiry_origin_is_smarthome_or_house_profile():
     assert rule.describe(state, LIMIT, later, bound=False).origin == rule.ORIGIN_HOUSE_PROFILE
 
 
-# --- read failures and first read ------------------------------------------------------------
+# --- read failures and first read
 
 
 def test_failed_read_neither_writes_nor_overwrites():
@@ -160,7 +157,7 @@ def test_unbound_clears_smarthome_entry():
     assert state["signals"][LIMIT]["smarthome"] is None
 
 
-# --- normalization ---------------------------------------------------------------------------
+# --- normalization
 
 
 def test_e1_tna_text_across_midnight_is_no_write():
@@ -192,30 +189,27 @@ def test_e1_roll_over_after_passed_deadline_is_no_write():
 
 
 def test_e1_change_of_a_stale_deadline_is_a_write():
-    """Review bug: a smarthome value that stays on a passed deadline (e.g. an HA
-    input_datetime) and is later set by hand was taken for a roll-over, so an older Cockpit
-    value kept winning. Roll-over only when the previous read was before the old deadline."""
+    """A hand change of a passed ready-by time counts as a smarthome write."""
     morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
     state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
-    state = _tick(state, morning + TICK, ready=Reading(True, morning))  # stays on the passed time
+    state = _tick(state, morning + TICK, ready=Reading(True, morning))
     evening = datetime(2026, 12, 15, 18, 0, tzinfo=TZ)
     tomorrow_7 = datetime(2026, 12, 16, 7, 0, tzinfo=TZ)
     state = _cockpit(state, READY, tomorrow_7, evening, expires=tomorrow_7)
     later = evening + timedelta(hours=2)
-    state = _tick(state, later - TICK, ready=Reading(True, morning))  # the daemon reads every tick
+    state = _tick(state, later - TICK, ready=Reading(True, morning))
     state = _tick(state, later, ready=Reading(True, datetime(2026, 12, 16, 5, 0, tzinfo=TZ)))
     assert state["signals"][READY]["smarthome"]["changed_at"] == later.isoformat()
     assert rule.winning_cockpit_value(state, READY, later) is None
 
 
 def test_e1_roll_over_a_few_ticks_late_is_no_write():
-    """Fix review: a source that moves its alarm on a tick or two after the deadline must
-    still count as roll-over (grace of one hour), else the evening Cockpit value is lost."""
+    """A roll-over a few ticks after the deadline is no smarthome write."""
     morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
     state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
     state = _cockpit(state, READY, morning + timedelta(minutes=90), morning - TICK,
                      expires=morning + timedelta(minutes=90))
-    state = _tick(state, morning + TICK, ready=Reading(True, morning))  # not moved on yet
+    state = _tick(state, morning + TICK, ready=Reading(True, morning))
     late = morning + 2 * TICK
     state = _tick(state, late, ready=Reading(True, morning + timedelta(days=1)))
     assert state["signals"][READY]["smarthome"]["changed_at"] is None
@@ -223,9 +217,7 @@ def test_e1_roll_over_a_few_ticks_late_is_no_write():
 
 
 def test_e1_same_day_change_in_the_grace_hour_is_a_write():
-    """Review of the fix: within the grace hour a change to a later time on the same day was
-    taken for a roll-over, so an older Cockpit value kept winning. A roll-over moves the
-    alarm to a later day."""
+    """A later time on the same day, set just after the deadline, is a smarthome write."""
     morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
     state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
     cockpit = morning + timedelta(minutes=90)
@@ -243,18 +235,15 @@ VIENNA = ZoneInfo("Europe/Vienna")
 @pytest.mark.parametrize(
     "old, new, now, roll_over",
     [
-        # spring: 00:30 the night of the switch rolls over to 00:30 the next night
         (datetime(2027, 3, 28, 0, 30, tzinfo=VIENNA), datetime(2027, 3, 29, 0, 30, tzinfo=VIENNA),
          datetime(2027, 3, 28, 0, 45, tzinfo=VIENNA), True),
-        # autumn: a change from 01:30 to 23:30 the same day is a hand change
         (datetime(2027, 10, 31, 1, 30, tzinfo=VIENNA), datetime(2027, 10, 31, 23, 30, tzinfo=VIENNA),
          datetime(2027, 10, 31, 1, 45, tzinfo=VIENNA), False),
     ],
 )
 def test_e1_day_comparison_across_dst(old, new, now, roll_over):
-    """Review of fa6d2258: the stored deadline carries a fixed offset; comparing dates in
-    that offset flipped the day in DST nights."""
-    stored = datetime.fromisoformat(old.isoformat())  # as loaded from the file: fixed offset
+    """Roll-over or hand change is told apart correctly in DST nights."""
+    stored = datetime.fromisoformat(old.isoformat())
     state = _tick(store.empty_state(), stored - TICK, ready=Reading(True, stored))
     state = _tick(state, now, ready=Reading(True, new))
     changed = state["signals"][READY]["smarthome"]["changed_at"]
@@ -262,10 +251,8 @@ def test_e1_day_comparison_across_dst(old, new, now, roll_over):
 
 
 def test_e1_same_instant_in_the_repeated_autumn_hour_is_no_write():
-    """Review of 8755c36c: the stored value carries a fixed offset, the new reading the
-    planning zone; Python compares times in the repeated DST hour across zones as unequal,
-    so an unchanged ready-by time counted as a smarthome write in every tick."""
-    deadline = datetime(2027, 10, 31, 2, 30, tzinfo=VIENNA)  # first 02:30 (+02:00)
+    """An unchanged ready-by time in the repeated autumn hour is no smarthome write."""
+    deadline = datetime(2027, 10, 31, 2, 30, tzinfo=VIENNA)
     evening = datetime(2027, 10, 30, 20, 0, tzinfo=VIENNA)
     state = _tick(store.empty_state(), evening, ready=Reading(True, deadline))
     state = _cockpit(state, READY, deadline - timedelta(hours=1), evening + TICK,
@@ -296,7 +283,7 @@ def test_normalize_handles_unreadable():
     assert rule.normalize_ready_by("kein Datum", T0) is None
 
 
-# --- overrides and origin --------------------------------------------------------------------
+# --- overrides and origin
 
 
 def test_overrides_skip_absence_and_losing_entries():
@@ -328,7 +315,7 @@ def test_absence_is_not_reconciled():
         rule.observe(store.empty_state(), {store.ABSENT_QID: Reading(True, True)}, T0)
 
 
-# --- absence period --------------------------------------------------------------------------
+# --- absence period
 
 
 def test_absence_until_active_and_expired():
@@ -343,7 +330,7 @@ def test_absence_needs_return_date_in_future():
         store.set_cockpit(store.empty_state(), store.ABSENT_QID, True, now=T0, expires_at=T0)
 
 
-# --- file ------------------------------------------------------------------------------------
+# --- file
 
 
 def test_round_trip(runtime_dir):
@@ -410,7 +397,7 @@ def test_reset_file_replaces_broken_file(runtime_dir):
 def test_merge_keeps_cockpit_write_made_between_read_and_save():
     base = _tick(store.empty_state(), T0, limit=Reading(True, 80))
     result = _tick(base, T0 + TICK, limit=Reading(True, 80))
-    fresh = _cockpit(base, LIMIT, 55, T0 + TICK)  # UI wrote while the daemon was working
+    fresh = _cockpit(base, LIMIT, 55, T0 + TICK)
     merged = store.merge_daemon_result(fresh, base, result)
     assert merged["signals"][LIMIT]["cockpit"]["value"] == 55
     assert merged["signals"][LIMIT]["smarthome"]["read_at"] == (T0 + TICK).isoformat()
@@ -428,7 +415,7 @@ def test_clear_cockpit():
     assert store.clear_cockpit(state, LIMIT)["signals"][LIMIT]["cockpit"] is None
 
 
-# --- overlay ---------------------------------------------------------------------------------
+# --- overlay
 
 
 def test_overlay_absent_outside_daemon():

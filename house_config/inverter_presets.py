@@ -1,4 +1,4 @@
-"""Hand-written device presets: battery + owned island inverter (Inverter P2)."""
+"""Hand-written device presets: battery + owned island inverter."""
 from __future__ import annotations
 
 from house_config.inverter import (

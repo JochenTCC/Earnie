@@ -1,14 +1,4 @@
-"""Step dm5.heat_source — flat ``heat_pump_type`` → ``heat_source`` object (SUSI P1).
-
-Every ``thermal_annual`` consumer gets ``heat_source: {"type": "heat_pump",
-"heat_pump_type": <old value>}``. A consumer without ``heat_pump_type`` was computed as an
-air heat pump (``luft`` was the schema default the loader filled in), so it gets ``luft`` —
-the same result, written explicitly. An old value outside ``luft`` / ``erde`` was silently
-computed with the air JAZ before; the step stops with a blocker instead of guessing.
-No efficiency or fuel price is written: missing values keep using the documented defaults
-(``share/config/heat_source_defaults.json``). The optional ``parts[]`` (heating rod) needs
-no migration. Same data model 5 as ``dm5.netznutzung_split`` (one 2.8 wizard run).
-"""
+"""Step dm5.heat_source: flat ``heat_pump_type`` to a ``heat_source`` object."""
 from __future__ import annotations
 
 import copy
@@ -47,7 +37,6 @@ def _iter_thermal_consumers(house: Any) -> Iterator[tuple[str, dict[str, Any]]]:
 
 
 def _needs_migration(consumer: dict[str, Any]) -> bool:
-    # After dm5.heating_systems the heat source lives in the catalog (heating_system_id).
     if "heating_system_id" in consumer:
         return False
     return LEGACY_KEY in consumer or "heat_source" not in consumer

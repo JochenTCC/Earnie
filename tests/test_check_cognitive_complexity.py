@@ -21,10 +21,8 @@ def test_read_properties_joins_continuations_and_skips_comments():
 
 def test_scope_follows_sonar_project_properties():
     patterns = _real_patterns()
-    # S3776 exemptions and analysis exclusions are both taken from the file.
     for pattern in ("**/scripts/**", "**/studies/**", "**/tools/**", "**/tests/**"):
         assert pattern in patterns
-    # Sonar skips data/ and runtime_store/, the quality gate measures them.
     assert "**/data/**" not in patterns
     assert "**/runtime_store/**" not in patterns
 
@@ -71,10 +69,7 @@ def test_excluded_patterns_ignores_other_rules():
 
 
 def test_measure_uses_sonar_cognitive_complexity(tmp_path):
-    # ImportError, not only ModuleNotFoundError: Windows Smart App Control may block
-    # complexipy's native extension; the test then skips.
     pytest.importorskip("complexipy", exc_type=ImportError)
-    # if +1, for +2 (nested once), inner if +3 (nested twice) = 6, as SonarSource counts it.
     (tmp_path / "mod.py").write_text(
         textwrap.dedent(
             """

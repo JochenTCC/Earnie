@@ -82,10 +82,6 @@ def _render_profile_selector() -> dict:
     profile_map = profiles_doc.get("profiles", {})
     profile_ids = sorted(profile_map.keys())
     profile_options, id_by_display = _profile_select_choices(profile_map, profile_ids)
-    # Preselect through the session state, never through ``index``: an ``index`` that
-    # is passed only on the first run changes the widget definition afterwards, and
-    # the browser then sends its default (index 0 = "— neu —") with the user's first
-    # edit, which created a "Mein Haushalt" profile and dropped the input.
     initial_index = _initial_profile_index(profile_ids)
     if initial_index is not None:
         st.session_state["house_profile_select"] = profile_options[initial_index]
@@ -116,12 +112,10 @@ def _render_profile_selector() -> dict:
 
 
 def _hidden_heating_consumer(consumer: dict, heating: dict) -> bool:
-    """„Heizung betrachten“ off: the „Haus Wärme“ row stays in the form, not rendered."""
     return not heating["heating_enabled"] and consumer.get("type") == "thermal_annual"
 
 
 def _preview_consumers(consumers: list[dict], heating: dict) -> list[dict]:
-    """Consumers as the planner sees them: building fields from the house, hidden row out."""
     from ui.house_config_profile_house_thermal import thermal_preview_fields
 
     out: list[dict] = []
@@ -131,18 +125,12 @@ def _preview_consumers(consumers: list[dict], heating: dict) -> list[dict]:
         if consumer.get("type") == "thermal_annual":
             consumer = {**consumer, **thermal_preview_fields(heating)}
         if consumer.get("type") == "ev":
-            # The form stores no power on an EV; the charts charge it with the pair power.
             consumer = ev_preview_view(consumer)
         out.append(consumer)
     return out
 
 
 def _render_consumer_forms(ctx: dict, location: dict) -> list[dict | None]:
-    """Forms of the group „Verbraucher“; ``None`` for the „Haus Wärme“ rows.
-
-    The heating system renders in the group „Heizung“ (layout doc, Variant 1); its row keeps
-    its place in the list, so its index-keyed widgets and the save order stay as they were.
-    """
     session_scope = ctx["session_scope"]
     st.caption(
         "Optional — ohne Verbraucher gilt der gesamte Jahresverbrauch als Grundlast. Das "
@@ -176,10 +164,6 @@ def _sync_consumers(
     forms: list[dict | None],
     system: tuple[int | None, dict | None],
 ) -> tuple[list, list]:
-    """Merge the consumer forms and the heating system; ids, geo, session, preview rows.
-
-    A „Haus Wärme“ row that did not render (heating off, or a second row) passes unchanged.
-    """
     consumers = list(st.session_state.get(_SESSION_CONSUMERS_KEY, []))
     if len(forms) != len(consumers):
         raise RuntimeError(
@@ -194,9 +178,6 @@ def _sync_consumers(
             edited.append(system_item)
         else:
             edited.append(dict(consumer))
-    # Form fields omit thermal_rc lat/lon; keep session geo so expander kWh/a
-    # does not fall back to 0 on the next rerun.
-    # Pre-merge session rows as `existing` so unlock/rename sees the prior label.
     resolved = _resolve_consumer_ids(consumers, edited)
     resolved_for_preview = _inject_profile_geo(
         resolved,
@@ -227,7 +208,6 @@ def _render_baseload_preview(
     try:
         preview = preview_baseload(annual_kwh, resolved_for_preview, cooling_kwh=cooling_kwh)
     except (ValueError, OSError) as exc:
-        # e.g. a consumer CSV that does not span 12 whole months, or an unreadable file
         st.error(f"Grundlast nicht berechenbar: {exc}")
         st.stop()
     csv_session_key = session_keys(session_scope)["verbrauch"]
@@ -258,7 +238,6 @@ def _render_baseload_preview(
 
 
 def _render_profile_label(ctx: dict) -> tuple[str, str]:
-    """Bezeichnung above the groups; returns the label and the id a save would use."""
     label = labeled_text_input(
         "Bezeichnung",
         key=_scoped_key(ctx["session_scope"], "house_profile_label"),
@@ -284,7 +263,6 @@ def _consumption_status(session_scope: str) -> str:
 
 
 def _render_consumption_group(ctx: dict) -> tuple[float, dict]:
-    """Group „Verbrauch & Haushalt“: Jahresverbrauch and Personen (+ reference slot)."""
     session_scope = ctx["session_scope"]
     with form_group(
         "Verbrauch & Haushalt",
@@ -313,11 +291,6 @@ def _consumers_status() -> str:
 
 
 def _render_consumers_group(ctx: dict, location: dict) -> tuple[list[dict | None], object]:
-    """Group „Verbraucher“: the consumer forms and a slot for the balance (Grundlast).
-
-    The balance needs the heating and cooling, which render after the consumers; it is
-    filled by ``_render_consumer_balance``.
-    """
     with form_group(
         "Verbraucher",
         key=GROUP_KEYS["consumers"],
@@ -339,11 +312,6 @@ def _render_consumer_balance(
     cooling: dict,
     annual_kwh: float,
 ) -> tuple[list, list, dict, float]:
-    """Fill the balance below the consumer forms: cooling kWh, consumer sum, Grundlast.
-
-    Returns ``resolved`` and ``resolved_for_preview`` with the cooling block, the baseload
-    ``preview`` and the cooling kWh.
-    """
     from ui.house_config_profile_cooling import (
         cooling_preview_kwh,
         cooling_profile_fields,
@@ -374,8 +342,6 @@ def _render_consumer_balance(
             ctx["session_scope"],
             cooling_kwh=cooling_kwh,
         )
-    # The charts (Gesamt-Lastverhalten) model the cooling from these keys; the preview
-    # Grundlast above already has it taken out.
     preview["cooling_profile"] = cooling_profile_fields(
         session_consumers,
         heating=heating,
@@ -386,14 +352,7 @@ def _render_consumer_balance(
 
 
 def render_house_profile_tab() -> None:
-    """Hausprofil tab: header, then the groups (layout doc, stage 2).
-
-    Order: Verbrauch, Standort, Netz, Sonne & Horizont (the consumers read the horizon),
-    Verbraucher, Heizung (incl. the heating system), Kühlung, Abwesenheit, CSV and charts.
-    The consumer forms need only „Heizung betrachten“ (read before the switch renders); the
-    balance below them and the household reference are slots filled once heating and cooling
-    are known. One auto-save at the end of the tab.
-    """
+    """Render the Hausprofil tab with its field groups, CSV charts and auto-save."""
     ctx = _render_profile_selector()
     session_scope = ctx["session_scope"]
     label, preview_id = _render_profile_label(ctx)
@@ -425,8 +384,6 @@ def render_house_profile_tab() -> None:
     from ui.house_config_heating_change import render_reference_change_gate
     from ui.house_config_historical_csv import historical_csv_save_fields
 
-    # Switch off: the heating is not planned, its consumption stays in the baseload, so a
-    # changed heating system cannot contradict the measured data.
     held = bool(heating["heating_enabled"]) and render_reference_change_gate(
         session_scope=ctx["session_scope"],
         is_new=ctx["is_new"],
@@ -551,7 +508,6 @@ from ui.house_config_profile_consumers import (  # noqa: E402
     _render_consumer_form_body,
 )
 
-# Re-Exports für API-Stabilität (from ui.house_config_profile_form import ...)
 __all__ = [
     "CONSUMER_TYPE_OPTIONS",
     "_PASSTHROUGH_CONSUMER_KEYS",

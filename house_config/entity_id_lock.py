@@ -1,10 +1,4 @@
-"""Freeze entity ids after the first intentional Bezeichnung change.
-
-New batteries / PV systems / house-profile consumers start unlocked with
-``id_provisional_label`` = seed label. When the saved label first differs, the
-id becomes ``slug_id(label)`` and ``id_locked`` turns true. Legacy entities
-without the flag are locked.
-"""
+"""Entity ids and their lock."""
 from __future__ import annotations
 
 from ehal.ess_fields import ess_ehal_slug, parse_ess_entity_scoped
@@ -38,7 +32,7 @@ _CONSUMER_BINDING_NAMESPACES = frozenset(
 
 
 def is_id_locked(entity: dict | None) -> bool:
-    """True when id must not auto-change (missing flag ⇒ legacy locked)."""
+    """True when the id must not change; also without the flag."""
     if not isinstance(entity, dict):
         return True
     if ID_LOCKED_KEY not in entity:
@@ -58,10 +52,7 @@ def rewrite_ess_bindings_slug(
     old_id: str,
     new_id: str,
 ) -> dict[str, str]:
-    """Rewrite entity-scoped keys ``ess.{old}.*`` → ``ess.{new}.*``.
-
-    Empty addresses (Loxone activation flags) are kept.
-    """
+    """Bindings with ``ess.{old}.*`` keys renamed to ``ess.{new}.*``."""
     if not isinstance(bindings, dict):
         return {}
     old_slug = ess_ehal_slug(old_id)
@@ -85,13 +76,7 @@ def rewrite_consumer_bindings_slug(
     new_id: str,
     consumer_type: str = "",
 ) -> dict[str, str]:
-    """Rewrite entity-scoped keys whose Kennung matches the old consumer slug.
-
-    Namespaces: ``consumer`` / ``heatpump`` / ``pool`` / ``ev`` / ``evcs``.
-    Legacy ``flex.{old}.{kind}`` is normalized to the typed storage key for
-    ``new_id`` (not ``flex.{new}.*``). Already-typed keys only change Kennung.
-    Empty addresses (Loxone activation flags) are kept.
-    """
+    """Bindings with the consumer's Kennung renamed; legacy ``flex.*`` keys become typed keys."""
     from ehal.flex_fields import canonicalize_consumer_field
 
     if not isinstance(bindings, dict):
@@ -123,7 +108,7 @@ def rewrite_inv_bindings_slug(
     old_id: str,
     new_id: str,
 ) -> dict[str, str]:
-    """Rewrite entity-scoped keys ``inv.{old}.*`` → ``inv.{new}.*``."""
+    """Bindings with ``inv.{old}.*`` keys renamed to ``inv.{new}.*``."""
     if not isinstance(bindings, dict):
         return {}
     old_slug = flex_ehal_slug(old_id)
@@ -150,7 +135,7 @@ def rewrite_pv_bindings_slug(
     old_id: str,
     new_id: str,
 ) -> dict[str, str]:
-    """Rewrite entity-scoped keys ``pv.{old}.*`` → ``pv.{new}.*``."""
+    """Bindings with ``pv.{old}.*`` keys renamed to ``pv.{new}.*``."""
     if not isinstance(bindings, dict):
         return {}
     old_slug = flex_ehal_slug(old_id)
@@ -180,10 +165,7 @@ def resolve_id_on_save(
     provisional_from_ui: str = "",
     force_from_label: bool = False,
 ) -> tuple[str, bool, str]:
-    """Return ``(entity_id, id_locked, provisional_label)`` for upsert.
-
-    ``force_from_label``: one-shot UI action — slug from current label and lock.
-    """
+    """``(entity_id, id_locked, provisional_label)`` for a save."""
     label_s = str(label or "").strip()
     stable = str(stable_id or "").strip()
     taken_ids = set(taken)
@@ -195,7 +177,6 @@ def resolve_id_on_save(
         return new_id, True, ""
 
     if not stable:
-        # Brand-new entity: unlocked until Bezeichnung leaves the seed label.
         seed = str(provisional_from_ui or label_s).strip() or "eintrag"
         new_id = slug_id(label_s or seed, existing=taken_ids)
         return new_id, False, seed
@@ -217,7 +198,6 @@ def _resolve_existing_id(
     taken_ids: set[str],
     provisional_from_ui: str,
 ) -> tuple[str, bool, str]:
-    """``resolve_id_on_save`` for an entity that already has a stable id."""
     locked = is_id_locked(existing)
     if locked:
         return stable, True, ""

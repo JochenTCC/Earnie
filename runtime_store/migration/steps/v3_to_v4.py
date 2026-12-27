@@ -1,4 +1,4 @@
-"""Step dm4.v3_to_v4 — earnie_data_model 3 → 4 pack migrate."""
+"""Step dm4.v3_to_v4: pack migration from ``earnie_data_model`` 3 to 4."""
 from __future__ import annotations
 
 import copy
@@ -24,7 +24,6 @@ def detect(docs: Docs) -> bool:
 
 def apply(docs: Docs, answers: Answers) -> StepResult:
     del answers
-    # Do not stamp tariff-track files onto earnie_data_model (grid_fees, user_tariffs).
     work = {
         name: copy.deepcopy(doc)
         for name, doc in docs.items()

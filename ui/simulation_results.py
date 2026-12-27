@@ -1,4 +1,8 @@
-"""Gemeinsame Darstellung von Simulationsergebnissen (Live + Historisch)."""
+"""Gemeinsame Darstellung von Simulationsergebnissen (Live + Historisch).
+
+Import facade of ``simulation_display_bundle``. Patch points here: ``_cost_totals_from_savings``,
+``_store_s2_data_basis_meta``.
+"""
 from __future__ import annotations
 
 import logging
@@ -84,7 +88,7 @@ def render_optimization_chart2(
     *,
     chart_key: str = "live_price_savings_chart",
 ) -> None:
-    """Chart 2 as an account view (spec ``docs/dev/chart2-account-view.md``)."""
+    """Chart 2 as an account view; a ``ValueError`` is shown on the page."""
     with chart_baseline_label_context(bundle.baseline_label):
         try:
             render_account_chart(
@@ -103,7 +107,6 @@ def render_optimization_chart2(
 
 
 def _cost_totals_from_savings(savings: dict) -> tuple[float | None, float | None]:
-    """Gesamtkosten BL Ziel und optimiert aus dem Savings-Dict."""
     if "optimized_cost_euro" not in savings:
         return None, None
     matched_key = (
@@ -227,7 +230,6 @@ from ui.simulation_display_bundle import (  # noqa: E402
     build_optimization_display_bundle_from_snapshot,
 )
 
-# Re-Exports für API-Stabilität (from ui.simulation_results import ...)
 __all__ = [
     "OptimizationDisplayBundle",
     "SESSION_LIVE_DISPLAY_BUNDLE",

@@ -1,22 +1,4 @@
-"""Demo mode of the Cockpit page (epic Cockpit, phases P7 and P7b).
-
-For talks with households that have no Earnie: with ``EARNIE_COCKPIT_DEMO=1`` the Cockpit
-(``page_home``) shows the made-up house of
-``ui/cockpit_demo_house.py`` instead of the plant. Nothing is read from a backend, the live
-snapshot, the savings ledger or the house profile.
-
-Time lapse: the house lives through 24 hours, 7:00 to 7:00. The clock stands at 17:30 at
-first (the car has just come home); the controls in the sidebar play the day, stop at every
-scene or jump to one. ``tick`` moves the clock once per page run, everything else reads it
-from the session, so all cards of a run show the same moment.
-
-Inputs (P3) and the weekly plan (P4) work as on a real install but live only in this browser
-session (``st.session_state``); ``runtime/cockpit_inputs.json`` and the house profile are
-never written. When the wish for the car differs from the planned one (an input, an expired
-exception, a changed weekly plan), ``tick`` plans the rest of the day again with Earnie's
-optimizer. The absence changes the status sentence only. Going back in time starts the day
-over without inputs.
-"""
+"""Demo mode of the Cockpit page: an example house in time lapse (``EARNIE_COCKPIT_DEMO=1``)."""
 from __future__ import annotations
 
 import copy
@@ -37,9 +19,8 @@ BANNER = (
     "🏠 **Beispielhaus** – alle Werte sind ausgedacht, es ist {clock} Uhr. "
     "Earnie plant nach deinen Eingaben neu; gespeichert wird nichts."
 )
-SECONDS_PER_SLOT = 2.0  # one hour of the story in 8 seconds
+SECONDS_PER_SLOT = 2.0  # --- time lapse [s per slot]
 START_INDEX = house.ARRIVAL_INDEX
-# The titles name the time only: what Earnie does is for the household to find out.
 SCENES = (
     (0, "7:00 Morgen"),
     (8, "9:00 Vormittag"),
@@ -86,7 +67,7 @@ def active() -> bool:
     raise ValueError(f"{ENV}: 1 oder 0 erwartet (erhalten: {raw!r}).")
 
 
-# --- clock ----------------------------------------------------------------------------------
+# --- clock
 
 
 @dataclass(frozen=True)
@@ -126,7 +107,6 @@ def _pause() -> None:
 
 
 def _go_to(index: int) -> None:
-    """Jump to a slot; back in time the day starts over without inputs."""
     if index < clock().index:
         _forget_inputs()
     st.session_state[_CLOCK_KEY] = Clock(index)
@@ -146,7 +126,7 @@ def _forget_inputs() -> None:
         st.session_state.pop(key, None)
 
 
-# --- the day --------------------------------------------------------------------------------
+# --- the day
 
 
 @dataclass(frozen=True)
@@ -177,8 +157,7 @@ class DemoDay:
 
 
 def story_date(today: date, tz: ZoneInfo) -> date:
-    """The day the story starts: the last one up to ``today`` with a working day after it
-    and without a clock change until the end of the plan."""
+    """The day the story starts, derived from ``today`` and the time zone."""
 
     def fits(day: date) -> bool:
         ends = (datetime.combine(d, time(), tzinfo=tz) for d in (day, day + timedelta(days=2)))
@@ -274,18 +253,13 @@ def day() -> DemoDay:
 
 
 def _wish(run: Run, index: int) -> house.CarWish:
-    """What the household wants from the car now: its inputs, else its weekly plan.
-
-    The weekly plan's ``daily_rest_soc`` is left out: the live service uses it only to forecast
-    a car that is away, for a plugged-in one it plans from the measured SoC.
-    """
     from ui import cockpit_inputs_panel as panel
 
     now = _moment(index, run.first_day, run.tz)
     arrival = _moment(house.ARRIVAL_INDEX, run.first_day, run.tz)
     state, ev = inputs_state(), evs()[0]
     ready, _origin = panel.active_input(state, ev, store.KIND_READY_BY, now)
-    if isinstance(ready, datetime) and ready <= arrival:  # the car is not home before that
+    if isinstance(ready, datetime) and ready <= arrival:
         ready = panel._default(ev, store.KIND_READY_BY, arrival)
     limit, _origin = panel.active_input(state, ev, store.KIND_LIMIT_SOC, now)
     floor, _origin = panel.active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
@@ -297,11 +271,10 @@ def _wish(run: Run, index: int) -> house.CarWish:
 
 
 def _replanned(run: Run, index: int) -> Run:
-    """The run with the rest of the day planned for the current wish (unchanged: as it is)."""
     wish = _wish(run, index)
     if wish == run.wish:
         return run
-    if index >= house.LAST_INDEX:  # the story is over, nothing left to plan for
+    if index >= house.LAST_INDEX:
         return run
     try:
         slots = house.plan(run.slots[:index], wish)
@@ -311,11 +284,7 @@ def _replanned(run: Run, index: int) -> Run:
 
 
 def tick() -> None:
-    """Move the clock and plan again if needed; once per page run, before anything is read.
-
-    The slots passed since the last run are lived through one by one, so a jump ends like the
-    played day: an exception that expires on the way gives way to the weekly plan there.
-    """
+    """Advance the demo clock and replan when needed; once per page run, before anything is read."""
     moved = advanced(
         clock(), clock_time.monotonic(), stops=st.session_state.get(_STOPS_KEY, True)
     )
@@ -326,7 +295,7 @@ def tick() -> None:
     st.session_state[_RUN_KEY] = replace(run, lived_to=moved.index)
 
 
-# --- session state: inputs and weekly plan --------------------------------------------------
+# --- session state: inputs and weekly plan
 
 
 def inputs_state() -> dict:
@@ -352,7 +321,6 @@ def ev_live(ev_id: str) -> EvLive:
 
 
 def _profile_doc(cars: list[dict]) -> dict[str, Any]:
-    """The session EVs as a house profile document, for ``house_config.ev_week_plan``."""
     return {"profiles": [{"id": _DEMO_PROFILE, "consumers": cars}]}
 
 
@@ -374,11 +342,10 @@ def absent(now: datetime) -> bool:
     return store.absence_until(inputs_state(), now) is not None
 
 
-# --- rendering ------------------------------------------------------------------------------
+# --- rendering
 
 
 def _render_controls() -> None:
-    """Time lapse controls in the sidebar, out of the way of what the household looks at."""
     now = clock()
     with st.sidebar:
         st.markdown("**🎬 Zeitraffer**")
@@ -392,7 +359,6 @@ def _render_controls() -> None:
                 disabled=now.index >= house.LAST_INDEX,
                 width="stretch",
             )
-        # The setting has its own key: Streamlit drops a widget's value on a page change.
         st.session_state[_STOPS_WIDGET_KEY] = st.session_state.get(_STOPS_KEY, True)
         st.toggle("Bei jeder Szene anhalten", key=_STOPS_WIDGET_KEY, on_change=_on_stops)
         for index, title in SCENES:
@@ -414,11 +380,7 @@ def _render_controls() -> None:
 
 
 def render_playing(body: Callable[[], None]) -> None:
-    """Draw ``body`` at the demo clock and keep drawing it while the time lapse plays.
-
-    ``body`` runs as a fragment: while playing only the page content is drawn again, not the
-    sidebar. When the clock halts by itself a full run removes the timer.
-    """
+    """Draw the sidebar controls and ``body``, redrawing ``body`` while the time lapse plays."""
     tick()
     playing = clock().playing
     _render_controls()

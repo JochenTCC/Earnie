@@ -10,13 +10,12 @@ from simulation.baseload_validation import (
     derive_historical_baseload_kwh,
 )
 
-# Plausibilisierung: optimierter 24h-Verbrauch vs. historischer Gesamtverbrauch
-# (MILP min_on-Constraints können kleine Abweichungen erzeugen)
+# [kWh]
 CONSUMPTION_TOLERANCE_KWH = 0.5
 CONSUMPTION_TOLERANCE_REL = 0.05
 
 
-# meta key: per SE heat pump with a store balance, slot (ISO, naive) → [COP, model electricity kWh].
+# meta key: heat pump id → slot (ISO, naive) → [COP, model electricity kWh]
 PLAUSIBILITY_HP_COP_KEY = "plausibility_hp_cop"
 
 
@@ -27,15 +26,7 @@ def plausibility_flex_kwh(
     rows: list[dict] | None = None,
     hp_cop: dict[str, dict[str, list[float]]] | None = None,
 ) -> dict[str, float]:
-    """Delivered flex in book terms: a heating rod counts as the energy of its parent.
-
-    The rod has no booked demand; it replaces parent heat. Beside a fuel source its kWh stand
-    for no power at all. Beside a heat pump with a COP per slot (``hp_cop``, SE store balance,
-    SUSI P7) the pump and its rods count as the heat they delivered (pump electricity × the
-    slot's COP plus rod heat) over the year model's COP of the same slots: the book's
-    electricity is the year model's, so heat made at a better COP than the model's does not
-    look like missing flex. Beside a heat pump without it the rod counts as rod kWh / JAZ.
-    """
+    """Delivered flex [kWh] per consumer in book terms: rods and heat pumps converted to electricity."""
     from optimizer.thermal_flex_context import is_heating_rod_consumer
 
     consumers = list(flexible_consumers or [])
@@ -49,7 +40,7 @@ def plausibility_flex_kwh(
         if cid in by_heat:
             out[cid] = by_heat[cid]
         elif by_heat and rod is not None and str(rod["parent_id"]) in by_heat:
-            out[cid] = 0.0  # inside the parent's heat
+            out[cid] = 0.0
         elif rod is None:
             out[cid] = float(kwh)
         elif rod["parent_heat_electric"]:
@@ -65,7 +56,6 @@ def _heat_pump_book_equivalent_kwh(
     rods: dict[str, dict],
     hp_cop: dict[str, dict[str, list[float]]],
 ) -> dict[str, float]:
-    """Book electricity equivalent [kWh] of each heat pump in ``hp_cop`` (with its rods)."""
     if not hp_cop:
         return {}
     if rows is None:
@@ -100,7 +90,6 @@ def _heat_pump_book_equivalent_kwh(
 def _slot_cop(
     slots: dict[str, list[float]], key: str, pid: str, booked_kwh: float
 ) -> tuple[float, float]:
-    """(COP, model electricity) of a slot; (0, 0) for a slot outside the store with nothing booked."""
     if key in slots:
         cop, model_kwh = (float(value) for value in slots[key])
         return cop, model_kwh
@@ -112,7 +101,6 @@ def _slot_cop(
 def _window_cop(
     slots: dict[str, list[float]], rows: list[dict], model_heat: float, model_electric: float
 ) -> float:
-    """Year-model COP over the window; the plain mean of its slots without model electricity."""
     if model_electric > 1e-12:
         return model_heat / model_electric
     from simulation.backtesting_horizon import naive_backtesting_slot
@@ -168,7 +156,6 @@ def _consumption_within_tolerance(historical_kwh: float, optimized_kwh: float) -
 
 
 def _standby_kwh_in_rows(chart_rows: list[dict], meta: dict) -> float:
-    """ESS standby energy included in Verbrauch-Prognose but not in cons_data."""
     from optimizer.slot_duration import energy_kwh_from_kw
 
     standby_kw = max(0.0, float(meta.get("standby_power_kw") or 0.0))
@@ -181,7 +168,6 @@ def _fixed_load_kwh_in_rows(
     chart_rows: list[dict],
     flexible_consumers: list | None,
 ) -> float:
-    """Fixed load (native filter run, continuous loads) inside Verbrauch-Prognose (kWh)."""
     import config
     from optimizer.fixed_load import fixed_load_kw_at, resolve_fixed_load_windows
     from optimizer.slot_duration import energy_kwh_from_kw
@@ -204,7 +190,6 @@ def _plausibility_reference_values(
     meta: dict,
     flexible_consumers: list | None,
 ) -> tuple[float, float, float, dict[str, float]]:
-    """Referenz-kWh für Plausibilität (spec vs. geloggt)."""
     from house_config.planning_flex_bridge import PROFILE_SPEC
 
     source = meta.get("consumption_source", "logged_day")
@@ -248,8 +233,6 @@ def validate_window_consumption(
     standby_kwh = _standby_kwh_in_rows(chart_rows, meta)
     if standby_kwh:
         optimized_baseload = round(max(0.0, optimized_baseload - standby_kwh), 3)
-    # Fixed load (native filter run, continuous loads): booked in Verbrauch-Prognose,
-    # counts as the consumer's flex.
     native_kwh = _fixed_load_kwh_in_rows(chart_rows, flexible_consumers)
     if native_kwh:
         optimized_baseload = round(optimized_baseload - native_kwh, 3)
@@ -260,7 +243,6 @@ def validate_window_consumption(
         hp_cop=meta.get(PLAUSIBILITY_HP_COP_KEY),
     )
     optimized_flex = round(sum(delivered_flex.values()), 3)
-    # Sunrise: flex of the whole MILP horizon; the stash fails loud on flex outside the book.
     if meta.get("plausibility_optimized_flex_kwh") is not None:
         optimized_flex = round(float(meta["plausibility_optimized_flex_kwh"]), 3)
     optimized_flex = round(optimized_flex + native_kwh, 3)

@@ -87,7 +87,7 @@ Die typischen Wege im Überblick:
 
 1. Projekt bzw. Compose-Datei bereitstellen und die Verzeichnisse `earnie_env/config/` und `earnie_env/runtime/` anlegen.
 2. Container starten. Fehlende Dateien legt Earnie beim ersten Start an (Bootstrap).
-3. Oberfläche im Browser öffnen (im Produktivbetrieb meist Port **8501**, siehe [Streamlit-Ports](../dev/streamlit-ports.md)).
+3. Oberfläche im Browser öffnen (im Produktivbetrieb meist Port **8501**, siehe [Streamlit-Ports](../referenz/streamlit-ports.md)).
 4. Für den späteren Live-Betrieb: auf der Seite **Smarthome-Backend** das Backend wählen und den Zugang hinterlegen ([Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md)). Danach mit dem Hauskonfigurator weitermachen.
 
 Details: [Container](../einrichtung/container.md) · [VMware `vctl` (Windows-PC)](../einrichtung/vmware-vctl.md) · [Betrieb](../einrichtung/betrieb.md)
@@ -290,7 +290,7 @@ Welche Referenzen der Szenario-Explorer rechnet, wird dort für den ganzen Lauf 
 - Kurz vor Monatsende warnt der Editor, wenn einem Monatstarif (`monthly_table`) der Preis des nächsten Monats fehlt. Bei Katalogtarifen wird er direkt dort eingetragen; bei einem Benutzertarif führt **Im Tarif-Editor öffnen** auf die Seite Tarife.
 - **Monatliche Fixkosten** (Grundpreis des Lieferanten, feste Beträge des Netzbereichs, optional Messstellen- und sonstige Kosten) fließen als Näherung in die Gesamt- und Monatskosten des Szenario-Explorers ein, nicht in die Live-Optimierung.
 - Der volumetrische **Netznutzung-Arbeitspreis** wird im Hausprofil in der Gruppe **Netzanschluss & Netzentgelt** gepflegt (Netzbereich oder eigener Arbeitspreis). Er fließt in Live-Betrieb und Szenario-Explorer ein und steht in den Fake-Jahresrechnungen getrennt vom Lieferantenanteil.
-- Nach jedem Lauf des Szenario-Explorers liegen **Fake-Jahresrechnungen** (Markdown) im Log-Ordner unter `invoices/`: Bezug und Einspeisung mit Ø Tarif- und Ø Ist-Preis, die Katalogparameter stehen am Ende.
+- Nach jedem Lauf des Szenario-Explorers liegen **Fake-Jahresrechnungen** (Markdown) im Log-Ordner unter `invoices/` (Dateiname aus Szenarioname und ID): Bezug und Einspeisung mit Ø Tarif- und Ø Ist-Preis, die Katalogparameter stehen am Ende. Der nächste Lauf löscht die Rechnungen des vorigen; wer eine behalten möchte, kopiert sie vorher in einen anderen Ordner.
 
 Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf Englisch) · Technik: [Preise und Marktdaten](../konfiguration/preise.md)
 
@@ -520,7 +520,7 @@ Die offene Seite aktualisiert sich von selbst: der Satz oben, „Energie gerade�
 
 - **Fertig um:** bis wann das Auto geladen sein soll. Die Änderung gilt bis zu dieser Uhrzeit.
 - **Ladeziel (%):** bis zu welchem Ladestand Earnie lädt. Gilt bis zur Fertig-um-Zeit des laufenden Ladevorgangs.
-- **⚡ Jetzt laden:** lädt sofort bis zum Ladeziel, ohne auf günstigen Strom zu warten. Gilt bis zur Fertig-um-Zeit; Abstecken beendet es nicht. Meldet das Smarthome einen Sofort-Mindestladestand unter dem Ladeziel (z. B. 15 %), bleibt der Schalter aus, und darunter steht „Bis mindestens 15 % lädt Earnie immer sofort“. Ausschalten stellt diesen Mindestladestand wieder her.
+- **⚡ Jetzt laden:** lädt sofort bis zum Ladeziel, ohne auf günstigen Strom zu warten. Gilt bis zur Fertig-um-Zeit; Abstecken beendet es nicht. Meldet das Smarthome einen Sofort-Mindestladestand unter dem Ladeziel (z. B. 15 %), bleibt der Schalter aus, und darunter steht „Bis mindestens 15 % lädt Earnie immer sofort“. Ausschalten stellt diesen Mindestladestand wieder her. Nach dem Ausschalten rechnet Earnie sofort neu, statt auf die nächste Viertelstunde zu warten; das Auto lädt nur weiter, wenn der neue Plan es gerade vorsieht.
 - **Ausnahmen beenden:** zurück zu den Werten aus dem Smarthome bzw. dem Hausprofil.
 
 Diese Eingaben gelten **nur bis zur nächsten Fertig-Zeit**. Darunter steht je E-Auto **📅 Jede Woche (Hausprofil)**: der dauerhafte Ladeplan mit zwei Zeilen, **Werktage (Mo–Fr)** und **Wochenende (Sa–So)**. Je Zeile: Laden an diesem Tagtyp ein oder aus und **Fertig um** (volle Stunde). Wie voll das Auto wird, bestimmt das **Ladeziel**, nicht der Wochenplan. Eine Änderung speichert Earnie sofort im Hausprofil; sie gilt ab dem nächsten Plan und erscheint auch im Hauskonfigurator (E-Auto → Ladeplan). Mindestens ein Tagtyp braucht einen Ladeplan. Wird ein Tagtyp aus- und wieder eingeschaltet, gilt sein letzter Plan mit Ankunft, Fertig-Zeit und Rest-SOC; nach einem Neuladen der Seite beginnt er mit der Vorgabe. Unter jeder eingeschalteten Zeile stehen Ankunft und Rest-SOC, mit denen Earnie rechnet. Beide lassen sich nur im Hauskonfigurator ändern. Der **Rest-SOC** ist der Ladestand, mit dem das Auto voraussichtlich heimkommt: Damit schätzt Earnie den Bedarf, solange das Auto weg oder sein Ladestand nicht bekannt ist. Ein höherer Rest-SOC bedeutet also weniger Ladeenergie. Ist das Auto angesteckt und sein Ladestand bekannt, rechnet Earnie mit dem gemessenen Wert.
@@ -540,7 +540,7 @@ Oben stehen die PV-Felder, in der Mitte Haus und Batterien, unten die Verbrauche
 - **Haus:** der Verbrauch ohne die Geräte, die einen eigenen Messwert haben. Earnie errechnet ihn aus den übrigen Zahlen im Bild: PV, Netzbezug und Entladen der Batterie ergeben zusammen Haus, Geräte, Laden der Batterie und Einspeisung. Durch das Runden kann die Summe um 0,1 kW abweichen, wenn das Haus fast nichts braucht.
 - **„ca.“ beim Stromnetz:** Das Smarthome sendet jeden Messwert einzeln, und der Netzzähler folgt einem Gerät manchmal erst nach bis zu einer Minute. Ändert sich die Leistung der Geräte deutlich und der Netzzähler noch nicht, behält das Haus seinen letzten passenden Wert, und Earnie berechnet das Netz daraus. Das gilt höchstens zwei Minuten, dann zählen die Messwerte. Liefert in dieser Zeit in Wahrheit die Batterie den Strom und ihr Messwert kommt ebenfalls verspätet, ist der berechnete Netzwert zu hoch.
 - **Haus „unklar“:** Die Geräte melden mehr, als im Haus ankommt, und Earnie hat keinen passenden Wert von kurz davor, zum Beispiel gleich nach dem Öffnen der Seite. Bleibt es so stehen, stimmt wahrscheinlich ein Messwert oder seine Zuordnung nicht.
-- **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
+- **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bis 0,1 kW steht dort „wartet“ mit 0,0 kW: So viel braucht die Batterie oft schon für sich selbst, auch wenn Earnie sie voll hält. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
 - **E-Auto:** mit Ladestand, wenn Earnie ihn lesen kann. Ist kein Auto angesteckt, steht dort eine freie Wallbox. Ohne Stecker-Signal zeigt Earnie immer das Auto. Können Autos an verschiedenen Wallboxen laden, steht je Wallbox ein Feld; „Auto ?“ heißt, dass Earnie das angesteckte Auto noch nicht erkannt hat.
 - **„kein Wert“:** Das Gerät hat keinen eigenen Messwert, sein Verbrauch steckt beim Haus.
 - **Namen:** PV-Felder und Verbraucher tragen ihre Bezeichnung aus dem Hauskonfigurator. Ist sie zu lang für das Feld, lässt Earnie zuerst die Wörter weg, die auch ein anderer Name enthält („PV-Anlage Dach Süd“ und „PV-Anlage Dach Nord“ werden zu „Süd“ und „Nord“), und kürzt dann mit „…“. Den vollen Namen nennt die Zeile unter dem Bild. Bei Batterien steht der Name nur im Hinweis, wenn du mit der Maus darauf zeigst; bei mehreren nennt ihn auch die Zeile unter dem Bild.
@@ -661,6 +661,16 @@ Für alle, die Konfiguration und Wartung nicht selbst übernehmen möchten, sind
 
 Vollständige Bedingungen: [LICENSE.md](../../LICENSE.md).
 
+### Datenquellen und Lizenzen
+
+Earnie rechnet mit frei verfügbaren Daten, deren Lizenz eine Nennung der Quelle verlangt. Seiten, die solche Daten oder daraus berechnete Werte zeigen, nennen die Quellen in einer kleinen Zeile am Seitenende. Das Beispielhaus im Cockpit hat erfundene Daten und deshalb keine solche Zeile.
+
+- **Wetterdaten:** [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Earnie rechnet daraus z. B. PV-Ertrag, Wärmebedarf und Preisprognose.
+  - **Prognose:** Open-Meteo wählt das Wettermodell nach dem Standort. In Mitteleuropa ist das vor allem ICON des Deutschen Wetterdienstes (DWD), ergänzt um globale Modelle, u. a. von ECMWF. Für die Preisprognose fragt Earnie Punkte in zwölf Ländern Europas ab. Dort kommen auch Modelle anderer Wetterdienste dazu, z. B. von Météo-France, KNMI, DMI und MET Norway.
+  - **Archiv:** Vergangene Jahre stammen aus Wettermodellen von ECMWF und aus ERA5 des Copernicus-Klimadienstes. Enthält veränderte Informationen des Copernicus Climate Change Service (2026). Weder die Europäische Kommission noch ECMWF sind für die Verwendung dieser Informationen verantwortlich.
+- **Börsenpreise und EU-Stromerzeugung:** u. a. [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), Preise von Bundesnetzagentur | SMARD.de, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Earnie rechnet daraus Strompreise und Preisprognose. Weitere Preisquellen im Live-Betrieb: [Preise](../konfiguration/preise.md).
+- **Ortssuche im Einrichtungsassistenten:** [GeoNames](https://www.geonames.org/) über [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ### Banner der Wahrheit
 
 Ein kurzes Attributions-Banner kennzeichnet Earnie und seine Nutzungsbedingungen: Name, Hinweis auf die nicht-kommerzielle Nutzung, Link zum offiziellen Repository und Version. Es erscheint in der Sidebar unter **Info / About** (unten) und zusätzlich am unteren Ende des Hauptbereichs.
@@ -702,5 +712,3 @@ Die signierte Datei lässt sich **nicht selbst erzeugen**. Earnie berechnet nur 
    In beiden Fällen startet Earnie trotzdem (weiche Prüfung).
 
 **Inhalt der Datei (kurz):** Fingerprint, Ausstellungszeit, optional ein Ablaufdatum, Aussteller und eine Ed25519-Signatur. Eine selbst gebaute Datei ohne passende Signatur ist ungültig (`invalid_sig`).
-
-Technische Details zum Prüfverfahren: [Hardware-Registry (Layer C)](../workflow/hardware-registry-layer-c.md).

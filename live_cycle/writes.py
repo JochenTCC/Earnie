@@ -1,8 +1,6 @@
-"""Write phase of the cycle (P14b–P14g): powerstation and backend setpoints, measurement.
+"""Write phase of the cycle: powerstation and backend setpoints, measurement.
 
-Module attributes are looked up at call time (``ehal_live.write_*``,
-``powerstation_live.write_cycle_powerstation_setpoints`` imported inside the function):
-tests and the EarlyStart runner patch them there.
+Patch points: ``ehal_live.write_*``, ``powerstation_live.write_cycle_powerstation_setpoints``.
 """
 from __future__ import annotations
 
@@ -26,15 +24,13 @@ from settings.ehal_marker_resolve import marker_set_evcs_max_current
 from settings.ev_power import ampere_to_kw, ev_nominal_power_conversion
 from settings.flexible_consumers import runtime_consumer_id
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 _LAST_POWERS_MAX_AGE = timedelta(minutes=30)
-"""Two slots: older powers say nothing about what a consumer draws now."""
 
 
 def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
-    """P14b: reserve and standby charge setpoints, written every cycle (also in silent mode)."""
+    """Write the powerstation charge and source setpoints of slot 0 and return them."""
     from optimizer.powerstation_live import (
         cycle_powerstation_charge_kw,
         cycle_standby_source_selects,
@@ -45,7 +41,6 @@ def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoint
 
     reserve_charges = physical_charge_setpoints_kw(prepared.active_reserves)
     standby_sources, standby_charges = live_source_and_charge(prepared.standby_plans, slot=0)
-    # Hard clamp to effective pack max (HK ∩ live) — never write above resolve.
     max_by_ps = {
         str(p["powerstation_id"]): float(p.get("max_charge_power_kw") or 0.0)
         for p in prepared.standby_packs
@@ -55,7 +50,6 @@ def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoint
         cap = max_by_ps.get(str(ps_id))
         if cap is not None:
             standby_charges[ps_id] = min(max(0.0, float(kw)), max(0.0, cap))
-    # Refresh all mapped PS set_* Merkers every cycle (idle → charge 0 / mode 0 / grid).
     phys_charge = cycle_powerstation_charge_kw(reserve_charges, standby_charges)
     standby_sources = cycle_standby_source_selects(standby_sources)
     if standby_sources:
@@ -76,7 +70,7 @@ def dispatch_setpoints(
     prepared: PreparedPlan,
     powerstation_writes,
 ) -> SetpointWrites:
-    """P14d: setpoints to the backend — none in silent mode, else network or Loxone."""
+    """Send the setpoints to the backend (network or Loxone); nothing is sent in silent mode."""
     from runtime_store.shadow.hooks import should_invoke_setpoint_writes
 
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
@@ -105,7 +99,6 @@ def dispatch_setpoints(
 
 
 def _release_not_renewed(cycle_mark: str) -> None:
-    """Loxone / HA: release a battery this cycle no longer controls; OpenEMS withdraws itself."""
     from integrations.ehal_live_release import release_not_renewed
     from runtime_store.shadow.mode import is_shadow_mode
 
@@ -132,7 +125,6 @@ def _log_silent_setpoints() -> None:
 def _write_network_setpoints(
     control: ControlDecision, solved: SolveResult, prepared: PreparedPlan
 ) -> list[dict]:
-    """HA / OpenEMS: ESS, EVCS (incl. unassigned wallboxes), inverter AC limits, HA flex."""
     min_soc_cycle = prepared.min_soc_cycle
     optimization_matrix = prepared.optimization_matrix
     milp_plan = solved.milp_plan
@@ -172,7 +164,6 @@ def _write_network_setpoints(
         )
     flex_enable_records: list[dict] = []
     if ehal_live.is_ha_backend():
-        # Heat pump / pool / generic enables; the EV current went out above.
         logger.info("Sende EHAL Flex-Freigaben an %s...", backend)
         flex_enable_records = ehal_live.write_flex_enables_for_ha(
             solved.consumer_powers,
@@ -198,7 +189,6 @@ def _write_loxone_setpoints(
     prepared: PreparedPlan,
     powerstation_writes,
 ) -> list[dict]:
-    """Loxone: Huawei Modbus, min SoC, flex consumers, inverter AC limits, wallboxes."""
     from settings.ess_limits_resolve import apply_effective_ess_limits
 
     min_soc_cycle = prepared.min_soc_cycle
@@ -211,7 +201,6 @@ def _write_loxone_setpoints(
         control.target_soc,
         export_cap_kw=control.export_cap,
         automatik_discharge_cap_kw=control.automatik_discharge_cap,
-        # Same live limits the plan used (primary battery, before reserves).
         battery_params=apply_effective_ess_limits(
             config.get_battery_params(), telemetry=prepared.telemetry
         ),
@@ -249,11 +238,7 @@ def measure_live_flex(
     solved: SolveResult,
     prepared: PreparedPlan,
 ) -> LiveMeasurement:
-    """P14f: house load and flexible loads as measured (re-reads live power when P5 had none).
-
-    Measures every live consumer, also those absent mode keeps out of the
-    optimization: their load belongs in their own cons_data column, not in baseload.
-    """
+    """House load and flexible loads of every live consumer as measured [kW]."""
     live_consumers = consumers.measured_consumers
     if live_power is None:
         live_power = ehal_live.read_live_power_kw()
@@ -265,8 +250,6 @@ def measure_live_flex(
         flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
         flex_chart_kw = dict(flex_kw)
         live_flex_measured: set[str] = set(measured_flex)
-        # An EV session is booked from the plan here: the measured power belongs to the quarter
-        # hour that just ended, booking it as well would count one quarter hour too many.
         booking_kw = {
             c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
         }
@@ -280,7 +263,6 @@ def measure_live_flex(
         flex_kw = live_flex.kw
         flex_chart_kw = live_flex.chart_kw
         live_flex_measured = live_flex.measured_ids
-        # The booking of an unmetered consumer is about the power it gets from now on.
         booking_kw = dict(flex_kw)
         for consumer in live_consumers:
             runtime_id = runtime_consumer_id(consumer)
@@ -305,12 +287,6 @@ def measure_live_flex(
 
 
 def _powers_before_this_cycle() -> dict[str, float]:
-    """Powers [kW] the last cycle sent: what an unmetered consumer drew until now.
-
-    The house power was read at the start of the cycle, before the new setpoints. Empty when
-    nothing was sent (silent mode) or the last cycle is older than two slots; the consumer's
-    power then stays in the base load.
-    """
     from runtime_store import optimization_history
     from runtime_store.planning_clock import planning_now
 
@@ -337,7 +313,7 @@ def sent_snapshot(
     live_consumers: list,
     powerstation: PowerstationSetpoints,
 ) -> tuple[dict, dict[str, float]]:
-    """P14g: ``(loxone_sent, sent_flex_kw)`` — what the cycle sent, as Loxone values and kW."""
+    """``(loxone_sent, sent_flex_kw)``: values sent as Loxone values, EV charge power [kW] per consumer."""
     from optimizer.powerstation_live import planned_powerstation_loxone_sent
     from settings.ess_limits_resolve import apply_effective_ess_limits
 

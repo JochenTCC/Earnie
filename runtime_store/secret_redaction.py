@@ -9,7 +9,7 @@ REDACTED = "<entfernt>"
 UNREADABLE = "<nicht lesbar, Inhalt entfernt>"
 _SECRET_MARKERS = ("password", "passwort", "token", "secret", "api_key", "apikey")
 _SECRET_KEYS = frozenset({"username", "user", "benutzer", "login"})
-# User info of a URL: ``http://user:password@host`` (up to the last ``@`` before the path).
+# User info of a URL: ``http://user:password@host``
 _URL_USER_INFO = re.compile(r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*://)[^\s/?#]+@")
 
 
@@ -19,11 +19,7 @@ def _is_secret_key(key: str) -> bool:
 
 
 def redact_secrets(value: Any) -> Any:
-    """Copy of ``value`` without secrets.
-
-    Every non-empty string under a secret-looking key is replaced, and the user info of a
-    URL in any other string.
-    """
+    """Copy of ``value`` with secrets under secret-looking keys and URL user info replaced."""
     if isinstance(value, dict):
         out: dict = {}
         for key, item in value.items():
@@ -40,11 +36,7 @@ def redact_secrets(value: Any) -> Any:
 
 
 def redact_file_text(name: str, text: str) -> str:
-    """Text of the config file ``name`` without secrets; unchanged when it holds none.
-
-    Only ``.json`` files carry secrets. One that cannot be parsed cannot be checked either:
-    its content is replaced.
-    """
+    """Text of config file ``name`` without secrets; an unparsable ``.json`` is replaced as a whole."""
     if not name.endswith(".json"):
         return text
     try:

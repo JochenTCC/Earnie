@@ -1,12 +1,4 @@
-"""The repeated autumn hour in the log: both passes of 02:xx keep their own slot.
-
-Backlog (review 2026-11-28, runtime_store 2 / ui 16; decision 2026-11-30): the log stored
-naive local times, so the two passes of 02:00-02:59 on the autumn DST night could not be told
-apart. The chart and the cost analysis merged both passes into one slot (the later won) and
-left the other empty; the closed-interval index and the sampler mixed the samples of both
-passes. New entries carry the instant (``written_at_utc``, ``ts_utc``,
-``interval_start_utc``); old naive times inside that hour get no slot.
-"""
+"""Repeated autumn DST hour in the log: both passes of 02:xx keep their own slot."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -26,7 +18,6 @@ from runtime_store.slot_ist_powers import (
 )
 
 VIENNA = ZoneInfo("Europe/Vienna")
-# 2026-10-25: clocks go back from 03:00 CEST to 02:00 CET.
 FIRST_PASS_UTC = datetime(2026, 10, 25, 0, 30, tzinfo=timezone.utc)  # 02:30 +02:00
 SECOND_PASS_UTC = datetime(2026, 10, 25, 1, 30, tzinfo=timezone.utc)  # 02:30 +01:00
 
@@ -116,8 +107,7 @@ def _snapshot(pv_kw: float) -> dict:
 
 
 def test_sampler_closes_the_second_pass_with_its_own_samples(tmp_path):
-    """The first pass of 02:00 was not closed (skipped cycle): its samples still lay in the
-    buffer when the second pass closed and were averaged into it."""
+    """Closing the second 02:00 interval averages only the samples of the second pass."""
     path = str(tmp_path / "sampler.json")
     for minute, pv in ((5, 1.0), (10, 1.0)):
         sampler.note_decision_sample(
@@ -150,8 +140,7 @@ def test_history_entries_carry_the_instant():
 
 
 def test_ledger_rebuild_in_another_zone_keeps_the_slots_of_new_entries(monkeypatch):
-    """Backlog (ui review): a ledger rebuild on a machine in another zone than the producing
-    host was off by the zone difference. Entries with the instant do not depend on the host."""
+    """A ledger rebuild on a host in another zone keeps the slots of entries with UTC instants."""
     from runtime_store.savings_ledger_store import ledger_inputs_from_entries
 
     entry = {

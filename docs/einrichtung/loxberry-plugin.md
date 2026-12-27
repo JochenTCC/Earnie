@@ -113,6 +113,8 @@ Der Link „Earnie öffnen“ folgt dem konfigurierten Port.
 
 Die Versionsnummer des Plugins ist **unabhängig** von der Earnie-Version (`version.py`). LoxBerry-`AUTOMATIC_UPDATES` und der Image-Schalter `EARNIE_AUTO_UPDATE` sind **zwei getrennte Schalter**.
 
+Nach einem erfolgreichen Image-Update löscht das Plugin das abgelöste Earnie-Image, damit die SD-Karte nicht vollläuft. Andere Images auf dem LoxBerry bleiben unberührt. Wer danach eine ältere Version möchte, wählt sie als **Feste Version**; Docker lädt sie dann neu herunter. Earnie-Images aus früheren Updates entfernt das Plugin nicht nachträglich.
+
 ## Upgrade
 
 Bei einem Plugin-Upgrade stoppt der Installer kurz die Unit. Er behält `plugin.env` und die Bind-Mounts unter `earnie_env/` bei und startet Compose danach neu. Config und Runtime bleiben erhalten.

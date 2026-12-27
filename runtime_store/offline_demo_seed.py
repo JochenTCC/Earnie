@@ -109,7 +109,6 @@ def _ref_value_empty(settings: dict, key: str) -> bool:
 
 
 def _settings_incomplete(settings: dict) -> bool:
-    """A house without a battery is complete; a bootstrap config lacks the other refs too."""
     for key in _REF_KEYS:
         if key != "battery_ids" and _ref_value_empty(settings, key):
             return True
@@ -121,7 +120,7 @@ def live_scenario_refs_incomplete(
     config_path: str | None = None,
     scenarios_path: str | None = None,
 ) -> bool:
-    """True when live scenario entity refs are missing (Cloud minimal bootstrap)."""
+    """True when a required live-scenario ref is missing or config or scenarios are unreadable."""
     config_path = config_path or resolve_config_json_path()
     scenarios_path = scenarios_path or resolve_backtesting_scenarios_json_path()
     try:
@@ -161,11 +160,7 @@ def _fill_empty_refs(settings: dict, defaults: dict[str, Any]) -> list[str]:
 
 
 def seed_offline_live_scenario() -> bool:
-    """
-    When EARNIE_OFFLINE=1, fill empty live-scenario entity IDs from catalogs.
-
-    Never overwrites non-empty refs. Returns True if the scenarios file changed.
-    """
+    """When EARNIE_OFFLINE is set, fill empty live-scenario refs; True if the file changed."""
     if not is_explicit_offline():
         return False
     config_path = resolve_config_json_path()

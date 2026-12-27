@@ -35,9 +35,7 @@ def backtest_heat_loss_kw_per_k(
     min_flat_hours: int = 12,
     extra_heat_paths: list[dict] | None = None,
 ) -> dict:
-    """
-    Simuliert Ist-Temp. stündlich (Start = gemessene Ist-Temp.) und vergleicht mit Log.
-    """
+    """Dict mit Fehlerkennzahlen [°C] der simulierten gegen die geloggte Temperatur."""
     from optimizer.thermal_model import capacity_kwh_per_k_from_volume, simulate_next_temp_c
 
     if heat_loss_kw_per_k < 0:

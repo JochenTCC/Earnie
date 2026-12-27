@@ -1,17 +1,4 @@
-"""Live month peak of grid import for the capacity charge (max-power tariff P5).
-
-One entry per calendar month in the planning timezone (``config.get_planning_timezone()``, as the
-grid operator bills), not the host clock the sampler uses; slots are stored as planning-local time:
-the highest quarter-hour import, its slot and source, and how much of the month was measured.
-A month without an entry is unknown, never 0. The value is Earnie's own measurement and can be
-lower than the meter's (window offset, clock, missing quarter hours).
-
-The import cap's observe mode (plan P6d, decision O3) keeps a second file of the same shape with
-the hypothetical peak (``capacity_peaks_observe.json``): measured import plus what the plan with
-the cap would have changed, recorded through ``record_slot``. A third file
-(``capacity_peaks_observe_measured.json``) keeps the measured import of exactly those quarter
-hours, so the saving compares two peaks of one period.
-"""
+"""Month peaks of grid import for the capacity charge: measured and observe-mode files."""
 from __future__ import annotations
 
 import json
@@ -79,7 +66,6 @@ def _save(path: str, months: dict[str, Any]) -> None:
 
 
 def _slot(value: Any) -> datetime:
-    """A slot already stored in planning-local time."""
     moment = datetime.fromisoformat(str(value))
     return moment.replace(tzinfo=None) if moment.tzinfo else moment
 
@@ -90,11 +76,7 @@ def host_aware(moment: datetime) -> datetime:
 
 
 def planning_slot(value: Any) -> datetime:
-    """A measured time (naive: host clock; aware: as given) as planning-local naive time.
-
-    A container with ``TZ=UTC`` for a plant in Europe/Vienna would otherwise book the first one
-    or two hours of a month to the month before, unlike the grid operator's bill.
-    """
+    """A measured time (naive: host clock; aware: as given) as planning-local naive time."""
     import config
 
     moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
@@ -118,12 +100,7 @@ def _iso(moment: datetime) -> str:
 
 
 def measured_import_kw(closed: dict[str, Any]) -> float | None:
-    """Import of the slot, or ``None`` when a sample mean covers too little of it to count.
-
-    A mean needs at least ``MIN_SAMPLE_COUNT_FOR_MEAN`` samples over ``MIN_IMPORT_WINDOW_SEC``,
-    the same window a counter needs: after a restart late in the slot, three samples from its
-    last minute would otherwise mark the whole quarter hour as measured.
-    """
+    """Grid import of the closed slot [kW], or ``None`` when not measured well enough; no import keys raises."""
     if "grid_import_kw" not in closed or "grid_import_source" not in closed:
         raise ValueError(
             f"capacity_peak_store: closed interval {closed.get('interval_start')} has no grid import"
@@ -138,11 +115,7 @@ def measured_import_kw(closed: dict[str, Any]) -> float | None:
 
 
 def record_closed_interval(closed: dict[str, Any], *, path: str | None = None) -> MonthPeak | None:
-    """Add one closed quarter hour; returns the month after it, ``None`` if nothing was stored.
-
-    A slot that was not measured well enough counts as missing. A slot at or before the last
-    one stored is ignored (logged), so a clock step backwards cannot rewrite a month.
-    """
+    """Add one closed quarter hour; returns its month, ``None`` when no entry exists and none is created."""
     return record_slot(
         closed["interval_start"],
         measured_import_kw(closed),
@@ -164,11 +137,7 @@ def observe_baseline_path() -> str:
 def record_slot(
     interval_start: Any, kw: float | None, source: str, *, path: str | None = None
 ) -> MonthPeak | None:
-    """Add one quarter hour with its import ``kw`` (``None``: missing) from ``source``.
-
-    Same rules as ``record_closed_interval``; the observe mode records its hypothetical import
-    through here with ``path=observe_path()``.
-    """
+    """Add one quarter hour with import ``kw`` [kW] (``None``: missing) from ``source``; returns the month."""
     target = _path(path)
     slot = planning_slot(interval_start)
     month = slot.strftime("%Y-%m")

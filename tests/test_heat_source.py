@@ -1,4 +1,4 @@
-"""SUSI P1 — heat sources, fuel path, heating rod part and SE fuel / CO2 rows."""
+"""Heat sources, fuel path, heating rod part and SE fuel / CO2 rows."""
 from __future__ import annotations
 
 from ui.backtesting_baseline import SeBaseline
@@ -28,11 +28,10 @@ _STORAGE = {
     "tolerance_c": 5.0,
 }
 _ROD = {"id": "heating_rod", "type": "heating_rod", "nominal_power_kw": 3.0}
-# Normalized: the loader writes the internal-gain factor explicitly (SUSI P2, always 0).
 _ROD_NORMALIZED = {**_ROD, "internal_gain_factor": 0.0}
 
 
-# --- heat_source normalization and defaults ---------------------------------------------
+# --- heat_source normalization and defaults
 
 
 def test_heat_pump_defaults_keep_previous_jaz():
@@ -43,7 +42,7 @@ def test_heat_pump_defaults_keep_previous_jaz():
 
 def test_fuel_defaults_and_units():
     gas = normalize_heat_source({"type": "gas"}, label="t")
-    assert gas == {"type": "gas"}  # defaults are resolved by getters, never stored
+    assert gas == {"type": "gas"}
     assert not heat_source_is_electric(gas)
     assert heat_source_efficiency(gas) == 0.95
     assert fuel_price_eur_per_kwh(gas) == pytest.approx(0.1211)
@@ -155,7 +154,7 @@ def test_unknown_heating_system_id_fails_loud():
 
 
 def test_profile_save_keeps_flex_fields_and_writes_only_the_reference():
-    """Regression (rod lost on save) moved: the rod lives in the catalog entry now."""
+    """Profile save keeps the flex fields and writes only the heating system reference."""
     from house_config.profiles_store import _normalize_consumer, _serialize_consumer
 
     catalog = _catalog(
@@ -206,7 +205,7 @@ def test_catalog_entry_rejects_rod_without_storage():
         _catalog(heat_source={"type": "gas"}, parts=[_ROD])
 
 
-# --- year simulation: fuel path ----------------------------------------------------------
+# --- year simulation: fuel path
 
 
 def _year_kwargs(**overrides) -> dict:
@@ -234,14 +233,13 @@ def test_fuel_source_books_fuel_not_power():
     assert sum(daily_electric_kwh(**gas)) == 0.0
     fuel = sum(daily_fuel_kwh(**gas))
     assert fuel > 0.0
-    # Same house with an electric heater of the same input power: same input energy.
     direct = _year_kwargs(heat_efficiency=0.95, heat_electric=True, hp_electric_kw=10.0)
     assert sum(daily_electric_kwh(**direct)) == pytest.approx(fuel)
     assert sum(daily_fuel_kwh(**direct)) == 0.0
 
 
 def test_fuel_equals_heat_over_efficiency():
-    """Gas house: fuel = delivered heat / 0.95 (heat from an ideal η = 1 source)."""
+    """Gas fuel input equals the delivered heat divided by the efficiency."""
     from data.heating_need import daily_electric_kwh, daily_fuel_kwh
 
     ideal = sum(daily_electric_kwh(**_year_kwargs(heat_efficiency=1.0, hp_electric_kw=20.0)))
@@ -253,7 +251,7 @@ def test_fuel_equals_heat_over_efficiency():
     assert gas == pytest.approx(ideal / 0.95, rel=1e-3)
 
 
-# --- MILP: heating rod part ----------------------------------------------------------------
+# --- MILP: heating rod part
 
 
 def _thermal_consumer(heat_source: dict, *, nominal: float = 1.6) -> dict:
@@ -416,7 +414,7 @@ def test_rod_beside_gas_runs_when_power_is_cheaper_than_gas_heat():
     consumer = _thermal_consumer({"type": "gas"})
     profile = _profile(consumer)
     flex = collect_planning_flex_consumers(profile)
-    prices = [40.0] * 10 + [2.0] * 4 + [40.0] * 10  # cheap noon < 10.98 ct gas heat
+    prices = [40.0] * 10 + [2.0] * 4 + [40.0] * 10
     matrix = _matrix(prices)
     model, contexts = _solve(matrix, flex, profile, {"wp_heating_heating_rod": 100.0})
     rod_hours = _on_hours(model, "wp_heating_heating_rod")
@@ -446,10 +444,9 @@ def test_se_book_without_rod_entry_still_plans_the_rod(monkeypatch, mode):
     matrix = _matrix([40.0] * 10 + [2.0] * 4 + [40.0] * 10)
     for row in matrix:
         row["consumption_mode"] = mode
-    book = {"wp_heating_heating_rod": 0.0}  # what resolve_profile_spec_flex_targets books
+    book = {"wp_heating_heating_rod": 0.0}
     targets = resolve_horizon_consumer_targets_kwh(matrix, book, flexible_consumers=flex)
     assert targets["wp_heating_heating_rod"] == pytest.approx(30.0)
-    # The MILP entry builds the rod's store although a gas house has no thermal flex consumer.
     contexts = _resolve_thermal_flex_contexts(matrix, flex, None)
     assert contexts["wp_heating_heating_rod"]["store_balance"].capacity_kwh > 0.0
     model, _contexts = _solve(matrix, flex, profile, targets)
@@ -484,7 +481,7 @@ def test_rod_without_signals_is_not_planned_in_live(monkeypatch):
     assert resolve_heating_rod_horizon_kwh(rod, _matrix([10.0] * 4)) == 0.0
 
 
-# --- SE: fuel and CO2 per result ----------------------------------------------------------
+# --- SE: fuel and CO2 per result
 
 
 def test_heat_fuel_for_result_subtracts_rod_heat(monkeypatch):
@@ -502,7 +499,7 @@ def test_heat_fuel_for_result_subtracts_rod_heat(monkeypatch):
     df = pd.DataFrame(
         {
             "import_kwh": [0.5] * 96,
-            "wp_heating_heating_rod_kw": [4.0] * 4 + [0.0] * 92,  # 4 kWh rod heat
+            "wp_heating_heating_rod_kw": [4.0] * 4 + [0.0] * 92,
         },
         index=index,
     )

@@ -1,10 +1,4 @@
-"""Coverage map: every ui/pages/page_*.py with render() has an AppTest pair.
-
-Catches new Streamlit page modules that lack
-tests/apptest/scripts/run_page_<name>.py and
-tests/apptest/test_page_<name>_apptest.py.
-Does not assert widget content (that stays in the AppTests themselves).
-"""
+"""Every ui/pages/page_*.py with render() has an AppTest pair."""
 from __future__ import annotations
 
 import ast
@@ -32,12 +26,11 @@ def _page_modules_with_render() -> list[str]:
     names: list[str] = []
     for path in sorted(PAGES_DIR.glob("page_*.py")):
         if _module_defines_render(path):
-            names.append(path.stem)  # page_cockpit
+            names.append(path.stem)
     return names
 
 
 def _expected_pair(page_stem: str) -> tuple[Path, Path]:
-    # page_cockpit → run_page_cockpit.py / test_page_cockpit_apptest.py
     short = page_stem.removeprefix("page_")
     script = SCRIPTS_DIR / f"run_page_{short}.py"
     test = APPTEST_DIR / f"test_page_{short}_apptest.py"

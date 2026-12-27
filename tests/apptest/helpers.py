@@ -34,12 +34,7 @@ def file_snapshot(path: str | Path) -> bytes | None:
 
 
 def select_table_rows(at: AppTest, key_prefix: str, row_keys: list[str], *, timeout: float = 30.0) -> AppTest:
-    """Wählt in der Tabelle mit dem Key ``key_prefix…`` die Zeilen mit diesen Index-Werten und führt die Seite aus.
-
-    AppTest kann keine Tabellenzeile anklicken; die Auswahl wird als Widget-State
-    (``{"selection": {"rows": [...], "columns": []}}``) gesetzt. Die Tabelle wird über
-    die Zeilen-Keys im DataFrame-Index gefunden (Earnie-TarEd-Übersicht: ``own:user_x``).
-    """
+    """Wählt per Widget-State die Tabellenzeilen mit diesen Index-Werten und führt die Seite aus."""
     (key,) = [k for k in at.session_state.keys() if k.startswith(key_prefix)]  # noqa: SIM118 (kein __iter__)
     (frame,) = [f.value for f in at.dataframe if set(row_keys) <= set(f.value.index)]
     shown = list(frame.index)
@@ -48,10 +43,7 @@ def select_table_rows(at: AppTest, key_prefix: str, row_keys: list[str], *, time
 
 
 def open_scenario(at: AppTest, label: str, *, timeout: float = 30.0) -> AppTest:
-    """Öffnet im Szenarienkonfigurator das Szenario mit dieser Bezeichnung (Zeile der Übersicht).
-
-    ``"— neu —"`` klickt „Neu (leer)“.
-    """
+    """Öffnet im Szenarienkonfigurator das Szenario mit dieser Bezeichnung; ``"— neu —"`` legt neu an."""
     if label == "— neu —":
         return at.button(key="scenario_new_empty").click().run(timeout=timeout)
     button = next(

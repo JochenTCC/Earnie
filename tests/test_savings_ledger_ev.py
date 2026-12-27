@@ -1,4 +1,4 @@
-"""Savings ledger v2, Ledger P10a: EV charged from plug-in in the day replay (plan § 4.3, D5)."""
+"""Savings ledger: EV charged from plug-in in the day replay."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -16,8 +16,8 @@ STEP = timedelta(minutes=15)
 DT = 0.25
 N = 96
 EV = {"id": "auto", "type": "ev", "nominal_power_kw": 11.0}
-PLUG_18 = 44  # 18:00 in a day from 07:00
-NIGHT = range(76, 88)  # 02:00–05:00, where Earnie charged
+PLUG_18 = 44  # slot of 18:00 in a day from 07:00
+NIGHT = range(76, 88)  # 02:00–05:00
 EVENING = range(44, 56)  # 18:00–21:00
 
 
@@ -29,7 +29,6 @@ def day_bounds(moment: datetime) -> tuple[datetime, datetime]:
 
 
 def _rows(charge_kw: dict[int, float], plugged: dict[int, bool | None]) -> list[dict]:
-    """Slot rows of one day; ``plugged[i] is None`` leaves the plug state out of slot ``i``."""
     rows = []
     for i in range(N):
         row = {"counted": True, "flex_delivered_kwh": {"auto": charge_kw.get(i, 0.0) * DT}}
@@ -57,8 +56,7 @@ def test_car_plugged_at_18_charged_at_night_is_charged_from_18_in_the_reference(
 
 
 def test_session_across_the_sa_boundary_is_retimed_per_day():
-    """D5: plugged in at 03:00 of day N, charged 05:00–08:00. Day N's energy from 03:00; day N+1's
-    energy starts at its first slot (the car is still plugged in), which is where it charged."""
+    """A charging session across the SA boundary is re-timed for each day separately."""
     day_n = _rows({i: 11.0 for i in range(88, 96)}, {i: True for i in range(80, N)})
     day_n1 = _rows({i: 11.0 for i in range(0, 4)}, {i: i < 4 for i in range(N)})
     ref_n = slf.retime_flex_day(day_n, [EV], {}, _windows(), dt_h=DT)
@@ -68,7 +66,7 @@ def test_session_across_the_sa_boundary_is_retimed_per_day():
 
 
 def test_slot_charged_while_the_plug_read_false_still_counts_as_plugged():
-    """The plug state is read when the cycle starts; a car plugged in during the slot reads False there."""
+    """A slot with charging counts as plugged even if the plug state read False."""
     rows = _rows({60: 4.0, 61: 11.0}, {60: False, 61: True})
     result = slf.retime_flex_day(rows, [EV], {}, _windows(), dt_h=DT)
     assert result.timing == {"auto": slf.TIMING_PLUG_IN}
@@ -77,7 +75,6 @@ def test_slot_charged_while_the_plug_read_false_still_counts_as_plugged():
 
 
 def test_unplugged_slots_are_skipped_by_the_reference():
-    # plugged 18:00–19:00 and again 23:00–24:00; charged 23:00–24:00 at 11 kW (11 kWh)
     plugged = {i: True for i in [*range(44, 48), *range(64, 68)]}
     rows = _rows({i: 11.0 for i in range(64, 68)}, plugged)
     result = slf.retime_flex_day(rows, [EV], {}, _windows(), dt_h=DT)
@@ -95,12 +92,12 @@ def test_day_without_plug_state_keeps_the_logged_timing():
 
 def test_more_energy_than_the_plugged_slots_hold_keeps_the_logged_timing():
     rows = _rows({i: 11.0 for i in NIGHT}, {i: i in NIGHT for i in range(N)} | {80: True})
-    rows[76]["flex_delivered_kwh"]["auto"] = 20.0  # 80 kW in one slot: more than nominal
+    rows[76]["flex_delivered_kwh"]["auto"] = 20.0
     result = slf.retime_flex_day(rows, [EV], {}, _windows(), dt_h=DT)
     assert result.logged_reasons == {"auto": slf.REASON_EXCEEDS_ELIGIBLE}
 
 
-# --- through the log, the slot rows and the replay -------------------------------------
+# --- through the log, the slot rows and the replay
 
 
 def _closed(ev_kw: float) -> dict:
@@ -154,7 +151,6 @@ def test_plug_state_flows_from_the_entry_to_the_hand_computed_saving():
     row = closes[0].row
     assert closes[0].closing.slots[PLUG_18]["plugged_in"] == {"auto": True}
     assert row["flex_timing"] == {"auto": slf.TIMING_PLUG_IN}
-    # 33 kWh at 35 ct from plug-in instead of 20 ct at night: 33 · 0.15 = 4.95 EUR
     assert row["saving_eur"] == pytest.approx(4.95, abs=1e-9)
     sl.check_day_slots(row, sl.day_slots_record(closes[0].closing))
 

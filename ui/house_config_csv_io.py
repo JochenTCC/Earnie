@@ -1,4 +1,4 @@
-"""CSV upload / path-queue helpers for Hauskonfigurator."""
+"""CSV upload and path queue helpers for the house configurator."""
 from __future__ import annotations
 
 import os
@@ -17,7 +17,6 @@ def _stable_upload_csv_name(
     consumer_id: str = "",
     role: str = "",
 ) -> str:
-    """Fallback filename per profile role / consumer when upload name is missing."""
     prefix = str(profile_id or "profile").strip() or "profile"
     consumer = str(consumer_id or "").strip()
     role_part = str(role or "").strip()
@@ -28,10 +27,6 @@ def _stable_upload_csv_name(
     return f"{prefix}_verbrauch.csv"
 
 def _resampled_upload_csv_name(filename: str, *, fallback: str) -> str:
-    """Build ``{original_stem}_resampled.csv`` from the uploaded basename."""
-    # Strip both separators explicitly: the browser-supplied name may carry a
-    # Windows-style path even when this server process runs on Linux (Path.name
-    # only recognizes '/' there), and vice versa.
     normalized = str(filename or "").strip().replace("\\", "/")
     basename = Path(normalized).name
     if not basename:
@@ -44,12 +39,10 @@ def _resampled_upload_csv_name(filename: str, *, fallback: str) -> str:
     return f"{stem}_resampled.csv"
 
 def _upload_target_csv_name(filename: str, *, fallback: str) -> str:
-    """``{fallback_stem}_{original_stem}_resampled.csv`` (fallback alone without a name)."""
     resampled = _resampled_upload_csv_name(filename, fallback=fallback)
     if resampled == fallback:
         return fallback
     prefix = f"{Path(fallback).stem}_"
-    # A re-upload of a file Earnie wrote already carries the prefix.
     return resampled if resampled.startswith(prefix) else f"{prefix}{resampled}"
 
 
@@ -59,10 +52,7 @@ def single_csv_upload(
     key: str,
     help: str | None = None,
 ):
-    """Streamlit CSV uploader that accepts exactly one file.
-
-    Returns the uploaded file, or None if empty / rejected (more than one file).
-    """
+    """CSV uploader for one file; returns the upload, or None if empty or rejected."""
     import streamlit as st
 
     upload = st.file_uploader(
@@ -136,22 +126,7 @@ def save_profile_consumption_csv(
     role: str = "",
     keep_raw: bool = False,
 ) -> str:
-    """Speichert Verbrauchs-CSV unter uploads/ neben der aktiven Config; optional normalisiert.
-
-    ``keep_raw``: also keep the upload as sent (``raw_upload_sidecar``), for
-    decisions that need the original sampling (digital 0/1 detection: hourly
-    averaging of a 15-minute on/off log no longer looks digital).
-
-    Target name is ``{profile}_{role|consumer}_{original_stem}_resampled.csv``, so the
-    same upload name for another profile, consumer or role gets its own file. If
-    ``filename`` is empty/invalid, the stable ``{profile}_{role|consumer}.csv`` name.
-    The same original re-uploaded for the same target replaces that file, but only
-    once the new upload normalized without error.
-    Returns a portable ``config/uploads/…`` path for storage in house profiles.
-
-    ``min_hours``: ``0`` / omitted → soft import floor (``MIN_HOURS_IMPORT``);
-    pass ``MIN_HOURS_FULL_YEAR`` when a full year is required.
-    """
+    """Store a consumption CSV under uploads/ (normalized if ``normalize``); return its portable path."""
     from house_config.consumption_csv import (
         MIN_HOURS_IMPORT,
         normalize_profile_csv_file,
@@ -163,8 +138,6 @@ def save_profile_consumption_csv(
         profile_id, consumer_id=consumer_id, role=role
     )
     target = uploads_dir / _upload_target_csv_name(filename, fallback=fallback)
-    # Normalize a temp copy; the stored (still referenced) file is replaced only
-    # when the new upload is valid.
     staging = uploads_dir / f"{target.stem}.upload-tmp.csv"
     staging.write_bytes(content)
     try:
@@ -198,11 +171,7 @@ def save_energiemonitor_profile_csvs(
     *,
     min_hours: int = 0,
 ) -> dict[str, str]:
-    """Import Energiemonitor → Verbrauch (+ optional PV/Batt/Netz) under uploads/.
-
-    All or nothing: an invalid upload raises and leaves the raw copy and every series file
-    of the previous import unchanged.
-    """
+    """Import an Energiemonitor CSV into uploads/; return {profile key: path}, an invalid upload raises."""
     from house_config.consumption_csv import (
         MIN_HOURS_IMPORT,
         import_energiemonitor_to_canonical,
@@ -214,7 +183,6 @@ def save_energiemonitor_profile_csvs(
     if not safe_name.lower().endswith(".csv"):
         safe_name = f"{safe_name}.csv"
     raw_path = uploads_dir / f"{profile_id}_energiemonitor_raw_{safe_name}"
-    # Parse a temp copy; the raw copy is replaced only when the whole import succeeded.
     staging = uploads_dir / f"{raw_path.stem}.upload-tmp.csv"
     staging.write_bytes(content)
     hours = min_hours if min_hours > 0 else MIN_HOURS_IMPORT

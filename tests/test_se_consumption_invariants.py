@@ -23,7 +23,6 @@ from tests.fixtures.se_consumption import PROFILE_IDS, load_se_consumption_profi
 
 os.environ.setdefault("EARNIE_OFFLINE", "1")
 
-# Sunset-style anchor (overnight EV / thermal windows).
 _ANCHOR = datetime(2025, 3, 1, 7, 0)
 _ABS_TOL_KWH = 0.05
 
@@ -64,11 +63,6 @@ def _hourly_window_kwh(profile: dict, slots: list[datetime], *, climate) -> floa
 
 
 def _attach_csv_thermal(profile: dict, tmp_path: Path, slots: list[datetime]) -> dict:
-    """Fill empty profile_csv on mixed_csv_thermal with a flat series covering the window.
-
-    The CSV only covers a few days, so it cannot define a yearly consumption: the
-    Grundlast is resolved from the modeled profile *before* the CSV is attached.
-    """
     from house_config.baseload import resolve_profile_baseload
 
     resolve_profile_baseload(profile)
@@ -119,7 +113,7 @@ def test_profile_spec_matches_hourly_reference_load(
 
 
 def test_ev_power_capped_is_below_uncapped_soc() -> None:
-    """Fixture documents the regression shape: modeled << SOC-only daily."""
+    """The power-capped EV fixture models less energy than the SoC demand."""
     from house_config.ev_profile import ev_daily_kwh
     from house_config.planning_flex_bridge import _consumer_window_kwh
 
@@ -133,7 +127,7 @@ def test_ev_power_capped_is_below_uncapped_soc() -> None:
 
 
 def test_thermal_pulse_tight_prorates_below_full_calendar_sum(monkeypatch) -> None:
-    """Tight-pulse fixture: prorated MILP day energy << sum of two full HDD days."""
+    """Prorated thermal day targets stay below the sum of two full days."""
     from data.modeled_climate import ModeledClimateContext
     from house_config.planning_flex_bridge import planning_thermal_to_milp
     from optimizer.thermal_flex_context import (
@@ -177,7 +171,7 @@ def test_thermal_pulse_tight_prorates_below_full_calendar_sum(monkeypatch) -> No
 
 
 def test_thermal_pulse_tight_milp_feasible_with_ev(monkeypatch) -> None:
-    """Regression dump shape: 1 kW Haus (max_on=16) + EV overnight stays Optimal."""
+    """The MILP with a tight thermal pulse consumer and an EV is Optimal."""
     from data.modeled_climate import ModeledClimateContext
     from house_config.planning_flex_bridge import (
         collect_planning_flex_consumers,

@@ -76,7 +76,6 @@ def test_resolve_market_slots_forecast_uses_model():
         missing_price_strategy="forecast",
         forecast_model=model,
         forecast_feature_frame=feature_frame,
-        # Live bias fetches Open-Meteo archive weather (network, minutes).
         live_bias_enabled=False,
     )
     assert len(resolved) == 1
@@ -143,7 +142,6 @@ def test_matrix_prices_mirror_marks_extrapolated_slots(tmp_path):
 
 
 def _spot_ref(tmp_path, extra: dict) -> dict:
-    """Pricing reference of a net spot import tariff without fees (Earnie-TarEd format)."""
     import json
 
     from data.tared_slot_prices import pricing_reference
@@ -168,7 +166,7 @@ def test_import_brutto_cent_hourly_settlement_averages_quarters(tmp_path):
     """Tariffs with settlement_mtu='60min' bill the hour's EPEX mean, not each QH price."""
     hour = datetime(2026, 7, 4, 9, 0, tzinfo=VIENNA)
     slots = [hour + timedelta(minutes=15 * i) for i in range(4)]
-    epex_values = [10.0, 20.0, 30.0, 40.0]  # mean = 25.0
+    epex_values = [10.0, 20.0, 30.0, 40.0]
     ref = _spot_ref(tmp_path, {"settlement_mtu": "60min"})
     brutto = import_brutto_cent_for_slots(epex_values, slots, tared_pricing=ref)
     assert brutto == [pytest.approx(25.0)] * 4

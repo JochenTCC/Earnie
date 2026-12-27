@@ -111,7 +111,7 @@ def _figure_is_localized(call: ast.Call) -> bool:
 
 
 def test_every_plotly_chart_gets_the_viewers_separators() -> None:
-    """A new ``st.plotly_chart`` without ``localized_figure`` would show points next to commas."""
+    """Every ``st.plotly_chart`` call under ui/ gets a localized figure."""
     missing = []
     found = 0
     for path in Path("ui").rglob("*.py"):

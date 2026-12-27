@@ -1,4 +1,3 @@
-# tests/test_persist_paths_sidecars.py
 """Tests für Sidecar-Pfad-Auflösung neben EARNIE_CONFIG_PATH."""
 from __future__ import annotations
 

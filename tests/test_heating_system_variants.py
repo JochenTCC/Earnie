@@ -22,7 +22,7 @@ _HP = {
     "label": "Erdwärmepumpe",
     "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
     "heating_power_kw": 8.17,
-    "heating_surface_w_per_m2": 70.0,  # 1.9 kW electric at the default JAZ 4.3
+    "heating_surface_w_per_m2": 70.0,
 }
 _GAS = {"id": "gas", "label": "Gasbrennwert", "heat_source": {"type": "gas"}, "heating_power_kw": 2.85}
 
@@ -67,7 +67,7 @@ def _profile(**profile_fields) -> dict:
     return doc["profiles"]["home"]
 
 
-# --- catalog ---------------------------------------------------------------------------
+# --- catalog
 
 
 def test_catalog_rejects_duplicates_and_unknown_fields():
@@ -109,11 +109,11 @@ def test_loader_derives_the_input_power_from_heating_power_and_efficiency():
     wp: dict = {}
     apply_heating_system(wp, catalog["heating_home"])
     assert wp["heating_power_kw"] == 8.17
-    assert wp["nominal_power_kw"] == 1.9  # 8.17 / JAZ 4.3
+    assert wp["nominal_power_kw"] == 1.9
     assert "min_on_quarterhours" in wp
     gas: dict = {"min_on_quarterhours": 4}
     apply_heating_system(gas, catalog["gas"])
-    assert gas["nominal_power_kw"] == pytest.approx(2.85 / 0.95)  # fuel power
+    assert gas["nominal_power_kw"] == pytest.approx(2.85 / 0.95)
     assert "min_on_quarterhours" not in gas
 
 
@@ -158,7 +158,7 @@ def test_house_configurator_edits_the_reference_entry_in_place():
     assert "heat_source" not in out["consumers"][0]
     entry = next(e for e in new_catalog if e["id"] == "heating_home")
     assert entry["heat_source"] == {"type": "oil"}
-    assert entry["label"] == "Erdwärmepumpe"  # label kept
+    assert entry["label"] == "Erdwärmepumpe"
     assert [e["id"] for e in new_catalog] == ["heating_home", "gas"]
 
 
@@ -175,7 +175,7 @@ def test_new_house_gets_a_reference_entry():
     }
 
 
-# --- scenario variants -----------------------------------------------------------------
+# --- scenario variants
 
 
 def test_picking_the_reference_system_changes_nothing():
@@ -199,7 +199,7 @@ def test_variant_swaps_generation_and_keeps_reference_consumers():
     consumer = variant["consumers"][0]
     assert consumer["heating_system_id"] == "gas"
     assert consumer["thermal"]["heat_source"] == {"type": "gas"}
-    assert consumer["thermal"]["living_area_m2"] == 150.0  # building demand unchanged
+    assert consumer["thermal"]["living_area_m2"] == 150.0
     reference = variant[BASELOAD_REFERENCE_CONSUMERS_KEY][0]
     assert reference["heating_system_id"] == "heating_home"
     assert variant[HEATING_VARIANTS_KEY] == [
@@ -210,11 +210,11 @@ def test_variant_swaps_generation_and_keeps_reference_consumers():
             "measured_heat_meter": None,
         }
     ]
-    assert profile["consumers"][0]["heating_system_id"] == "heating_home"  # input untouched
+    assert profile["consumers"][0]["heating_system_id"] == "heating_home"
 
 
 def test_order_guard_same_baseload_different_heat_load(monkeypatch):
-    """Applying the scenario's system before the baseload would shift the baseload."""
+    """A scenario heating system changes the heat load and leaves the baseload unchanged."""
     from house_config.baseload import consumer_annual_kwh, profile_baseload_kwh
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 
@@ -251,7 +251,7 @@ def test_variant_does_not_replay_the_reference_meter_csv():
 
 
 def test_measured_residual_subtracts_the_reference_system(monkeypatch, tmp_path):
-    """Hourly residual: total − reference heat pump; the variant only adds its own load."""
+    """The measured residual subtracts the reference heating system, also for a variant."""
     from data import consumption_profiles
 
     rows = ["timestamp,kw"] + [f"2024-01-01 {h:02d}:00:00,3.0" for h in range(24)]
@@ -299,7 +299,7 @@ def test_thermal_year_cache_is_keyed_by_heating_system(monkeypatch):
     assert len(climate._thermal_year_profiles) == 2
 
 
-# --- scenario resolution ---------------------------------------------------------------
+# --- scenario resolution
 
 
 def _write_pack(config_dir) -> None:
@@ -434,7 +434,7 @@ def test_resolution_rejects_another_houses_reference_system(tmp_path, monkeypatc
         )
 
 
-# --- reference-system change in the house configurator --------------------------------
+# --- reference-system change in the house configurator
 
 
 def _form_consumer(source: dict) -> dict:
@@ -447,7 +447,7 @@ def _form_consumer(source: dict) -> dict:
     "source, changed",
     [
         ({"type": "gas"}, True),
-        ({"type": "heat_pump", "heat_pump_type": "luft"}, False),  # heat_pump_type: calibration
+        ({"type": "heat_pump", "heat_pump_type": "luft"}, False),
         ({"type": "heat_pump", "heat_pump_type": "erde", "efficiency": 3.1}, False),
     ],
 )
@@ -523,7 +523,7 @@ def test_loaded_profile_reads_catalog_and_reloads_after_catalog_change(tmp_path)
     assert again["nominal_power_kw"] == 2.5
 
 
-# --- heating rod: no measured data (decided 2026-11-03) ----------------------------------
+# --- heating rod: no measured data
 
 _STORAGE = {"volume_liters": 500.0}
 _ROD = {"id": "heating_rod", "type": "heating_rod", "nominal_power_kw": 3.0}
@@ -618,12 +618,11 @@ def test_hourly_residual_keeps_a_real_rod_in_the_baseload(monkeypatch, tmp_path)
     )
     profile = _rod_profile_total(str(total))
     series = consumption_profiles._by_consumer_aligned_to_total_csv(profile, str(total), hours=24)
-    # Accepted double count (decided 2026-11-03): nothing is subtracted for the rod.
     assert series["baseload"] == [3.0] * 24
     assert not any("heating_rod" in key for key in series)
 
 
-# --- SE planning uses the scenario's profile (rod bound, thermal contexts) --------------
+# --- SE planning uses the scenario's profile
 
 _GAS_ROD = {**_GAS, "id": "gas_rod", "heat_storage": _STORAGE, "parts": [_ROD]}
 _ROD_ID = "waermepumpe_heating_rod"
@@ -652,7 +651,6 @@ def _scenario_params(profile: dict) -> dict:
 
 
 def _se_rod_plan(monkeypatch, live_profile: dict, scenario_profile: dict) -> tuple[list, float]:
-    """Flex ids and rod energy [kWh] of one SE day: cheap noon, gas house (book has no rod)."""
     from datetime import date, time
 
     from optimizer.cbc_solver import solve_with_strict_fallback
@@ -670,7 +668,6 @@ def _se_rod_plan(monkeypatch, live_profile: dict, scenario_profile: dict) -> tup
 
     live = _scenario_params(live_profile)
     monkeypatch.setattr("config.get_resolved_runtime_settings", lambda: live)
-    # The backtesting fixture adds its own consumers in load_flexible_consumers.
     monkeypatch.setattr(
         "config.get_flexible_consumers",
         lambda optimizer_only=False: list(live["_planning_flex_consumers"]),
@@ -697,7 +694,7 @@ def _se_rod_plan(monkeypatch, live_profile: dict, scenario_profile: dict) -> tup
     ]
     with planning_scenario_scope(scenario):
         flex = _flexible_consumers_from_scenario(scenario)
-        book = {str(c["id"]): 0.0 for c in flex}  # resolve_profile_spec_flex_targets books no rod
+        book = {str(c["id"]): 0.0 for c in flex}
         remaining = resolve_horizon_consumer_targets_kwh(matrix, book, flexible_consumers=flex)
         contexts = _resolve_thermal_flex_contexts(matrix, flex, None)
     horizon = len(matrix)
@@ -778,6 +775,5 @@ def test_se_anchor_step_plans_inside_the_scenario_scope(monkeypatch):
             collect_cbc=False,
             rod_store_kwh={"rod": 1.5},
         )
-    # The scenario, plus the store levels (rod, heat pump) carried from the window before.
     assert seen == [{**scenario, ROD_STORE_START_KEY: {"rod": 1.5}, HP_STORE_START_KEY: None}]
     assert planning_runtime_settings() is not scenario

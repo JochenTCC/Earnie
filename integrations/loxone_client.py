@@ -1,4 +1,3 @@
-# loxone_client.py
 import math
 import os
 from dataclasses import dataclass
@@ -46,7 +45,6 @@ def _loxone_auth() -> HTTPBasicAuth:
 
 
 def _parse_loxone_value(raw_value: str) -> tuple[float, str | None]:
-    """Parst Loxone-Werte wie '3.5 kW', '16 A' oder '16A' → (Zahl, Einheit|None)."""
     text = str(raw_value).strip().replace(",", ".")
     if not text:
         raise ValueError("leerer Wert")
@@ -83,13 +81,7 @@ def _parse_hour_minute_text(text: str) -> int | None:
 def parse_filter_native_start_hour(
     raw_value: str | float | int | None,
 ) -> tuple[float | None, str]:
-    """
-    Parst die Start-Stunde des nativen Filter-Duty-Cycles.
-
-    Unterstützt Integer 0–23 (z. B. ``10``, ``10.0``, ``10 h``) und ``HH:MM``.
-    Returns:
-        (Stunde 0–23 oder None, Format: integer | hm | missing | unknown)
-    """
+    """(Start-Stunde 0–23 oder None, Format: integer, hm, missing oder unknown)."""
     if raw_value is None:
         return None, "missing"
     if isinstance(raw_value, (int, float)):
@@ -122,10 +114,7 @@ def parse_filter_native_start_hour(
 
 
 def fetch_filter_native_start_hour(io_name: str) -> tuple[float | None, str, str | None]:
-    """Liest und parst die native Filter-Start-Stunde live. Returns: (hour, format, raw).
-
-    Push inbox only (no Merker poll). Unbound names → missing.
-    """
+    """(Stunde oder None, Format, Rohwert) der Filter-Start-Stunde aus der Push-Inbox."""
     io_name = str(io_name or "").strip()
     if not io_name:
         return None, "missing", None
@@ -166,13 +155,12 @@ def fetch_filter_native_start_hour(io_name: str) -> tuple[float | None, str, str
         return None, "missing", None
 
 
-# AlarmClock nextEntryTime (SpecialState10): seconds since 2009-01-01.
-# Unix = loxone_seconds + LOXONE_EPOCH_TO_UNIX (see loxforum / Structure File).
+# Loxone time: seconds since 2009-01-01 (loxforum / Structure File)
 LOXONE_EPOCH_TO_UNIX = 1230768000
 
 
 def normalize_loxone_time_to_unix(seconds: float) -> Optional[float]:
-    """Loxone Counter (s since 2009-01-01) or Unix seconds → Unix seconds."""
+    """Loxone seconds since 2009-01-01 or Unix seconds → Unix [s]; None when invalid or ≤ 0."""
     try:
         value = float(seconds)
     except (TypeError, ValueError):
@@ -205,12 +193,7 @@ def format_ready_by_display(value: str | float) -> str:
 
 
 def fetch_loxone_ready_by_time(io_name: str) -> str | float | None:
-    """FertigUm: push inbox only (Q7 — SpecialState10 / Tna / Merker poll retired).
-
-    Returns numeric Unix (also for a text no longer repeated) or fresh Tna text for
-    ``parse_loxone_ready_by_time``.
-    ``io_name`` may be a Merker name (resolved to a push binding) or a qualified ID.
-    """
+    """FertigUm from the push inbox: Unix [s] or text; None when missing."""
     name = str(io_name or "").strip()
     if not name:
         return None
@@ -249,7 +232,6 @@ def ready_by_time_is_off(io_name: str) -> bool:
 
 
 def _looks_like_ehal_id(name: str) -> bool:
-    """True for qualified/bare EHAL IDs (never Merker-poll; push-only since 2.7.o / F)."""
     from ehal.qualified_ids import field_kind, parse_qualified_id
 
     text = str(name or "").strip()
@@ -261,19 +243,12 @@ def _looks_like_ehal_id(name: str) -> bool:
     return kind.startswith(("sens_", "get_", "set_"))
 
 
-# Unbound EHAL IDs already reported at WARNING; cleared when a value arrives.
 _unbound_missing_warned: set[str] = set()
 
 
 def _log_unbound_push_read(
     name: str, value: Optional[float], state: str
 ) -> None:
-    """Warn once per unbound EHAL ID without a push value, then log at DEBUG.
-
-    The 30 s power sampler reads optional getters (export limit, ESS limits) via
-    ``read_telemetry``; a site that never exports them would otherwise log five
-    WARNING lines every 30 s and push the cycle lines out of the Dienst-Log view.
-    """
     if value is not None:
         _unbound_missing_warned.discard(name)
         return
@@ -291,15 +266,21 @@ def _log_unbound_push_read(
     )
 
 
-def fetch_loxone_generic_value(io_name: str) -> Optional[float]:
-    """Numeric live read from the VO push inbox only (no hub poll).
+def push_value_never_sent(io_name: str) -> bool:
+    """Whether the inbox holds an assumed 0 for a signal the hub never sent."""
+    from ehal.loxone_push_source import resolve_push_binding
+    from runtime_store.ehal_push_inbox import STATE_ZERO_ASSUMED_NEVER, read_push_value
 
-    FertigUm uses ``fetch_loxone_ready_by_time``. Qualified/bare pushable EHAL IDs
-    always use the inbox (even when the binding index has no activation key).
-    Non-pushable EHAL IDs (``set_*``) and unbound hub addresses → ``None``.
-    Prefer qualified EHAL IDs; legacy hub addresses resolve only when they do
-    not look like an EHAL token (Binding Lx4 / CHOICE_KEEP).
-    """
+    name = str(io_name or "").strip()
+    binding = resolve_push_binding(name)
+    if binding is None and not _looks_like_ehal_id(name):
+        return False
+    _value, state = read_push_value(name if binding is None else binding.ehal_id)
+    return state == STATE_ZERO_ASSUMED_NEVER
+
+
+def fetch_loxone_generic_value(io_name: str) -> Optional[float]:
+    """Numeric value from the VO push inbox; None for ``set_*`` IDs, unbound hub addresses or no value."""
     name = str(io_name or "").strip()
     if not name:
         return None
@@ -386,7 +367,6 @@ def _read_optional_temp_c(io_name: str) -> float | None:
 
 
 def _default_house_profiles_doc() -> dict | None:
-    """Load house_profiles.json for plant ehal_bindings (e.g. sens_temperature_outside)."""
     from house_config.profiles_store import load_default_house_profiles_doc
 
     return load_default_house_profiles_doc()
@@ -397,13 +377,13 @@ def fetch_heat_storage_temps(
     *,
     house_doc: dict | None = None,
 ) -> dict:
-    """Read heat-storage T_eq / T_low for thermal_annual (missing → None)."""
+    """``{temp_eq_c, temp_low_c}`` of the heat storage [°C]; missing values are None."""
     from settings.ehal_marker_resolve import (
         marker_sens_temperature_heat_storage,
         marker_sens_temperature_heat_storage_low,
     )
 
-    _ = house_doc  # reserved for plant-scoped fallbacks
+    _ = house_doc
     eq_io = marker_sens_temperature_heat_storage(consumer)
     low_io = marker_sens_temperature_heat_storage_low(consumer)
     return {
@@ -417,12 +397,7 @@ def fetch_heat_feedback(
     *,
     kinds: tuple[str, ...] | None = None,
 ) -> dict[str, float | None]:
-    """Mapped heat pump / heat store reads in EHAL units; unmapped kinds are left out.
-
-    A mapped kind without a value is ``None``. On Loxone the hub units come from the role
-    file (``ehal.field_registry``), e.g. ``sens_heat_power`` kW → W. A network backend (the
-    HA carrier) already pushes EHAL units, so the Loxone block is not applied there.
-    """
+    """Mapped heat pump / heat store reads in EHAL units; unmapped kinds left out, no value = None."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
     from ehal.heat_fields import HEAT_FEEDBACK_KINDS
     from integrations import ehal_live
@@ -446,7 +421,7 @@ def fetch_thermal_readings(
     house_doc: dict | None = None,
     config_doc: dict | None = None,
 ) -> dict:
-    """Read thermal temps / heating flag via ehal_bindings; ambient from plant only."""
+    """Dict of temperatures [°C], ``heating_active`` and ``missing_signals`` of a thermal consumer."""
     from settings.ehal_marker_resolve import (
         marker_get_temperature_tolerance_c,
         marker_get_temperature_water_setpoint,

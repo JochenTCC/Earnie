@@ -1,4 +1,4 @@
-"""Clamp / bounds helpers for EHAL-Com Schreibtest probes."""
+"""Clamp and bounds helpers of the EHAL-Com write test probes."""
 from __future__ import annotations
 
 import math
@@ -55,7 +55,6 @@ LOXONE_KW_WRITE_FIELDS = frozenset(
     }
 )
 
-# Numeric setpoints whose range comes from ``soft_field_range``.
 SOFT_RANGE_KINDS = frozenset(HEAT_SETPOINT_KINDS) - {KIND_SET_SG_READY_STATE} | {TARGET_SOC_KIND}
 
 
@@ -64,13 +63,7 @@ class WriteTestClampError(ValueError):
 
 
 def limit_power_bound_kw(field: str, default_kw: float) -> tuple[float, str]:
-    """Upper bound (kW) for a power-limit probe and where it comes from.
-
-    Entity-scoped battery fields use that battery's ``max_power_kw`` (live scenario),
-    inverter fields the inverter's ``max_ac_power_kw`` (components). When the entity
-    has no own value, the live battery's maximum (``default_kw``) applies and the
-    returned source says so, so the UI can show it.
-    """
+    """(upper bound [kW] of a power limit probe, source text); own device rating, else ``default_kw``."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from ehal.inverter_fields import inv_field_kind
 
@@ -88,7 +81,6 @@ def limit_power_bound_kw(field: str, default_kw: float) -> tuple[float, str]:
 
 
 def _battery_own_bound_kw(battery_id: str) -> tuple[float, str] | None:
-    """First battery with this id and a positive ``max_power_kw`` (else ``None``)."""
     import config
 
     for battery in config.get_battery_params_list():
@@ -100,7 +92,6 @@ def _battery_own_bound_kw(battery_id: str) -> tuple[float, str] | None:
 
 
 def _inverter_own_bound_kw(name: str) -> tuple[float, str] | None:
-    """``max_ac_power_kw`` of the one matching inverter (else ``None``)."""
     import config
     from ehal.inverter_fields import parse_inv_entity_scoped
 
@@ -280,7 +271,7 @@ def _clamp_ess_mode(value: Any) -> int:
 
 
 def values_match(written: Any, read_back: Any, *, abs_tol: float = 1.0) -> bool:
-    """Numeric abs≤1 or relative≤1%; modes compared as int/str."""
+    """Whether the read-back matches the written value within a tolerance; False for None."""
     if read_back is None:
         return False
     if isinstance(written, str) or isinstance(read_back, str):
@@ -297,7 +288,7 @@ def values_match(written: Any, read_back: Any, *, abs_tol: float = 1.0) -> bool:
 
 
 def read_back_tolerance(field: str) -> float:
-    """``abs_tol`` for ``values_match``: ±1 for W and A, finer for K, °C and states."""
+    """``abs_tol`` of ``values_match`` for this field."""
     return FINE_READ_BACK_TOLERANCE if probe_kind(field) in HEAT_SETPOINT_KINDS else 1.0
 
 
@@ -314,7 +305,6 @@ def expected_loxone_wire_value(field: str, ehal_value: Any) -> Any:
 def _soft_value_bounds(
     field: str, kind: str
 ) -> tuple[float | None, float | None, str] | None:
-    """``probe_value_bounds`` of blocked, heat pump and SoC kinds; ``None`` for the others."""
     blocked = blocked_reason(kind)
     if blocked:
         return None, None, blocked
@@ -333,10 +323,7 @@ def probe_value_bounds(
     ev_nominal_a: float | None = None,
     force_ess_active: bool = False,
 ) -> tuple[float | None, float | None, str]:
-    """Return (min, max, unit_hint) for UI number inputs; modes return (None, None, …).
-
-    A field that cannot be sent also has no range; the third value is then the reason.
-    """
+    """(min, max, unit hint) of a number input; min and max None without range."""
     kind = probe_kind(field)
     soft = _soft_value_bounds(field, kind)
     if soft is not None:

@@ -1,4 +1,4 @@
-"""Hourly temperature overlays for HK Stündlicher Verlauf (Thermals P2 viz)."""
+"""Modeled hourly temperature and heat-content series for the HK charts."""
 from __future__ import annotations
 
 from data.consumption_profiles import (
@@ -79,7 +79,6 @@ def _location_and_timezone(profile: dict) -> tuple[float, float, str] | None:
 
 
 def _consumer_location(consumer: dict, cfg) -> tuple[float, float, str] | None:
-    """Location of one ``thermal_annual`` / ``thermal_rc`` consumer; None without coordinates."""
     ctype = consumer.get("type")
     if ctype == "thermal_annual":
         section = consumer.get("thermal") or consumer
@@ -105,7 +104,6 @@ def _collector_surfaces_for_thermal(
     profile: dict,
     thermal_annual: dict | None,
 ) -> tuple[list, object | None, float]:
-    """Return (surfaces, collector_or_None, area_m2) for Open-Meteo climate fetch."""
     if thermal_annual is None:
         return [], None, 0.0
     from optimizer.house_gains import window_surfaces_for_thermal
@@ -130,7 +128,6 @@ def _climate_for_temperature_chart(
     *,
     hours: int,
 ) -> tuple[list[float] | None, object | None, object | None, object | None]:
-    """Ambient list, hourly temp Series, optional collector wm2 and window gain kW Series."""
     import config as cfg
 
     if getattr(cfg, "CONFIG", None) is None:
@@ -155,15 +152,12 @@ def _climate_for_temperature_chart(
         lon=lon,
         timezone=timezone,
         surfaces=surfaces,
-        # Same shading as the kWh/a derivation (``reference_climate_for_thermal``).
         horizon=horizon_from_profile(thermal) or horizon_from_profile(profile),
     )
-    # Gapless wall-clock year: the positions below are hours since 1 January.
     wall_clock_temp = bundle.temperature_wall_clock()
     ambient = _pad_or_trim([float(v) for v in wall_clock_temp.tolist()], hours)
     idx = pd.date_range(f"{year}-01-01", periods=len(ambient), freq="h")
     if len(wall_clock_temp) == hours:
-        # Same object the kWh/a derivation simulates with → one shared year-model cache entry.
         hourly_temp = wall_clock_temp
     else:
         hourly_temp = pd.Series(ambient, index=idx)
@@ -178,7 +172,6 @@ def _climate_for_temperature_chart(
             bundle, thermal_annual.get("thermal") or thermal_annual
         )
         if raw_gain is not None:
-            # Same naive hourly index as the temperature series above.
             values = _pad_or_trim([float(v) for v in raw_gain.fillna(0.0).tolist()], hours)
             solar_gain = pd.Series(values, index=idx)
     return ambient, hourly_temp, hourly_wm2, solar_gain
@@ -192,7 +185,6 @@ def _house_year_temps(
     hourly_collector_wm2=None,
     hourly_solar_gain_kw=None,
 ) -> tuple[list[float] | None, list[float] | None]:
-    """Return (house_temps, store_temps); store None when heat_storage disabled."""
     thermal = consumer.get("thermal") or consumer
     if float(thermal.get("living_area_m2", 0.0) or 0.0) <= 0.0:
         return None, None
@@ -243,7 +235,7 @@ def build_modeled_temperature_series(
     *,
     hours: int = MODELED_PROFILE_HOURS_PER_YEAR,
 ) -> tuple[dict[str, list[float]], dict[str, str]]:
-    """Hour-of-year temperature series for HK charts; empty when no thermal data."""
+    """(``{key: [°C]}``, ``{key: label}``) per hour of the year; empty without data."""
     series: dict[str, list[float]] = {}
     labels: dict[str, str] = {}
 
@@ -291,7 +283,6 @@ def _climate_for_location(
     *,
     hours: int,
 ) -> tuple[list[float] | None, object | None, object | None, object | None]:
-    """:func:`_climate_for_temperature_chart` at the profile's location; all None without one."""
     location = _location_and_timezone(profile)
     if location is None:
         return None, None, None, None
@@ -372,7 +363,7 @@ def heat_content_from_temperature_series(
     profile: dict,
     temp_series: dict[str, list[float]],
 ) -> tuple[dict[str, list[float]], dict[str, str]]:
-    """Derive Q_sim = C × T (ref 0 °C) for heat storage and pools from temp overlays."""
+    """(``{key: [kWh, ref. 0 °C]}``, labels) of heat storage and pools from temperature series."""
     from optimizer.thermal_model import heat_content_kwh
 
     series: dict[str, list[float]] = {}
@@ -408,7 +399,7 @@ def heat_content_series_for_timestamps(
     profile: dict,
     timestamps: list[str],
 ) -> tuple[dict[str, list[float]], dict[str, str]]:
-    """Align year heat-content series to chart timestamps (via temperature HOY)."""
+    """(``{key: [kWh]}``, labels) of heat content aligned to chart timestamps; empty without data."""
     temps, _ = temperature_series_for_timestamps(profile, timestamps)
     if not temps:
         return {}, {}

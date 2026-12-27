@@ -1,4 +1,7 @@
-"""Loxone-Verbindungsprüfung für Integrationstests und Installations-Checks."""
+"""Loxone-Verbindungsprüfung; Import-Fassade von ``loxone_connectivity_base`` und
+``loxone_connectivity_checks``. Patch-Punkte hier: ``config``, ``loxone_client`` und die Namen, die
+diese Fassade selbst aufruft; Aufrufe innerhalb eines Geschwistermoduls: dort patchen.
+"""
 from __future__ import annotations
 
 
@@ -58,10 +61,7 @@ def probe_loxone_http_access(
     password: str,
     timeout_sec: float = 5.0,
 ) -> tuple[bool, str]:
-    """Light LoxAPP3 GET (streamed) to verify Miniserver reachability + auth.
-
-    Returns ``(ok, detail)``. Does not download the full structure JSON.
-    """
+    """``(ok, detail)`` of a light LoxAPP3 GET (reachability and login)."""
     from runtime_store.shadow.hooks import assert_not_shadow_backend
 
     assert_not_shadow_backend("loxone_connectivity.probe_loxone_http_access")
@@ -134,7 +134,7 @@ def ensure_live_config(config_path: str = config.CONFIG_JSON_PATH) -> None:
 
 
 def collect_read_checks() -> list[tuple[str, str, dict]]:
-    """(EHAL-Feld, Mapping/IO-Name) — plant ``sens_*`` + consumer reads."""
+    """Liste von (Label, Mapping/IO-Name, Optionen) aller Lese-Prüfungen."""
     from ehal.qualified_ids import qualified_plant_id
     from house_config.ehal_bindings import resolve_plant_binding
     from settings.ehal_marker_resolve import (
@@ -145,8 +145,6 @@ def collect_read_checks() -> list[tuple[str, str, dict]]:
 
     checks: list[tuple[str, str, dict]] = []
     house_doc = loxone_client._default_house_profiles_doc()
-    # ESS reads come from _append_battery_ess_read_checks (entity-scoped only).
-    # Plant PV is retired — Live uses inv.*.sens_inv_power_pv (inverter checks).
     grid_io = resolve_plant_binding(house_doc, "sens_grid_power_active")
     if grid_io:
         checks.append(
@@ -194,7 +192,7 @@ def collect_read_checks() -> list[tuple[str, str, dict]]:
 
 
 def run_read_checks() -> list[LoxoneCheck]:
-    """Liest alle konfigurierten IOs live vom Miniserver."""
+    """Führt alle konfigurierten Lese-Prüfungen aus."""
     results: list[LoxoneCheck] = []
     for label, io_name, opts in collect_read_checks():
         results.append(_read_check(label, io_name, **opts))
@@ -216,12 +214,7 @@ def run_read_checks() -> list[LoxoneCheck]:
 
 
 def verify_loxone_setup() -> tuple[bool, list[LoxoneCheck]]:
-    """
-    Führt alle Lese-Prüfungen gegen den Miniserver aus.
-
-    Returns:
-        (alle_ok, einzelergebnisse)
-    """
+    """``(alle_ok, einzelergebnisse)`` aller Lese-Prüfungen; lädt dazu die Live-Konfiguration."""
     ensure_live_config()
     results = run_read_checks()
     return all(_check_counts_as_ok(item) for item in results), results

@@ -1,4 +1,4 @@
-"""UsagePing P3 — German consent dialog + settings (Nutzungsstatistik)."""
+"""German consent dialog and settings of the usage ping (Nutzungsstatistik)."""
 from __future__ import annotations
 
 import json
@@ -103,19 +103,12 @@ def _consent_dialog_body() -> None:
 
 
 def maybe_prompt_consent_on_explorer() -> None:
-    """On Szenario-Explorer open: consent dialog if unset; always mark explorer.
-
-    Idempotent per session for the activation milestone. Abbrechen leaves consent
-    ``unset`` and does not record explorer activation this visit. Stage stays
-    ``explorer`` (live comes later from a successful live cycle).
-    No dialog and no milestone in the cloud demo, which sends no install ping.
-    """
+    """On Szenario-Explorer open: consent dialog if unset, else record the explorer milestone."""
     if is_kill_switch_off() or is_cloud_demo():
         return
 
     choice = st.session_state.get(_SESSION_DIALOG_CHOICE)
     if choice == "cancel":
-        # Abbrechen holds for this session: the dialog does not come back on every rerun.
         return
     st.session_state.pop(_SESSION_DIALOG_CHOICE, None)
 
@@ -129,12 +122,7 @@ def maybe_prompt_consent_on_explorer() -> None:
 
 
 def maybe_prompt_consent_on_editor() -> None:
-    """Fallback when ``scenario_explorer`` is not in ``EARNIE_UI_MODES``.
-
-    Szenarienkonfigurator still records the explorer milestone and may ask for
-    opt-in so installs without the SE page are not skipped. When SE is enabled,
-    the Szenario-Explorer page owns the prompt instead.
-    """
+    """Same prompt on the Szenarienkonfigurator when the Szenario-Explorer is not enabled."""
     from ui.mode_selector import get_enabled_ui_mode_keys
 
     if "scenario_explorer" in get_enabled_ui_mode_keys():
@@ -171,8 +159,6 @@ def render_usage_ping_settings() -> None:
     consent = str(state.get("consent") or "unset")
     st.caption(settings_caption(kill))
 
-    # The file leads: only a click changes consent (callback), so a tab with an old widget
-    # value cannot grant consent again after it was withdrawn elsewhere.
     st.session_state["usage_ping_settings_toggle"] = consent == "on"
     st.toggle(
         TOGGLE_LABEL,

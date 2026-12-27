@@ -1,4 +1,4 @@
-"""Multi-inverter live PV attribution + first pv.* namespace."""
+"""Multi-inverter live PV attribution and the pv.* namespace."""
 from __future__ import annotations
 
 import pytest
@@ -53,7 +53,6 @@ def test_derive_plant_from_full_inv_maps_excludes_island() -> None:
         _inv("wr_a", eta=1.0),
         _inv("wr_island", eta=1.0, ac="island"),
     ]
-    # Binding keys present (push-only activation) so coverage is complete.
     inverters[0]["ehal_bindings"] = {
         inv_field("wr_a", "sens_inv_power_pv"): ""
     }
@@ -166,7 +165,7 @@ def test_with_attributed_multi_inv_no_plant_field() -> None:
 
 
 def test_curtail_allocation_still_forecast_only() -> None:
-    """Live attribution helper must not be wired into curtail weights yet."""
+    """Curtail allocation uses the raw PV forecast, not the live attribution helper."""
     import inspect
 
     from optimizer import inv_ac_power_limit

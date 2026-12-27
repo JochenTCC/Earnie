@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 
 def extract_alarm_clocks(doc: dict[str, Any]) -> list[str]:
-    """LoxAPP3 AlarmClock Bezeichnungen (import bind → VO push get_evcs_ready_by_time)."""
+    """Names of the LoxAPP3 AlarmClock controls, without duplicates."""
     names: list[str] = []
     controls = doc.get("controls")
     if not isinstance(controls, dict):
@@ -25,7 +25,6 @@ def extract_alarm_clocks(doc: dict[str, Any]) -> list[str]:
 
 
 def _ev_has_power_binding(consumer: dict) -> bool:
-    """True when EV power field is activated (Q8: key presence, value may be empty)."""
     from ehal.flex_fields import is_flex_sens_power_act_field
 
     bindings = consumer.get("ehal_bindings")
@@ -71,7 +70,6 @@ def _bind_alarm_clocks(
         clock = _pick_alarm_clock_for_ev(clocks, consumer)
         if not clock:
             continue
-        # Q8: activate the field; Merker name is not stored (VO push carries the ID).
         bindings["get_evcs_ready_by_time"] = ""
         consumer["ehal_bindings"] = bindings
         cid = str(consumer.get("id") or "").strip() or "?"

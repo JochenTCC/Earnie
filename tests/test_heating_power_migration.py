@@ -94,7 +94,7 @@ def test_migrated_entry_loads_with_the_same_electric_power():
     )
     from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
 
-    migrated = apply_heating_surface(apply(docs, {}).docs, {}).docs  # dm6, SUSI P7
+    migrated = apply_heating_surface(apply(docs, {}).docs, {}).docs
     entry = heating_systems_by_id(migrated["components.json"])["wp"]
     consumer: dict = {}
     apply_heating_system(consumer, entry)

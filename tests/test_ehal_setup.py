@@ -1,4 +1,3 @@
-# tests/test_ehal_setup.py
 from __future__ import annotations
 
 import json
@@ -43,7 +42,7 @@ def test_load_ehal_params_ha_push_implicit():
 
 
 def test_normalize_backend_defaults_to_loxone():
-    """Regression: unknown ehal.backend must not silently map to Loxone."""
+    """Empty or none backend means Loxone; an unknown name raises."""
     assert ehal_setup.normalize_backend("") == "loxone"
     assert ehal_setup.normalize_backend(None) == "loxone"
     assert ehal_setup.normalize_backend("none") == "loxone"
@@ -224,6 +223,5 @@ def test_build_telemetry_rows():
     assert len(rows) == 2
     assert rows[0]["EHAL-Feld"] == "sens_ess_soc"
     assert "Mapping" not in rows[0]
-    # HA telemetry is already EHAL → Wert (hub) is — without entity unit hint.
     assert rows[0]["Wert"] == "—"
     assert rows[0]["Wert (EHAL)"] == "55 %"

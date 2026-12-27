@@ -12,6 +12,7 @@
 <body>
 <header>
   <strong>Earnie</strong>
+  <button id="menu" aria-controls="pages" aria-expanded="false"></button>
   <nav aria-label="Seiten" id="pages"></nav>
   <span id="offline" role="status" hidden></span>
 </header>
@@ -70,7 +71,7 @@
   <p class="notice" id="service-message" role="status" hidden></p>
   <p class="notice warning" id="service-ehal" hidden></p>
   <section class="card"><p id="service-status"></p>
-    <div class="actions"><button id="service-restart">Neustart</button><button id="service-recompute"></button></div>
+    <div class="actions"><button id="service-restart">Neustart</button><button id="service-recompute"></button><button id="service-switch-ui" hidden></button></div>
     <p class="caption" id="service-recompute-help"></p></section>
   <section class="card"><h3>Schreibzugriffe</h3>
     <label class="switch"><input type="checkbox" id="service-silent"> <span id="service-silent-label"></span></label>
@@ -278,6 +279,7 @@
   <hr>
   <p class="caption" id="countdown"></p>
 </main>
+<p id="credit" class="caption" hidden></p>
 <footer id="footer"></footer>
 </body>
 </html>

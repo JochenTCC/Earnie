@@ -57,7 +57,6 @@ def _control_names(doc: dict[str, Any]) -> set[str]:
 
 
 def _loxapp3_name_index(doc: dict[str, Any]) -> dict[str, str]:
-    """casefold → first-seen control name spelling from LoxAPP3."""
     index: dict[str, str] = {}
     for name in _control_names(doc):
         key = name.casefold()
@@ -75,11 +74,7 @@ def probe_marker_names(
     password: str = "",
     timeout_sec: float = 15.0,
 ) -> MarkerProbeResult:
-    """Classify names against LoxAPP3 control names (no Merker HTTP).
-
-    Pass ``loxapp3_doc`` when already loaded; otherwise fetch ``/data/LoxAPP3.json``.
-    Invisible VO/VI titles not listed in LoxAPP3 are reported as missing.
-    """
+    """Classify names as present or missing in LoxAPP3; loads the file when ``loxapp3_doc`` is None."""
     doc = loxapp3_doc
     if doc is None:
         from integrations.loxone_structure import fetch_loxapp3_json

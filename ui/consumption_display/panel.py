@@ -74,7 +74,6 @@ def render_consumption_display(
     token = reset_token if reset_token is not None else str(bundle.hour_count())
     _render_metrics(mode, bundle, annual_kwh=annual_kwh, actual_total_label=actual_total_label)
     _render_monthly_chart(mode, bundle, csv_series=csv_series)
-    # Rolling 7/28 kinds are Analyse-first; SE/HK keep ISO-week browsing here.
     week = render_iso_week_navigation(
         bundle.timestamps,
         key_prefix=key_prefix,
@@ -106,7 +105,6 @@ def _with_imported_pv(
     profile: dict | None,
     scenarios: dict[str, dict] | None,
 ) -> ConsumptionSeriesBundle:
-    """Imported PV overlay; a configured but missing CSV is named, the charts still show."""
     try:
         return with_imported_pv_overlay(bundle, profile=profile, scenarios=scenarios)
     except FileNotFoundError as exc:
@@ -140,12 +138,11 @@ def _build_bundle(
     raise ValueError(f"Unbekannter Modus: {mode}")
 
 
-# Relative deviation from which the metrics name it.
+# relative deviation, 0–1
 _DEVIATION_HINT_SHARE = 0.15
 
 
 def _render_short_period_metrics(period: str, actual_kwh: float, model_kwh: float) -> None:
-    """Metrics of a CSV shorter than a year: measured and model over the same period."""
     col_a, col_b = st.columns(2)
     col_a.metric(f"Ist-Verbrauch {period}", f"{actual_kwh:.0f} kWh")
     col_b.metric(f"Modell-Verbrauch {period}", f"{model_kwh:.0f} kWh")

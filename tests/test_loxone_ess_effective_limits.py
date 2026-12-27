@@ -1,10 +1,4 @@
-"""Loxone ESS C1 path publishes the effective (live) power limits the plan used.
-
-``main.py`` plans with ``apply_effective_ess_limits`` (live ``get_ess_max_*``) and
-hands the same params to ``send_huawei_modbus_states`` / ``build_sent_loxone_snapshot``.
-Without them (startup safe push, watchdog rebuild) the house config limits apply.
-An explicit 0 kW limit is respected; a battery without any max power fails loud.
-"""
+"""Loxone ESS writes publish the effective (live) power limits the plan used."""
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -91,7 +85,7 @@ def _sent(hk_battery: dict, battery_params: dict | None, *, mode: int = 0) -> di
 
 
 def test_live_discharge_zero_is_published_in_automatik() -> None:
-    """Production case: inverter reports max discharge 0 W, plan used 0 kW."""
+    """A live max discharge power of 0 is published as 0 limit in Automatik."""
     hk = _hk_battery()
     telemetry = {"ess.speicher.get_ess_max_discharge_power": 0.0}
     effective = apply_effective_ess_limits(hk, telemetry=telemetry)
@@ -116,7 +110,7 @@ def test_live_derated_charge_limit_reaches_loxone() -> None:
 
 
 def test_without_battery_params_house_config_limits_apply() -> None:
-    """Startup safe push / watchdog rebuild: no telemetry, house config limits."""
+    """Without battery params the house config limits are published."""
     hk = _hk_battery(max_discharge_power_kw=4.0)
     sent = _sent(hk, None)
     assert sent["Earnie_LadeLeistungs-Limit"] == 5.0

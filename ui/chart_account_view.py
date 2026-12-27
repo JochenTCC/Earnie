@@ -1,16 +1,4 @@
-"""Chart 2 as an account view: balances, gap and consumption control. Pure, no Streamlit.
-
-Spec ``docs/dev/chart2-account-view.md`` §§ 3–5. A balance is the negative cumulative
-cost: a falling line means paying. Both lines start at 0 € at the window start; the
-mode "Ist bei Jetzt" shifts the baseline by the saving so far, so both lines meet at
-*Jetzt*. The gap is optimized minus baseline as drawn: positive = the optimized line
-runs on top. In "Gemeinsamer Start" that is the saving since the window start; in
-"Ist bei Jetzt" it is that saving minus the saving so far.
-
-Slots left of *Jetzt* come from the savings ledger (optimized = ``cost_with``,
-baseline = ``cost_without``); slots right of it from the plan. Skipped slots and
-slots without ledger data count as zero on both sides.
-"""
+"""Chart 2 account view: balances, gap, consumption (pure). Spec: internal doc ``chart2-account-view``."""
 from __future__ import annotations
 
 import math
@@ -27,23 +15,15 @@ SLOT_NO_DATA = "no_data"
 SLOT_PENDING = "pending"
 SLOT_PLAN = "plan"
 SLOT_STATES = (SLOT_COUNTED, SLOT_SKIPPED, SLOT_NO_DATA, SLOT_PENDING, SLOT_PLAN)
-# Shown orange: the ledger did not count these slots, so they add nothing to either line.
 SLOT_STATES_MARKED = frozenset({SLOT_SKIPPED, SLOT_NO_DATA})
 
-# Spec § 6 item 5 (decided 2026-11-05): flag the plan's energy difference from these.
 ENERGY_DIFF_MIN_KWH = 0.5
 ENERGY_DIFF_MIN_SHARE = 0.02
 
 
 @dataclass(frozen=True)
 class AccountSlots:
-    """Per-slot input of one chart window, all lists of the same length.
-
-    ``anchor`` is the slot boundary of *Jetzt*, clamped to the window: 0 for a window
-    that lies in the future, ``len`` for one that lies fully in the past. The two
-    ``*_after_window_kwh`` values are the plan energy between the window end and the
-    horizon end, so the consumption control reaches zero at the horizon end.
-    """
+    """Per-slot input [€, kWh] of one chart window, equal lengths; ``anchor``: slot boundary of *Jetzt*, 0…len."""
 
     with_eur: tuple[float, ...]
     without_eur: tuple[float, ...]
@@ -75,7 +55,7 @@ class AccountSlots:
 
 @dataclass(frozen=True)
 class AccountView:
-    """Balances at the slot boundaries (``len + 1`` points) and the figures of the labels."""
+    """Balances [€, falling = paying] at the ``len + 1`` slot boundaries, gap optimized − baseline, labels."""
 
     mode: str
     anchor: int
@@ -106,7 +86,7 @@ class AccountView:
 
     @property
     def flag_energy_difference(self) -> bool:
-        """The plan compares unequal energies: "erwartet" also holds the price of the difference."""
+        """True when the plan's two sides differ noticeably in consumption."""
         diff = abs(self.plan_energy_diff_kwh)
         return (
             self.has_future
@@ -156,10 +136,7 @@ def build_account_view(slots: AccountSlots, mode: str) -> AccountView:
 
 @dataclass(frozen=True)
 class GapRun:
-    """One stretch between the two lines with one sign; positions are fractional boundaries.
-
-    ``saving``: the optimized line runs on top there (drawn green).
-    """
+    """One stretch between the two lines with one sign; ``saving``: the optimized line runs on top."""
 
     saving: bool
     positions: tuple[float, ...]
@@ -175,7 +152,6 @@ def _gap_sign(view: AccountView, k: int) -> bool | None:
 
 
 def _crossing_point(view: AccountView, k: int) -> tuple[float, float, float]:
-    """Sign change inside the slot k-1 → k: the lines cross there."""
     previous_diff = view.optimized[k - 1] - view.baseline[k - 1]
     diff = view.optimized[k] - view.baseline[k]
     fraction = previous_diff / (previous_diff - diff) if previous_diff != diff else 0.5
@@ -184,11 +160,7 @@ def _crossing_point(view: AccountView, k: int) -> tuple[float, float, float]:
 
 
 def gap_runs(view: AccountView) -> list[GapRun]:
-    """Split the area between the lines where the lines cross, coloured by the gap's sign.
-
-    Within a slot both lines are linear, so a crossing is interpolated. The anchor in
-    "Ist bei Jetzt" is a meeting point of the lines, never inside a run.
-    """
+    """The stretches between the two lines, split where the sign of the gap changes."""
     runs: list[GapRun] = []
     current: list[tuple[float, float, float]] = []
     sign: bool | None = None

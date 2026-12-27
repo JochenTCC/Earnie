@@ -28,11 +28,7 @@ _EHAL_ID_SECTIONS: tuple[str, ...] = ("inverters", "batteries", "pv_systems", WA
 
 
 def reject_ids_outside_ehal_slug(doc: dict, *, path: str | None = None) -> None:
-    """Raise when an inverter, battery, PV or wallbox id is no EHAL Kennung.
-
-    The id is the Kennung of the qualified EHAL IDs (``ess.<id>.…``); the inbox refuses
-    every push of an ID outside ``[a-z0-9_]{1,64}``, so such a signal would never arrive.
-    """
+    """Raise when an inverter, battery, PV or wallbox id is no EHAL Kennung (``[a-z0-9_]{1,64}``)."""
     where = f" in '{path}'" if path else ""
     for section in _EHAL_ID_SECTIONS:
         items = doc.get(section)
@@ -119,7 +115,7 @@ def normalize_components_document(doc: dict) -> dict:
     }
 
 
-# Process-wide mtime memo: abs_path → (file_mtime_ns, shadow, overlay_mtime_ns, doc).
+# abs_path → (file_mtime_ns, shadow, overlay_mtime_ns, doc)
 _components_doc_cache: dict[str, tuple[int, bool, int, dict]] = {}
 
 
@@ -148,8 +144,7 @@ def _components_stamp(path: str, *, shadow: bool) -> tuple[int, bool, int]:
 
 
 def load_components_document(path: str) -> dict:
-    """The document as a fresh copy: callers edit it before validation, and a
-    rejected save must not leave their edit in the process-wide memo."""
+    """The components document as a fresh copy."""
     return copy.deepcopy(_load_components_document_cached(path))
 
 
@@ -195,7 +190,6 @@ def _load_components_document_cached(path: str) -> dict:
         WALLBOXES_KEY: wallboxes,
     }
     if shadow:
-        # No fallback to the plain document: a broken overlay must not pass as "no overlay".
         from runtime_store.shadow.hooks import apply_overlay_to_components
 
         out = apply_overlay_to_components(out)
@@ -204,7 +198,6 @@ def _load_components_document_cached(path: str) -> dict:
 
 
 def _serialize_battery(spec: dict) -> dict:
-    """Persist split charge/discharge limits (2.7.j); drop legacy single max."""
     bat_type = str(spec.get("type") or "house").strip().lower() or "house"
     out: dict = {
         "id": spec["id"],
@@ -233,7 +226,6 @@ def _serialize_battery(spec: dict) -> dict:
 
 
 def _powerstation_attached_ids(spec: dict) -> list[str]:
-    """``attached_consumer_ids``; the legacy singular ``attached_consumer_id`` when empty."""
     attached_ids = [
         str(cid).strip()
         for cid in (spec.get("attached_consumer_ids") or [])
@@ -254,7 +246,6 @@ def _add_powerstation_fields(spec: dict, out: dict) -> None:
 
 
 def _add_battery_optional_fields(spec: dict, out: dict) -> None:
-    """Standby, idle drain, EHAL bindings and wear, each only when set."""
     standby = float(spec.get("standby_power_kw", 0.0) or 0.0)
     if standby > 0.0:
         out["standby_power_kw"] = standby
@@ -379,7 +370,6 @@ def save_components_document(path: str, doc: dict) -> None:
 
 
 def _reject_dropping_wallboxes(path: str, doc: dict) -> None:
-    """A writer that never loaded the wallboxes must not wipe them (no silent data loss)."""
     if WALLBOXES_KEY in doc or not os.path.isfile(path):
         return
     if _read_json(path).get(WALLBOXES_KEY):
@@ -390,7 +380,6 @@ def _reject_dropping_wallboxes(path: str, doc: dict) -> None:
 
 
 def _reject_dropping_heating_systems(path: str, doc: dict) -> None:
-    """A writer that never loaded the catalog must not wipe it (no silent data loss)."""
     if HEATING_SYSTEMS_KEY in doc or not os.path.isfile(path):
         return
     on_disk = _read_json(path).get(HEATING_SYSTEMS_KEY)

@@ -1,8 +1,4 @@
-"""Schreibtest rules for the heat pump setpoints and the battery's SoC setpoints.
-
-Bounds, choices, the reason why a field cannot be sent, and the neutral values that
-„Sicher wiederherstellen“ publishes. Split from ``ehal_write_test_bounds``.
-"""
+"""Write test rules of the heat pump and battery SoC setpoints."""
 from __future__ import annotations
 
 import logging
@@ -26,18 +22,17 @@ logger = logging.getLogger("integrations.ehal_write_test")
 TARGET_SOC_KIND = "set_ess_target_soc"
 MIN_SOC_KIND = "set_ess_min_soc"
 
-# The states Earnie sends; 1 (lock) is not among them (HeatControl decision O2).
 SG_READY_PROBE_LABELS: dict[int, str] = {
     SG_READY_NORMAL: "2 Normalbetrieb",
     SG_READY_CHARGE: "3 Laden empfohlen",
     SG_READY_FORCED_CHARGE: "4 Laden erzwungen",
 }
-# Hard limit of the test, like ±200 W for the forced ESS power: enough to see the signal.
+# [K]
 ROOM_OFFSET_MAX_ABS_K = 1.0
-# Automatik target SoC, the value the startup push sends (0 would ask for a full discharge).
+# [%]
 TARGET_SOC_NEUTRAL_PCT = 99.0
 
-# Steps are 0.1 K and whole states: the W tolerance (±1) would hide a mismatch.
+# [K], [°C] and states
 FINE_READ_BACK_TOLERANCE = 0.05
 
 _NEUTRAL_VALUES: dict[str, float] = {
@@ -96,10 +91,6 @@ STORE_MAX_UNKNOWN = (
 
 
 def _store_target_max_c(field: str) -> tuple[float, str] | None:
-    """Highest store target: the controller's reported maximum, else setpoint + boost.
-
-    The same two limits as the plan (``LiveStorePlan.charge_max_c``).
-    """
     from integrations.ehal_debug_mapping import _all_live_consumers
     from optimizer.thermal_coupled import normalize_heat_storage
 
@@ -126,11 +117,7 @@ def _store_target_max_c(field: str) -> tuple[float, str] | None:
 
 
 def restore_neutral_setpoints() -> None:
-    """Publish the neutral value of every published setpoint of ``_NEUTRAL_VALUES``.
-
-    Works on the publish ledger (Loxone, HA), so a field Earnie never sent stays untouched,
-    e.g. the target SoC of a ``read_only`` battery.
-    """
+    """Publish the neutral value over every published setpoint of ``_NEUTRAL_VALUES``."""
     from integrations.ehal_write import load_published, write_field
 
     for qualified_id, value in load_published().items():

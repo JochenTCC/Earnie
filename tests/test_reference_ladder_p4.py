@@ -1,4 +1,4 @@
-"""RuleRef P4: SE headline and ladder table read the cost table's figures."""
+"""SE headline and ladder table read the cost table's figures."""
 from __future__ import annotations
 
 from ui.backtesting_baseline import SeBaseline
@@ -18,7 +18,6 @@ from ui.saving_text import saving_text
 
 @pytest.fixture(autouse=True)
 def _rule_reference_switch(monkeypatch):
-    """The ladder UI shows only with the hidden switch ``rule_reference``."""
     monkeypatch.setenv("EARNIE_UI_MODES", "scenario_explorer,rule_reference")
 
 

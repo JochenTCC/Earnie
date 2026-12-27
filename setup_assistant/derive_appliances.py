@@ -1,9 +1,4 @@
-"""Derivation of the appliances (step Geräte) → ``generic`` consumers (design § 5.3).
-
-Per appliance: energy per run from the efficiency class (or the age band), runs per week from
-the persons, start hour and shift window from „tagsüber zu Hause“, all from the type defaults.
-The consumer is a flex appliance (Earnie may move its start) without bindings (planning only).
-"""
+"""Derivation of the appliances (step Geräte) → ``generic`` consumers."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -33,7 +28,6 @@ class AppliancesProposal:
 
 
 def _energy_class(values: dict[str, Any], appliance: str, defaults: dict) -> tuple[str, str]:
-    """(class, how it was chosen) — the answered class or the class of the age band."""
     energy_class = values[f"{appliance}_class"]
     if energy_class != UNKNOWN_CLASS:
         return energy_class, f"Klasse {energy_class}"
@@ -58,7 +52,6 @@ def _consumer(
         "label": label,
         "type": "generic",
         "earnie_role": "flex",
-        # Mean power of a run: energy per run spread over the run length.
         "nominal_power_kw": round(kwh_per_run / duration, 4),
         "schedule": {
             "runs_per_week": runs,
@@ -80,7 +73,7 @@ def _consumer(
 
 
 def derive_appliances(answers: dict[str, dict[str, Any]], defaults: dict) -> AppliancesProposal:
-    """Consumers, card and their energy per year (checked against the base load by the proposal)."""
+    """``AppliancesProposal``: consumers, card and their energy per year [kWh]."""
     values = answers[STEP_GERAETE]
     haushalt = answers[STEP_HAUSHALT]
     present = present_appliances(values)

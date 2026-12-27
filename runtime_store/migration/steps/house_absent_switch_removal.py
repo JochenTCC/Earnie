@@ -1,11 +1,4 @@
-"""Step dm6.house_absent_switch_removal — drop the house profile switch ``absent_mode``.
-
-Detect-based in-model step (Cockpit P3, decided 2026-12-12, Q3 / Q7): absence is switched in
-the Cockpit with a return date, or in the smarthome (``sens_absent_mode``). The old switch has
-no return date, so it is not carried over: after the step the install is "present"; a household
-that was away switches absence on again in the Cockpit. A leftover key fails loud in the loader
-(``house_config.profiles_normalize``).
-"""
+"""Step dm6.house_absent_switch_removal: drop the house profile switch ``absent_mode``."""
 from __future__ import annotations
 
 import copy
@@ -76,6 +69,5 @@ STEP = MigrationStep(
     detect=detect,
     apply=apply,
     manual_todos=manual_todos,
-    # A dm6 recorder snapshot may still carry the switch and the loader refuses it.
     replay_same_model=True,
 )

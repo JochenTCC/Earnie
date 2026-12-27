@@ -1,4 +1,4 @@
-"""Inverter entity helpers (2.7.l): topology via ac_connection, not batteries[].kind."""
+"""Inverter entity helpers."""
 from __future__ import annotations
 
 from typing import Literal
@@ -36,7 +36,6 @@ CONVERSION_EFFICIENCY_MIGRATE_HINT = (
 
 
 def _has_battery_kind(batteries: object) -> bool:
-    """Residual pre-inverter ``batteries[].kind``."""
     if not isinstance(batteries, list):
         return False
     return any(isinstance(bat, dict) and "kind" in bat for bat in batteries)
@@ -76,7 +75,6 @@ def needs_inverter_migration(doc: dict) -> bool:
         return False
     if "inverters" not in doc:
         return True
-    # Assets present but still missing inverter_id (pre-migrate hand edits).
     return _battery_missing_inverter_id(batteries or []) or _pv_missing_inverter_id(
         pv_systems or []
     )
@@ -122,7 +120,7 @@ def reject_if_needs_conversion_efficiency_migration(
 
 
 def allows_automatik(ac_connection: str) -> bool:
-    """True when Design C1 Automatik is allowed (not island)."""
+    """False for an island inverter, else True."""
     return str(ac_connection or "").strip().lower() != AC_ISLAND
 
 
@@ -145,7 +143,6 @@ def _optional_positive_kw(raw: object, *, field: str, inv_id: str, index: int) -
 def _normalize_inverter_choices(
     raw: dict, inv_id: str, index: int
 ) -> tuple[str, str, str]:
-    """Validated ``(type, ac_connection, control)`` of a raw inverter entry."""
     inv_type = str(raw.get("type") or DEFAULT_INVERTER_TYPE).strip().lower()
     if inv_type not in _TYPES:
         raise ValueError(
@@ -167,7 +164,6 @@ def _normalize_inverter_choices(
 
 
 def _parse_inverter_efficiency(raw: dict, inv_id: str, index: int) -> float:
-    """η_inv in (0, 1]; raises when missing, unparsable or out of range."""
     if "efficiency" not in raw:
         raise ValueError(
             f"inverters[{index}] ('{inv_id}'): efficiency (η_inv) fehlt. "
@@ -199,7 +195,6 @@ def _normalize_inverter_ehal_bindings(raw: dict, inv_id: str, index: int) -> dic
 
 
 def _add_inverter_optional_fields(out: dict, raw: dict, inv_id: str, index: int) -> None:
-    """Limits, owned_by, regulates_on, id lock fields (in this key order)."""
     for field in ("max_ac_power_kw", "max_pv_input_kw", "max_ac_charge_kw"):
         value = _optional_positive_kw(
             raw.get(field), field=field, inv_id=inv_id, index=index
@@ -378,8 +373,6 @@ def _validate_inverter_ownership(
             )
 
 
-# Config-free topology helpers (re-exported by optimizer.milp_inverter): the
-# migration planner must not import ``optimizer`` (its __init__ loads ``config``).
 def inverter_list_by_id(inverters: list[dict]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for inv in inverters:
@@ -397,7 +390,7 @@ def battery_on_grid_tied_bus(
     bat: dict,
     inv_map: dict[str, dict],
 ) -> bool:
-    """True when the battery participates in the house AC balance."""
+    """True when the battery is on the house AC bus."""
     ac = str(bat.get("ac_connection") or "").strip().lower()
     if ac == AC_ISLAND:
         return False
@@ -418,7 +411,7 @@ def filter_house_balance_batteries(
     batteries: list[dict],
     inverters: list[dict],
 ) -> list[dict]:
-    """Drop island-bus batteries when inverter topology is active."""
+    """Batteries on the house AC bus; all of them without inverters."""
     if not inverters:
         return list(batteries)
     inv_map = inverter_list_by_id(inverters)
@@ -426,7 +419,7 @@ def filter_house_balance_batteries(
 
 
 def inverter_efficiency(inv: dict) -> float:
-    """One-way DC↔AC factor η_inv; required on normalized inverters."""
+    """One-way DC↔AC efficiency, in (0, 1]."""
     if "efficiency" not in inv or inv["efficiency"] is None or inv["efficiency"] == "":
         raise ValueError(
             f"Inverter '{inv.get('id')}': efficiency (η_inv) fehlt."

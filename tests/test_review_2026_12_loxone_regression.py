@@ -1,4 +1,4 @@
-"""Regression tests for the Loxone findings of the December 2026 review."""
+"""Loxone PV meter, car charge power, meter names and parallel requests."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "loxapp3_efm_meters.json"
 PV_FIELD = "inv.wr_main.sens_inv_power_pv"
 
 
-# --- LOX-1: a PV meter a few watts below 0 at night ---
+# --- a PV meter a few watts below 0 at night
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def test_lox1_small_negative_pv_is_zero(monkeypatch, raw_kw, plant, expected_w) 
     assert pv_attribution.read_scoped_pv_loxone(PV_FIELD) == expected_w
 
 
-# --- LOX-3: the car reports W, not kW ---
+# --- the car reports W, not kW
 
 
 def test_lox3_car_charge_power_is_shown_in_w() -> None:
@@ -50,7 +50,7 @@ def test_lox3_car_charge_power_is_shown_in_w() -> None:
     assert apply_loxone_read(1400, loxone_spec("sens_ev_charge_power")) == 1400.0
 
 
-# --- LOX-6: devices whose name begins with "Netz" ---
+# --- devices whose name begins with "Netz"
 
 
 def _with_meters(names: list[str]) -> dict:
@@ -73,7 +73,7 @@ def test_lox6_network_devices_are_consumers() -> None:
     assert {candidates[name].role for name in grid} == {"grid"}
 
 
-# --- LOX-7: two requests at the same time ---
+# --- two requests at the same time
 
 
 def test_lox7_newer_poll_time_survives_a_parallel_push(tmp_path, monkeypatch) -> None:

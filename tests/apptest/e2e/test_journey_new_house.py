@@ -1,20 +1,7 @@
 """User journey: a new visitor configures a house in the empty demo workspace.
 
-The journey follows what the maintainer clicked by hand after each release candidate:
-profile with location and household, heating with the „Haus Wärme“ consumer (climate data
-from Open-Meteo), inverter and PV field, then synthetic consumption data in the
-Szenario-Explorer, and finally the configuration ZIP export as proof that everything was saved.
-
-Two targets (see ``docs/workflow/ui-e2e-journey.md``):
-
-* **local** (default, CI job ``ui-e2e``): ``streamlit run app.py`` in Cloud-demo mode
-  (``EARNIE_CLOUD_DEMO=1``, explorer only), so the browser sees the same empty workspace as on
-  Streamlit Community Cloud. Session folders land in ``tmp_path``.
-* **remote**: ``EARNIE_E2E_BASE_URL=https://earnie.streamlit.app``. Wakes a sleeping app, works
-  inside the Community Cloud ``streamlitApp`` iframe and uses generous timeouts. Each browser
-  session there gets its own temporary workspace, so shared demo data is never changed.
-
-Selectors are widget keys (``.st-key-<key>``), labels and roles; no pixel positions.
+Targets (see ``docs/workflow/ui-e2e-journey.md``): local server (default) or remote via
+``EARNIE_E2E_BASE_URL=https://earnie.streamlit.app``.
 """
 from __future__ import annotations
 
@@ -35,7 +22,6 @@ _BASE_URL_ENV = "EARNIE_E2E_BASE_URL"
 _REMOTE_BASE_URL = os.environ.get(_BASE_URL_ENV, "").strip().rstrip("/")
 _IS_REMOTE = bool(_REMOTE_BASE_URL)
 
-# Remote: slow network calls (Open-Meteo, cold caches) and a shared small container.
 _STEP_TIMEOUT_MS = (300 if _IS_REMOTE else 120) * 1000
 _GENERATE_TIMEOUT_MS = (1200 if _IS_REMOTE else 600) * 1000
 _WAKE_TIMEOUT_S = 600
@@ -43,16 +29,13 @@ _EXPECT_VERSION_ENV = "EARNIE_E2E_EXPECT_VERSION"
 _REDEPLOY_TIMEOUT_S = 900
 _APP_IFRAME = "iframe[title='streamlitApp']"
 
-# Helpers take the app document: the page itself locally, the app iframe remotely.
 Ui = Page | Frame
 
 _PROFILE_LABEL = "E2E Haus"
 _PROFILE_ID = "e2e_haus"
-# Location of the fixture profile ``test_home``: locally its Open-Meteo bundles are already
-# in the seeded climate cache (``_seeded_climate_cache``); remote they are fetched live.
 _LATITUDE, _LONGITUDE = "47.4", "9.7"
 _GRID_AREA = "Vorarlberg"
-_ANNUAL_KWH = "8000"  # above the default heat pump's demand, so a base load remains
+_ANNUAL_KWH = "8000"
 _PERSONS = "3"
 _LIVING_AREA_M2 = "130"
 _INVERTER_LABEL, _INVERTER_ID = "E2E WR", "e2e_wr"
@@ -63,23 +46,17 @@ _GENERATE_FAILED = "Generierung fehlgeschlagen"
 _CONS_DATA_MATCH_OK = "Passt zur aktuellen Konfiguration"
 
 
-# --- target -------------------------------------------------------------------------------
+# --- target
 
 
 def _app_frame(page: Ui) -> Frame:
-    """Community Cloud: the app runs in the ``streamlitApp`` iframe of the outer page.
-
-    The app document is not opened directly: without the outer page's session the Cloud
-    redirects ``/~/+/`` to an error page. A sleeping app shows a wake-up button instead of the
-    frame; after the click the container boots (minutes).
-    """
     wake = page.get_by_role("button", name=re.compile(r"get this app back up", re.IGNORECASE))
     iframe = page.locator(_APP_IFRAME)
     deadline = time.monotonic() + _WAKE_TIMEOUT_S
     while time.monotonic() < deadline:
         if wake.count() and wake.first.is_visible():
             wake.first.click()
-        try:  # the iframe can be replaced between lookups while the container boots
+        try:
             handle = iframe.first.element_handle(timeout=2000) if iframe.count() else None
             frame = handle.content_frame() if handle is not None else None
             if frame is not None and frame.locator("[data-testid='stApp']").count():
@@ -97,14 +74,12 @@ def journey_url(request, tmp_path, monkeypatch) -> str:
         return _REMOTE_BASE_URL
     sessions = tmp_path / "sessions"
     sessions.mkdir()
-    for name in ("TMP", "TEMP", "TMPDIR"):  # per-session workspaces (tempfile.mkdtemp)
+    for name in ("TMP", "TEMP", "TMPDIR"):
         monkeypatch.setenv(name, str(sessions))
     monkeypatch.setenv("EARNIE_CLOUD_DEMO", "1")
     monkeypatch.setenv("EARNIE_UI_MODES", "scenario_explorer")
-    monkeypatch.setenv("EARNIE_USAGE_PING", "off")  # no demo-session count to earnie-server
+    monkeypatch.setenv("EARNIE_USAGE_PING", "off")
     server = AppServer(tmp_path / "server.log")
-    # Finalizers run last-in-first-out: stop the server (also after a failed start), then
-    # print its log.
     request.addfinalizer(lambda: _print_server_log_if_failed(request, server))
     request.addfinalizer(server.stop)
     server.start()
@@ -119,11 +94,10 @@ def _print_server_log_if_failed(request, server: AppServer) -> None:
     print(f"\n----- Streamlit-Server-Log ({server.log_path}) -----\n{log}\n----- Ende Server-Log -----")
 
 
-# --- helpers ------------------------------------------------------------------------------
+# --- helpers
 
 
 def _wait_until_idle(page: Ui) -> None:
-    """Waits until no script run is active; the quiet state has to last a second."""
     status = page.locator("[data-testid='stStatusWidget']")
     for _ in range(2):
         expect(status).to_have_count(0, timeout=_STEP_TIMEOUT_MS)
@@ -132,7 +106,6 @@ def _wait_until_idle(page: Ui) -> None:
 
 
 def _click(page: Ui, target: Locator) -> None:
-    """Clicks after centring the element: the sticky app header would cover it at the top edge."""
     expect(target).to_be_visible(timeout=_STEP_TIMEOUT_MS)
     target.evaluate("e => e.scrollIntoView({block: 'center'})")
     target.click()
@@ -150,12 +123,11 @@ def _type(page: Ui, key: str, text: str) -> None:
     field.click()
     field.press("Control+a")
     field.type(text)
-    field.press("Enter")  # Streamlit takes the value on Enter/blur
+    field.press("Enter")
     _wait_until_idle(page)
 
 
 def _choose(page: Ui, key: str, option: str) -> None:
-    """Selectbox: typing filters the list, then the option is clicked by its exact name."""
     field = _widget(page, key).locator("input")
     field.evaluate("e => e.scrollIntoView({block: 'center'})")
     field.click()
@@ -184,19 +156,14 @@ def _open_app(page: Page, url: str) -> Ui:
 
 
 def _open_expected_version(page: Page, url: str) -> Ui:
-    """Remote after a push: reloads until the footer shows ``EARNIE_E2E_EXPECT_VERSION``.
-
-    Community Cloud redeploys a few minutes after a push; until then the old version answers.
-    """
     expected = os.environ.get(_EXPECT_VERSION_ENV, "").strip()
     if not expected:
         return _open_app(page, url)
-    shown = re.compile(rf"Version {re.escape(expected)}(?![\w.])")  # rc.1 must not match rc.10
+    shown = re.compile(rf"Version {re.escape(expected)}(?![\w.])")
     deadline = time.monotonic() + _REDEPLOY_TIMEOUT_S
     while True:
-        try:  # during the redeploy the app may not render at all
+        try:
             ui = _open_app(page, url)
-            # text_content: the version sits in the collapsed "Info / About" expander
             if shown.search(ui.get_by_test_id("stSidebar").text_content() or ""):
                 return ui
         except (AssertionError, PlaywrightError, TimeoutError):
@@ -214,22 +181,15 @@ def _open_empty_demo(page: Page, url: str) -> Ui:
         "Diese Session startet mit einer leeren", timeout=_STEP_TIMEOUT_MS
     )
     _click(ui, _widget(ui, "earnie_cloud_intro_dismiss").get_by_role("button"))
-    # An empty session starts in the setup assistant („Einrichtung“); this journey fills the
-    # forms of the house configurator by hand.
     _go_to(ui, "Hauskonfigurator")
     expect(_widget(ui, "house_profile_select")).to_be_visible(timeout=_STEP_TIMEOUT_MS)
     return ui
 
 
-# --- journey steps ------------------------------------------------------------------------
+# --- journey steps
 
 
 def _create_profile(page: Ui) -> None:
-    """Pflichtgruppen: Bezeichnung, Verbrauch & Haushalt, Standort, Netzbereich.
-
-    The profile is stored once a grid area is chosen; the widget keys then switch from the
-    ``__new__`` scope to the profile id.
-    """
     new = "__new__"
     _type(page, f"{new}__house_profile_label", _PROFILE_LABEL)
     _type(page, f"{new}__house_annual_kwh", _ANNUAL_KWH)
@@ -243,11 +203,6 @@ def _create_profile(page: Ui) -> None:
 
 
 def _add_heating(page: Ui) -> None:
-    """Heizung an (legt das Heizsystem „Haus Wärme“ an), dann die Wohnfläche.
-
-    The heating system's heat demand comes from the Open-Meteo archive at the profile
-    location; its caption names the archive year once the climate data has loaded.
-    """
     p = _PROFILE_ID
     _click(page, _widget(page, "house_profile_group_heating").locator("summary"))
     _click(page, _widget(page, f"{p}__house_heating_enabled").locator("label"))
@@ -275,11 +230,6 @@ def _add_inverter_and_pv(page: Ui) -> None:
 
 
 def _check_live_scenario(page: Ui) -> None:
-    """Szenarienkonfigurator: the live scenario takes the new profile and PV field and saves.
-
-    Consumption data is built from the live scenario's house profile; without this visit the
-    generation stops with „Das Ist-Szenario hat kein Hausprofil“.
-    """
     _go_to(page, "Szenarienkonfigurator")
     expect(_widget(page, "live__scenario_profile").get_by_role("combobox")).to_have_value(
         _PROFILE_LABEL, timeout=_STEP_TIMEOUT_MS
@@ -299,7 +249,6 @@ def _generate_consumption_data(page: Ui) -> None:
     while time.monotonic() < deadline:
         if main.get_by_text(_GENERATE_FAILED).count():
             failed = page.locator("[data-testid='stExpander']", has_text=_GENERATE_FAILED).first
-            # text_content also reads the collapsed status block, where the error text sits
             pytest.fail(f"Verbrauchsdaten-Generierung fehlgeschlagen: {failed.text_content()}")
         if main.get_by_text(_CONS_DATA_MATCH_OK).count():
             break
@@ -314,7 +263,6 @@ def _generate_consumption_data(page: Ui) -> None:
 
 
 def _export_configuration(page: Ui) -> dict[str, dict]:
-    """Konfiguration sichern: builds the ZIP in the sidebar and returns its JSON files."""
     sidebar = page.get_by_test_id("stSidebar")
     section = sidebar.locator("summary", has_text="Sichern & Übertragen")
     if not _widget(page, "config_pack_build_btn").is_visible():
@@ -354,7 +302,7 @@ def _assert_saved(files: dict[str, dict]) -> None:
     assert live["settings"]["pv_system_ids"] == [_PV_ID]
 
 
-# --- tests --------------------------------------------------------------------------------
+# --- tests
 
 
 def test_new_house_journey_ends_in_a_saved_configuration(page: Page, journey_url: str) -> None:
@@ -368,10 +316,7 @@ def test_new_house_journey_ends_in_a_saved_configuration(page: Page, journey_url
 
 
 def test_house_config_stays_open_when_planning_becomes_ready(page: Page, journey_url: str) -> None:
-    """Regression: creating „Haus Wärme“ makes planning ready and the Szenario-Explorer the
-    start page for new sessions; the next click in the house configurator stayed on ``/`` and
-    showed the explorer (fast variant: ``tests/apptest/test_nav_default_switch_apptest.py``).
-    """
+    """The house configurator stays open after „Haus Wärme“ makes planning ready."""
     ui = _open_empty_demo(page, journey_url)
     _create_profile(ui)
     _add_heating(ui)

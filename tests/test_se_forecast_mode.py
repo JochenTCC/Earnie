@@ -1,4 +1,4 @@
-"""SE forecast mode: plan on forecasts, book on actuals (``docs/dev/se-forecast-mode.md``)."""
+"""SE forecast mode: plan on forecasts, book on actuals (internal doc ``se-forecast-mode``)."""
 from __future__ import annotations
 
 import copy
@@ -89,10 +89,6 @@ def _half_pv(self, slots):
 
 
 def _replay_schedules(monkeypatch):
-    """The second run gets the first run's schedules, if the MILP sees the same matrix.
-
-    CBC can pick another of several equal optima under load, which is not what this compares.
-    """
     import optimizer.simulation as simulation
 
     solve = simulation.milp_horizon_schedule
@@ -133,7 +129,6 @@ def test_deviating_pv_changes_the_result_but_not_what_is_booked_as_pv(forecast_e
     assert list(booked.index) == list(perfect.index)
     assert booked["pv_kw"].tolist() == perfect["pv_kw"].tolist()
     assert booked["k_act"].tolist() == perfect["k_act"].tolist()
-    # A plan that expects no PV costs more once the real PV is booked.
     assert booked["sim_cost"].sum() > perfect["sim_cost"].sum() + 0.5
     assert not plausibility.failed
 
@@ -153,7 +148,6 @@ def test_energy_parity_per_window_with_deviating_inputs(forecast_env, monkeypatc
 
 
 def test_booked_price_is_the_actual_price_while_the_plan_sees_another(forecast_env, monkeypatch):
-    # Days differ, or the mirror would hit the actual price exactly.
     prices = forecast_env["prices"]
     forecast_env["prices"] = prices * (1.0 + 0.1 * (prices.index.dayofyear % 5).to_numpy()[:, None])
     perfect, _, _ = _run(forecast_env)
@@ -187,7 +181,7 @@ def test_booked_price_is_the_actual_price_while_the_plan_sees_another(forecast_e
 
 
 def test_soc_chain_of_the_replay_follows_the_booked_battery_power(forecast_env, monkeypatch):
-    """Also across the window edge: the next window starts from the replayed SoC."""
+    """The replayed SoC follows the booked battery power, also across window edges."""
     from simulation.engine_scenario import _scenario_to_battery_params
 
     monkeypatch.setattr(PvForecastSource, "__init__", _plain_init)
@@ -199,7 +193,6 @@ def test_soc_chain_of_the_replay_follows_the_booked_battery_power(forecast_env, 
     power = booked["batt_action_kw"].to_numpy()
     assert np.abs(power).max() > 0.0
     energy = np.where(power >= 0, power * efficiency, power / efficiency) * 0.25
-    # Column rounding: SoC to 0.1 %, power to 0.01 kW.
     assert np.abs(soc[1:] - (soc[:-1] + energy[:-1] / capacity * 100.0)).max() < 0.2
 
 
@@ -281,7 +274,7 @@ def test_booking_matrix_needs_the_open_loop_path():
 
 
 def test_plain_run_does_not_pass_a_booking_matrix(monkeypatch):
-    """Without forecast mode the horizon call stays as it was."""
+    """Without forecast mode no booking matrix is passed to the horizon."""
     seen = {}
 
     def _fake(matrix, soc, **kwargs):
@@ -333,7 +326,6 @@ def _pv_source(
     from data.modeled_climate import ModeledClimateContext, ModeledPvSystem
     from data.open_meteo_solar_archive import TiltedSurface
 
-    # No DC loss and −5 °C air (STC cell temperature): the PV model leaves GTI / 1000 × kWp.
     systems = [ModeledPvSystem("a", "A", TiltedSurface(30.0, 0.0), kwp, 0.0)] if kwp else []
     climate = ModeledClimateContext(lat=47.0, lon=9.0, timezone="Europe/Vienna", pv_systems=systems)
     monkeypatch.setattr(
@@ -359,15 +351,13 @@ def test_pv_forecast_is_scaled_to_the_months_booked_total(monkeypatch):
     source = _pv_source(monkeypatch, pd.Series(values, index=hours))
     planned = source.kw_for_slots([ts.to_pydatetime() for ts in hours])
     assert sum(planned) == pytest.approx(2.0 * len(hours), rel=1e-3)
-    # Stamp 12 is the mean of 11-12 (preceding hour), so it belongs to slot 11 as in the archive.
     assert planned[11] > 0.0 and planned[12] == 0.0
 
 
 def test_pv_forecast_reads_the_archive_stamps_of_the_booked_pv(monkeypatch):
-    """Slot h: GTI stamped h + 1 with the air temperature stamped h, like the booked PV."""
+    """The PV forecast uses the same archive hour stamps as the booked PV."""
     hours = _june_hours()
     values = np.where(np.isin(hours.hour, [12, 14]), 500.0, 0.0)
-    # -5 °C gives the STC cell temperature (factor 1), 45 °C gives 1 - 0.0047 × 50 = 0.765.
     temps = np.select([hours.hour == 11, hours.hour == 13], [-5.0, 45.0], 100.0)
     source = _pv_source(
         monkeypatch,

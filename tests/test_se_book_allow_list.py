@@ -30,7 +30,6 @@ _BATTERY = {
 
 
 def _matrix() -> list[dict]:
-    """Negative prices before the book lure flex into the unbooked SA₀→SA₁ part."""
     rows = []
     for index in range(_SLOTS):
         slot = _START + timedelta(minutes=15 * index)
@@ -135,7 +134,7 @@ def test_unbound_milp_parks_flex_before_book():
 
 
 def test_book_slice_blocks_all_flex_outside_book():
-    """Regression Bug B: EV deadline and generic flex stay inside [SA₁, SA₂)."""
+    """With a book slice, EV deadline and generic flex run only inside [SA₁, SA₂)."""
     schedule = _schedule(_BOOK)
     assert len(schedule) == _SLOTS
     for cid in ("ev", "pump"):

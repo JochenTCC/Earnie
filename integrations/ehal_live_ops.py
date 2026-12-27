@@ -1,8 +1,4 @@
-"""Named live I/O ops for the ehal_live façade (SH-backend concentration).
-
-Callers outside ``integrations/`` must use ``integrations.ehal_live`` re-exports,
-not ``loxone_client`` / ``loxone_writes`` / ``loxone_live_power`` directly.
-"""
+"""Named live read and write operations of ``ehal_live``."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -15,19 +11,21 @@ ABSENT_EHAL_FIELD = "sens_absent_mode"
 
 
 def read_generic_value(address: str) -> Optional[float]:
-    """Numeric live read from the Loxone VO push inbox (no Merker poll).
-
-    Returns ``None`` when unbound/missing — never invents ``0``. Prefer
-    adapter ``read_telemetry`` / field-specific ops on HA/OpenEMS; those
-    backends have no Merker address space for this helper.
-    """
+    """Numeric value of an address from the Loxone push inbox; None when unbound or missing."""
     from integrations import loxone_client
 
     return loxone_client.fetch_loxone_generic_value(address)
 
 
+def push_value_never_sent(address: str) -> bool:
+    """Whether a read 0 is only assumed: the hub never sent this signal while its link is up."""
+    from integrations import loxone_client
+
+    return loxone_client.push_value_never_sent(address)
+
+
 def read_optional_temp_c(io_name: str) -> float | None:
-    """Optional temperature °C from a live address (Loxone push)."""
+    """Temperature [°C] from a Loxone push address; None when unbound or missing."""
     name = str(io_name or "").strip()
     if not name:
         return None
@@ -87,11 +85,7 @@ def fetch_flexible_consumers_live_kw(
 
 
 def fetch_network_flex_live_kw(consumers: list) -> dict[str, float]:
-    """Measured flex power on a network backend: every measured consumer on HA, nothing on OpenEMS.
-
-    Only measured consumers get a key (no fallback). The power of every other consumer stays
-    in the base load of the planning snapshot and ``cons_data``.
-    """
+    """``{consumer id: kW}`` of the measured flex consumers on HA; ``{}`` on other backends."""
     from integrations.ehal_live import is_ha_backend
 
     if not is_ha_backend():
@@ -102,7 +96,7 @@ def fetch_network_flex_live_kw(consumers: list) -> dict[str, float]:
 
 
 def fetch_live_power() -> dict | None:
-    """Plant live power dict from Loxone push meters (legacy plant-flat path)."""
+    """Plant live power dict from the Loxone push meters."""
     from integrations.loxone_live_power import fetch_loxone_live_power
 
     return fetch_loxone_live_power()
@@ -339,11 +333,10 @@ def _read_absent_loxone(binding: str) -> bool | None:
 
 
 def _read_absent_ha(binding: str) -> bool | None:
-    """Read plant absent mode from the push inbox (Binding P5e)."""
     from integrations.ha_push_read import PushReadError, read_push_ehal_value
     from integrations.loxone_value_parse import parse_binary_value
 
-    del binding  # SB name unused; activation uses qualified EHAL id
+    del binding
     qid = ABSENT_EHAL_FIELD
     sign: dict = {}
     try:
@@ -374,11 +367,7 @@ def _read_absent_openems(binding: str) -> bool | None:
 
 
 def read_absent_mode(house_doc: dict | None = None) -> tuple[bool | None, bool]:
-    """Read plant ``sens_absent_mode`` via the active EHAL backend.
-
-    Returns ``(value, bound)`` where ``value`` is True/False/None (read failure)
-    and ``bound`` is whether a plant binding is configured.
-    """
+    """``(value, bound)`` of ``sens_absent_mode``; value None when unbound or on read failure."""
     from house_config.ehal_bindings import resolve_plant_binding
     from house_config.profiles_store import load_default_house_profiles_doc
     from integrations import ehal_live

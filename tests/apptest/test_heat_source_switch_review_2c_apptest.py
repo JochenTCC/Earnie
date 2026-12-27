@@ -1,8 +1,4 @@
-"""2c-2: an own JAZ / fuel price belongs to one heat-source type.
-
-Streamlit ignores ``value=`` once a key holds state, so the shared keys kept the heat pump's
-own JAZ after a switch to gas (fuel demand about 4.6 times too low).
-"""
+"""An own JAZ / fuel price belongs to one heat-source type."""
 from __future__ import annotations
 
 import json
@@ -59,12 +55,11 @@ def test_own_jaz_does_not_follow_a_switch_to_gas() -> None:
     assert not at.exception
     assert not at.checkbox(key="test_home__hc_g0_heat_eff_use_0_gas").value
     metrics = _metrics(at)
-    # Gas with its default Nutzungsgrad 0.95, not the heat pump's 4.2.
     assert metrics[_FUEL_METRIC] == pytest.approx(metrics[_HEAT_METRIC] / 0.95, abs=1.0)
 
 
 def test_balance_mode_renders_with_scoped_sign_checkboxes() -> None:
-    """2c-1/2c-4: the import keys sit under the profile scope; the sign boxes start unticked."""
+    """Balance mode renders with profile-scoped import keys; the sign boxes start unticked."""
     at = _ok(AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S))
     at.radio(key="test_home__house_hist_source").set_value("balance").run(timeout=_TIMEOUT_S)
     _ok(at)

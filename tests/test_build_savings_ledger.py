@@ -1,4 +1,4 @@
-"""Ledger P6: backfill CLI ``scripts.build_savings_ledger``."""
+"""Backfill CLI ``scripts.build_savings_ledger``."""
 
 from __future__ import annotations
 
@@ -32,7 +32,6 @@ def _day_bounds(moment: datetime) -> tuple[datetime, datetime]:
 
 @pytest.fixture
 def env(monkeypatch):
-    # The v2 day close models the house profile's heat pump from the weather archive (D8).
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 
     install_open_meteo_climate_mock(monkeypatch)
@@ -42,7 +41,6 @@ def env(monkeypatch):
 
 
 def _entry(completed: datetime) -> dict:
-    """Log entry of the cycle at ``completed``: prices for its slot, the previous slot closed."""
     closed_start = completed.replace(second=0) - timedelta(minutes=15)
     return {
         "completed_at": completed.isoformat(),
@@ -67,7 +65,6 @@ def _entry(completed: datetime) -> dict:
 
 
 def _write_history(runtime, start: datetime, end: datetime) -> None:
-    """One entry per quarter hour; entries before 2026-11-01 go to the rotated month file."""
     archive, active = [], []
     moment = start
     while moment < end:
@@ -88,7 +85,6 @@ def test_backfill_replays_the_month_files_and_writes_rows_and_state(env, tmp_pat
     assert _run(tmp_path) == 0
 
     rows = store.read_rows(str(tmp_path / cli.LEDGER_FILENAME))
-    # chain from 2026-10-31 00:00: SA-days ending 31.10. 07:00, 1.11. 07:00 and 2.11. 07:00
     assert [r["day_end"][:16] for r in rows] == [
         "2026-10-31T07:00",
         "2026-11-01T07:00",
@@ -96,7 +92,6 @@ def test_backfill_replays_the_month_files_and_writes_rows_and_state(env, tmp_pat
     ]
     assert rows[0]["chain_start"].startswith("2026-10-31T00:00")
     assert rows[0]["chain_start_reason"] == sl.CHAIN_BACKFILL
-    # the day across the month rotation is complete: 96 slots, all priced
     assert rows[1]["slots_present"] == 96
     assert rows[1]["coverage"] == 1.0
     assert rows[1]["cost_with_eur"] == pytest.approx(96 * 0.25 * 0.30)
@@ -104,7 +99,6 @@ def test_backfill_replays_the_month_files_and_writes_rows_and_state(env, tmp_pat
     state = store.load_state(str(tmp_path / cli.STATE_FILENAME)).state
     assert state.chain_start_reason == sl.CHAIN_BACKFILL
     assert state.day_start.isoformat().startswith("2026-11-02T07:00")
-    # the newest entry's slot (08:45) keeps its prices for the daemon
     assert state.pending_slot["slot_start"].startswith("2026-11-02T08:45")
 
     out = capsys.readouterr().out
@@ -183,7 +177,6 @@ def test_backfill_and_daemon_write_the_same_rows(env, tmp_path, monkeypatch):
             completed = datetime.fromisoformat(entry["completed_at"])
             if completed < since:
                 continue
-            # the replay starts with the slot from --since, so must the daemon
             closed = entry["closed_interval"] if completed >= since + timedelta(minutes=15) else None
             hook.on_cycle(closed, entry, now=completed)
     finally:
@@ -319,7 +312,6 @@ def test_without_history_the_cli_fails_and_without_battery_it_runs(env, tmp_path
     assert _run(tmp_path, "--dry-run") == 1
     assert "No optimization_history.jsonl" in capsys.readouterr().err
 
-    # D3 (savings_v 2): a house without battery has a ledger too
     _write_history(tmp_path, datetime(2026, 10, 30, 12, 0), datetime(2026, 11, 2, 9, 0))
     monkeypatch.setattr("config.get_battery_params_list", lambda: [])
     assert _run(tmp_path, "--dry-run") == 0
@@ -342,7 +334,6 @@ def test_since_filter_reads_log_times_as_host_times(env, utc_host, tmp_path):
     from zoneinfo import ZoneInfo
 
     log = tmp_path / "optimization_history.jsonl"
-    # 23:10 UTC on 1 November is 00:10 on 2 November in Vienna
     log.write_text(json.dumps(_entry(datetime(2026, 11, 1, 23, 10, 4))) + "\n", encoding="utf-8")
     not_before = datetime(2026, 11, 2, tzinfo=ZoneInfo("Europe/Vienna")) - timedelta(minutes=15)
 
@@ -356,7 +347,6 @@ def test_rebuild_state_keeps_the_prices_of_the_newest_slot_on_a_utc_host(env, ut
     from zoneinfo import ZoneInfo
 
     vienna = ZoneInfo("Europe/Vienna")
-    # naive UTC log times: 09:00-09:45 UTC = 10:00-10:45 Vienna
     entries = [_entry(datetime(2026, 11, 2, 9, minute, 4)) for minute in (0, 15, 30, 45)]
 
     *_, state, _ = cli.build(

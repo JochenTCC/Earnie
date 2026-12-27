@@ -1,10 +1,4 @@
-"""AppTest: ISO-week navigation (legacy wrapper) and rolling-window date jumps.
-
-Script: run_cov_period_navigation.py renders
-``ui.consumption_comparison_panel.render_iso_week_navigation`` (key prefix
-``cov_iso``) and a rolling 7-day ``render_period_navigation`` (``cov_roll``) over
-the same daily series (Mon 31.08.2026 – Sun 20.09.2026 = KW 36–38).
-"""
+"""AppTest: ISO-week navigation (legacy wrapper) and rolling-window date jumps."""
 from __future__ import annotations
 
 from datetime import date, timedelta

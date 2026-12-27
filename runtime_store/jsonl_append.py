@@ -1,4 +1,4 @@
-"""Append one line to a JSONL log, also after a write that a power loss cut off."""
+"""Append one line to a JSONL log, also after a cut-off write."""
 from __future__ import annotations
 
 import logging
@@ -8,11 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 def append_jsonl_line(path: str | os.PathLike[str], line: str) -> None:
-    """Append ``line`` with its LF; a last line without line end is closed first.
-
-    A power loss can leave half an entry or a run of NUL bytes at the end of the file.
-    Appended directly behind that, the next valid entry would be unreadable as well.
-    """
+    """Append ``line`` with LF; an unterminated last line is closed first."""
     data = line.encode("utf-8") + b"\n"
     with open(path, "a+b") as handle:
         if handle.seek(0, os.SEEK_END) > 0:

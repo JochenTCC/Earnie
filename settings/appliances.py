@@ -82,7 +82,7 @@ def normalize_appliance_list(raw: list) -> list[dict]:
 
 
 def reject_legacy_appliances_block(raw_config: dict) -> None:
-    """2.0 gate: root appliances[] must not be present."""
+    """Raise when config.json still has a root ``appliances`` block."""
     if raw_config.get("appliances") is not None:
         raise ValueError(
             "Block 'appliances' in config.json ist entfernt (2.0). "
@@ -99,8 +99,7 @@ def normalize_appliance_recommendation_block(
     loxone_power_name: str = "",
     power_binding: bool = False,
 ) -> dict | None:
-    """``power_binding``: the consumer has a ``sens_power_act`` EHAL binding, which
-    serves ``power_source=loxone`` like a Loxone marker does."""
+    """Validated ``appliance_recommendation`` block, or None; ``power_binding`` counts like a Loxone marker."""
     if raw is None:
         return None
     if not isinstance(raw, dict):
@@ -149,7 +148,6 @@ def normalize_appliance_recommendation_block(
     if mode == MODE_RESERVE:
         out["powerstation_id"] = powerstation_id
     elif powerstation_id and mode == MODE_ADVICE:
-        # Drop stale link when switching back to advice.
         pass
     return out
 
@@ -180,7 +178,6 @@ def has_power_binding(consumer: dict) -> bool:
 
 
 def _runtime_h_from_schedule(consumer: dict, *, consumer_id: str) -> float:
-    """Laufzeit für Advice/Reserve = schedule.duration_h (single source of truth)."""
     schedule = consumer.get("schedule") or {}
     if not isinstance(schedule, dict):
         schedule = {}
@@ -225,7 +222,6 @@ def appliance_from_profile_consumer(consumer: dict) -> dict:
         "mode": normalized.get("mode", MODE_ADVICE),
         "power_source": normalized["power_source"],
         "default_power_kw": normalized["default_power_kw"],
-        # Derived for Manuelle Geräte / Reserve APIs; not persisted on recommendation.
         "default_runtime_h": _runtime_h_from_schedule(
             consumer, consumer_id=consumer_id
         ),

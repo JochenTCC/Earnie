@@ -82,7 +82,7 @@ def resolve_cons_data_path(configured_path: str) -> str:
 
 
 def bundled_config_dir() -> str:
-    """Im Image gebündelte Config-Vorlagen (nicht vom NAS-Volume überschrieben)."""
+    """Ordner der im Image gebündelten Config-Vorlagen."""
     return os.path.join("share", "config")
 
 
@@ -162,7 +162,7 @@ def resolve_config_minimal_template_path() -> str:
 
 
 def config_schema_file() -> str:
-    """Pfad zum JSON-Schema im Persistenz-Ordner."""
+    """Pfad zu config.schema.json: Persistenz-Ordner, Legacy oder gebündelte Image-Kopie."""
     preferred = _preferred_or_legacy_file("config.schema.json")
     if os.path.isfile(preferred):
         return preferred
@@ -204,7 +204,6 @@ def resolve_config_json_path() -> str:
     return preferred
 
 
-# Process-wide memo for sidecar path resolution (skips repeated isfile on bind mounts).
 _sidecar_path_cache: dict[tuple, str] = {}
 
 
@@ -276,17 +275,6 @@ def _resolve_sidecar_json_path(
     default_path: str,
     legacy_basename: str | None = None,
 ) -> str:
-    """
-    Sidecar-JSON im Config-Verzeichnis, wenn CONFIG_PATH per ENV gesetzt ist.
-
-    Reihenfolge: cloud session > explizite Sidecar-ENV > vorhandene Datei im Config-Dir >
-    vorhandener Default/Legacy > (bei CONFIG_PATH) Zielpfad im Config-Dir >
-    Default-Pfad.
-
-    Home Assistant add-on: always keep sidecars under ``EARNIE_CONFIG_PATH``
-    (``/config`` / addon_config). Never fall back to a leftover copy under
-    ``EARNIE_ENV_PATH/config`` (stale catalog after addon_config migration).
-    """
     from runtime_store.cloud_demo import get_session_env_root
 
     session_root = get_session_env_root()
@@ -444,8 +432,6 @@ def resolve_tariffs_template_path() -> str:
 def resolve_tariffs_catalog_template_path() -> str:
     """Full public catalog for seeding site tariffs.json (prefer share/config)."""
     preferred = _preferred_or_legacy_file("tariffs.json")
-    # Preferred path is the live site file — only use it as a *template* if we are
-    # not about to bootstrap that same path. Callers should prefer bundled catalog.
     bundled = bundled_tariffs_catalog_file()
     if os.path.isfile(bundled):
         return bundled
@@ -645,7 +631,7 @@ def resolve_deviation_rules_schema_template_path() -> str:
 
 
 def resolve_deviation_rules_json_path() -> str:
-    """Pfad zu deviation_rules.json: ENV > neben config.json > earnie_env/config > Legacy > Vorlage."""
+    """Pfad zu deviation_rules.json: ENV > neben config.json > earnie_env/config > Legacy."""
     return _resolve_sidecar_json_path(
         env_suffix="DEVIATION_RULES_PATH",
         filename="deviation_rules.json",
@@ -659,12 +645,7 @@ def bundled_dotenv_example_file() -> str:
 
 
 def addon_config_dotenv_path() -> str:
-    """``.env`` next to ``config.json`` in the Home Assistant add-on, else ``""``.
-
-    The add-on keeps its config on Supervisor ``addon_config`` (``EARNIE_CONFIG_PATH=/config``)
-    and only the runtime under ``EARNIE_ENV_PATH``; the ``.env`` belongs to the config, like
-    ``config.json`` (``_effective_config_path_env`` makes the same exception).
-    """
+    """``.env`` next to ``config.json`` in the Home Assistant add-on, else ``""``."""
     if read_env("INSTALL_CONTEXT").strip().lower() != "homeassistant_addon":
         return ""
     raw = read_env("CONFIG_PATH")
@@ -674,12 +655,12 @@ def addon_config_dotenv_path() -> str:
 
 
 def legacy_addon_data_dotenv_path() -> str:
-    """The add-on ``.env`` under ``EARNIE_ENV_PATH/config`` that Earnie read before 2.8."""
+    """The ``.env`` under ``EARNIE_ENV_PATH/config``."""
     return _preferred_dotenv()
 
 
 def resolve_dotenv_path() -> str:
-    """Pfad zur .env: cloud session > ENV > Config-Dir > ENV_PATH/config/.env > legacy."""
+    """Pfad zur .env: Cloud-Session > DOTENV_PATH > Add-on-Config > EARNIE_ENV_PATH > Config-Ordner > Legacy."""
     from runtime_store.cloud_demo import get_session_env_root
 
     if get_session_env_root():
@@ -691,8 +672,6 @@ def resolve_dotenv_path() -> str:
     if addon_dotenv:
         return addon_dotenv
     preferred_dotenv = _preferred_dotenv()
-    # Explicit ENV_PATH (launch.json / greenfield): stay inside that tree.
-    # Do not fall back to legacy config/.env (often still points at NAS).
     if _env_path_explicit():
         return _dotenv_in_explicit_env_path(preferred_dotenv)
     config_directory = _config_directory_from_env()
@@ -712,11 +691,9 @@ def _dotenv_in_explicit_env_path(preferred_dotenv: str) -> str:
 
 
 def _co_located_dotenv(config_directory: str, preferred_dotenv: str) -> str | None:
-    """``.env`` next to the config dir when it exists or nothing else exists yet, else None."""
     co_located = os.path.join(config_directory, ".env")
     if os.path.isfile(co_located):
         return co_located
-    # Prefer co-located path for new bootstraps when CONFIG_PATH is set.
     if not os.path.isfile(preferred_dotenv) and not os.path.isfile(
         _LEGACY_DOTENV_IN_CONFIG
     ):
@@ -727,7 +704,6 @@ def _co_located_dotenv(config_directory: str, preferred_dotenv: str) -> str | No
 def _existing_or_default_dotenv(preferred_dotenv: str, config_directory: str | None) -> str:
     if os.path.isfile(preferred_dotenv):
         return preferred_dotenv
-    # Prefer repo-root .env over legacy config/.env when preferred is missing.
     if os.path.isfile(_LEGACY_DOTENV):
         return _LEGACY_DOTENV
     if os.path.isfile(_LEGACY_DOTENV_IN_CONFIG):

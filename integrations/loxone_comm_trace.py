@@ -7,12 +7,12 @@ from typing import Any
 
 @dataclass(frozen=True)
 class LoxoneWriteRecord:
-    """Einzelner HTTP-Schreibvorgang an einen virtuellen Loxone-Eingang."""
+    """Einzelner Schreibvorgang an einen virtuellen Loxone-Eingang."""
 
     io_name: str
     value: float
     success: bool
-    written_at: str  # ISO local, timespec="seconds"
+    written_at: str  # ISO local time, to the second
 
     def to_dict(self) -> dict[str, Any]:
         return {

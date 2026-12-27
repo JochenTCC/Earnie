@@ -1,9 +1,4 @@
-"""HouseSim contract mode — entities from Earnie activated keys (Binding P5d).
-
-Derives deterministic HA ``entity_id``s from activated ``ehal_bindings`` keys
-(empty values). Earnie never stores those entity ids; they exist only in the
-simulator / YAML fill helper for tests and the push harness.
-"""
+"""HouseSim contract mode: entities from Earnie's activated binding keys."""
 from __future__ import annotations
 
 import re
@@ -127,7 +122,7 @@ def assert_bindings_have_no_entity_ids(
     house: dict[str, Any],
     components: dict[str, Any],
 ) -> None:
-    """Fail loud when any activated binding stores a non-empty SB name."""
+    """Raise ValueError when a binding stores a non-empty entity_id."""
     from integrations.ha_push_read import binding_entries
 
     for kind, eid, _ctype, field_key, name in binding_entries(house, components):
@@ -210,7 +205,6 @@ def placeholder_fill_map(entity_by_ehal: dict[str, str]) -> dict[str, str]:
 def fill_yaml_placeholders(yaml_text: str, entity_by_ehal: dict[str, str]) -> str:
     """Replace every ``ENTITY_*`` placeholder with the contract entity id."""
     text = str(yaml_text)
-    # Longer placeholders first so prefixes do not collide.
     mapping = sorted(
         placeholder_fill_map(entity_by_ehal).items(),
         key=lambda kv: len(kv[0]),
@@ -239,6 +233,6 @@ def fill_carrier_yaml_for_contract(
         earnie_port=earnie_port,
         token=token,
         repeat_s=repeat_s,
-        boolean_invert={},  # the contract sim uses EHAL polarity
+        boolean_invert={},
     )
     return fill_yaml_placeholders(raw, bundle.entity_by_ehal)

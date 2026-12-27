@@ -1,9 +1,4 @@
-"""Derivation of inverter, PV array and battery from the step PV und Batterie (design § 5.5).
-
-„ja“ gives a component of the reference; „planen“ gives a planned component (own id, label
-„… (geplant)“) that only the comparison scenarios use. Its size is the user's value or the
-planning rule of thumb (type defaults ``planning``). One inverter serves both.
-"""
+"""Derivation of inverter, PV array and battery from the step PV und Batterie."""
 from __future__ import annotations
 
 import math
@@ -57,7 +52,6 @@ def _tilt(values: dict[str, Any], defaults: dict[str, Any]) -> tuple[float, Item
 
 
 def _azimuth(values: dict[str, Any]) -> tuple[float, str]:
-    """(model azimuth, shown text): a compass point or the user's angle."""
     if values["direction"] == CUSTOM_DIRECTION:
         azimuth = float(values["azimuth_deg"])
         return azimuth, f"{fmt_number(azimuth)}° (0° = Süd, −90° = Ost, 90° = West)"
@@ -75,7 +69,7 @@ def planned_kwp(annual_kwh: float, defaults: dict[str, Any]) -> float:
 
 
 def planned_battery_kwh(annual_kwh: float, pv_kwp: float | None, defaults: dict[str, Any]) -> float:
-    """Consumption rule, capped by the PV size when there is PV (HTW Berlin bounds)."""
+    """Planned battery size [kWh] from consumption and PV size (HTW Berlin bounds)."""
     rules = defaults["planning"]
     step = float(rules["battery_round_kwh"])
     size = annual_kwh / 1000.0 * float(rules["battery_kwh_per_mwh"])
@@ -92,7 +86,6 @@ def _pv_field(
     planned: bool,
     annual_kwh: float,
 ) -> tuple[dict[str, Any], list[Item]]:
-    """PV field ``number`` (from 1) from its answers."""
     azimuth, direction_text = _azimuth(values)
     tilt, tilt_item = _tilt(values, defaults)
     if values.get("kwp") is not None:
@@ -198,7 +191,6 @@ def _total_kwp(pv: list[dict[str, Any]]) -> float:
 def _inverter(
     pv: list[dict[str, Any]], battery: dict[str, Any] | None, defaults: dict[str, Any]
 ) -> tuple[dict[str, Any], list[Item]]:
-    """One inverter for all PV fields and the battery; its AC power follows the summed kWp."""
     rules = defaults["inverter"]
     ratio = float(rules["dc_ac_ratio"])
     candidates: list[tuple[float, str]] = []

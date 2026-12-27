@@ -1,4 +1,4 @@
-"""Reproduce May 14 2026 EV under-delivery (greenfield live, chained SOC)."""
+"""Simulate one greenfield backtesting window and print plausibility and EV energy."""
 from __future__ import annotations
 
 import argparse

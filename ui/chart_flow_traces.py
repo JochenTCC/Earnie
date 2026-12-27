@@ -108,11 +108,7 @@ def flow_balance_plotly_trace_specs(
     axis: Any = None,
     chart_zones: UiChartZones | None = None,
 ) -> list[FlowBalanceTraceSpec]:
-    """
-    Erzeugt die geplante Plotly-``go.Bar``-Liste für ``slots[start:end]``.
-
-    ``x_values`` und ``uhrzeit`` sind auf ``[start, end)`` gesliced (Länge ``end - start``).
-    """
+    """``go.Bar``-Spezifikationen für ``slots[start:end]``; ``x_values``/``uhrzeit`` mit Länge ``end - start``."""
     buckets: dict[str, dict[str, list[Any]]] = {}
 
     for local_index, index in enumerate(range(start, end)):
@@ -174,7 +170,6 @@ def _flex_legend_placeholder_traces(
     flex_legend_colors: dict[str, tuple[str, str]],
     shown: set[str],
 ) -> list[go.Bar]:
-    """Unsichtbare Legendeneinträge je Flex-Gruppe; ergänzt ``shown`` in-place."""
     traces: list[go.Bar] = []
     for legendgroup, (name, color) in flex_legend_colors.items():
         if legendgroup in shown:
@@ -207,11 +202,7 @@ def flow_balance_plotly_traces(
     legend_shown: set[str] | None = None,
     chart_zones: UiChartZones | None = None,
 ) -> tuple[list[go.Bar], set[str]]:
-    """
-    Konkrete ``go.Bar``-Traces für Chart-1-Einbindung.
-
-    ``axis`` ist ``ui.charts.ChartSlotAxis`` (Any wegen Import-Zyklus).
-    """
+    """(``go.Bar``-Traces, Legendengruppen mit Legende) für Chart 1."""
     from ui.chart_slot_axis import _battery_bar_times
 
     x_series = _battery_bar_times(axis, slice(start, end))
@@ -259,11 +250,7 @@ def add_flow_balance_traces(
     flex_consumers: Sequence[tuple[Mapping[str, Any], str]] | None = None,
     chart_zones: UiChartZones | None = None,
 ) -> None:
-    """
-    Fügt Rauf/Runter-Balken zum Figure hinzu (ersetzt Batterie- + Flex-Balken).
-
-    Extrapolations-Segmente analog ``add_power_traces`` / ``_trace_segments``.
-    """
+    """Fügt die Rauf/Runter-Balken in ``fig`` ein."""
     from ui.chart_trace_segments import _trace_segments
 
     length = len(df)
@@ -289,8 +276,6 @@ def add_flow_balance_traces(
 
 @dataclass(frozen=True)
 class _SlotBucketContext:
-    """Slot-Kontext für die Up-/Down-Stack-Akkumulation eines Zeitschritts."""
-
     x_val: Any
     time_label: str
     bar_width_ms: float
@@ -337,7 +322,6 @@ def _flex_segment_style(
     row: pd.Series | None,
     zone_kind: str | None,
 ) -> tuple[str, tuple[Any, ...], str | None]:
-    """Pattern, Hover-Metadaten und Zonenfarbe eines Flex-Segments."""
     pattern_shape = _flex_pattern_shape(
         row.to_dict() if row is not None else None,
         consumer,

@@ -1,22 +1,4 @@
-"""The example house of the Cockpit demo mode, planned by Earnie's own optimizer.
-
-Pure functions, no Streamlit. The inputs of the story (prices, sun, household, heat, car) are
-made up and written here; nothing is read from a plant, a house profile or recorded data.
-What the house does with them is not written down anywhere: ``plan`` runs the same MILP as
-the live service (``optimizer.milp.milp_horizon_schedule``) and books its schedule slot by
-slot. A solve takes well under a second, so the demo plans again after every input.
-
-Story: a sunny day between winter and summer followed by a dull one, 7:00 to 7:00. Power is
-expensive in the morning and evening and cheap at night. The family car is away until 17:30,
-comes home at 35 % and must be ready in the morning. The heat pump has to deliver a fixed
-energy per part of the day and may choose when.
-
-Simplifications: perfect forecast, fixed heat energy instead of a thermal house model.
-
-``without_earnie`` is the same house with the same tariff, car, heat and sun: the car charges
-as soon as it is plugged in, the heat pump runs evenly, the battery only takes surplus sun
-and gives it back at once.
-"""
+"""The made-up example house of the Cockpit demo mode, planned with Earnie's optimizer; no Streamlit."""
 from __future__ import annotations
 
 import math
@@ -32,9 +14,9 @@ from optimizer.scenario_planning_scope import planning_scenario_scope
 SLOT_H = 0.25
 SLOTS_PER_HOUR = 4
 START_HOUR = 7
-SLOT_COUNT = 41 * SLOTS_PER_HOUR  # to the end of the next day, for its sun and prices
-LAST_INDEX = 24 * SLOTS_PER_HOUR  # the clock stops 24 hours after the start
-ARRIVAL_INDEX = 42  # 17:30
+SLOT_COUNT = 41 * SLOTS_PER_HOUR
+LAST_INDEX = 24 * SLOTS_PER_HOUR
+ARRIVAL_INDEX = 42
 
 EV_ID = "familienauto"
 EV_CAPACITY_KWH = 55.0
@@ -43,10 +25,10 @@ EV_SOC_ARRIVAL = 35.0
 EV_MAX_KW = 7.0
 FEED_IN_CT = 7.0
 HEAT_KW = 1.6
-_THRESHOLD_KW = 0.1  # planned battery power below this is no action
+_THRESHOLD_KW = 0.1  # [kW]
 BATTERY_SOC_START = 45.0
 
-# (from hour, value): the value applies up to the next entry.
+# (from hour, value)
 _PRICES = (
     (0, 15.8), (1, 12.9), (2, 11.6), (3, 11.2), (4, 12.1), (5, 17.5), (6, 26.4), (7, 31.2),
     (8, 30.1), (9, 25.3), (10, 22.0), (11, 20.1), (12, 19.4), (13, 19.8), (14, 21.5),
@@ -55,11 +37,10 @@ _PRICES = (
 )
 _LOADS = ((0, 0.35), (6, 0.9), (9, 0.5), (12, 0.7), (14, 0.5), (17, 1.3), (21, 0.6))
 _PV_PEAK_KW = (4.6, 1.2)  # story day, next day
-CLOUD_PCT = (10.0, 90.0)  # sunny, then dull
-# (first slot, end slot, kWh): heat the house needs in this part of the day.
+CLOUD_PCT = (10.0, 90.0)
+# (first slot, end slot, heat [kWh])
 _HEAT_BLOCKS = ((0, 40, 6.4), (40, 92, 6.4), (92, SLOT_COUNT, 6.4))
 
-# Every key the optimizer would otherwise take from the installation is set here.
 _BATTERY = {
     "battery_capacity_kwh": 10.0,
     "min_soc": 10.0,
@@ -91,7 +72,6 @@ _EV_CONSUMER = {
     "nominal_power_kw": EV_MAX_KW,
     "min_power_kw": 1.4,
     "min_on_quarterhours": 1,
-    # Tells the optimizer that the wallbox power can be set; the name leads nowhere.
     "ehal_bindings": {"set_evcs_max_current": "example_house"},
     "charging_schedule": {
         "enabled": True,
@@ -102,7 +82,6 @@ _EV_CONSUMER = {
         },
     },
 }
-# Any date works: prices and sun depend on the clock only. No DST in this night.
 _BASE = datetime(2027, 2, 4, START_HOUR)
 
 
@@ -110,7 +89,7 @@ _BASE = datetime(2027, 2, 4, START_HOUR)
 class CarWish:
     """What the household wants from the car; slots count from the start of the story."""
 
-    ready_index: int | None  # ready before this slot; None: no charging planned
+    ready_index: int | None  # slot index from the story start, ready before it; None: no charging planned
     target_soc: float
     charge_now: bool = False
 
@@ -132,7 +111,7 @@ class HouseSlot:
     @property
     def grid_kw(self) -> float:
         used = self.load_kw + self.heat_kw + self.ev_kw + self.battery_kw
-        return round(used - self.pv_kw, 2) + 0.0  # no -0.0
+        return round(used - self.pv_kw, 2) + 0.0
 
     @property
     def cost_euro(self) -> float:
@@ -188,7 +167,6 @@ def _matrix(first: int) -> list[dict]:
 
 
 def _ev_kwh(target_soc: float, soc: float) -> float:
-    """Energy from the wall for the missing charge."""
     return max(0.0, target_soc - soc) / 100.0 * EV_CAPACITY_KWH / EV_EFFICIENCY
 
 
@@ -197,11 +175,6 @@ def _ev_soc_after(soc: float, ev_kw: float) -> float:
 
 
 def _window(start: int, end: int, first: int) -> dict:
-    """Charging context that allows exactly the story slots ``start`` .. ``end`` (exclusive).
-
-    The allowed slots are named one by one: the optimizer reads a window given as clock times
-    in full hours only.
-    """
     return {
         "active": True,
         "deadline": _moment(SLOT_COUNT),
@@ -210,7 +183,6 @@ def _window(start: int, end: int, first: int) -> dict:
 
 
 def _needs(past: tuple[HouseSlot, ...], ev_soc: float, wish: CarWish) -> tuple[dict, dict]:
-    """Open energy (kWh) and allowed slots of every flexible device from here on."""
     first = len(past)
     remaining: dict[str, float] = {}
     contexts: dict[str, dict] = {}
@@ -221,7 +193,7 @@ def _needs(past: tuple[HouseSlot, ...], ev_soc: float, wish: CarWish) -> tuple[d
     start = max(first, ARRIVAL_INDEX)
     end = start if wish.ready_index is None else min(wish.ready_index, SLOT_COUNT)
     kwh = _ev_kwh(wish.target_soc, ev_soc)
-    if wish.charge_now:  # no room to wait: the window is as short as full power allows
+    if wish.charge_now:
         end = min(end, start + math.ceil(kwh / (EV_MAX_KW * SLOT_H)))
     remaining[EV_ID] = kwh if end > start else 0.0
     contexts[EV_ID] = _window(start, end, first)
@@ -229,7 +201,7 @@ def _needs(past: tuple[HouseSlot, ...], ev_soc: float, wish: CarWish) -> tuple[d
 
 
 def _solve(first: int, matrix: list[dict], soc: float, remaining: dict, contexts: dict) -> list[dict]:
-    with planning_scenario_scope({}):  # nothing from the live house profile
+    with planning_scenario_scope({}):
         schedule = milp_horizon_schedule(
             matrix,
             soc,
@@ -241,13 +213,12 @@ def _solve(first: int, matrix: list[dict], soc: float, remaining: dict, contexts
             filter_contexts={},
             thermal_flex_contexts={},
         )
-    if len(schedule) != len(matrix):  # the optimizer answers a failed solve with one slot
+    if len(schedule) != len(matrix):
         raise ValueError(f"Das Beispielhaus ließ sich ab Viertelstunde {first} nicht planen.")
     return schedule
 
 
 def _battery_step(soc: float, power_kw: float) -> tuple[float, float]:
-    """(SoC after the slot, power that fits into the battery's limits)."""
     return bat.apply_soc_change(
         soc, power_kw, _BATTERY["battery_capacity_kwh"], _BATTERY["efficiency"],
         _BATTERY["min_soc"], _BATTERY["max_soc"], dt_h=SLOT_H,
@@ -255,13 +226,6 @@ def _battery_step(soc: float, power_kw: float) -> tuple[float, float]:
 
 
 def _battery_control(planned: dict, surplus_kw: float, soc: float) -> tuple[float, str]:
-    """(battery power, command) the live service would derive from the plan for one slot.
-
-    Same cases as ``optimizer.battery.derive_control_from_milp_plan`` (which takes its
-    threshold from the installation): forced charging from the grid, the discharge block, or
-    the battery's own automatic mode, which takes surplus sun at once and covers the house.
-    Forced discharge into the grid is left out: it never pays at this feed-in price.
-    """
     milp = planned["milp_plan"]
     charge = float(milp["p_charge"])
     if charge > _THRESHOLD_KW and float(milp["p_grid_buy"]) > _THRESHOLD_KW:
@@ -278,10 +242,7 @@ def _battery_control(planned: dict, surplus_kw: float, soc: float) -> tuple[floa
 
 @lru_cache(maxsize=256)
 def plan(past: tuple[HouseSlot, ...], wish: CarWish) -> tuple[HouseSlot, ...]:
-    """The whole story: ``past`` as it happened, then a new plan for the rest.
-
-    ValueError when the optimizer finds no plan.
-    """
+    """All slots of the story: ``past`` unchanged, then a new plan; ValueError when there is none."""
     first = len(past)
     soc, ev_soc = BATTERY_SOC_START, EV_SOC_ARRIVAL
     if past:
@@ -301,7 +262,7 @@ def plan(past: tuple[HouseSlot, ...], wish: CarWish) -> tuple[HouseSlot, ...]:
             load_kw=row["expected_p_act"],
             heat_kw=round(sum(powers.get(c["id"], 0.0) for c in _HEAT_CONSUMERS), 2),
             ev_kw=round(powers.get(EV_ID, 0.0), 2),
-            battery_kw=round(battery_kw, 2) + 0.0,  # no -0.0
+            battery_kw=round(battery_kw, 2) + 0.0,
             battery_command=command,
             battery_soc=soc,
             ev_soc=ev_soc,
@@ -312,7 +273,7 @@ def plan(past: tuple[HouseSlot, ...], wish: CarWish) -> tuple[HouseSlot, ...]:
 
 
 def without_earnie(slots: tuple[HouseSlot, ...], target_soc: float) -> tuple[HouseSlot, ...]:
-    """The same house without Earnie (see the module docstring)."""
+    """The slots of the same house without Earnie; ``target_soc`` is the car's charge target [%]."""
     soc, ev_soc = BATTERY_SOC_START, EV_SOC_ARRIVAL
     result = []
     for index, slot in enumerate(slots):
@@ -333,5 +294,5 @@ def without_earnie(slots: tuple[HouseSlot, ...], target_soc: float) -> tuple[Hou
 
 
 def cost_euro(slots: tuple[HouseSlot, ...], end: int) -> float:
-    """Power bought minus power sold from the start up to slot ``end`` (exclusive)."""
+    """Cost of bought minus revenue of sold power [€], from the start to slot ``end`` (exclusive)."""
     return sum(slot.cost_euro for slot in slots[:end])

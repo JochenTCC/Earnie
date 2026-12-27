@@ -29,7 +29,6 @@ def _extended_line_xy(
     *,
     anchor_fraction: float = _LINE_ANCHOR_SLOT_START,
 ) -> tuple[pd.Series, pd.Series]:
-    """Verlängert Linien bis zum rechten Slot-Rand (Ende des letzten Slots)."""
     if y.empty:
         return axis.at(slice(None), anchor_fraction), y
     tail_time = axis.legacy_index_time(len(axis.starts) - 0.5)
@@ -43,7 +42,6 @@ def _extended_line_xy(
 
 
 def _extended_hover_labels(uhrzeit: pd.Series) -> list[str]:
-    """Hover-Labels für verlängerte Linien (letzte Uhrzeit einmal wiederholt)."""
     if uhrzeit.empty:
         return []
     return pd.concat(
@@ -69,7 +67,6 @@ def _price_extrapolated_mask(df: pd.DataFrame) -> pd.Series:
 
 
 def _extrapolation_bounds(df: pd.DataFrame) -> tuple[int | None, int | None]:
-    """Liefert [start, end) der ersten extrapolierten Slot-Gruppe oder (None, None)."""
     mask = _price_extrapolated_mask(df)
     positions = [index for index, flagged in enumerate(mask) if flagged]
     if not positions:
@@ -110,7 +107,6 @@ _EXPORT_PRICE_COLUMN = "Einspeisevergütung (Cent/kWh)"
 
 
 def _axis_index_for_slot(axis: ChartSlotAxis, slot: datetime) -> int | None:
-    """Index des Achsen-Slots mit gleichem Beginn, sonst at-or-after."""
     target = pd.Timestamp(slot)
     for index, start in enumerate(axis.starts):
         if pd.Timestamp(start) == target:
@@ -122,7 +118,6 @@ def _hour_prices_from_df(
     df: pd.DataFrame,
     column: str = _IMPORT_PRICE_COLUMN,
 ) -> list[tuple[datetime, float]]:
-    """Ein Preis pro Chart-Slot (QH oder Stunde), chronologisch wie im DataFrame."""
     if column not in df.columns or "slot_datetime" not in df.columns:
         return []
     ordered: list[tuple[datetime, float]] = []
@@ -140,11 +135,6 @@ def _hourly_price_hv_xy(
     df: pd.DataFrame,
     column: str = _IMPORT_PRICE_COLUMN,
 ) -> tuple[pd.Series, pd.Series]:
-    """
-    Preis-Treppe mit Stufen an Slotgrenzen (QH oder Stunde).
-
-    Jede Stufe spannt genau die Breite des zugehörigen Achsen-Slots.
-    """
     slot_prices = _hour_prices_from_df(df, column=column)
     if not slot_prices:
         return _empty_chart_time_series(), _EMPTY_FLOAT_SERIES
@@ -161,8 +151,6 @@ def _hourly_price_hv_xy(
             points_y.extend([price, price])
             continue
         if x_left != points_x[-1]:
-            # Gap (slot without price, e.g. missing log slot): break the line
-            # instead of carrying the previous price across it.
             points_x.extend([x_left, x_left])
             points_y.extend([float("nan"), price])
         elif price != points_y[-1]:
@@ -182,7 +170,6 @@ def _hourly_price_hover_labels(
     line_x: pd.Series,
     column: str = _IMPORT_PRICE_COLUMN,
 ) -> list[str]:
-    """Hover-Uhrzeit je Punkt entlang der Slot-Preis-Treppe."""
     slot_prices = _hour_prices_from_df(df, column=column)
     if not slot_prices or line_x.empty:
         return []
@@ -229,12 +216,6 @@ def _segment_linear_connected_line_xy(
     anchor_fraction: float = _LINE_ANCHOR_SLOT_START,
     bridge_left: bool = True,
 ) -> tuple[pd.Series, pd.Series]:
-    """
-    Stückweise lineare Verbindung ohne Stufen an Segmentgrenzen.
-
-    anchor_fraction 0.0: Anker am Slotbeginn (früher Index −0.5).
-    anchor_fraction 0.5: Slotmitte (früher Index +0.0, wie Flex-Balken).
-    """
     if start >= end:
         return _empty_chart_time_series(), _EMPTY_FLOAT_SERIES
 
@@ -269,12 +250,6 @@ def _segment_connected_line_xy(
     anchor_fraction: float = _LINE_ANCHOR_SLOT_START,
     bridge_left: bool = True,
 ) -> tuple[pd.Series, pd.Series]:
-    """
-    Linienabschnitt inkl. Brückenpunkt an der linken Grenze.
-
-    step_line=True (HV): vertikaler Übergang an der Segmentgrenze.
-    step_line=False (SoC o.ä.): durchgehender linearer Verlauf ohne Stufe.
-    """
     if not step_line:
         return _segment_linear_connected_line_xy(
             axis, y, start, end, tail_y=tail_y,
@@ -301,7 +276,6 @@ def _add_pv_trace(
     pv_kw: pd.Series,
     uhrzeit: pd.Series,
 ) -> None:
-    """PV-Verlauf mit gelber Fläche — Anker in der Slotmitte, glatte Interpolation."""
     pv_x, pv_y = _extended_line_xy(
         axis, pv_kw, anchor_fraction=_LINE_ANCHOR_SLOT_CENTER
     )

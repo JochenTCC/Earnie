@@ -43,7 +43,6 @@ def _battery_params() -> dict:
 
 
 def _shift_matrix() -> list[dict]:
-    """Gleicher Strompreis; PV/Last erlauben optionalen Batterie-Durchsatz."""
     rows = []
     for hour, pv, load in ((0, 4.0, 0.0), (1, 0.0, 4.0)):
         rows.append(

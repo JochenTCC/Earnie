@@ -1,4 +1,4 @@
-"""Derivation of the tariff settings of the reference scenario from the step Strom (§ 5.6)."""
+"""Derivation of the tariff settings of the reference scenario from the step Strom."""
 from __future__ import annotations
 
 from typing import Any
@@ -36,12 +36,7 @@ def _side(
 def derive_tariffs(
     answers: dict[str, dict[str, Any]], *, tariff_labels: dict[tuple[str, str], str]
 ) -> tuple[dict[str, Any], Card, dict[str, Any] | None]:
-    """Reference settings for both tariffs, the card Strom and the export settings of a
-    planned PV system (``None`` without one).
-
-    Without PV nothing is fed in: the reference exports at a fixed 0 Cent/kWh, shown as
-    calculated; a planned PV system uses the answered export tariff in its scenario.
-    """
+    """``(settings, card Strom, export settings of a planned PV system or None)``."""
     values = answers[STEP_STROM]
     settings, import_item = _side(
         values["import_tariff_id"],

@@ -25,7 +25,7 @@ def test_getters_read_schema_defaults():
     assert profile_default("longitude") == 11.0
     assert thermal_rc_default("setpoint_c") == 36.5
     assert heat_storage_default("setpoint_c") == 45.0
-    assert ev_schedule_default("charging_efficiency") == 0.95
+    assert ev_schedule_default("charging_efficiency") == 0.9
 
 
 def test_type_specific_default_wins_over_plain_default():
@@ -96,4 +96,5 @@ def test_heat_storage_missing_keys_use_schema_defaults():
         "setpoint_c": 45.0,
         "tolerance_c": 5.0,
         "boost_k": 0.0,
+        "low_sensor_share": 1.0,
     }

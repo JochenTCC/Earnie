@@ -1,6 +1,7 @@
-"""OptimizationDisplayBundle für Backtesting-Abweichungsfenster (1.25.f)."""
+"""Import-Fassade und OptimizationDisplayBundle für Backtesting-Abweichungsfenster."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 import os
 
@@ -138,11 +139,6 @@ def _backtesting_baseline_rows(
     battery_params: dict | list[dict],
     consumers: list[dict],
 ) -> dict[str, list[dict]]:
-    """Baseline-, Matched-Baseline- und Same-Flex-Zeilen; `prep` wie prepare_optimization_matrix.
-
-    ``consumers`` are the window's own (snapshot): a scenario on another house profile has
-    consumers the Live profile does not know.
-    """
     matrix_prep, charging_contexts, targets = prep
     baseline_rows = simulate_baseline_horizon(
         matrix_prep,
@@ -237,7 +233,6 @@ def _build_backtesting_savings_info(
     battery_params: dict | list[dict],
     consumers: list[dict],
 ) -> dict:
-    """Savings-Dict für Charts aus persistierten Backtesting-Zeilen (ohne Legacy-Profile)."""
     matrix_prep, charging_contexts, targets = prepare_optimization_matrix(
         matrix,
         consumer_daily_targets_kwh,
@@ -262,7 +257,6 @@ def _build_backtesting_savings_info(
 
 
 def _snapshot_consumer_targets(snapshot: dict) -> dict[str, float] | None:
-    """Tagesziele aus meta; ältere Snapshots liefern nur `historical_totals`."""
     meta = snapshot.get("meta") or {}
     targets_raw = meta.get("consumer_daily_targets_kwh")
     if targets_raw is None:
@@ -339,7 +333,7 @@ def build_backtesting_display_bundle(
         view_mode=view_mode,
         segment_index=segment_index,
     )
-    return build_optimization_display_bundle(
+    bundle = build_optimization_display_bundle(
         savings_info,
         optimized_df,
         baseline_df,
@@ -353,6 +347,7 @@ def build_backtesting_display_bundle(
         flex_consumers=tuple(flex),
         baseline_label=STANDARD_RULES_LABEL if standard_rules is not None else None,
     )
+    return replace(bundle, window_recalculated=snapshot.get("kind") == "on_demand")
 
 
 def snapshot_horizon_matches_log(snapshot: dict, log_horizon_mode: str) -> bool:
@@ -432,8 +427,6 @@ def _snapshot_missing_multi_ess_soc(snapshot: dict) -> bool:
 
 
 def _require_log_matches_config(meta: dict) -> None:
-    """An on-demand window simulates with the current configuration and is saved into the
-    log, so it needs a log that still matches that configuration."""
     from ui.backtesting import log_stale_reason
 
     if log_stale_reason(meta) is not None:
@@ -454,14 +447,12 @@ def _on_demand_window_snapshot(
     log_horizon: str,
     replace_stale: bool,
 ) -> dict:
-    """Cached single-window simulation; persists a new snapshot into the JSONL log."""
     from simulation.backtesting_single_window import (
         cache_key_for_window,
         initial_soc_for_anchor,
         simulate_window_snapshot,
     )
 
-    # created_at: a new run in the same session must not show the window of the old one.
     cache_key = (
         *cache_key_for_window(window_anchor, scenario_id, log_horizon),
         str(meta.get("created_at") or ""),
@@ -565,7 +556,6 @@ def resolve_backtesting_display_bundle(
         bundle_cache[bundle_key] = bundle
     return bundle
 
-# Re-Exports für API-Stabilität (from ui.backtesting_display_bundle import ...)
 __all__ = [
     "VIEW_MODE_24H",
     "VIEW_MODE_SUNRISE",

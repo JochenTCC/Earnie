@@ -1,10 +1,4 @@
-"""Step dm4.ha_pull_removal — drop HA pull transport (Binding P5e).
-
-Detect-based in-model step: remove ``ehal.ha.transport``, discard stored HA
-``entity_id`` values in ``ehal_bindings`` (keys stay as activation), and clear
-legacy flat ``ehal.ha.entities``. Leftover ``transport`` after this step fails
-loud in loaders (see ``runtime_store.ehal_setup.reject_leftover_ha_transport``).
-"""
+"""Step dm4.ha_pull_removal: drop the HA pull transport."""
 from __future__ import annotations
 
 import copy
@@ -21,7 +15,7 @@ from runtime_store.migration.types import (
 
 STEP_ID = "dm4.ha_pull_removal"
 
-# HA entity_id domains historically stored in ehal_bindings / flat entities.
+# HA entity_id domains
 _HA_ENTITY_DOMAINS = frozenset(
     {
         "sensor",
@@ -66,7 +60,6 @@ def _bindings_have_ha_entity_ids(bindings: Any) -> bool:
 
 
 def _profile_items(profiles: Any) -> Any:
-    """Profiles of a house doc as an iterable (dict values or list/tuple), else None."""
     if isinstance(profiles, dict):
         return profiles.values()
     if isinstance(profiles, (list, tuple)):
@@ -130,7 +123,6 @@ def detect(docs: Docs) -> bool:
 
 
 def _clear_ha_entity_id_values(bindings: dict | None) -> dict[str, str]:
-    """Keep activation keys; blank values that look like HA entity_ids."""
     if not isinstance(bindings, dict):
         return {}
     out: dict[str, str] = {}
@@ -163,9 +155,6 @@ def _clear_profile_ha_entity_ids(profile: dict) -> dict:
 
 
 def _clear_house_ha_entity_ids(house_doc: dict) -> dict:
-    """Clear HA entity_id values; reuse Loxone clear helpers when all values are IDs."""
-    # When backend stored only HA ids, clear_binding_values is equivalent and simpler.
-    # Mixed packs (unlikely): only blank HA-looking values.
     house = copy.deepcopy(house_doc)
     plant = house.get("plant")
     if isinstance(plant, dict) and isinstance(plant.get("ehal_bindings"), dict):
@@ -248,7 +237,6 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
 
     house = out.get("house_profiles.json")
     if isinstance(house, dict) and _house_has_ha_entity_ids(house):
-        # Prefer full clear when every non-empty value is an HA entity_id.
         updated_h = _clear_house_ha_entity_ids(house)
         if updated_h != house:
             stamp_data_model(updated_h)

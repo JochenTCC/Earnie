@@ -1,8 +1,4 @@
-"""Step dm4.required_signal_activation — activate required EHAL keys (Binding P5a).
-
-Detect-based in-model step: existing packs get empty ``ehal_bindings`` keys for
-required signals. No silent activation on ordinary load.
-"""
+"""Step dm4.required_signal_activation: activate the required EHAL keys."""
 from __future__ import annotations
 
 import copy
@@ -26,10 +22,7 @@ CONFIG_FILE = "config.json"
 
 
 def pack_backend(docs: Docs) -> str:
-    """EHAL hub of the pack (``ehal.backend`` in ``config.json``; empty = Loxone).
-
-    Raises on an unknown backend value (``normalize_backend``).
-    """
+    """EHAL hub of the pack; empty means Loxone, an unknown value raises."""
     config = docs.get(CONFIG_FILE)
     return active_ehal_backend(config if isinstance(config, dict) else {})
 

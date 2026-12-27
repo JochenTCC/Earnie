@@ -1,14 +1,4 @@
-"""Plausibility of the PV power in ``components.json`` (warnings only, never a correction).
-
-Two cases, both typical for Wp entered as kWp:
-
-- one PV array above ``PV_ARRAY_KWP_WARN_ABOVE``;
-- the kWp sum of the arrays on one inverter above ``PV_SUM_TO_INVERTER_INPUT_WARN_FACTOR``
-  times its ``max_pv_input_kw`` (only when that limit is set).
-
-The values stay as entered; the caller shows or logs the messages (decided 2026-12-11:
-warning, not an error, so large plants and running daemons are not stopped).
-"""
+"""Plausibility warnings for the PV power in ``components.json``."""
 from __future__ import annotations
 
 PV_ARRAY_KWP_WARN_ABOVE = 100.0
@@ -18,7 +8,6 @@ _WP_HINT = "Wurde die Leistung in Wp statt kWp eingetragen (z. B. 7140 statt 7,1
 
 
 def _de(value: float) -> str:
-    """German decimal comma, no trailing zeros (messages are shown to the user)."""
     return f"{float(value):g}".replace(".", ",")
 
 
@@ -60,7 +49,7 @@ def _inverter_sum_warnings(pv_systems: list[dict], inverters: list[dict]) -> lis
 
 
 def pv_power_warnings(pv_systems: list[dict], inverters: list[dict]) -> list[str]:
-    """All warnings for the given ``pv_systems[]`` / ``inverters[]`` (entries of ``normalize_components_document``, with ``pv_kwp``)."""
+    """All warnings for normalized ``pv_systems[]`` / ``inverters[]`` (with ``pv_kwp``)."""
     messages = [
         message
         for pv in pv_systems

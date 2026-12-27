@@ -1,8 +1,7 @@
-"""Powerstation <-> consumer attachment sync (split from ``house_config_battery_io``).
+"""Powerstation <-> consumer attachment sync.
 
-Shared document helpers (``_load_components_document`` ...) are resolved through
-``ui.house_config_entities_io`` at call time so patches on that module stay effective.
-Names stay importable from ``ui.house_config_battery_io`` / ``ui.house_config_entities_io``.
+Patch points: document helpers and ``resolve_live_profile_id`` on ``ui.house_config_entities_io``;
+``load_house_profiles`` / ``save_house_profiles`` on ``ui.house_config_io``.
 """
 from __future__ import annotations
 
@@ -33,7 +32,6 @@ def _is_powerstation_entry(item: object) -> bool:
 
 
 def _replace_attached_ids(item: dict, new_ids: list[str]) -> bool:
-    """Write ``new_ids`` as the attached lists of ``item``; return True if they changed."""
     if _attached_ids_from_battery(item) == new_ids:
         return False
     item["attached_consumer_ids"] = new_ids
@@ -48,9 +46,7 @@ def _save_batteries_if_changed(data: dict, batteries: list, changed: bool) -> No
 
 
 def _reserve_link_ids(item: dict, links: dict, *, backing_physical: str) -> list[str]:
-    """Attached ids of one powerstation from the consumers' reserve links."""
     bid = str(item.get("id") or "").strip()
-    # Authoritative from consumers: missing key → clear attached list.
     new_ids = list(links.get(bid, []))
     backing = str(item.get("backing") or "virtual").strip().lower()
     if backing == backing_physical and len(new_ids) > 1:
@@ -80,7 +76,6 @@ def sync_powerstation_attached_from_consumers(consumers: list[dict]) -> None:
 def _strip_attached_from_other_powerstations(
     powerstation_id: str, claimed: set[str]
 ) -> None:
-    """Remove claimed consumer ids from sibling powerstation attached lists."""
     if not claimed:
         return
     data = _ent()._load_components_document()
@@ -125,7 +120,6 @@ def live_profile_id_for_powerstation_links() -> str:
 def _rename_other_profile_link(
     consumer: dict, rec: dict, current_ps: str, *, ps_id: str, previous: str
 ) -> bool:
-    """Non-live profile: move a link to the old powerstation id to the new one."""
     if previous and previous != ps_id and current_ps == previous:
         rec["powerstation_id"] = ps_id
         consumer["appliance_recommendation"] = rec
@@ -143,7 +137,6 @@ def _apply_live_profile_link(
     previous: str,
     wanted: set[str],
 ) -> bool:
-    """Live profile: reserve mode for wanted consumers, advice for dropped ones."""
     from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
 
     if cid in wanted:
@@ -172,7 +165,6 @@ def _sync_consumer_powerstation_link(
     previous: str,
     wanted: set[str],
 ) -> bool:
-    """Update one consumer's reserve link; return True if it changed."""
     if not isinstance(consumer, dict):
         return False
     cid = str(consumer.get("id") or "").strip()
@@ -197,14 +189,7 @@ def sync_consumers_from_powerstation_attached(
     old_id: str = "",
     links_changed: bool = True,
 ) -> None:
-    """Battery-form authoritative: push the attached list into the live profile's consumers.
-
-    The links belong to the live house profile (the runtime reads them against its
-    consumers); other profiles keep their own reserve links. On a rename
-    (``old_id``) their links to the old id move to the new one. A link change
-    (``links_changed``) needs the live profile (``ValueError`` otherwise); a pure
-    rename works without one.
-    """
+    """Push the battery form's attached list into the consumers; link change without live profile raises."""
     from ui import house_config_io as _io
 
     ps_id = str(powerstation_id or "").strip()
@@ -216,7 +201,6 @@ def sync_consumers_from_powerstation_attached(
     live_id = _ent().resolve_live_profile_id(doc)
     if not live_id and links_changed:
         raise ValueError(NO_LIVE_PROFILE_FOR_POWERSTATION)
-    # No live profile on a pure rename: only the other-profile rewrite below applies.
     changed = False
     for profile in _profiles_of(doc):
         is_live = str(profile.get("id") or "").strip() == live_id

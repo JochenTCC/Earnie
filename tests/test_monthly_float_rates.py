@@ -1,4 +1,4 @@
-"""Tests für monthly_float Einspeisetarife (Version 1.24.g)."""
+"""Tests für monthly_float Einspeisetarife."""
 from __future__ import annotations
 
 from pathlib import Path

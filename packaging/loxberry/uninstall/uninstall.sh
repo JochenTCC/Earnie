@@ -20,6 +20,8 @@ systemctl daemon-reload 2>/dev/null || true
 
 # Fallback if ExecStop did not run compose down
 docker rm -f earnie-productive 2>/dev/null || true
+rm -f /var/lib/earnie/last_image
+rmdir /var/lib/earnie 2>/dev/null || true
 
 echo "<INFO> Earnie container stopped. Persistent earnie_env data is left in place if still present."
 echo "<INFO> Manual wipe (optional): remove data/plugins/earnie/earnie_env/ after uninstall."

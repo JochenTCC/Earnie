@@ -1,4 +1,4 @@
-"""Shared Shadow record/replay intercept for hub and ext:* HTTP clients (R3)."""
+"""Shared Shadow record/replay intercept of the hub and ``ext:*`` HTTP clients."""
 from __future__ import annotations
 
 from typing import Any, Callable, TypeVar
@@ -25,7 +25,7 @@ def safe_record(
 
 
 def hub_get(*, replay: Callable[[], T], live: Callable[[], T]) -> T:
-    """Family A: Shadow replays only; Prod runs *live* (which records)."""
+    """Shadow runs ``replay`` only; Prod runs ``live``."""
     if is_shadow_mode():
         return replay()
     return live()
@@ -37,14 +37,7 @@ def ext_get(
     live: Callable[[], T],
     allow_live_fallback: bool,
 ) -> T | None:
-    """Family B/C: Shadow tries *replay*; optional unrecorded live fallback.
-
-    When ``allow_live_fallback`` is False (e.g. PV), a Shadow miss returns
-    ``None`` and never calls *live*. Prod always calls *live* (which records).
-
-    Family B *live* callables must skip ``safe_record`` when
-    ``is_shadow_mode()`` is true (Shadow fallback must stay unrecorded).
-    """
+    """Shadow: ``replay`` hit, else ``live`` if allowed, else ``None``; Prod: ``live``."""
     if is_shadow_mode():
         hit = replay()
         if hit is not None:

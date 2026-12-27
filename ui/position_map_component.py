@@ -1,10 +1,6 @@
 """Streamlit component: map with one marked position (setup assistant, step Haus).
 
-A small tile map without a library: drag to move, +/− (or Ctrl + wheel, two fingers) to zoom,
-click to set the position; ``position`` ({"lat", "lon"}) goes back to Python on a click. The
-aspect ratio width:height stays between 3:1 and 1:2 at every width. HTML, CSS and JS are inline
-strings like in ``ui/horizon_bars_component.py``, so no asset has to be packaged. The browser
-loads the tiles from OpenStreetMap (attribution in the map, required by its terms).
+Map tiles from OpenStreetMap (attribution in the map, required by its terms).
 """
 from __future__ import annotations
 
@@ -12,7 +8,7 @@ from collections.abc import Callable
 
 import streamlit as st
 
-# Height: 380 px, but at least a third of the width (3:1) and at most twice the width (1:2).
+# Height 380 px; width:height between 3:1 and 1:2.
 _CSS = """
 .pm { container-type: inline-size; width: 100%; }
 .pm-view {
@@ -228,11 +224,7 @@ def position_map(
     overview: tuple[float, float, int],
     on_change: Callable[[], None],
 ) -> None:
-    """Mount the map; a click stores ``position`` in ``st.session_state[key]`` and calls back.
-
-    ``position`` is (latitude, longitude) or ``None``; then the map shows ``overview``
-    (latitude, longitude, zoom) without a mark.
-    """
+    """Mount the map; ``position`` (lat, lon) or ``None`` (then ``overview`` lat, lon, zoom); click calls back."""
     _position_map(
         key=key,
         data={

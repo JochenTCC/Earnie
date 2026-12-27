@@ -1,4 +1,4 @@
-"""Coverage: chart helpers that no other test executed (pure functions, no Streamlit run)."""
+"""Chart helpers (pure functions, no Streamlit run)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -31,7 +31,7 @@ def _window(
     )
 
 
-# --- chart_decorations -----------------------------------------------------------------
+# --- chart_decorations
 
 
 def test_sunrise_chart_title_shows_both_window_ends() -> None:
@@ -47,10 +47,10 @@ def test_power_chart_ymax_takes_the_largest_absolute_power_incl_flex_columns() -
     df = pd.DataFrame(
         {
             "PV-Prognose (kW)": [1.0, 2.5],
-            "Geplante Batterie-Aktion (kW)": [-3.2, 0.0],  # discharge counts by magnitude
-            "Netzbezug (kW)": ["x", None],  # non-numeric is ignored
+            "Geplante Batterie-Aktion (kW)": [-3.2, 0.0],
+            "Netzbezug (kW)": ["x", None],
             "Pool (kW)": [4.4, 0.1],
-            "Unrelated (kW)": [99.0, 99.0],  # not a chart power column
+            "Unrelated (kW)": [99.0, 99.0],
         }
     )
     with chart_flex_consumers_context([{"name": "Pool"}]):
@@ -66,7 +66,7 @@ def test_power_chart_ymax_has_a_floor_for_empty_or_flat_charts() -> None:
         assert _power_chart_ymax(pd.DataFrame({"PV-Prognose (kW)": []})) == 0.5
 
 
-# --- chart_flow_traces -----------------------------------------------------------------
+# --- chart_flow_traces
 
 
 def test_flex_legend_placeholders_only_for_groups_not_yet_shown() -> None:
@@ -82,19 +82,17 @@ def test_flex_legend_placeholders_only_for_groups_not_yet_shown() -> None:
     assert trace.visible == "legendonly"
     assert trace.showlegend is True
     assert list(trace.x) == [None]
-    assert shown == {"flex_pool", "flex_ev"}  # extended in place
-    # Second call: everything already shown -> nothing new.
+    assert shown == {"flex_pool", "flex_ev"}
     assert _flex_legend_placeholder_traces({"flex_ev": ("E-Auto", "#222222")}, shown) == []
 
 
-# --- chart_slot_axis -------------------------------------------------------------------
+# --- chart_slot_axis
 
 
 def test_slot_time_in_chart_normalizes_to_the_quarter_hour_slot() -> None:
     slots = tuple(datetime(2026, 7, 5, 10, 0, tzinfo=_TZ) + timedelta(minutes=15 * i) for i in range(4))
     assert _slot_time_in_chart(slots, datetime(2026, 7, 5, 10, 22, tzinfo=_TZ)) == slots[1]
     assert _slot_time_in_chart(slots, slots[3]) == slots[3]
-    # Outside the chart -> None; empty axis -> None.
     assert _slot_time_in_chart(slots, datetime(2026, 7, 5, 12, 0, tzinfo=_TZ)) is None
     assert _slot_time_in_chart((), slots[0]) is None
 
@@ -114,7 +112,7 @@ def test_slot_index_at_or_after() -> None:
     assert _slot_index_at_or_after(axis, starts[2] + timedelta(minutes=1)) is None
 
 
-# --- flow_balance_allocate -------------------------------------------------------------
+# --- flow_balance_allocate
 
 
 def test_flow_allocation_export_kw_sums_pv_and_battery_export() -> None:
@@ -143,11 +141,11 @@ def test_allocated_pv_surplus_shows_up_as_export() -> None:
     assert alloc.load_kw + alloc.charge_kw + alloc.export_kw == pytest.approx(5.0)
 
 
-# --- chart_context._milp_tail_context ---------------------------------------------------
+# --- chart_context._milp_tail_context
 
 
 def test_build_chart_display_context_at_sunrise_shows_only_the_milp_tail() -> None:
-    """Live segment whose history ends at the window start: no log rows, only MILP rows."""
+    """A segment whose history ends at the window start shows only MILP rows."""
     from data.planning_window import UiChartZones
     from ui.chart_context import SLOT_MILP, LiveChartContext, build_chart_display_context
 
@@ -155,7 +153,7 @@ def test_build_chart_display_context_at_sunrise_shows_only_the_milp_tail() -> No
     end = start + timedelta(hours=4)
     window = _window(start, end, tuple(start + timedelta(hours=i) for i in range(4)))
     ctx = LiveChartContext(
-        now=start,  # minute 0 -> hourly tail
+        now=start,
         chart_window=window,
         zones=UiChartZones.__new__(UiChartZones),
         cycle_offset=0,

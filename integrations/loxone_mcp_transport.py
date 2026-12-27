@@ -27,7 +27,6 @@ _ACCEPT_JSON_OR_SSE = "application/json, text/event-stream"
 
 
 def _structure_mod():
-    """Facade module — tests patch requests/OAuth on loxone_structure."""
     from integrations import loxone_structure as mod
     return mod
 
@@ -45,12 +44,6 @@ def _resolve_mcp_entry(
     *,
     timeout_sec: float,
 ) -> tuple[str, str | None]:
-    """Resolve connect.loxonecloud.com → current relay MCP URL (manual redirect).
-
-    Connect itself is unauthenticated (307 + Location). Following redirects with
-    ``allow_redirects=True`` often lands on the relay GET ``/mcp``, which returns
-    401 as an OAuth challenge — that must not be treated as a failed resolve.
-    """
     if "connect.loxonecloud.com" not in endpoint.lower():
         return endpoint, None
     try:
@@ -349,12 +342,10 @@ def _joined_content_payload(content: list[Any]) -> Any | None:
     try:
         return json.loads(joined)
     except ValueError:
-        # Non-JSON text — keep as string for debug / callers.
         return joined
 
 
 def _unwrap_tool_call_result(result_any: Any) -> Any:
-    """Normalize MCP tools/call result (content[] / structuredContent) to payload."""
     if not isinstance(result_any, dict):
         return result_any
     structured = result_any.get("structuredContent")
@@ -373,11 +364,9 @@ def _extract_controls(result_any: Any) -> list[dict[str, Any]]:
     if isinstance(result_any, list):
         return [c for c in result_any if isinstance(c, dict)]
     if isinstance(result_any, str):
-        # Sometimes Loxone returns a line-oriented / markdown dump.
         return []
     if not isinstance(result_any, dict):
         return []
-    # Common response shapes from different MCP implementations.
     for key in (
         "controls",
         "items",
@@ -391,13 +380,11 @@ def _extract_controls(result_any: Any) -> list[dict[str, Any]]:
         maybe = result_any.get(key)
         if isinstance(maybe, list):
             return [c for c in maybe if isinstance(c, dict)]
-    # Some servers nest again under a secondary `result` field.
     nested = result_any.get("result")
     if isinstance(nested, list):
         return [c for c in nested if isinstance(c, dict)]
     if isinstance(nested, dict):
         return _extract_controls(nested)
-    # If this dict already looks like a single control, treat it as one.
     if any(
         isinstance(result_any.get(k), str) and str(result_any.get(k)).strip()
         for k in ("uuid", "id", "name", "label")
@@ -439,17 +426,14 @@ def _control_name(control: dict[str, Any]) -> str:
 
 
 def _is_useful_mcp_mapping_item(item: StructureItem) -> bool:
-    """Drop EFM leftovers / uuid-as-name junk that is useless for Merker mapping."""
     name = str(item.name or "").strip()
     if not name:
         return False
     if name == item.uuid:
         return False
-    # UUID-shaped labels are not mapping-friendly Merker names.
     if len(name) >= 30 and name.count("-") >= 3:
         return False
     type_l = str(item.type or "").lower()
-    # Broad control_find often returns Energieflussmonitor "Rest" meters.
     if name.lower() == "rest" and "meter" in type_l:
         return False
     return True
@@ -618,7 +602,6 @@ def _post_mcp_initialized_notification(
             timeout=timeout_sec,
         )
     except _structure_mod().requests.RequestException:
-        # Non-fatal: some relays ignore the notification.
         return
 
 
@@ -628,7 +611,6 @@ def _ensure_mcp_session(
     bearer_token: str,
     timeout_sec: float,
 ) -> tuple[str, str]:
-    """Initialize MCP session; return (session_id, protocol_version)."""
     init = _post_mcp_initialize(
         endpoint, bearer_token=bearer_token, timeout_sec=timeout_sec
     )

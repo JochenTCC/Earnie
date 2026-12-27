@@ -159,7 +159,7 @@ def test_removed_debug_dump_flag_in_local_settings_only_warns(
                 require_loxone_credentials=False,
             )
     messages = [r.getMessage() for r in caplog.records if "nicht mehr ausgewertet" in r.getMessage()]
-    assert len(messages) == 2  # local_settings + env var, once each
+    assert len(messages) == 2
 
 
 def test_shadow_feed_from_local_settings(tmp_path, monkeypatch):

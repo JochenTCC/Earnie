@@ -11,7 +11,6 @@ from optimizer.thermal_house import cool_house_temp, house_year_result
 
 
 def _hot_year(year: int = 2025) -> pd.Series:
-    """Synthetic hourly temperature with hot summer afternoons (peak ~33 °C)."""
     index = pd.date_range(f"{year}-01-01", periods=8760, freq="h")
     values = [
         12.0
@@ -23,7 +22,6 @@ def _hot_year(year: int = 2025) -> pd.Series:
 
 
 def _sun(index: pd.DatetimeIndex, peak_kw: float = 4.0) -> pd.Series:
-    """Window gain: half-sine over the day, stronger in summer."""
     values = [
         peak_kw
         * (0.5 - 0.5 * math.cos(2 * math.pi * (ts.day_of_year - 15) / 365.0))
@@ -80,7 +78,6 @@ def test_cool_house_temp_holds_the_setpoint_within_capacity():
     )
     temp, cold = cool_house_temp(27.0, setpoint_c=26.0, cooling_power_kw=30.0, capacity_kwh_per_k=10.0)
     assert (temp, cold) == pytest.approx((26.0, 10.0))
-    # Undersized device: the house stays warmer than the setpoint.
     temp, cold = cool_house_temp(28.0, setpoint_c=26.0, cooling_power_kw=5.0, capacity_kwh_per_k=10.0)
     assert (temp, cold) == pytest.approx((27.5, 5.0))
 
@@ -94,10 +91,8 @@ def test_year_model_books_cooling_apart_from_the_heating():
     cooling_kwh = sum(cooled.hourly_cooling_electric_kw)
     assert cooling_kwh > 10.0
     assert cooled.annual_cooling_kwh == pytest.approx(cooling_kwh * _SPLIT["seer"], rel=1e-6)
-    # Cooling only in summer: January has none; the heating stays (almost) the same.
     assert sum(cooled.hourly_cooling_electric_kw[: 31 * 24]) == 0.0
     assert sum(cooled.daily_electric_kwh) == pytest.approx(sum(plain.daily_electric_kwh), rel=0.02)
-    # Only hours above the setpoint are cooled; the house never exceeds it by much.
     assert max(cooled.hourly_house_temp_c) < max(plain.hourly_house_temp_c)
 
 
@@ -153,7 +148,6 @@ def test_loader_round_trips_cooling_and_finds_the_carrier_with_heating_off():
     assert profile["consumers"] == []
     carrier = cooling_consumer(profile)
     assert carrier["id"] == "wp" and carrier["cooling"]["seer"] == 5.0
-    # The parked heating consumer carries the gain inputs for the cooling run too.
     assert carrier["thermal"]["internal_gains"]["annual_kwh"] == 9000.0
     out = _serialize_profile(profile)
     assert out["cooling_enabled"] is True
@@ -187,7 +181,6 @@ def test_loader_fails_loud_on_inconsistent_cooling():
     raw["consumers"].append({"id": "herd", "type": "generic", "cooling": {"type": "split"}})
     with pytest.raises(ValueError, match="cooling gehört an den Haus-Wärme-Verbraucher"):
         normalize_house_profiles_document({"profiles": [raw]}, heating_systems=_catalog())
-    # Switch off: a stored device is kept and not used.
     off = normalize_house_profiles_document(
         {"profiles": [_raw_profile(cooling_enabled=False, cooling={"type": "split"})]},
         heating_systems=_catalog(),
@@ -264,7 +257,7 @@ def test_migration_step_removes_appliance_kind_and_lists_a_todo():
 
 
 def test_load_chart_shows_the_cooling_with_heating_off(monkeypatch):
-    """Gesamt-Lastverhalten: the stub profile carries the switch and the parked carrier."""
+    """The load chart shows the cooling while heating is off."""
     from ui.consumption_display.adapters import bundle_from_modeled_profile
 
     year = [0.0] * 8760
@@ -330,13 +323,11 @@ def test_synthetic_cons_data_has_a_cooling_column(monkeypatch):
     assert (df["total_kw"] == 2.5).all() and (df["baseload_kw"] == 1.0).all()
     off = {**profile, "cooling_enabled": False}
     assert cons_data_consumer_ids(off) == []
-    # Synthetic data made before the cooling was switched on is reported as stale.
     assert house_profile_cons_data_fingerprint(profile) != house_profile_cons_data_fingerprint(off)
 
 
 def test_switched_off_heat_pump_cooling_with_a_gas_heating_loads():
-    """Maintainer decision 2026-11-30: a cooling block is not checked against the heat
-    source while cooling is off; it is kept for the file and not used."""
+    """A switched-off cooling block is not checked against the heat source and is kept."""
     from house_config.profiles_store import _serialize_profile, normalize_house_profiles_document
 
     raw = _raw_profile(cooling_enabled=False, cooling={"type": "heat_pump"})
@@ -346,7 +337,6 @@ def test_switched_off_heat_pump_cooling_with_a_gas_heating_loads():
 
     assert cooling_consumer(profile) is None
     assert _serialize_profile(profile)["consumers"][0]["cooling"]["type"] == "heat_pump"
-    # Switched on, the same block fails loud.
     with pytest.raises(ValueError, match="Wärmequelle ist aber 'gas'"):
         normalize_house_profiles_document(
             {"profiles": [_raw_profile(cooling_enabled=True, cooling={"type": "heat_pump"})]},

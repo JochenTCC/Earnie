@@ -1,9 +1,4 @@
-"""2.7.n-4/n-5 gate: pin Loxone → EHAL read conversions (registry-driven).
-
-Thin characterization around ``LoxoneAdapter.read_telemetry``, optional ESS
-``get_*``, per-battery SoC, and push-inbox → required/optional errors so
-Session F cannot silently change kW→W, clamps, omit semantics, or abort paths.
-"""
+"""Characterization of the Loxone to EHAL read conversions."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -74,7 +69,6 @@ def _primary_ess_id(monkeypatch: pytest.MonkeyPatch) -> None:
         "integrations.loxone_adapter.primary_ess_id_for_plant_read",
         lambda: _PRIMARY_ESS,
     )
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -109,9 +103,7 @@ def _plant_fetch(**extra) -> dict:
     return values
 
 
-# ---------------------------------------------------------------------------
-# Unit helpers / plant conversions (baseline)
-# ---------------------------------------------------------------------------
+# --- Unit helpers / plant conversions
 
 
 @pytest.mark.parametrize(
@@ -140,7 +132,6 @@ def test_char_read_telemetry_kw_to_w(fetch_mock) -> None:
         qualified_battery_id(_PRIMARY_ESS, "sens_ess_soc"): 55.0,
         inv_field("wr_main", "sens_inv_power_pv"): 0.0,
         qualified_battery_id(_PRIMARY_ESS, "sens_ess_power"): 0.5,
-        # Keep derived load within Topology P2 night floor (−100 W).
         qualified_plant_id("sens_grid_power_active"): -0.4,
     }.get
     telemetry = LoxoneAdapter(_cfg()).read_telemetry()
@@ -148,7 +139,6 @@ def test_char_read_telemetry_kw_to_w(fetch_mock) -> None:
     assert "sens_pv_production_active" not in telemetry
     assert telemetry["sens_grid_power_active"] == pytest.approx(-400.0)
     assert telemetry["sens_ess_power"] == pytest.approx(500.0)
-    # plant AC PV derived 0 → consumers = 0 + (-400) + 500 = 100
     assert telemetry["sens_power_consumers"] == pytest.approx(100.0)
 
 
@@ -172,9 +162,7 @@ def test_char_export_limit_inbound(fetch_mock, raw, expected_w) -> None:
     assert telemetry.get("get_grid_export_power_limit") == expected_w
 
 
-# ---------------------------------------------------------------------------
-# Optional ESS get_*
-# ---------------------------------------------------------------------------
+# --- Optional ESS get_*
 
 
 @pytest.mark.parametrize(
@@ -226,9 +214,7 @@ def test_char_optional_ess_limits_absent_when_unconfigured(fetch_mock) -> None:
         assert field not in telemetry
 
 
-# ---------------------------------------------------------------------------
-# Per-battery SoC
-# ---------------------------------------------------------------------------
+# --- Per-battery SoC
 
 
 def test_char_read_ess_soc_by_id_entity_scoped_address() -> None:
@@ -300,9 +286,7 @@ def test_char_read_ess_soc_by_id_no_plant_alias() -> None:
     assert by_id == {}
 
 
-# ---------------------------------------------------------------------------
-# Missing / stale push-inbox → required vs optional
-# ---------------------------------------------------------------------------
+# --- Missing / stale push-inbox: required vs optional
 
 
 _PUSH_HOUSE = {
@@ -375,7 +359,7 @@ def _seed_required_push(*, soc: str | None = "55", now: datetime | None = None) 
 def test_char_push_missing_soc_still_reads_plant_telemetry(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Plant telemetry no longer requires SoC (flat SoC retired)."""
+    """Plant telemetry is read without a pushed SoC."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     inbox.reset_memory_for_tests()
     _install_push_indexes(monkeypatch)
@@ -394,7 +378,6 @@ def test_char_push_stale_soc_still_reads_plant_telemetry(
     _install_push_indexes(monkeypatch)
     old = _now() - timedelta(minutes=6)
     _seed_required_push(soc="55", now=old)
-    # Fresh heartbeat so link is alive; SoC row stays stale — plant read still ok.
     inbox.record_push("heartbeat_smarthome", "1", now=_now())
     telemetry = LoxoneAdapter(_cfg()).read_telemetry()
     assert "sens_ess_soc" not in telemetry

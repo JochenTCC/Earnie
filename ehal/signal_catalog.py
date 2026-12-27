@@ -1,8 +1,4 @@
-"""Catalog of EHAL signals for configured components (Binding P5b).
-
-Role fields define what Earnie *can* use; ``ehal.required_signals`` marks
-required kinds; activation = key present in ``ehal_bindings``.
-"""
+"""Catalog of EHAL signals for the configured components."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -69,7 +65,6 @@ class CatalogEntry:
 
 
 def _role_kinds(role_id: str) -> tuple[str, ...]:
-    """Field kinds from a role template (skip capabilities / empty)."""
     role = load_device_role(role_id)
     kinds: list[str] = []
     seen: set[str] = set()
@@ -97,7 +92,6 @@ def _bindings_of(entity: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _consumer_binding_key(entity_id: str, kind: str, consumer_type: str) -> str:
-    """Storage key of a consumer kind, spelled as the mapping UI stores it."""
     from house_config.ehal_bindings import consumer_bare_stored_kinds
 
     if kind in consumer_bare_stored_kinds(consumer_type):
@@ -111,7 +105,6 @@ def _consumer_binding_key(entity_id: str, kind: str, consumer_type: str) -> str:
 
 
 def _consumer_key_spellings(entity_id: str, kind: str, consumer_type: str) -> tuple[str, ...]:
-    """Every key one consumer kind may be stored under (bare, qualified, legacy flex)."""
     from ehal.flex_fields import flex_ehal_slug
     from ehal.qualified_ids import qualified_consumer_id
 
@@ -191,13 +184,10 @@ def _entry(
 
 
 def _with_live_reads(role_kinds: tuple[str, ...], live_kinds: tuple[str, ...]) -> tuple[str, ...]:
-    """Role kinds plus every kind Live-Lesen reads, so the export covers the same signals."""
     return tuple(dict.fromkeys(role_kinds + live_kinds))
 
 
 def _plant_kinds() -> tuple[str, ...]:
-    # Plant wire: grid role (plant PV retired; PV lives on inv.*/pv.*) + house-wide reads
-    # (outside temperature, absent mode, slot-Ist energy counters) from the Live-Lesen table.
     from integrations.ehal_debug_fields import PLANT_HOUSE_LIVE_READ_FIELDS
 
     return _with_live_reads(_role_kinds("grid"), PLANT_HOUSE_LIVE_READ_FIELDS)
@@ -244,7 +234,6 @@ def _add_kind_entries(
 
 
 def _entity_id_of(item: Any) -> str:
-    """Stripped ``id`` of a component dict; empty for non-dicts or a missing id."""
     if not isinstance(item, dict):
         return ""
     return str(item.get("id") or "").strip()
@@ -353,7 +342,6 @@ def _add_profile_consumer_entries(profile: dict, add) -> None:
         bindings = _bindings_of(consumer)
         kinds = _consumer_kinds(consumer, ctype)
         if ctype == "ev" and _ev_charger_is_wallbox(consumer):
-            # The charger side is the wallbox's (``evcs.<Wallbox>.*``), listed below.
             kinds = tuple(k for k in kinds if k not in EVCS_KINDS)
         _add_kind_entries(
             add,
@@ -384,13 +372,8 @@ def iter_catalog_entries(
     *,
     backend: str | None = None,
 ) -> list[CatalogEntry]:
-    """All role signals for configured plant / batteries / inverters / PV / consumers.
-
-    ``backend`` (EHAL hub) decides the required battery signals; a pack with
-    batteries fails loud without it (``required_binding_keys``).
-    """
+    """Signals of plant, batteries, inverters, PV, consumers, wallboxes; batteries need ``backend``."""
     out: list[CatalogEntry] = []
-    # Bare consumer keys (heat / pool kinds) repeat across consumers: key by entity too.
     seen: set[tuple[str, str, str]] = set()
 
     def _add(entry: CatalogEntry | None) -> None:
@@ -412,20 +395,17 @@ def iter_catalog_entries(
 
 
 def _ev_charger_is_wallbox(consumer: dict[str, Any]) -> bool:
-    """True for an EV with a wallbox assignment (dm6): it has no charger signals of its own."""
     from house_config.wallboxes import WALLBOX_ASSIGNMENT_KEY
 
     return isinstance(consumer.get(WALLBOX_ASSIGNMENT_KEY), dict)
 
 
 def _wallbox_kinds() -> tuple[str, ...]:
-    """Charger kinds of a wallbox: role order first, then the rest of ``EVCS_KINDS``."""
     role = [k for k in _role_kinds("evcs") if k in EVCS_KINDS]
     return tuple(dict.fromkeys(role + sorted(EVCS_KINDS)))
 
 
 def _active_fixed_wallbox_ids(house: dict) -> set[str]:
-    """Fixed wallboxes of the EVs in the active ``consumers`` of every profile."""
     used: set[str] = set()
     profiles = house.get("profiles") or {}
     for profile in profiles.values() if isinstance(profiles, dict) else profiles:
@@ -445,7 +425,6 @@ def _add_fixed_wallbox_ids(consumers: list, used: set[str]) -> None:
 
 
 def _wallbox_use(house: dict) -> tuple[set[str], set[str]]:
-    """(wallboxes an EV of an active profile uses, those of them open to dynamic EVs)."""
     from house_config.wallboxes import dynamic_wallbox_ids, iter_house_evs
 
     used = _active_fixed_wallbox_ids(house)
@@ -456,11 +435,6 @@ def _wallbox_use(house: dict) -> tuple[set[str], set[str]]:
 
 
 def _add_wallbox_entries(house: dict, components: dict, add) -> None:
-    """Charger signals ``evcs.<Wallbox>.*`` of every wallbox an EV uses.
-
-    Same IDs as the inbox index and the write path (``push_signals``): the Kennung is the
-    wallbox, not the EV. The stecker signal is required where a dynamic EV may plug in.
-    """
     from ehal.qualified_ids import qualified_charger_id
     from ehal.required_signals import required_kinds_for_consumer
 
@@ -494,7 +468,6 @@ def _add_wallbox_entries(house: dict, components: dict, add) -> None:
 
 
 def _add_rod_entries(profile: dict, components: dict, add) -> None:
-    """Rod signals: an entity of its own, never required (Live just does not plan it)."""
     from house_config.heating_rod_bindings import ROD_KINDS, rod_mapping_entities
 
     for rod in rod_mapping_entities(profile.get("consumers") or [], components):
@@ -545,13 +518,11 @@ def _set_plant_activation(house_out: dict, key: str, activated: bool) -> None:
 def _consumer_with_activation(
     consumer: dict, entity_id: str, key: str, activated: bool, consumer_type: str
 ) -> dict:
-    """The consumer with ``key`` (any spelling of its kind) added or removed."""
     c = dict(consumer)
     bindings = dict(c.get("ehal_bindings") or {})
     ctype = str(c.get("type") or consumer_type or "").strip()
     peers = _consumer_key_spellings(entity_id, field_kind(key), ctype)
     if activated:
-        # Already stored under another spelling: keep that one, add none.
         if not any(peer in bindings for peer in (key, *peers)):
             bindings[key] = ""
     else:
@@ -606,7 +577,6 @@ def _row_with_activation(item: dict, component_kind: str, key: str, activated: b
     row = dict(item)
     bindings = dict(row.get("ehal_bindings") or {})
     if component_kind == "wallbox":
-        # A wallbox stores a kind bare or qualified: one kind, one key.
         same_kind = [k for k in bindings if field_kind(str(k)) == field_kind(key)]
         if activated and not same_kind:
             bindings[key] = ""
@@ -689,8 +659,6 @@ def catalog_to_signals(
             continue
         accepted = is_valid_ehal_id if entry.direction == "read" else is_valid_write_ehal_id
         if not accepted(entry.ehal_id):
-            # Same check as the inbox and the write path: a template with this ID would
-            # be wired in the hub and never arrive.
             raise ValueError(
                 f"Kennung '{entry.entity_id}' ergibt die EHAL-ID '{entry.ehal_id}', die "
                 "Earnie nicht annimmt: erlaubt sind a–z, 0–9 und _ (höchstens 64 Zeichen). "

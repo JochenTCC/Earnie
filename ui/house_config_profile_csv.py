@@ -78,7 +78,6 @@ def _digital_csv_decision_key(session_scope: str, index: int, path: str) -> str:
     return _scoped_key(session_scope, f"hc_digital_csv_decision_{index}_{path}")
 
 def _raw_upload_of(path: str) -> str:
-    """The upload as sent next to the normalized ``path`` ('' when none is kept)."""
     from pathlib import Path
 
     from runtime_store.persist_paths import resolve_config_prefixed_path
@@ -89,7 +88,6 @@ def _raw_upload_of(path: str) -> str:
 
 
 def _drop_raw_upload(path: str) -> None:
-    """The 0/1 question is answered: the kept upload is no longer needed (asked once)."""
     from pathlib import Path
 
     from runtime_store.persist_paths import resolve_config_prefixed_path
@@ -114,7 +112,6 @@ def _ensure_consumer_csv_normalized(
     if digital_scale_kw is not None:
         raw = _raw_upload_of(path)
         if raw:
-            # Scale the 0/1 samples as uploaded, then average to hours.
             rows = load_and_normalize_profile_csv(
                 raw, digital_scale_kw=digital_scale_kw, timezone_name=timezone_name
             )
@@ -137,7 +134,6 @@ def _render_digital_csv_scale_prompt(
     session_scope: str,
     nominal_power_kw: float,
 ) -> None:
-    """Ask once whether to multiply a digital 0/1 CSV by nominal power."""
     from house_config.consumption_csv import profile_csv_looks_digital
 
     decision_key = _digital_csv_decision_key(session_scope, index, path)
@@ -151,8 +147,6 @@ def _render_digital_csv_scale_prompt(
             st.warning(f"CSV noch nicht normalisierbar: {exc}")
         return
     try:
-        # Detect on the upload as sent: hourly averaging of a 15-minute on/off log
-        # yields fractions that no longer look digital.
         looks_digital = profile_csv_looks_digital(
             _raw_upload_of(path) or path, timezone_name=config.get_planning_timezone()
         )
@@ -193,7 +187,6 @@ def _render_digital_scale_yes_button(
     nominal_power_kw: float,
     decision_key: str,
 ) -> None:
-    """„Ja“: scale the digital CSV by the nominal power and remember the decision."""
     if st.button(
         "Ja, mit Nennleistung multiplizieren",
         key=_scoped_key(session_scope, f"hc_digital_yes_{index}"),
@@ -217,7 +210,6 @@ def _render_digital_scale_yes_button(
 def _render_digital_scale_no_button(
     path: str, *, index: int, session_scope: str, decision_key: str
 ) -> None:
-    """„Nein“: keep the 0/1 values as uploaded and remember the decision."""
     if st.button(
         "Nein, Werte unverändert lassen",
         key=_scoped_key(session_scope, f"hc_digital_no_{index}"),
@@ -231,7 +223,6 @@ def _render_digital_scale_no_button(
             st.error(f"Normalisierung fehlgeschlagen: {exc}")
 
 def _consumer_csv_keys(session_scope: str, index: int) -> dict[str, str]:
-    """Session/widget keys for one consumer CSV block (stable naming)."""
     return {
         "path": _scoped_key(session_scope, f"hc_profile_csv_path_{index}"),
         "input": _scoped_key(session_scope, f"hc_profile_csv_input_{index}"),
@@ -265,7 +256,6 @@ def _render_consumer_csv_inputs(
     session_scope: str,
     keys: dict[str, str],
 ) -> tuple[object | None, bool]:
-    """Path text input plus upload/clear row; returns (upload, clear_clicked)."""
     csv_path = labeled_text_input(
         "CSV-Pfad (Verbraucher)",
         value=st.session_state[keys["path"]],
@@ -287,10 +277,6 @@ def _render_consumer_csv_inputs(
     return upload, clear
 
 def _upload_profile_slug(session_scope: str) -> str:
-    """Profile part of the upload file name; a new profile gets the id its save would use.
-
-    The session's selected id still names the profile shown before „— neu —“.
-    """
     if session_scope == _profile_session_scope("", is_new=True):
         label = str(st.session_state.get(_scoped_key(session_scope, "house_profile_label")) or "")
         existing = set(load_house_profiles().get("profiles", {}))
@@ -362,8 +348,6 @@ def _render_consumer_csv_use_flag(consumer: dict, *, active: str, use_key: str) 
         st.session_state[use_key] = False
         return False
     if use_key not in st.session_state:
-        # Seeded via session state (no ``value=``): callbacks set this key, e.g. the
-        # heating-change gate unticks it when the measured data is removed.
         st.session_state[use_key] = bool(consumer.get("use_profile_csv", False))
     return bool(
         labeled_checkbox(
@@ -384,7 +368,6 @@ def _render_consumer_profile_csv_fields(
     session_scope: str,
     nominal_power_kw: float,
 ) -> dict:
-    """Historisches Verbraucher-CSV + use_profile_csv-Flag."""
     keys = _consumer_csv_keys(session_scope, index)
     _render_consumer_csv_intro()
 

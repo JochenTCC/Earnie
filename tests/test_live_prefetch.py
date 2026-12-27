@@ -1,4 +1,4 @@
-"""Prefetch of slow Live inputs (EarlyStart follow-up, spec §8)."""
+"""Prefetch of slow Live inputs."""
 from __future__ import annotations
 
 import logging
@@ -28,7 +28,6 @@ def test_feature_input_cache_is_keyed_by_days_not_by_hours():
 
     start, end = datetime(2026, 10, 15).date(), datetime(2026, 10, 18).date()
     first = pfl._cached_feature_input("forecast_weather", start, end, fetch)
-    # Next hour: the planning window moved, its calendar days did not.
     second = pfl._cached_feature_input("forecast_weather", start, end, fetch)
     assert len(calls) == 1
     assert second is first

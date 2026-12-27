@@ -25,7 +25,6 @@ def _parse_ts(value: str) -> datetime | None:
 
 
 def _as_naive(moment: datetime) -> datetime:
-    """Strip tzinfo so Analyse (aware) windows compare to JSONL (naive) stamps."""
     return moment.replace(tzinfo=None) if moment.tzinfo is not None else moment
 
 
@@ -69,7 +68,6 @@ def _label_for_key(key: str) -> str:
 def _extract_q_by_series_key(
     entry: dict[str, Any], field: str
 ) -> dict[str, float]:
-    """Map heat_content series keys → Q value from one history entry."""
     out: dict[str, float] = {}
     for item in entry.get("thermal_observability") or []:
         if not isinstance(item, dict) or item.get("error"):
@@ -84,16 +82,11 @@ def _extract_q_by_series_key(
     return out
 
 
-# One log entry: naive completion time, field → series_key → Q value.
+# (naive completion time, {field: {series_key: Q [kWh]}})
 _HeatRecord = tuple[datetime, dict[str, dict[str, float]]]
 
 
 class _FinishedDays:
-    """Heat content of finished UTC days: 28 days of log take about 1 s to parse on a Pi 5.
-
-    ``key`` names the log the days were read from; another key drops them.
-    """
-
     def __init__(self) -> None:
         self.key: object = None
         self.days: dict[datetime, list[_HeatRecord]] = {}
@@ -106,7 +99,6 @@ class _FinishedDays:
 
 
 _FINISHED_DAYS = _FinishedDays()
-# The daemon logs an entry at its own time, so a day takes no more entries soon after it ends.
 _DAY_FINISHED_AFTER = timedelta(hours=1)
 
 
@@ -115,7 +107,6 @@ def _utc_now() -> datetime:
 
 
 def _heat_records(start: datetime, end: datetime) -> list[_HeatRecord]:
-    """Heat content of the log entries in ``[start, end)``."""
     from runtime_store import optimization_history
 
     records: list[_HeatRecord] = []
@@ -131,13 +122,11 @@ def _heat_records(start: datetime, end: datetime) -> list[_HeatRecord]:
 
 
 def _heat_records_by_day(start: datetime, end: datetime) -> Iterator[_HeatRecord]:
-    """Records of all UTC days the window touches; finished days come from memory."""
     from runtime_store import optimization_history
 
     zone_name = config.get_planning_timezone()
     start_utc = align_to_planning_timezone(start, zone_name).astimezone(timezone.utc)
     end_utc = align_to_planning_timezone(end, zone_name).astimezone(timezone.utc)
-    # A read error is no "no data": it propagates; the page shows it.
     source = (
         optimization_history.history_file_path(),
         optimization_history.history_generation(),
@@ -160,10 +149,6 @@ def _heat_records_by_day(start: datetime, end: datetime) -> Iterator[_HeatRecord
 def _load_entries_by_hour(
     window_start: datetime, window_end_inclusive: datetime
 ) -> dict[datetime, dict[str, dict[str, float]]]:
-    """Hour → series_key → {q_sim?, q_meas?} (last entry in hour wins).
-
-    ``window_end_inclusive`` is inclusive; the JSONL loader uses ``[start, end)``.
-    """
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
     by_hour: dict[datetime, dict[str, dict[str, float]]] = {}
@@ -249,7 +234,7 @@ def measured_heat_content_for_timestamps(
     *,
     series_keys: list[str] | None = None,
 ) -> dict[str, list[float | None]]:
-    """Align Live Q_meas to hourly chart timestamps (last value per hour; gaps = None)."""
+    """Series key → Live Q_meas [kWh] per chart timestamp; None where there is no value."""
     keys = list(series_keys or [])
     empty = {key: [None] * len(timestamps) for key in keys}
     if not timestamps or not keys:
@@ -261,7 +246,6 @@ def measured_heat_content_for_timestamps(
         return empty
 
     window_start = _hour_key(min(valid))
-    # Inclusive end of the last hour so :15/:45 samples still map into that hour.
     window_end = _hour_key(max(valid)) + timedelta(hours=1) - timedelta(microseconds=1)
     by_hour = _load_entries_by_hour(window_start, window_end)
     return _q_meas_by_key(moments, keys, by_hour)
@@ -316,12 +300,10 @@ def _extract_horizons_by_series_key(entry: dict[str, Any]) -> dict[str, list[flo
 def _load_horizons_by_hour(
     window_start: datetime, window_end_inclusive: datetime
 ) -> dict[datetime, dict[str, list[float]]]:
-    """Hour → series_key → horizon_q_sim_kwh (last entry in hour wins)."""
     from runtime_store import optimization_history
 
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
-    # A read error is no "no data": it propagates; the page shows it.
     entries = optimization_history.iter_replay_entries_between(
         start, end + timedelta(microseconds=1)
     )

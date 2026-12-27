@@ -1,4 +1,4 @@
-"""Step 1: profile_spec matrix — Hausprofil-Spec statt cons_data für Optimierung."""
+"""profile_spec matrix: Hausprofil-Spec statt cons_data für Optimierung."""
 from __future__ import annotations
 
 import os
@@ -561,7 +561,7 @@ def _shared_tariff_pv() -> dict:
 
 
 def test_plan_per_scenario_reference_tasks_battery_twin_shares_live_ref():
-    """L0 has no storage: a scenario that differs from Live only in the battery shares its L0."""
+    """A scenario differing from Live only in the battery shares the Live reference."""
     from simulation.engine import plan_per_scenario_reference_tasks, scenario_reference_id
 
     scenarios = {

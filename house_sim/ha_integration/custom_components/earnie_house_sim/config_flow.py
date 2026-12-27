@@ -27,7 +27,6 @@ from .const import (
 
 
 def _list_archetypes(external_dir: Path) -> list[str]:
-    """Shipped + generated archetype names; a name clash raises ``ValueError``."""
     fixtures = Path(__file__).resolve().parent / "fixtures"
     return sorted(list_archetypes(fixtures, external_dir))
 

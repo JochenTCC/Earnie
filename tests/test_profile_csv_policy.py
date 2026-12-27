@@ -24,7 +24,6 @@ from house_config.profile_csv_policy import (
     se_uses_monthly_baseload,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
 TZ = "Europe/Vienna"
 
 
@@ -100,7 +99,6 @@ def test_se_uses_monthly_baseload_when_not_path_b(tmp_path: Path) -> None:
     profile["baseload_distribution"] = "equal"
     assert not se_uses_monthly_baseload(profile)
     profile["baseload_distribution"] = "monthly"
-    # Path B wins over monthly when all controllable have CSV
     flex_csv = tmp_path / "flex.csv"
     _hourly_csv(flex_csv, start, 48, 1.0)
     profile["consumers"][0]["profile_csv"] = str(flex_csv)
@@ -228,7 +226,7 @@ def test_derive_total_from_balance_signs_and_clip() -> None:
     rows_grid = [("2025-01-01 00:00:00", 0.5), ("2025-01-01 01:00:00", 0.5)]
     total, clipped = derive_total_from_balance(rows_pv, rows_batt, rows_grid)
     assert total[0][1] == pytest.approx(3.5)
-    assert total[1][1] == pytest.approx(0.0)  # 1 - 3 + 0.5 = -1.5 → clip
+    assert total[1][1] == pytest.approx(0.0)
     assert clipped == 1
 
 

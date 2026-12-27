@@ -51,7 +51,7 @@ TOKEN_ENV = "EARNIE_PUSH_TOKEN"
 TOKEN_ENV_LEGACY = "EARNIE_PILOT_PUSH_TOKEN"
 TOKEN_PLACEHOLDER = "PUSH_TOKEN_HIER_ERSETZEN"
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,}$")
-TOKEN_RE = _TOKEN_RE  # public: the UI export checks the token the same way
+TOKEN_RE = _TOKEN_RE
 
 def collect_read_signals(config_dir: Path) -> list[Signal]:
     house = json.loads((config_dir / "house_profiles.json").read_text(encoding="utf-8"))
@@ -92,15 +92,12 @@ def grid_phase_signals() -> list[Signal]:
     return signals
 
 
-# Shape copied from a template exported by Loxone Config ("Als Vorlage speichern",
-# VO_Earnie Plant Telemetry-30s-Replay.xml, 2026-10-07): Info element first, extra Cmd
-# attributes (CmdAnswer, Source/DestVal*, HintText), UTF-8 with BOM, tab indent.
+# Template shape as exported by Loxone Config
 INFO_ATTRS = {"templateType": "3", "minVersion": "17010630"}
 
-# Loxone sends ``<v>`` rounded to an integer; ``<v.N>`` keeps N decimals. N > 3 is not
-# substituted (``<v.4>`` arrived as literal text, Prod feed 2026-10-29).
+# Decimals N of the Loxone placeholder <v.N> per unit, N = 1..3
 _DECIMALS_BY_UNIT = {"kW": 3, "kvar": 3, "W": 1, "-": 3, "A": 2, "V": 1, "%": 1}
-# Fields without a ``loxone`` block in the role files (consumer, EV, pool, heat pump, energy counters).
+# Decimals per field without a loxone block in the role files
 _DECIMALS_BY_KIND = {
     "sens_energy_total": 3,
     "sens_pv_energy": 3,
@@ -150,13 +147,9 @@ def _cmd_attrs(
     use_token = bool(token) and not token_in_address
     query = f"?t={token}" if use_token else ""
     if sig.digital:
-        # Digital output: fixed values for On / Off (the value placeholder is for analog outputs).
         on_cmd, off_cmd = f"{base}1{query}", f"{base}0{query}"
         comment = f"{sig.ehal_id} 0/1; parallel to {sig.old_name}"
     else:
-        # The Off command pushes an explicit 0: without it nothing arrives at value 0, and
-        # only a power is then read as 0 (a limit, a SoC or a temperature becomes a read
-        # error). The heartbeat keeps no Off command: a 0 there is not a link signal.
         is_heartbeat = sig.ehal_id == heartbeat_signal().ehal_id
         on_cmd = f"{base}{value_placeholder(sig.ehal_id)}{query}"
         off_cmd = "" if is_heartbeat else f"{base}0{query}"
@@ -186,11 +179,7 @@ def _cmd_attrs(
 def render_template(group: str, signals: list[Signal], *, host: str, port: int, token: str,
                     repeat: str = "10", repeat_rate: str = "10",
                     token_in_address: bool = False) -> str:
-    """Template text in the shape Loxone Config exports (without the BOM).
-
-    ``token_in_address``: put the token into the device address (``http://host:port/t/<token>``)
-    instead of ``?t=`` in every command, so rotating it touches one field per device.
-    """
+    """VO template XML without BOM; ``token_in_address`` puts the token into the device address."""
     address = (
         f"http://{host}:{port}"
         + (f"/t/{token}" if token_in_address and token else "")
@@ -216,10 +205,7 @@ def render_template(group: str, signals: list[Signal], *, host: str, port: int, 
 
 
 def render_status_template(*, host: str, port: int) -> str:
-    """Status VO with the optional ``Earnie_Request_Optimize`` POST (without the BOM).
-
-    The request-optimize route takes no push token, so the command carries none.
-    """
+    """Status VO XML without BOM with the ``Earnie_Request_Optimize`` POST, no token."""
     root = ET.Element(
         "VirtualOut",
         {
@@ -260,7 +246,7 @@ def render_status_template(*, host: str, port: int) -> str:
 
 
 def write_template(path: Path, text: str) -> None:
-    path.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))  # BOM like Loxone Config
+    path.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
 
 
 def read_token(env_file: Path) -> str:

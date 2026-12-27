@@ -1,4 +1,4 @@
-"""Shadow Mode transport replay (§6.1)."""
+"""Shadow Mode transport replay."""
 from __future__ import annotations
 
 import json
@@ -169,11 +169,10 @@ def test_assert_backend_blocked_in_shadow(monkeypatch):
 
 
 def test_probe_entries_raise_in_shadow(monkeypatch):
-    """R3: MCP / greenfield probes must hard-forbid, not UI-only."""
+    """In Shadow Mode the MCP and greenfield probe entry points raise."""
     monkeypatch.setenv("EARNIE_SHADOW", "1")
     from integrations.loxone_connectivity import probe_loxone_http_access
     from integrations.loxone_greenfield_import import run_greenfield_import
-    # Import structure before mcp_probe to avoid circular import init order.
     from integrations.loxone_structure import scan_structure
     from integrations.loxone_mcp_probe import probe_mcp17
 
@@ -208,7 +207,7 @@ def test_replay_loxone_io_reads_feed_without_network(monkeypatch, tmp_path):
 
 
 def test_shadow_read_push_value_uses_feed_soc(monkeypatch, tmp_path) -> None:
-    """Shadow has no VO listener; SoC must come from ``loxone:io:<ehal_id>``."""
+    """In Shadow Mode the SoC is read from the feed key ``loxone:io:<ehal_id>``."""
     from runtime_store import loxone_push_inbox as inbox
 
     eid = "ess.15_kwh_speicher.sens_ess_soc"
@@ -235,12 +234,11 @@ def test_shadow_read_push_value_uses_feed_soc(monkeypatch, tmp_path) -> None:
 
 
 def test_shadow_soc_older_than_vo_silence_still_ok(monkeypatch, tmp_path) -> None:
-    """Feed-fresh SoC must not hit Lesefehler via the live VO 30s silence window."""
+    """A SoC that is fresh in the feed stays OK although older than the live VO silence window."""
     from runtime_store import loxone_push_inbox as inbox
 
     eid = "ess.15_kwh_speicher.sens_ess_soc"
     feed = tmp_path / "feed"
-    # SoC push ~45s ago: past 3×10s VO silence, still within feed max_age (120s).
     _write_feed(
         feed,
         {
@@ -273,7 +271,7 @@ def test_shadow_soc_older_than_vo_silence_still_ok(monkeypatch, tmp_path) -> Non
 
 
 def test_shadow_read_push_value_ignores_prod_inbox_file(monkeypatch, tmp_path) -> None:
-    """R2 hard cut: feed miss must not rescue from shared Prod inbox file."""
+    """A feed miss is not filled from the Prod inbox file."""
     from runtime_store import loxone_push_inbox as inbox
 
     eid = "ess.15_kwh_speicher.sens_ess_soc"
@@ -281,7 +279,7 @@ def test_shadow_read_push_value_ignores_prod_inbox_file(monkeypatch, tmp_path) -
     feed = earnie_env / "config" / "shadow_feed"
     prod_rt = earnie_env / "runtime"
     prod_rt.mkdir(parents=True)
-    _write_feed(feed, {})  # no loxone keys
+    _write_feed(feed, {})
     (prod_rt / "loxone_push_inbox.json").write_text(
         json.dumps(
             {

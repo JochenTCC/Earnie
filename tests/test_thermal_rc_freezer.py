@@ -14,7 +14,7 @@ from tests.fixtures.thermal_rc_reference import (
     freezer_history_logs,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# Wall-clock zone of the test CSVs
 TZ = "Europe/Vienna"
 
 

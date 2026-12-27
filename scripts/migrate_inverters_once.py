@@ -1,6 +1,6 @@
-"""One-off: migrate batteries[].kind → inverters[] (2.7.l).
+"""Legacy entry (batteries[].kind → inverters[]): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 """
 from __future__ import annotations
 

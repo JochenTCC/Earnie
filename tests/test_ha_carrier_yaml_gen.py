@@ -1,4 +1,4 @@
-"""Golden checks for HA push carrier YAML generator (Binding P5c)."""
+"""Golden checks for the HA push carrier YAML generator."""
 from __future__ import annotations
 
 import pytest
@@ -75,7 +75,6 @@ def test_carrier_yaml_entity_placeholders_only():
     assert "ENTITY_grid_meter_sens_grid_power_active" in text
     assert "ENTITY_ess_house_sens_ess_soc" in text
     assert "ENTITY_ess_house_set_ess_charge_power_limit" in text
-    # No pre-filled real entity_ids from bindings (values were empty).
     assert "sensor.real_" not in text
     assert entity_placeholder("grid.meter.sens_grid_power_active") == (
         "ENTITY_grid_meter_sens_grid_power_active"
@@ -103,15 +102,12 @@ def test_carrier_yaml_setpoint_automations():
 
 
 def test_carrier_yaml_push_skips_non_numeric_state():
-    # HA testbed F7: ``unavailable`` must hit the "push skipped" log, not ``| float``.
     text = _build()
     assert "{% if not (raw_state | is_number) %}{{ none }}{% elif u in [" in text
     assert "{% if u in ['w'" not in text
 
 
 def test_carrier_yaml_status_sensor_has_no_json_attributes_path():
-    # HA's jsonpath("$") returns False for a dict -> sensor without attributes,
-    # so no setpoint automation would ever fire (HA testbed finding F13).
     text = _build()
     assert "json_attributes_path" not in text
 
@@ -136,7 +132,6 @@ def test_carrier_yaml_ha_ess_force_when_configured():
     assert "huawei_solar.forcible_discharge" in text
     assert "huawei_solar.stop_forcible_charge" in text
     assert "dev-luna-1" in text
-    # Active power goes via force automation, not ENTITY number.set_value.
     assert "ENTITY_ess_house_set_ess_active_power" not in text
 
 
@@ -147,8 +142,6 @@ def _setpoint_block(text: str) -> str:
 
 
 def test_carrier_yaml_setpoints_are_reasserted_on_start_and_periodically():
-    # HA testbed F8/F18: an attribute-change trigger alone never corrects a target
-    # after an HA restart or a manual change while the published value is unchanged.
     block = _setpoint_block(_build(repeat_s=10.0))
     assert "trigger: homeassistant" in block
     assert "event: start" in block
@@ -160,7 +153,6 @@ def test_carrier_yaml_setpoints_are_reasserted_on_start_and_periodically():
 def test_carrier_yaml_setpoints_write_only_on_drift_and_ignore_unpublished():
     block = _setpoint_block(_build())
     assert "| float(none)" in block and "| abs >" in block
-    # Unpublished field (automatic mode) is not an error and not a warning.
     assert "stop: Earnie published no value for this field" in block or (
         'stop: "Earnie published no value for this field"' in block
     )
@@ -168,8 +160,6 @@ def test_carrier_yaml_setpoints_write_only_on_drift_and_ignore_unpublished():
 
 
 def test_carrier_yaml_reports_unapplied_setpoints_to_earnie():
-    # HA testbed F22: a refusing target must not abort the script with nested ERROR
-    # lines and Earnie must learn that the value was not applied.
     text = _build()
     assert "earnie_push_hub_write_failed:" in text
     assert "/ehal/telemetry/hub_write_failed/1" in text
@@ -177,20 +167,15 @@ def test_carrier_yaml_reports_unapplied_setpoints_to_earnie():
     assert "continue_on_error: true" in block
     assert "delay:" in block and "seconds: 5" in block
     assert "rest_command.earnie_push_hub_write_failed" in block
-    # the failure push is only reachable after the delay (verification of the write)
     assert block.index("delay:") < block.index("rest_command.earnie_push_hub_write_failed")
 
 
 def test_carrier_yaml_push_skip_message_names_the_unavailable_state():
-    # HA testbed F24: an unavailable entity has a fine unit; the old text blamed the unit.
     text = _build()
     assert "is unavailable/non-numeric" in text
 
 
 def test_carrier_yaml_setpoint_skip_message_only_for_converted_units(monkeypatch):
-    # Bench L13: the unit text was logged for a non-numeric published value. The target
-    # unit is only read for converted units (W/kWh/%/A); for those the skip message is
-    # the unit one. Without a unit a non-numeric value is stopped before (no dead guard).
     text = _build()
     assert "setpoint skipped for ess.house.set_ess_charge_power_limit: unknown or incompatible" in text
     assert "unit_of_measurement on ENTITY_ess_house_set_ess_charge_power_limit (need W)" in text
@@ -213,7 +198,7 @@ def test_carrier_yaml_setpoint_skip_message_only_for_converted_units(monkeypatch
     ],
 )
 def test_set_value_action_follows_the_entity_domain(target, expected):
-    """Issue #60: ``input_number`` targets need ``input_number.set_value``."""
+    """Issue #60: the set-value action follows the domain of the target entity."""
     from jinja2 import Template
 
     from integrations.ha_carrier_yaml import entity_placeholder, set_value_action
@@ -230,7 +215,7 @@ def test_carrier_yaml_uses_the_templated_set_value_action():
     assert "action: number.set_value" not in text
 
 
-# --- Watchdog (issue #60 c): release a forced active power while Earnie is unreachable ---
+# --- Watchdog (issue #60)
 
 
 def _watchdog(text: str) -> dict:
@@ -267,7 +252,6 @@ def test_watchdog_is_documented_in_the_header_and_only_touches_the_force():
     text = _build()
     assert "# Watchdog:" in text and "--watchdog-s 0" in text
     auto = _watchdog(text)
-    # Caps (charge / discharge limit), mode and EV current are left alone.
     assert all("charge_power_limit" not in str(action) for action in auto["actions"])
 
 

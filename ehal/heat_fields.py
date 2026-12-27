@@ -1,11 +1,5 @@
-"""EHAL read kinds of the heat pump / heat store (``thermal_annual`` consumer).
-
-One list for mapping UI, Live-Lesen, signal export and recording. All kinds are stored on
-the consumer's ``ehal_bindings`` and exchange as ``heatpump.<Kennung>.<kind>``.
-
-Levels follow ``docs/dev/heat-control-sg-ready.md`` § 6. Level 3 (feedback) is read-only;
-no kind here is required. The store band function is in ``ehal.functions``
-(``heat_storage_band``).
+"""EHAL field kinds of the heat pump / heat store, ``heatpump.<Kennung>.<kind>``.
+Internal doc ``heat-control-sg-ready``.
 """
 from __future__ import annotations
 
@@ -25,10 +19,8 @@ KIND_STORE_MAX = "get_temperature_heat_storage_max"
 KIND_DHW_MIN = "get_temperature_dhw_min"
 KIND_ROOM_SETPOINT = "get_temperature_room_setpoint"
 
-# Level 0 (today): store temperatures.
 HEAT_STORE_TEMP_KINDS: tuple[str, ...] = (KIND_STORE_TEMP_EQ, KIND_STORE_TEMP_LOW)
 
-# Level 3: feedback (HeatControl P1). Order = display order.
 HEAT_FEEDBACK_KINDS: tuple[str, ...] = (
     KIND_STORE_TEMP_TOP,
     KIND_STORE_SETPOINT,
@@ -44,31 +36,23 @@ HEAT_FEEDBACK_KINDS: tuple[str, ...] = (
     KIND_ROOM_SETPOINT,
 )
 
-# The two kinds of the function ``heat_storage_band`` (Live plans with the backend's band).
 HEAT_STORE_BAND_KINDS: tuple[str, ...] = (KIND_STORE_SETPOINT, KIND_STORE_TOLERANCE)
 
 THERMAL_ANNUAL_READ_KINDS: tuple[str, ...] = HEAT_STORE_TEMP_KINDS + HEAT_FEEDBACK_KINDS
 
-# Level 1: operating state (HeatControl P2). Written on the consumer's ``ehal_bindings``
-# as ``heatpump.<Kennung>.set_sg_ready_state``; optional next to ``set_enable``.
 KIND_SET_SG_READY_STATE = "set_sg_ready_state"
 
-# SG-Ready states Earnie sends. 1 (lock) waits for decision O2. 4 (forced charge, HeatControl
-# P5): the plan runs the generator on a negative price or on surplus that would be curtailed.
+# SG-Ready states Earnie sends.
 SG_READY_NORMAL = 2
 SG_READY_CHARGE = 3
 SG_READY_FORCED_CHARGE = 4
 
-# Level 2: store charge target (HeatControl P3), °C; 0 = no target. Written on the
-# consumer's ``ehal_bindings`` as ``heatpump.<Kennung>.set_temperature_heat_storage_target``.
+# Store charge target, °C; 0 = no target.
 KIND_SET_STORE_TARGET = "set_temperature_heat_storage_target"
 
-# Level 2: room offset (HeatControl P6), K, may be negative; 0 = no shift. Written on the
-# consumer's ``ehal_bindings`` as ``heatpump.<Kennung>.set_temperature_room_offset``.
-# With ``sens_temperature_room`` it forms the function ``building_store`` (``ehal.functions``).
+# Room offset, K, may be negative; 0 = no shift.
 KIND_SET_ROOM_OFFSET = "set_temperature_room_offset"
 
-# Heat pump setpoints next to ``set_enable``, in display order.
 HEAT_SETPOINT_KINDS: tuple[str, ...] = (
     KIND_SET_SG_READY_STATE,
     KIND_SET_STORE_TARGET,
@@ -77,17 +61,13 @@ HEAT_SETPOINT_KINDS: tuple[str, ...] = (
 
 
 def sg_ready_state_for_plan(charges: bool, *, forced: bool = False) -> int:
-    """State for one slot: 3 where the plan runs the generator, otherwise 2.
-
-    Level 1 is today's enable in SG-Ready terms: enable 1 ↔ state 3, enable 0 ↔ state 2.
-    ``forced``: a planned run on a negative price or on curtailed surplus is state 4.
-    """
+    """SG-Ready state of one slot: 2 without a planned run, else 3, or 4 when ``forced``."""
     if not charges:
         return SG_READY_NORMAL
     return SG_READY_FORCED_CHARGE if forced else SG_READY_CHARGE
 
 
-# ``sens_operating_mode``: what the controller requests (not whether the compressor runs).
+# ``sens_operating_mode``: what the controller requests.
 OPERATING_MODES: dict[int, str] = {
     0: "off",
     1: "space_heating",
@@ -98,7 +78,6 @@ OPERATING_MODES: dict[int, str] = {
     6: "fault",
 }
 
-# German labels for the mapping UI (HITL).
 HEAT_FIELD_LABELS_DE: dict[str, str] = {
     KIND_STORE_TEMP_EQ: "Wärmespeicher T_eq (°C)",
     KIND_STORE_TEMP_LOW: "Wärmespeicher T_low (°C)",

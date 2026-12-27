@@ -1,9 +1,4 @@
-"""House-profile section „Horizont“ (SUSI P3a): manual horizon as 16 draggable bars, north to north.
-
-The values belong to the house profile (``horizon_source``, ``horizon``). Switch off: the
-list stays stored with ``horizon_source: none`` and is not applied. A profile that never had
-a horizon gets no field at all.
-"""
+"""House-profile section „Horizont“: manual horizon as 16 draggable bars, north to north."""
 from __future__ import annotations
 
 import math
@@ -25,7 +20,7 @@ from ui.form_layout import labeled_checkbox
 from ui.horizon_bars_component import horizon_bars
 from ui.house_config_profile_session import _scoped_key, horizon_bars_key
 
-# Clockwise from north; azimuth 0° = south, east negative (as for the PV fields).
+# Clockwise from north; azimuth 0° = south, east negative.
 DIRECTION_LABELS: tuple[str, ...] = (
     "N", "NNO", "NO", "ONO", "O", "OSO", "SO", "SSO",
     "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
@@ -81,11 +76,7 @@ def azimuth_label(azimuth_deg: float) -> str:
 
 
 def active_directions(paths: dict[str, list[tuple[float, float]]]) -> list[bool]:
-    """Directions the sun can reach: within one step of a sun azimuth on one of the days.
-
-    The neighbour outside the sun's range is needed for the interpolation up to sunrise and
-    sunset. The days hold both solstices, so the widest range of either hemisphere is covered.
-    """
+    """One flag per bar direction: can the sun be within one direction step of it on the given paths."""
     sun_azimuths = [azimuth for path in paths.values() for azimuth, _elevation in path]
 
     def _near(direction: float) -> bool:
@@ -167,7 +158,6 @@ def render_horizon_section(
     if not enabled:
         if stored is None:
             return {}
-        # Kept for the next time the switch is turned on.
         return {HORIZON_SOURCE_KEY: SOURCE_NONE, HORIZON_KEY: stored.as_list()}
     paths = _sun_paths(round(float(latitude), 3), round(float(longitude), 3), date.today().year)
     active = active_directions(paths)

@@ -1,8 +1,4 @@
-"""Characterization tests for the complexity wave 1 (group A): current behaviour, pinned.
-
-Covers branches the existing tests leave open in ``data.modeled_temperatures``,
-``data.pv_snow.build_groups`` and ``opendata.http.Session.get_json``.
-"""
+"""Characterization tests of ``modeled_temperatures``, ``pv_snow.build_groups`` and ``get_json``."""
 from __future__ import annotations
 
 import pytest
@@ -13,7 +9,7 @@ from data import modeled_temperatures as mt
 from data import pv_snow
 from opendata import http
 
-# --- data.modeled_temperatures._location_and_timezone ---------------------
+# --- data.modeled_temperatures._location_and_timezone
 
 
 @pytest.fixture
@@ -76,7 +72,7 @@ def test_location_none_without_coords(no_config):
     assert mt._location_and_timezone({}) is None
 
 
-# --- data.modeled_temperatures.build_modeled_temperature_series -----------
+# --- data.modeled_temperatures.build_modeled_temperature_series
 
 
 @pytest.fixture
@@ -194,7 +190,7 @@ def test_series_without_location_has_no_climate(stubbed_climate, no_config):
     assert calls["climate"] == [] and calls["house"] == []
 
 
-# --- data.pv_snow.build_groups ---------------------------------------------
+# --- data.pv_snow.build_groups
 
 
 def test_inverter_group_without_inverter_reading_is_unmeasured():
@@ -211,7 +207,7 @@ def test_inverter_group_without_inverter_reading_is_unmeasured():
     assert g.source == pv_snow._inv_key("inv")
 
 
-# --- opendata.http.Session.get_json ----------------------------------------
+# --- opendata.http.Session.get_json
 
 
 class _Resp:

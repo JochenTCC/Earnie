@@ -87,7 +87,7 @@ def test_stale_baseline_reason_follows_the_house_profile(tmp_path, monkeypatch, 
 
     path = str(tmp_path / "cons_data.csv")
     monkeypatch.setattr(store, "get_output_path", lambda: path)
-    assert cons_data_refresh.stale_baseline_reason() is None  # no data yet
+    assert cons_data_refresh.stale_baseline_reason() is None
     _old_file(path)
     assert cons_data_refresh.stale_baseline_reason() is None
     fingerprint["value"] = "fp-new"
@@ -109,8 +109,7 @@ def test_regenerate_baseline_also_rebuilds_the_profiles(monkeypatch):
 
 
 def test_regenerate_reports_progress_and_caps_the_climate_download(monkeypatch):
-    """Streamlit Cloud: the generation ran with no feedback and no time limit. The UI now
-    gets ascending progress reports, and the download runs inside a fetch budget."""
+    """Regeneration reports ascending progress and runs the download inside a fetch budget."""
     from datetime import datetime
 
     from data import profile_manager
@@ -137,4 +136,4 @@ def test_regenerate_reports_progress_and_caps_the_climate_download(monkeypatch):
     assert fractions == sorted(fractions)
     assert fractions[0] == 0.0 and fractions[-1] == 1.0
     assert any("07/2025" in text for _fraction, text in reports)
-    assert http._remaining_budget_s() is None  # budget ends with the generation
+    assert http._remaining_budget_s() is None

@@ -1,9 +1,4 @@
-"""Automation blocks of the HA push carrier YAML package (Binding P5c).
-
-Push / heartbeat / setpoint automations, ``plant.ha_ess_force`` Huawei automations and
-the watchdog. Split from ``integrations.ha_carrier_yaml`` (2.8 quality gate); that
-module stays the import facade and re-exports these names.
-"""
+"""Automation blocks of the HA push YAML package."""
 from __future__ import annotations
 
 import json
@@ -75,7 +70,6 @@ def _push_automation_digital(sig: Signal, repeat_s: float) -> list[str]:
         f"is_state('{entity}', 'on') or "
         f"(states('{entity}') | is_number and (states('{entity}') | float | abs) >= 0.5)"
     )
-    # ``unavailable`` / ``unknown`` say nothing: Earnie keeps the last state it was told.
     off_expr = f"is_state('{entity}', 'off') or states('{entity}') | is_number"
     skip_msg = f"Earnie push skipped for {sig.ehal_id}: {entity} is neither on, off nor a number"
     return [
@@ -125,20 +119,14 @@ def _heartbeat_automation(repeat_s: float) -> list[str]:
 
 
 def _setpoint_apply_lines(ehal_id: str, entity: str) -> list[str]:
-    """Drift-gated write plus a check after 5 s (nested under the unit guard's ``else:``)."""
-    # Re-assert on every tick, but only write when the target drifted (≈1 %), so
-    # a restart or a manual change is corrected without a write every interval.
     drift = (
         f"{{% set cur = states('{entity}') | float(none) %}}"
         "{{ cur is none or (cur - (hub_value | float)) | abs "
         "> 0.01 * (hub_value | float | abs) + 0.01 }}"
     )
-    # Indent under else: of the unknown-unit guard (10 spaces before - if).
     not_applied_msg = (
         f"Earnie setpoint {ehal_id} not applied: {entity} still differs after the write"
     )
-    # ``continue_on_error`` keeps a refusing target from aborting the script (4 nested
-    # ERROR lines per attempt); the check after the delay then reports it to Earnie.
     return [
         "          - if:",
         "              - condition: template",
@@ -166,13 +154,8 @@ def _setpoint_apply_lines(ehal_id: str, entity: str) -> list[str]:
 
 
 def _setpoint_guard_lines(ehal_id: str, entity: str, unit: str | None) -> list[str]:
-    """Unknown-unit guard around the apply block (only for converted units)."""
     apply = _setpoint_apply_lines(ehal_id, entity)
-    # Only these units are read from the target entity (see _jinja_from_ehal_vars); for
-    # all others hub_value is none only for a non-numeric value, which the
-    # ``nothing_published`` stop already handles, so no guard is generated.
     if unit not in _UNIT_CONVERTED:
-        # ``apply`` is nested under ``else:`` (4 spaces deeper than the action list).
         return [line[4:] for line in apply]
     skip_msg = (
         f"Earnie setpoint skipped for {ehal_id}: unknown or incompatible "
@@ -204,7 +187,6 @@ def _setpoint_automation(
     entity = entity_placeholder(sig.ehal_id)
     unit = ehal_base_unit(sig.ehal_id)
     auto_id = f"earnie_setpoint_{_sanitize_id(sig.ehal_id)}"
-    # Fields Earnie did not publish (e.g. active power in automatic mode) are not an error.
     nothing_published = [
         "      - if:",
         "          - condition: template",
@@ -212,9 +194,6 @@ def _setpoint_automation(
         "        then:",
         "          - stop: \"Earnie published no value for this field\"",
     ]
-    # The device minimum SoC sits in the inverter's flash and Earnie counts its writes per
-    # day: write it only when Earnie publishes a new value, never re-assert it on a tick or
-    # an HA start (a device that rounds or refuses the value would be written every tick).
     reassert = (
         []
         if field_kind(sig.ehal_id) == "set_ess_min_soc"
@@ -242,7 +221,6 @@ def _setpoint_automation(
 
 
 def _force_renew_lines(duration_min: int) -> list[str]:
-    """Time trigger that renews a running force before its duration ends."""
     if duration_min == 1:
         unit, step = "seconds", 30
     else:
@@ -259,15 +237,12 @@ def _ha_ess_force_automations(
     active_power_ids: list[str],
 ) -> list[str]:
     if not active_power_ids:
-        # Plant-level force still needs a status attribute; use common house key hint.
         active_power_ids = ["ess.house.set_ess_active_power"]
     device_id = str(force.get("device_id") or "").strip()
     duration = int(force.get("duration_min") or 20)
     lines: list[str] = []
     for qid in active_power_ids:
         auto_id = f"earnie_ha_ess_force_{_sanitize_id(qid)}"
-        # Every battery of the catalogue has an automation for the same device: one without a
-        # value from Earnie must not end the force of the live battery.
         power_raw = f"state_attr('{STATUS_SENSOR_ENTITY}', '{qid}')"
         renew_nothing = "{{ trigger.id == 'renew' and (power_w | abs) < 1 }}"
         lines += [
@@ -325,11 +300,6 @@ def _ha_ess_force_automations(
 
 
 def _fail_safe_write(ehal_id: str, value: float, on_skip: list[str] | None = None) -> list[str]:
-    """Write one fail-safe value, converted to the entity's unit at run time.
-
-    ``on_skip``: action lines (at the watchdog's action indent) run after the warning when
-    the unit does not fit and the value is not written.
-    """
     entity = entity_placeholder(ehal_id)
     unit = ehal_base_unit(ehal_id)
     skip_msg = (
@@ -362,7 +332,6 @@ def _fail_safe_write(ehal_id: str, value: float, on_skip: list[str] | None = Non
 
 
 def _set_entity_value_lines(ehal_id: str, value: object) -> list[str]:
-    """Watchdog action: write a fixed value to the signal's entity."""
     entity = entity_placeholder(ehal_id)
     return [
         f"      - action: {_q(set_value_action(entity))}",
@@ -375,11 +344,6 @@ def _set_entity_value_lines(ehal_id: str, value: object) -> list[str]:
 
 
 def _mode_back_to_automatik(ehal_id: str, modes: dict[str, int]) -> list[str]:
-    """A battery mode derived from this value goes back to 0 when the value is skipped.
-
-    Otherwise a skipped fail-safe power (unknown unit) would leave the battery in a forced
-    mode at Earnie's last power until Earnie returns.
-    """
     mode_id = ess_mode_id_for(ehal_id)
     if mode_id is None or modes.get(mode_id, 0) == 0:
         return []
@@ -391,7 +355,6 @@ def _watchdog_release_lines(
     active_ids: list[str],
     values: dict[str, float],
 ) -> list[str]:
-    """Vendor stop service with a force, else active power 0 (unless it has a fail-safe)."""
     if force:
         device_id = str(force.get("device_id") or "").strip()
         return [
@@ -415,18 +378,7 @@ def _watchdog_automation(
     fail_safe: dict[str, float] | None = None,
     boolean_invert: dict[str, str],
 ) -> list[str]:
-    """Release a forced active power while Earnie is unreachable (issue #60 c).
-
-    Caps stay as they are unless the user entered a fail-safe value for them; modes
-    always do. A fail-safe value of the active power replaces the release to 0. The
-    trigger is the REST status sensor going ``unavailable`` / ``unknown`` for
-    ``timeout_s``; HA then has no attributes, so the periodic setpoint automations stop
-    re-asserting Earnie's values. Mode signals with a fixed fail-safe state
-    (``MODE_FAIL_SAFE_VALUES``, e.g. SG-Ready 2, source select 0) are always set to it;
-    ``set_ess_mode`` to the mode that matches the battery's fail-safe values (0 =
-    Automatik without one). Modes and flags the user picks (EV mode, enables) are written
-    as entered.
-    """
+    # issue #60
     active_ids = _active_power_write_ids(writes)
     mode_ids = _mode_fail_safe_ids(writes)
     values = fail_safe or {}
@@ -455,13 +407,11 @@ def _watchdog_automation(
         "    actions:",
     ]
     lines += _watchdog_release_lines(force, active_ids, values)
-    # Modes first, so a fail-safe power never runs for a moment under the old mode.
     modes = {qid: mode_fail_safe_value(qid, values, boolean_invert) for qid in mode_ids}
     for qid, mode in modes.items():
         lines += _set_entity_value_lines(qid, mode)
     for ehal_id, value in values.items():
         if fail_safe_choices(ehal_id) is not None:
-            # A picked mode or flag is a wire number without a unit: written as it is.
             lines += _set_entity_value_lines(ehal_id, int(value))
         else:
             lines += _fail_safe_write(ehal_id, value, _mode_back_to_automatik(ehal_id, modes))

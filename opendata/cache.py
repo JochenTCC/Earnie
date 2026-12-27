@@ -1,11 +1,4 @@
-"""Disk cache for archive responses of settled days.
-
-One JSON file per request (URL and parameters), holding the payload exactly as the service sent
-it, so a cache hit returns the same bytes as a new request. Only requests whose last day is
-settled are stored (:func:`settled_through`): services revise their most recent values, and those
-are always fetched. Writes are atomic (temp file + ``os.replace``), so parallel processes can share
-the directory.
-"""
+"""Disk cache for archive responses of settled days."""
 from __future__ import annotations
 
 import json
@@ -20,7 +13,6 @@ from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
-# Windows denies opening a file while another process replaces it.
 READ_ATTEMPTS = 20
 READ_RETRY_S = 0.05
 
@@ -77,7 +69,5 @@ class ResponseCache:
                 json.dump(entry, fh, separators=(",", ":"))
             os.replace(tmp, path)
         except OSError as exc:
-            # Windows refuses the replace while another process reads the target; the next
-            # request of the same range writes it again.
             Path(tmp).unlink(missing_ok=True)
             logger.warning("Cache-Datei %s nicht geschrieben (%s).", path, exc)

@@ -1,12 +1,4 @@
-"""AppTest: the open start page stays open when setup readiness changes the default page.
-
-Bug (found 2026-12-08 by the browser journey test, seen again on 2.8.0-rc.3): while setup is
-incomplete the house configurator is the start page ``/``. Once planning is ready the
-Szenario-Explorer becomes the default. Streamlit identifies the default page by its empty URL
-path, so the next rerun of a user still on ``/`` rendered the explorer instead of the house
-configurator they were editing. Browser variant:
-``tests/apptest/e2e/test_journey_new_house.py::test_house_config_stays_open_when_planning_becomes_ready``.
-"""
+"""AppTest: the open start page stays open when setup readiness changes the default page."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -57,7 +49,7 @@ def test_start_page_stays_open_when_planning_becomes_ready(stub_pages) -> None:
     assert not at.exception
     assert _page(at) == "page: Hauskonfigurator"
 
-    at.session_state[_READY_KEY] = True  # e.g. „Haus Wärme“ created: planning is ready now
+    at.session_state[_READY_KEY] = True
     at.run()
 
     assert not at.exception

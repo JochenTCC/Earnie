@@ -1,9 +1,4 @@
-"""The consumption profiles take measured hours over synthetic ones of the same slot.
-
-Bug: ``generate_consumption_profile`` averaged measured and synthetic hours of the same
-month/weekday/hour. After a baseline regeneration with a near-zero synthetic base load the
-live base-load profile dropped to a mix (0.25 kW) far below the measured 0.6 kW.
-"""
+"""The consumption profiles take measured hours over synthetic ones of the same slot."""
 from __future__ import annotations
 
 import pandas as pd
@@ -46,7 +41,6 @@ def _profile(path) -> pd.DataFrame:
 
 
 def test_measured_hours_replace_synthetic_ones_of_the_same_slot(profile_files, monkeypatch):
-    # Monday 2025-11-03 synthetic, Monday 2026-11-02 measured; Tuesday only synthetic.
     cons = pd.concat(
         [
             _rows("2025-11-03 00:00", 48, base=0.03, source=store.SOURCE_SYNTHETIC),
@@ -58,8 +52,8 @@ def test_measured_hours_replace_synthetic_ones_of_the_same_slot(profile_files, m
     pm.generate_consumption_profile()
 
     base = _profile(profile_files["base"])["Consumption"]
-    assert base.loc[(11, 0, 10)] == pytest.approx(0.6)  # measured Monday wins
-    assert base.loc[(11, 1, 10)] == pytest.approx(0.03)  # Tuesday: synthetic only
+    assert base.loc[(11, 0, 10)] == pytest.approx(0.6)
+    assert base.loc[(11, 1, 10)] == pytest.approx(0.03)
     total = _profile(profile_files["total"])["Consumption"]
     assert total.loc[(11, 0, 10)] == pytest.approx(1.6)
 
@@ -80,7 +74,7 @@ def test_several_measured_hours_of_a_slot_are_averaged(profile_files, monkeypatc
     assert base.loc[(11, 0, 5)] == pytest.approx(0.6)
 
 
-FIXED_KW = 0.2  # known consumers without own meter (cooking, TV, ...) as the live overlay adds them
+FIXED_KW = 0.2  # [kW]
 
 
 @pytest.fixture
@@ -123,15 +117,15 @@ def test_measured_base_load_drops_the_fixed_consumers_the_live_plan_adds(
     pm.generate_consumption_profile()
 
     base = _profile(profile_files["base"])["Consumption"]
-    assert base.loc[(11, 0, 10)] == pytest.approx(0.4)  # measured 0.6 minus fixed 0.2
-    assert base.loc[(11, 1, 10)] == pytest.approx(0.03)  # synthetic rows hold no fixed load
+    assert base.loc[(11, 0, 10)] == pytest.approx(0.4)
+    assert base.loc[(11, 1, 10)] == pytest.approx(0.03)
     total = _profile(profile_files["total"])["Consumption"]
-    assert total.loc[(11, 0, 10)] == pytest.approx(1.6)  # total stays as measured
+    assert total.loc[(11, 0, 10)] == pytest.approx(1.6)
 
     from datetime import datetime
 
-    planned = pm._load_consumption_profile([datetime(2026, 11, 23, 10)])  # a Monday
-    assert planned == [pytest.approx(0.6)]  # profile + live overlay = measured load
+    planned = pm._load_consumption_profile([datetime(2026, 11, 23, 10)])
+    assert planned == [pytest.approx(0.6)]
 
 
 def test_peeling_never_makes_the_base_load_negative(profile_files, fixed_overlay, monkeypatch):

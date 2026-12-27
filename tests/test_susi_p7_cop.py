@@ -1,6 +1,6 @@
-"""SUSI P7 — default COP curve, heating-surface field and its migration step.
+"""Default COP curve, heating-surface field and its migration step.
 
-Design: docs/dev/susi-p7-cop.md.
+Design: internal doc susi-p7-cop.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from optimizer.heat_pump_default_cop import (
 )
 from runtime_store.migration.steps import heating_surface as step
 
-# --- default curve ------------------------------------------------------------------------
+# --- default curve
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,6 @@ def test_air_curve_rises_with_the_outdoor_temperature_and_is_held_above_12_c():
     curve = default_cop_curve("luft")
     values = [curve.cop_at(t, 35.0) for t in (-15.0, -7.0, 2.0, 7.0, 12.0)]
     assert values == sorted(values)
-    # Typical data-sheet range at W35 (A2 about 4, A7 about 4.5-5).
     assert 3.8 < curve.cop_at(2.0, 35.0) < 4.4
     assert 4.3 < curve.cop_at(7.0, 35.0) < 5.0
     assert curve.cop_at(20.0, 35.0) == pytest.approx(curve.cop_at(12.0, 35.0))
@@ -82,7 +81,7 @@ def test_scale_factor_fails_loud_without_heat():
         )
 
 
-# --- heating-surface field ----------------------------------------------------------------
+# --- heating-surface field
 
 
 def _hp_entry(**extra):
@@ -129,7 +128,7 @@ def test_apply_places_the_heating_surface_into_the_consumer():
     assert HEATING_SURFACE_KEY not in consumer["thermal"]
 
 
-# --- migration step dm6.heating_surface ---------------------------------------------------
+# --- migration step dm6.heating_surface
 
 
 def _house(profiles: list[tuple[str, int | None, list[str]]]) -> dict:
@@ -186,7 +185,7 @@ def test_step_writes_the_suggestion_and_names_it_in_the_todo():
     systems = {s["id"]: s for s in result.docs["components.json"]["heating_systems"]}
     assert systems["wp"][HEATING_SURFACE_KEY] == 70.0
     assert HEATING_SURFACE_KEY not in systems["gas"]
-    assert docs == before  # pure
+    assert docs == before
     assert not step.detect(result.docs)
     (todo,) = step.manual_todos(before, result.docs)
     assert "`wp`: 70 W/m²" in todo.text_de
@@ -198,13 +197,12 @@ def test_step_keeps_an_existing_value():
     assert not step.detect({"components.json": components})
 
 
-# --- year model ---------------------------------------------------------------------------
+# --- year model
 
 
 def _year(heat_pump_cop):
     from optimizer.thermal_house import house_year_result
 
-    # Offline climate: a cold winter and a mild spring, daily means repeated over the hours.
     temps = [-8.0] * 60 + [8.0] * 60 + [18.0] * 245
     return house_year_result(
         living_area_m2=140.0,
@@ -230,7 +228,6 @@ def test_year_model_heat_pump_cop_follows_the_outdoor_temperature():
     cold = result.daily_heat_kwh[10] / result.daily_electric_kwh[10]
     mild = result.daily_heat_kwh[90] / result.daily_electric_kwh[90]
     assert cold < mild
-    # Scaled to the JAZ: the year's SPF stays close to the configured 3.5.
     spf = sum(result.daily_heat_kwh) / sum(result.daily_electric_kwh)
     assert spf == pytest.approx(3.5, rel=0.05)
 
@@ -238,7 +235,6 @@ def test_year_model_heat_pump_cop_follows_the_outdoor_temperature():
 def test_year_model_moves_electricity_into_the_cold_days():
     flat = _year(None)
     by_cop = _year(_SPEC)
-    # Same heat pump, same JAZ: the cold days take a larger share of the year's electricity.
     share_flat = sum(flat.daily_electric_kwh[:60]) / sum(flat.daily_electric_kwh)
     share_cop = sum(by_cop.daily_electric_kwh[:60]) / sum(by_cop.daily_electric_kwh)
     assert share_cop > share_flat
@@ -266,7 +262,7 @@ def test_heat_pump_cop_spec_fails_loud_without_heating_surface():
 
 
 def test_heat_pump_cop_spec_fails_loud_on_a_zero_heating_surface():
-    """Review 2026-12-11: a 0 from the form reached flow_temperature_c as a bare error."""
+    """A heating surface of 0 raises a ``ValueError`` that names the Hauskonfigurator."""
     from optimizer.heat_pump_default_cop import heat_pump_cop_spec
 
     with pytest.raises(ValueError, match="Hauskonfigurator"):

@@ -1,4 +1,3 @@
-# tests/test_backtesting_fingerprint.py
 """Tests für Backtesting-Konfigurations-Fingerprint."""
 from __future__ import annotations
 

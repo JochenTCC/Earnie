@@ -1,4 +1,4 @@
-"""Lineares Amortisationsmodell für Batterieverschleiß in der MILP-Zielfunktion."""
+"""Batterieverschleiß."""
 from __future__ import annotations
 
 BATTERY_WEAR_COST_KEYS = (
@@ -9,7 +9,7 @@ BATTERY_WEAR_COST_KEYS = (
 
 
 def validate_battery_wear_config(raw: dict | None) -> dict:
-    """Validiert battery_wear aus config.json; wirft bei fehlenden/ungültigen Werten."""
+    """Validiert battery_wear aus config.json."""
     if not isinstance(raw, dict):
         raise ValueError(
             "Kritischer Konfigurationsfehler: Block 'battery_wear' fehlt oder ist ungültig."

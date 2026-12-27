@@ -1,8 +1,4 @@
-"""Always-on production cycle recorder (Regression R-Rec).
-
-Captures optimizer inputs immediately before ``prepare_optimization_matrix``
-and flushes outputs after the cycle. Failures never affect the live run.
-"""
+"""Production cycle recorder: optimizer inputs and outputs per cycle. Failures never affect the live run."""
 from __future__ import annotations
 
 import copy
@@ -101,7 +97,7 @@ def _json_safe(obj: Any) -> Any:
 
 
 def matrix_to_columnar(matrix: list[dict] | None) -> dict[str, Any]:
-    """Serialize row-dicts to columnar arrays (spec §14)."""
+    """Row dicts as columnar arrays ``{columns, n_rows, data}``."""
     rows = list(matrix or [])
     columns: list[str] = []
     seen: set[str] = set()
@@ -180,11 +176,6 @@ def _read_json_file(path: str) -> Any:
 
 
 def _collect_ev_limit_soc() -> dict[str, float]:
-    """Resolved ``get_evcs_limit_soc`` per consumer bound to that marker.
-
-    ``prepare_optimization_matrix`` reads it live; replay has no live value.
-    Raises when a bound marker is unreadable (same as the live run would).
-    """
     import config
     from settings.ehal_marker_resolve import (
         marker_get_evcs_limit_soc,
@@ -199,11 +190,6 @@ def _collect_ev_limit_soc() -> dict[str, float]:
 
 
 def _collect_thermal_readings() -> dict[str, dict]:
-    """Live thermal readings per consumer with an enabled ``thermal_control``.
-
-    The thermal daily target reads them live (``fetch_thermal_readings``);
-    replay has no live value.
-    """
     import config
     from integrations import ehal_live
 
@@ -235,7 +221,6 @@ def _collect_start_state(
         "soc_percent_by_ess": _json_safe(soc_percent_by_ess or {}),
         "flexible_consumers_state": _read_json_file(consumer_state_file()),
         "pv_counter_state": _read_json_file(pv_counter_state_file()),
-        # HeatControl § 8.7: starts today, running now, held store target.
         "heat_pump_runs": _read_json_file(heat_pump_runs_file()),
         "run_state": run_state.load_run_state(),
         "charging_contexts": _json_safe(charging_contexts or {}),
@@ -268,10 +253,6 @@ def _note_lost(cause: str, exc: BaseException) -> None:
 
 
 def _ensure_config_snapshot(config_hash: str) -> None:
-    """Write the input files of ``config_hash`` once, compressed and without secrets.
-
-    The name stays the hash of the original files: a redacted snapshot does not hash to it.
-    """
     from runtime_store.debug_dump_inputs import iter_input_files
     from runtime_store.recorder_config_pack import find_snapshot
     from runtime_store.secret_redaction import redact_file_text
@@ -279,7 +260,6 @@ def _ensure_config_snapshot(config_hash: str) -> None:
     configs_dir().mkdir(parents=True, exist_ok=True)
     existing = find_snapshot(configs_dir(), config_hash)
     if existing is not None:
-        # Mark the snapshot as in use: ``prune_old_snapshots`` keeps it by its mtime.
         os.utime(existing)
         return
     snapshot: dict[str, Any] = {"schema": RECORDER_SCHEMA, "files": {}}
@@ -328,11 +308,7 @@ def prune_old_segments(keep_days: int | None = None) -> list[Path]:
 
 
 def prune_old_snapshots(cutoff: date) -> list[Path]:
-    """Delete config snapshots last used before ``cutoff``. Returns removed paths.
-
-    Every cycle touches its snapshot (``_ensure_config_snapshot``), so a snapshot whose
-    mtime lies before the oldest kept segment day is referenced by no kept cycle.
-    """
+    """Delete config snapshots last used before ``cutoff``; returns the removed paths."""
     root = configs_dir()
     if not root.is_dir():
         return []
@@ -363,7 +339,7 @@ def begin_cycle(
     targets: dict | None = None,
     timestamp: datetime | None = None,
 ) -> CycleToken | None:
-    """Snapshot inputs before prepare. Returns None when disabled or soft-failed."""
+    """Snapshot the cycle inputs; returns a token, or ``None`` when disabled or failed."""
     if not is_recorder_enabled():
         return None
     try:
@@ -415,21 +391,10 @@ def begin_cycle(
 
 
 def _attach_recorded_outdoor_forecast(token: CycleToken) -> None:
-    """Copy the series fetched after begin_cycle into the entry, then stop capture.
-
-    Also copies the tilted irradiance per surface (``start_state.tilted_irradiance``: hours
-    and the reads in call order).
-
-    The key is always written. ``None`` means no forecast was read during the
-    cycle, so replay fails loud if it reads one. A missing key marks cycles
-    recorded before this field existed (replay may fetch live).
-    """
     from data.outdoor_forecast import CAPTURE_TILTED_KEY, close_forecast_capture
 
     bucket = close_forecast_capture()
     token.start_state["outdoor_forecast"] = None
-    # Always written: ``{}`` means no tilted irradiance was read, so a replay read fails loud.
-    # A missing key marks cycles recorded before this field (replay takes the archive path).
     tilted = (bucket or {}).get(CAPTURE_TILTED_KEY) or {}
     token.start_state[CAPTURE_TILTED_KEY] = copy.deepcopy(tilted)
     if not bucket:
@@ -445,11 +410,6 @@ def _attach_recorded_outdoor_forecast(token: CycleToken) -> None:
 
 
 def _attach_recorded_push_reads(token: CycleToken) -> None:
-    """Copy the inbox reads made after begin_cycle into the entry, then stop capture.
-
-    The live EV charging context (plugged in, SoC, ready time, limits) is built
-    from these reads after ``begin_cycle``; replay serves them back.
-    """
     from runtime_store.push_read_replay import close_push_read_capture
 
     bucket = close_push_read_capture()
@@ -461,11 +421,7 @@ def record_active_reserves(
     token: CycleToken | None,
     reserves: list[dict[str, Any]] | None,
 ) -> None:
-    """Store the powerstation reserves the live MILP planned with.
-
-    They come from ``powerstation_reserves.json`` after the telemetry trigger
-    sync, and shape the battery params (virtual refill carve-out).
-    """
+    """Store the powerstation reserves of the live plan in the token."""
     if token is None:
         return
     try:
@@ -487,11 +443,7 @@ def record_ess_limits(
     token: CycleToken | None,
     battery_params: dict[str, Any] | list[dict[str, Any]],
 ) -> None:
-    """Store the effective SOC / power limits per ESS (HK ∩ live ``get_ess_*``).
-
-    Live telemetry tightens them when ``limits_from_live`` is set; replay has no
-    telemetry. Taken before the reserves are applied (replay applies those itself).
-    """
+    """Store the effective SOC [%] and power [kW] limits per battery in the token."""
     if token is None:
         return
     try:
@@ -508,10 +460,7 @@ def record_export_limits(
     token: CycleToken | None,
     export_ctx: dict[str, Any],
 ) -> None:
-    """Store the export ceilings the live MILP planned with (HK + inbound EHAL limit).
-
-    The inbound limit comes from live telemetry; replay has none.
-    """
+    """Store the export ceilings [kW] of the live plan in the token."""
     if token is None:
         return
     try:
@@ -527,13 +476,7 @@ def record_import_caps(
     token: CycleToken | None,
     import_ctx: dict[str, Any],
 ) -> None:
-    """Store the import limits the live MILP planned with, and the month peaks behind them.
-
-    ``limits_kw`` / ``months`` are kept as planned, so replay needs neither the scenario nor the
-    peak store of that time. ``None`` limits when the scenario has no cap or no active month.
-    ``mode``: ``observe`` or ``optimize`` (P6d), ``None`` without a cap; in observe mode the
-    limits are those of the shadow plan.
-    """
+    """Store the import limits [kW], mode and month peaks of the live plan in the token."""
     if token is None:
         return
     try:
@@ -589,7 +532,6 @@ def _build_cycle_entry(
         "flags": _json_safe(flags or _default_flags()),
     }
     if solver is not None:
-        # One record per MILP solve of the cycle (stage, elapsed, time limit hit, objective).
         outputs["solver"] = _json_safe(solver)
     if import_cap_report is not None:
         outputs["import_cap_report"] = _json_safe(import_cap_report)
@@ -625,7 +567,7 @@ def finish_cycle(
     solver: list[dict[str, Any]] | None = None,
     import_cap_report: dict[str, Any] | None = None,
 ) -> bool:
-    """Append one cycle line with outputs. Soft-fails; never raises to caller."""
+    """Append one cycle line with outputs; True when written, never raises."""
     if token is None:
         return False
     _attach_recorded_outdoor_forecast(token)
@@ -654,10 +596,7 @@ def finish_cycle(
 
 
 def read_segment_cycles(path: Path | str) -> list[dict[str, Any]]:
-    """Read all cycle entries from one gzip JSONL segment.
-
-    A damaged entry (power cut during the append) is left out with a warning.
-    """
+    """All readable cycle entries of one gzip JSONL segment; damaged parts give a warning."""
     cycles, damaged = read_segment(path)
     if damaged:
         logger.warning("cycle_recorder: %s: %d damaged part(s) left out", path, damaged)
@@ -681,7 +620,6 @@ def list_segment_paths_in(root: Path) -> list[Path]:
 
 
 def _segments_since(segments: list[Path], cutoff: date) -> list[Path]:
-    """Segments whose day (from the file name) is ``cutoff`` or later."""
     selected: list[Path] = []
     for path in segments:
         match = _SEGMENT_RE.match(path.name)
@@ -699,7 +637,6 @@ def _segments_since(segments: list[Path], cutoff: date) -> list[Path]:
 def _scan_dump_segments(
     selected: list[Path],
 ) -> tuple[list[tuple[str, str]], set[str], list[str], int, int]:
-    """Dump files of the segments, their config hashes, timestamps, cycle and damage count."""
     files: list[tuple[str, str]] = []
     config_hashes: set[str] = set()
     timestamps: list[str] = []
@@ -725,12 +662,7 @@ def collect_recorder_dump_payload(
     retention: int | None = None,
     recorder_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """
-    Gather ring-buffer files and manifest fields for a debug dump.
-
-    Returns ``{"files": [(src, arcname), ...], "manifest": {...}|None}``.
-    Empty when recorder dir is missing or has no segments.
-    """
+    """``{files: [(src, arcname)], manifest}`` of the recorder for a debug dump; empty without segments."""
     from runtime_store.recorder_config_pack import find_snapshot
 
     root = Path(recorder_root) if recorder_root is not None else recorder_dir()

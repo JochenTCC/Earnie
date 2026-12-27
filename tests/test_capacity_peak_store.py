@@ -1,4 +1,4 @@
-"""Live month peak of grid import (max-power tariff P5a)."""
+"""Live month peak of grid import."""
 from __future__ import annotations
 
 import logging
@@ -40,8 +40,8 @@ def test_the_month_keeps_its_peak_and_counts_missed_quarter_hours_across_a_resta
     path = tmp_path / "peaks.json"
     _record(path, 0, 2.0)
     _record(path, 15, 4.5, source=GRID_IMPORT_SOURCE_MEAN)
-    _record(path, 45, 3.0)  # 23:30 was not logged
-    peak = store.month_peak("2026-11", path=str(path))  # read back from disk, as after a restart
+    _record(path, 45, 3.0)
+    peak = store.month_peak("2026-11", path=str(path))
     assert peak == store.MonthPeak(
         month="2026-11",
         peak_kw=4.5,
@@ -85,7 +85,7 @@ def test_a_mean_of_too_few_samples_counts_as_missing(tmp_path: Path):
 
 
 def test_a_mean_over_the_last_minute_after_a_restart_counts_as_missing(tmp_path: Path):
-    """Seen on the HA testbed: three samples in the last 35 s of the slot marked it as measured."""
+    """A mean over only the last seconds of a slot after a restart does not count as measured."""
     path = tmp_path / "peaks.json"
     assert _record(path, 0, 0.0, source=GRID_IMPORT_SOURCE_MEAN, samples=3, window_s=35) is None
     peak = _record(path, 15, 0.3)
@@ -130,7 +130,6 @@ def test_a_store_failure_does_not_stop_the_cycle(monkeypatch, caplog, tmp_path: 
 
 
 def _utc_host(monkeypatch):
-    """A container with TZ=UTC for a plant in Europe/Vienna: naive host times are UTC."""
     from datetime import timezone
 
     import config
@@ -142,7 +141,7 @@ def _utc_host(monkeypatch):
 
 
 def test_the_month_follows_the_planning_timezone_not_the_host_clock(tmp_path: Path, monkeypatch):
-    """Host 2026-11-30 23:15 UTC is 2026-12-01 00:15 in Vienna: the operator bills it to December."""
+    """The month of a peak follows the planning timezone, not the host clock."""
     _utc_host(monkeypatch)
     path = tmp_path / "peaks.json"
     peak = store.record_closed_interval(_closed(START + timedelta(minutes=15), 7.0), path=str(path))

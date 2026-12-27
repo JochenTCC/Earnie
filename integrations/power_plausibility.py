@@ -1,18 +1,8 @@
-"""Plausibility bounds for pushed power values (HA testbed F21).
-
-A unit mix-up at the source (kW sent as W) is not caught by the push contract: the
-value is a valid number. Bound every pushed power by the configured hardware instead
-and fail loud — no silent clamp, no silent skip of a value that is merely suspicious.
-
-Only quantities with a configured reference are checked (inverter PV input / AC rating,
-PV kWp, battery charge / discharge power). The grid power has no configured reference
-and is not checked here.
-"""
+"""Plausibility bounds for pushed power values."""
 from __future__ import annotations
 
 from typing import Any
 
-# Generous: real peaks stay below ~1.3 x kWp; a kW/W mix-up is off by a factor of 1000.
 POWER_BOUND_FACTOR = 3.0
 
 
@@ -29,7 +19,7 @@ def _positive_kw(raw: Any) -> float:
 
 
 def inverter_pv_reference_kw(inverter: dict, pv_systems: list[dict]) -> float | None:
-    """Largest known PV-side reference of an inverter (kW), ``None`` when none is configured."""
+    """Largest configured PV-side reference of an inverter [kW], or None."""
     iid = str(inverter.get("id") or "").strip()
     attached_kwp = sum(
         _positive_kw(pv.get("kwp"))

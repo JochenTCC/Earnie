@@ -1,4 +1,4 @@
-"""Regressions for the decided findings of the December 2026 review."""
+"""Scenario Explorer log and workers, live start check, Silent mode and Docker restart."""
 from __future__ import annotations
 
 import copy
@@ -19,7 +19,7 @@ from ui.cockpit_status import NO_PLAN_MISSING, StatusFacts, cockpit_status
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-# --- Scenario Explorer: a log belongs to the plant it was computed with ----------------------
+# --- Scenario Explorer: a log belongs to the plant it was computed with
 
 _PLANT = {
     "pv_kwp": 8.0,
@@ -63,7 +63,6 @@ def test_changed_plant_makes_the_se_log_outdated(change):
         lambda s: s["_house_profile"].update(ha_fail_safe_values={"x": 2}),
         lambda s: s["_house_profile"]["consumers"][0].update(ehal_bindings={}),
         lambda s: s["_planning_inverters"][0].update(label="Neu", id_locked=False),
-        # Written into the loaded profile at the first use, not a change of the configuration.
         lambda s: s["_house_profile"].update(baseload_kwh=714.6, consumer_kwh=3285.4, baseload_min_kwh=80.0),
     ],
     ids=["house name", "fail-safe", "binding", "inverter name", "derived base load"],
@@ -72,7 +71,7 @@ def test_names_and_connections_keep_the_se_log_current(change):
     assert _fingerprint_after(change) == _fingerprint_after(lambda s: None)
 
 
-# --- Scenario Explorer: no feed-in contract without feed-in ----------------------------------
+# --- Scenario Explorer: no feed-in contract without feed-in
 
 
 def _spec(supplier: str, fee: float) -> dict:
@@ -104,7 +103,7 @@ def test_one_supplier_for_both_directions_is_unchanged():
     assert fee_breakdown_from_params(same).supplier_monthly_eur == pytest.approx(4.79)
 
 
-# --- Scenario Explorer: workers fit into the free memory --------------------------------------
+# --- Scenario Explorer: workers fit into the free memory
 
 
 @pytest.mark.parametrize(
@@ -130,7 +129,7 @@ def test_free_memory_respects_the_container_limit(tmp_path):
     (tmp_path / "meminfo").write_text("MemTotal: 4096000 kB\nMemAvailable: 2048000 kB\n")
     (tmp_path / "memory.max").write_text("1073741824\n")
     (tmp_path / "memory.current").write_text("805306368\n")
-    (tmp_path / "memory.stat").write_text("anon 1\ninactive_file 268435456\n")  # file cache
+    (tmp_path / "memory.stat").write_text("anon 1\ninactive_file 268435456\n")
     read = backtesting_runner.available_memory_mb
     assert read(meminfo=tmp_path / "meminfo", cgroup=tmp_path) == 512
     (tmp_path / "memory.max").write_text("max\n")
@@ -138,7 +137,7 @@ def test_free_memory_respects_the_container_limit(tmp_path):
     assert read(meminfo=tmp_path / "missing", cgroup=tmp_path) is None
 
 
-# --- start check of the live scenario ---------------------------------------------------------
+# --- start check of the live scenario
 
 
 @pytest.fixture
@@ -212,14 +211,14 @@ def test_house_without_battery_or_pv_starts(live_pack, key):
 
 
 def test_start_check_accepts_the_shipped_example_plant(monkeypatch):
-    """Two house batteries in components.json, one of them for a comparison scenario."""
+    """The live start check accepts the shipped example plant with two house batteries."""
     share = REPO_ROOT / "share" / "config"
     for name in ("components", "house_profiles", "backtesting_scenarios"):
         monkeypatch.setenv(f"EARNIE_{name.upper()}_PATH", str(share / f"{name}.example.json"))
     startup_checks.run_live_topology_check_on_startup()
 
 
-# --- Cockpit: Silent mode ---------------------------------------------------------------------
+# --- Cockpit: Silent mode
 
 
 def _facts(**kwargs) -> StatusFacts:
@@ -238,11 +237,19 @@ def test_silent_mode_hides_neither_a_lost_connection_nor_a_missing_plan():
     assert cockpit_status(_facts(no_plan=NO_PLAN_MISSING)).rule == "plan_missing"
 
 
-# --- Docker: Earnie comes back after a reboot -------------------------------------------------
+# --- Docker: Earnie comes back after a reboot
 
 
-@pytest.mark.parametrize("name", ["synology", "proxmox", "loxberry"])
-def test_productive_compose_restarts_after_a_reboot(name):
-    text = (REPO_ROOT / "docker" / "compose" / f"{name}_productive.yml").read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docker/compose/synology_productive.yml",
+        "docker/compose/proxmox_productive.yml",
+        "docker/compose/loxberry_productive.yml",
+        "packaging/loxberry/data/docker/docker-compose.yml",
+    ],
+)
+def test_productive_compose_restarts_after_a_reboot(path):
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
     assert "    restart: unless-stopped\n" in text
     assert "restart: on-failure" not in text

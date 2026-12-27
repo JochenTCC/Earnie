@@ -1,9 +1,4 @@
-"""Cycle capture (``tests/main_cycle_capture.py``): normalization and determinism.
-
-The capture is the proof tool for refactors of ``main._main_cycle``
-(``docs/dev/done/main-cycle-split.md`` §5); it is only useful when two runs of the same
-scenario on the same code give the same capture.
-"""
+"""Cycle capture (``tests/main_cycle_capture.py``): normalization and determinism, internal doc main-cycle-split."""
 from __future__ import annotations
 
 import pytest
@@ -46,7 +41,6 @@ def test_compare_reports_a_changed_log_line(tmp_path):
 
 @pytest.mark.slow
 def test_same_scenario_twice_gives_the_same_capture(tmp_path):
-    # ImportError: Windows Smart App Control may block time-machine's native extension.
     pytest.importorskip("time_machine", exc_type=ImportError)
     seed = seed_runtime(tmp_path, mcc.CAPTURE_TICK)
     first = mcc.run_scenario(seed, tmp_path / "one", "early_start")

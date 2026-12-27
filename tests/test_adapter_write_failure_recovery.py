@@ -1,11 +1,4 @@
-"""A failed setpoint write must not disable control for the process lifetime.
-
-The daemon caches its adapters (``integrations.ehal_live_adapters``). Before this fix a
-single failed ESS write flipped ``_supports_ess_write`` / ``_supports_ess_active`` and a
-single failed charger write put the charger into ``_evcs_disabled``; every later cycle then
-skipped those writes quietly until the daemon restarted. Now every cycle tries again, and
-each failure is reported as a write_error (and logged), never as a quiet skip.
-"""
+"""A failed setpoint write does not disable control: it is reported and every later write is tried again."""
 from __future__ import annotations
 
 import logging
@@ -38,7 +31,7 @@ def _reset_inbox():
     inbox.reset_memory_for_tests()
 
 
-# --- OpenEMS -------------------------------------------------------------------------
+# --- OpenEMS
 
 
 def _openems(**kwargs) -> OpenemsAdapter:
@@ -120,7 +113,7 @@ def test_openems_persistent_lock_is_reported_every_cycle(post_mock):
     assert post_mock.call_count == 3
 
 
-# --- Home Assistant ------------------------------------------------------------------
+# --- Home Assistant
 
 
 _HA_ENTITIES = {
@@ -146,14 +139,13 @@ def _ha(setpoint_qids: dict[str, str], entities: dict[str, str] | None = None) -
 
 
 def test_ha_missing_binding_does_not_block_the_force_release(caplog):
-    """L18: the 0 W release must go out even when another ESS field cannot be published."""
+    """The 0 W release is published even when another ESS field has no binding."""
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()
     adapter = _ha(
         {
             "set_ess_active_power": "ess.house.set_ess_active_power",
-            # charge limit binding missing -> "Missing HA push setpoint binding"
             "set_ess_discharge_power_limit": "ess.house.set_ess_discharge_power_limit",
             "set_ess_mode": "ess.house.set_ess_mode",
         }
@@ -175,7 +167,6 @@ def test_ha_missing_binding_does_not_block_the_force_release(caplog):
     assert "Missing HA push setpoint binding" in error["message"]
     assert any("HA setpoint publish failed" in r.getMessage() for r in caplog.records)
     assert load_published()["ess.house.set_ess_active_power"] == pytest.approx(-2000.0)
-    # One call only: ``ts`` is the call time and may tick between two calls.
     caps_after = adapter.capabilities()
     assert {k: v for k, v in caps_after.items() if k != "ts"} == {
         k: v for k, v in caps_before.items() if k != "ts"
@@ -193,7 +184,6 @@ def test_ha_missing_binding_does_not_block_the_force_release(caplog):
     published = load_published()
     assert published["ess.house.set_ess_active_power"] == pytest.approx(0.0)
     assert published["ess.house.set_ess_mode"] == pytest.approx(0.0)
-    # Reported as a failure, not as an unconfigured (silent) field.
     assert "set_ess_charge_power_limit" not in adapter.last_unconfigured_fields()
 
 
@@ -243,7 +233,7 @@ def test_ha_failed_charger_is_retried_next_cycle(monkeypatch):
     assert adapter.last_skipped_fields() == []
 
 
-# --- Loxone --------------------------------------------------------------------------
+# --- Loxone
 
 
 def _loxone(**kwargs) -> LoxoneAdapter:

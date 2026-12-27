@@ -1,4 +1,8 @@
-"""Entity-centric EHAL bindings migration (2.4.k; Merker event-triggers removed)."""
+"""Entity-scoped EHAL bindings and their migration.
+
+Import facade of ``ehal_bindings_filter`` and ``ehal_bindings_util``. Patch point here:
+``resolve_plant_binding``; calls within a sibling: patch the sibling.
+"""
 from __future__ import annotations
 
 import copy
@@ -21,7 +25,6 @@ from house_config.ehal_bindings_util import (  # noqa: F401  (re-exported)
     _stored_binding_map,
 )
 
-# Inverse of plant EHAL_TO_BLOCKS for §C keys only (not legacy unprefixed aliases).
 BLOCKS_TO_EHAL: dict[str, str] = {
     block: field
     for field, block in EHAL_TO_BLOCKS.items()
@@ -50,7 +53,6 @@ _THERMAL_LOXONE_TO_EHAL: dict[str, str] = {
     "setpoint_temp_name": "get_temperature_water_setpoint",
     "tolerance_c_name": "get_temperature_tolerance_c",
     "heating_active_name": "sens_heating_active",
-    # ambient_temp_name → plant only (see _promote_ambient_to_plant)
 }
 
 THERMAL_RC_EHAL_FIELDS: tuple[str, ...] = (
@@ -60,16 +62,11 @@ THERMAL_RC_EHAL_FIELDS: tuple[str, ...] = (
     "sens_heating_active",
 )
 
-# Store temperatures (level 0) + feedback signals (level 3), see ``ehal.heat_fields``.
 THERMAL_ANNUAL_EHAL_FIELDS: tuple[str, ...] = THERMAL_ANNUAL_READ_KINDS
 
 
 def consumer_bare_stored_kinds(consumer_type: str) -> tuple[str, ...]:
-    """Consumer kinds stored bare in ``ehal_bindings`` (no ``<namespace>.<Kennung>.``).
-
-    The mapping UI stores these kinds bare; every writer (signal list included) uses the
-    same spelling, so one kind never sits under two keys of one consumer.
-    """
+    """Consumer kinds stored bare in ``ehal_bindings`` (no ``<namespace>.<Kennung>.``)."""
     ctype = str(consumer_type or "").strip()
     if ctype == "thermal_annual":
         return THERMAL_ANNUAL_EHAL_FIELDS
@@ -111,7 +108,7 @@ _LEGACY_SYSTEM_TRIGGER_KEYS: frozenset[str] = frozenset(
 
 
 def migrate_loxone_blocks_to_plant(blocks: dict | None) -> dict[str, str]:
-    """Map legacy ``loxone_blocks`` role keys → ``plant.ehal_bindings`` (§C)."""
+    """Map legacy ``loxone_blocks`` role keys → ``plant.ehal_bindings``."""
     out: dict[str, str] = {}
     if not isinstance(blocks, dict):
         return out
@@ -149,8 +146,6 @@ def _migrate_consumer_inputs(
     if not alt:
         return
     _put_binding(bindings, "flex.alternate_binary_power_name", alt)
-    # Manuals: alternate binary is the Gerät-läuft indicator (2.7.p).
-    # Pool filter keeps sens_filter_active via _migrate_filter_bindings.
     if cid and ctype != "pool_filter":
         _put_binding(
             bindings,
@@ -172,7 +167,6 @@ def _migrate_consumer_outputs(
         )
     else:
         _put_binding(bindings, "flex.enable_name", outputs.get("enable_name"))
-    # Non-EV flex never writes a kW setpoint (enable-only). EV uses set_evcs_max_current.
     if ctype == "ev":
         setpoint = (
             outputs.get("power_setpoint_name")
@@ -195,7 +189,6 @@ def _migrate_consumer_io(consumer: dict, bindings: dict[str, str]) -> None:
 
 
 def _strip_obsolete_flex_power_setpoint(bindings: dict[str, str]) -> None:
-    """Drop removed entity-scoped / stub flex kW setpoint keys (never written live)."""
     for key in list(bindings):
         name = str(key or "").strip()
         if name in ("flex.power_setpoint_name", "flex.set_power_setpoint"):
@@ -218,7 +211,7 @@ def _migrate_thermal_loxone(consumer: dict, bindings: dict[str, str]) -> None:
 
 
 def migrate_consumer_legacy_to_ehal_bindings(consumer: dict) -> dict[str, str]:
-    """Flatten nested Loxone ``*_name`` nests into ``ehal_bindings`` (§C + transitional)."""
+    """``ehal_bindings`` with the legacy Loxone nests merged in."""
     from ehal.flex_fields import canonicalize_consumer_bindings
 
     bindings: dict[str, str] = {}
@@ -333,8 +326,6 @@ def _normalize_swimspa_filter_nest(consumer: dict) -> bool:
 
 
 def _strip_consumer_marker_nests(consumer: dict) -> bool:
-    """Remove legacy Merker address nests after ehal_bindings is populated."""
-    # Every step runs (list, not ``any`` over a generator): each one mutates ``consumer``.
     results = [
         _strip_thermal_loxone(consumer),
         _strip_input_markers(consumer),
@@ -361,7 +352,6 @@ def strip_legacy_marker_nests(house_doc: dict | None) -> dict:
 
 
 def _house_consumers(house: dict):
-    """Dict consumers of every profile whose ``consumers`` is a list, in order."""
     for profile in _profiles_iterable(house):
         consumers = profile.get("consumers")
         if not isinstance(consumers, list):
@@ -372,7 +362,6 @@ def _house_consumers(house: dict):
 
 
 def _consumer_ambient_address(consumer: dict) -> str:
-    """Outside-temperature address of one consumer (bindings first, then thermal nest)."""
     bindings = consumer.get("ehal_bindings")
     if isinstance(bindings, dict):
         ambient = _nonempty(bindings.get("sens_temperature_outside"))
@@ -399,7 +388,6 @@ def _promote_ambient_to_plant(house: dict, plant_bindings: dict[str, str]) -> bo
 
 
 def _strip_consumer_ambient_bindings(house: dict) -> bool:
-    """Remove leftover ``sens_temperature_outside`` from consumer ehal_bindings."""
     changed = False
     for profile in _profiles_iterable(house):
         consumers = profile.get("consumers")
@@ -421,10 +409,6 @@ def _strip_consumer_ambient_bindings(house: dict) -> bool:
 
 
 def _strip_consumer_energy_export_bindings(house: dict) -> bool:
-    """Remove obsolete ``sens_energy_export`` from consumer ehal_bindings.
-
-    Consumers cannot export energy; only ``sens_energy_total`` remains.
-    """
     changed = False
     for profile in _profiles_iterable(house):
         consumers = profile.get("consumers")
@@ -459,15 +443,8 @@ def resolve_plant_binding(
     ehal_field: str,
     config_doc: dict | None = None,
 ) -> str:
-    """Plant read/write address from ``plant.ehal_bindings`` only.
-
-    Merker if set; else qualified / bare EHAL id when the binding key is present with
-    an empty Merker (Q8 activation — reads and ``set_*`` writes).
-
-    ESS kinds (``sens_ess_*`` / ``set_ess_*`` / …) are not resolved here — use
-    ``house_config.ess_bindings.resolve_primary_ess_binding``.
-    """
-    _ = config_doc  # kept for call-site compat; plant bindings are house-only
+    """Merker or exchange id of a plant field; ``""`` without a binding and for ESS fields."""
+    _ = config_doc
     field = _nonempty(ehal_field)
     if not field:
         return ""
@@ -487,14 +464,12 @@ def resolve_plant_binding(
     from ehal.qualified_ids import field_kind, qualified_plant_id
 
     kind = field_kind(field)
-    # Q8: empty Merker → exchange ID (grid.meter.* for GRID_KINDS; bare otherwise).
     if kind.startswith("set_") or is_pushable_kind(field):
         return qualified_plant_id(field)
     return ""
 
 
 def _strip_entity_event_triggers(house: dict) -> bool:
-    """Drop legacy ``event_triggers`` from plant and consumers; return True if changed."""
     changed = False
     plant = house.get("plant") if isinstance(house.get("plant"), dict) else None
     if isinstance(plant, dict) and "event_triggers" in plant:
@@ -517,13 +492,10 @@ def _strip_entity_event_triggers(house: dict) -> bool:
 
 
 def _assert_no_residual_flat_ess(house: dict) -> None:
-    """Fail when retired plant-flat ESS bindings remain (entity-scoped keys required)."""
     from house_config.ess_bindings import mappable_batteries
     from runtime_store.migrate_v4 import residual_plant_flat_ess_keys
 
     residual_flat = residual_plant_flat_ess_keys(house)
-    # Flat plant SoC is always illegal (schema_version 4); other plant-flat ESS
-    # fail when batteries exist to hold entity-scoped keys.
     if "sens_ess_soc" in residual_flat:
         raise ValueError(
             "plant.ehal_bindings still has retired flat sens_ess_soc. "
@@ -550,7 +522,6 @@ def _strip_all_marker_nests(house: dict) -> bool:
 
 
 def _migrate_house_bindings_in_memory(house: dict, *, strip_legacy: bool) -> bool:
-    """Migrate consumer nests / plant bindings in ``house`` in place; True if changed."""
     plant = dict(house.get("plant") or {}) if isinstance(house.get("plant"), dict) else {}
     bindings = _stored_binding_map(plant.get("ehal_bindings"))
     consumers_changed = _migrate_all_consumers(house)
@@ -560,7 +531,6 @@ def _migrate_house_bindings_in_memory(house: dict, *, strip_legacy: bool) -> boo
         plant["ehal_bindings"] = bindings
     if plant:
         house["plant"] = plant
-    # Every step runs, in this order (list, not a short-circuit ``or``).
     results = [
         consumers_changed,
         ambient_changed,
@@ -575,7 +545,6 @@ def _migrate_house_bindings_in_memory(house: dict, *, strip_legacy: bool) -> boo
 
 
 def _config_ha_entities(config: dict) -> dict:
-    """Flat ``ehal.ha.entities`` map of ``config`` ({} when absent or not a dict)."""
     ehal = config.get("ehal") if isinstance(config.get("ehal"), dict) else {}
     ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}
     return ha.get("entities") if isinstance(ha.get("entities"), dict) else {}
@@ -584,7 +553,6 @@ def _config_ha_entities(config: dict) -> dict:
 def _migrate_config_ha_entities(
     house: dict, config: dict, *, strip_legacy: bool
 ) -> tuple[dict, dict, bool]:
-    """Move flat ``ehal.ha.entities`` onto the house (2.6.g); strip them with ``strip_legacy``."""
     from house_config.ha_ehal_bindings import (
         migrate_ha_entities_to_house,
         strip_ha_entities_from_config,
@@ -607,14 +575,7 @@ def ensure_migrated(
     strip_legacy: bool = True,
     migrate_secrets: bool = True,
 ) -> tuple[dict, dict, bool]:
-    """One-shot in-memory migration of blocks/consumer nests → entity bindings.
-
-    Also migrates flat ``ehal.ha.entities`` → entity-scoped (2.6.g) and strips the
-    flat map when ``strip_legacy`` is true. With ``strip_legacy`` and
-    ``migrate_secrets``, also moves ``ehal.ha`` URL/token into ``.env`` and
-    strips those JSON keys (2.6.i). Pack migration chain sets
-    ``migrate_secrets=False`` (pure docs).
-    """
+    """(house, config, changed) with legacy nests and HA entities moved; ``loxone_blocks`` or flat ESS fields raise."""
     house = copy.deepcopy(house_doc) if isinstance(house_doc, dict) else {}
     config = copy.deepcopy(config_doc) if isinstance(config_doc, dict) else {}
     blocks = config.get("loxone_blocks") if isinstance(config.get("loxone_blocks"), dict) else {}
@@ -703,11 +664,7 @@ _OBSOLETE_BLOCK_KEYS: frozenset[str] = frozenset(
 
 
 def strip_migrated_config_keys(config_doc: dict | None) -> dict:
-    """Drop legacy Merker event-trigger keys; drop migrated/obsolete ``loxone_blocks`` keys.
-
-    Also clears flat ``ehal.ha.entities`` after entity-scoped migrate (2.6.g) and
-    strips ``ehal.ha`` URL/token keys (2.6.i; dotenv write is separate).
-    """
+    """Copy of config without event triggers, migrated ``loxone_blocks`` and ``ehal.ha`` addresses / URL / token."""
     from house_config.ha_ehal_bindings import strip_ha_entities_from_config
     from runtime_store.ha_secrets_migrate import strip_ha_secrets_from_config
 

@@ -1,8 +1,4 @@
-"""Clear Merker/EFM names from Loxone ``ehal_bindings`` (2.7.q Q8).
-
-Keeps every binding key as an activation flag with an empty string value.
-HA entity_id maps are unchanged (caller must only run this for Loxone backends).
-"""
+"""Clear Merker names from Loxone ``ehal_bindings``."""
 from __future__ import annotations
 
 from copy import deepcopy

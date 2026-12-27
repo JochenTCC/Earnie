@@ -25,7 +25,6 @@ LIMITS = {
     "set_ess_charge_power_limit": "number.charge",
     "set_ess_discharge_power_limit": "number.discharge",
 }
-# Binding P5e activation maps (empty values) for HaAdapter.
 TELEMETRY_PUSH = {k: "" for k in TELEMETRY}
 LIMITS_PUSH = {k: "" for k in LIMITS}
 SETPOINT_TS = {"schema_version": 4, "ts": "2026-01-01T00:00:00Z", "adapter_id": "earnie-hems"}
@@ -107,7 +106,6 @@ def test_ha_limits_publish_without_active_power():
         }
     )
     assert err is None
-    # Never-configured active power is skipped without listing in last_skipped.
     assert adapter.last_skipped_fields() == []
     assert adapter.capabilities()["supports_ess_write"] is True
     published = load_published()
@@ -180,7 +178,6 @@ def test_partial_energy_counters_are_ignored():
     partial = {"sens_pv_energy": "", "sens_grid_energy_import": ""}
     assert read_plant_energy_readings(adapter, entities=partial) == {}
     full = {**partial, "sens_grid_energy_export": ""}
-    # Full activation without push qids → empty readings (no REST fallback).
     assert read_plant_energy_readings(adapter, entities=full) == {}
 
 
@@ -214,7 +211,6 @@ def test_ha_unmapped_mode_is_not_listed_as_incomplete_skip():
         {**SETPOINT_TS, "set_ess_mode": 1, "set_ess_charge_power_limit": 2000.0}
     )
     assert err is None
-    # Unmapped mode is skipped quietly (not an incomplete-function skip).
     assert adapter.last_skipped_fields() == []
     assert load_published()["ess.house.set_ess_charge_power_limit"] == pytest.approx(
         2000.0

@@ -45,7 +45,6 @@ class GapCase:
     strict: bool = False
 
 
-# Reihenfolge: größte Toleranz zuerst (gapRel in 5%-Schritten, min. 10 %), cbc_strict zuletzt.
 DEFAULT_CASES: tuple[GapCase, ...] = (
     GapCase("gapRel_0.20", gap_rel=0.20),
     GapCase("gapRel_0.15", gap_rel=0.15),

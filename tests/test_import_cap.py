@@ -115,7 +115,6 @@ def test_ended_entry_does_not_set_the_minimum():
 
 
 def _resolve(tmp_path: Path, settings: dict, *, with_profile: bool = True) -> dict:
-    """A profile always has a grid area, so a scenario has none only without a profile."""
     path = tmp_path / "house_profiles.json"
     path.write_text(
         json.dumps({

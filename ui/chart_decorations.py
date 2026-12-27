@@ -53,7 +53,6 @@ def _mask_missing_log_slots(
     df: pd.DataFrame,
     slot_qualities: tuple[str, ...] | None,
 ) -> pd.DataFrame:
-    """Setzt Messwerte in fehlenden Log-Slots auf NaN (Lücken in Linien)."""
     if not slot_qualities or len(slot_qualities) != len(df):
         return df
     masked = df.copy()
@@ -77,7 +76,6 @@ def _mask_missing_log_slots(
 
 
 def _anchor_x_in_chart_window(chart: UiChartWindow, anchor: datetime) -> datetime | None:
-    """SA-Anker als Marker, wenn er im sichtbaren Chart-Fenster liegt."""
     if anchor < chart.start or anchor > chart.end:
         return None
     return anchor
@@ -191,7 +189,6 @@ def _add_sun_markers(fig: go.Figure, markers: ChartSunMarkers) -> None:
 
 
 def _power_chart_ymax(df: pd.DataFrame) -> float:
-    """Oberkante für Soll/Ist-Marker oberhalb der Leistungskurven."""
     columns = [
         "PV-Prognose (kW)",
         "Verbrauch-Prognose (kW)",
@@ -218,7 +215,7 @@ def build_deviation_marker_traces(
     slot_deviation_events: tuple[tuple[DeviationEvent, ...], ...],
     power_ymax: float,
 ) -> list[go.Scatter]:
-    """Plotly-Scatter-Marker für Soll/Ist-Abweichungen (Epic Soll-Ist P3)."""
+    """Plotly-Scatter-Marker für Soll/Ist-Abweichungen; leer ohne oder mit unpassend vielen Events."""
     if not slot_deviation_events:
         return []
     slot_count = len(axis.starts)
@@ -275,7 +272,6 @@ _CHART_BOTTOM_MARGIN = 0
 
 
 def _collapsible_chart_layout(*, top_margin: int) -> dict:
-    """Layout für Cockpit-Charts: Plotly-Legende aus, HTML-Legende darunter."""
     return {
         "legend": {"orientation": "h"},
         "showlegend": False,
@@ -284,7 +280,6 @@ def _collapsible_chart_layout(*, top_margin: int) -> dict:
 
 
 def _chart_range_start(chart_window: UiChartWindow | None) -> datetime | None:
-    """Linker X-Rand = Fensteranfang SA₀ bzw. SA₁ (Spec ui-sunset2sunset §4)."""
     if chart_window is None:
         return None
     return chart_window.start

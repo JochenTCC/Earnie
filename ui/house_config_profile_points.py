@@ -1,8 +1,4 @@
-"""Hausprofil-Formularfelder, die in die Earnie-Points einfließen (Wallbox bidirektional).
-
-Die Klimaanlage ist kein Verbraucherfeld mehr: sie steht im Abschnitt „Kühlung“ beim
-Haus-Wärme-Verbraucher (``ui.house_config_profile_cooling``).
-"""
+"""Hausprofil-Formularfelder, die in die Earnie-Points einfließen (Wallbox bidirektional)."""
 from __future__ import annotations
 
 from ui.form_layout import labeled_checkbox
@@ -25,7 +21,6 @@ def _render_bidirectional_field(consumer: dict, index: int, *, session_scope: st
 def _render_points_fields(
     consumer: dict, index: int, c_type: str, *, session_scope: str
 ) -> dict:
-    """Optional Earnie-Points-Felder je Verbrauchertyp (leeres Dict, wenn nicht zutreffend)."""
     if c_type == "ev":
         return _render_bidirectional_field(consumer, index, session_scope=session_scope)
     return {}

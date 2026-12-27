@@ -3,7 +3,7 @@
   "name": "Earnie House Simulator",
   "codeowners": ["@JochenTCC"],
   "config_flow": true,
-  "documentation": "https://github.com/JochenTCC/Earnie/blob/main/docs/dev/house-sim.md",
+  "documentation": "https://github.com/JochenTCC/Earnie/blob/main/house_sim/ha_integration/custom_components/earnie_house_sim/README.md",
   "iot_class": "calculated",
   "version": "1.0.0"
 }

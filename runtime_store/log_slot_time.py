@@ -1,11 +1,4 @@
-"""Slot keys of logged times that keep the two passes of the repeated autumn hour apart.
-
-The log wrote naive local times until 2.8: the two passes of 02:xx on the autumn DST night
-cannot be told apart there. New entries carry the instant (history ``written_at_utc``,
-sampler ``ts_utc``, closed interval ``interval_start_utc``). Readers key slots by the
-instant; an old naive time inside the repeated hour is ambiguous and gets no slot (shown as
-missing, no order-based guess). Decision 2026-11-30 (maintainer).
-"""
+"""Slot keys of logged times that keep both passes of the repeated autumn hour apart."""
 from __future__ import annotations
 
 from datetime import datetime, timezone, tzinfo
@@ -39,11 +32,7 @@ def parse_utc_instant(value: object) -> datetime | None:
 
 
 def instant_slot_key(moment: datetime, zone: tzinfo) -> datetime:
-    """Quarter-hour slot of an aware instant in fixed-offset local time of ``zone``.
-
-    Fixed-offset keys keep both passes of the repeated hour distinct (``ZoneInfo`` datetimes
-    with the same zone compare by wall clock and ignore ``fold``).
-    """
+    """Quarter-hour slot of an aware instant in fixed-offset local time of ``zone``; naive raises."""
     if moment.tzinfo is None:
         raise ValueError("instant_slot_key braucht eine timezone-aware Zeit.")
     return quarter_hour_slot_start(fixed_offset_local(moment, zone))
@@ -57,21 +46,14 @@ def utc_slot_key(moment: datetime) -> datetime:
 
 
 def _host_offset(naive: datetime, fold: int) -> object:
-    # Imported here and called through the module so tests can patch ``host_aware``.
+    # Patch point: capacity_peak_store.host_aware
     from runtime_store import capacity_peak_store
 
     return capacity_peak_store.host_aware(naive.replace(fold=fold)).utcoffset()
 
 
 def host_instant(moment: datetime) -> datetime | None:
-    """A logged time as aware UTC; ``None`` for a naive time inside the host's repeated hour.
-
-    Earnie writes naive times with the host clock (``datetime.now()``), so a naive time is
-    host-local, not planning-local: a ``TZ=UTC`` container for a plant in Europe/Vienna
-    would otherwise shift every slot by 1-2 h. In the repeated autumn hour of the host zone
-    a naive time names two instants (the earlier offset is the larger one there) and gets
-    no instant (decision 2026-11-30: no order-based guess).
-    """
+    """A logged time (naive: host clock) as aware UTC; ``None`` inside the host's repeated autumn hour."""
     if moment.tzinfo is not None:
         return moment.astimezone(timezone.utc)
     from runtime_store import capacity_peak_store
@@ -93,12 +75,7 @@ def _parse_logged_time(value: object) -> datetime | None:
 
 
 def log_entry_instant(entry: dict[str, Any]) -> datetime | None:
-    """The instant of a log entry as aware UTC; ``None`` without a clear time.
-
-    ``written_at_utc`` (the instant the daemon wrote) wins; else ``completed_at``, else
-    ``written_at``, each read by :func:`host_instant` (naive = host clock). The one reader
-    for the history chart, the cost analysis, the replay loader and the savings ledger.
-    """
+    """Instant of a log entry as aware UTC; ``None`` without a clear time."""
     instant = parse_utc_instant(entry.get("written_at_utc"))
     if instant is not None:
         return instant

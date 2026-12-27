@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-2 group C complexity splits (integrations/).
-
-Inputs → today's outputs for functions whose branches the existing tests do not reach.
-Pure-refactor guard: these must pass unchanged before and after the split.
-"""
+"""Characterization tests of ``integrations`` (EHAL, HA, Loxone) functions."""
 from __future__ import annotations
 
 import logging
@@ -20,7 +16,7 @@ from integrations.ha_adapter_core import HaHttpError
 from integrations.ha_adapter_telemetry import HaTelemetryMixin
 
 
-# --- ehal_debug_ha ---------------------------------------------------------------
+# --- ehal_debug_ha
 
 
 @pytest.fixture
@@ -197,7 +193,7 @@ def test_expand_ha_writes_for_live_without_ev(debug_mapping_stubs, ha_push_read_
     assert out == [{"field": "canon:set_evcs_mode", "value": 1}]
 
 
-# --- ehal_live_soc ---------------------------------------------------------------
+# --- ehal_live_soc
 
 
 def _backend(monkeypatch, *, loxone=False, network=False, openems=False, ha=False):
@@ -355,7 +351,7 @@ def test_read_soc_unknown_network_backend(monkeypatch):
     assert ehal_live_soc._read_soc_from_address("m") is None
 
 
-# --- ehal_request_http.wait_for_optimize_or_timeout ------------------------------
+# --- ehal_request_http.wait_for_optimize_or_timeout
 
 
 def test_wait_zero_timeout_with_explicit_event():
@@ -448,7 +444,7 @@ def test_wait_stop_and_timeout():
     assert sleeps == [1.0, 1.0, 0.5]
 
 
-# --- ehal_write_probes -----------------------------------------------------------
+# --- ehal_write_probes
 
 
 @pytest.fixture
@@ -617,7 +613,7 @@ def test_publish_id_for_probe(monkeypatch):
     )
 
 
-# --- ha_adapter_telemetry --------------------------------------------------------
+# --- ha_adapter_telemetry
 
 
 class _TelemetryStub(HaTelemetryMixin):
@@ -771,7 +767,7 @@ def test_scoped_pv_live_implausible_raises(monkeypatch):
         stub._scoped_pv_live({})
 
 
-# --- loxone_connectivity_checks --------------------------------------------------
+# --- loxone_connectivity_checks
 
 
 @pytest.fixture
@@ -881,7 +877,7 @@ def test_entity_read_checks_no_doc(components_doc, ns, key, fn, kinds):
     assert checks == []
 
 
-# --- loxone_status_json._consumer_status_keys -------------------------------------
+# --- loxone_status_json._consumer_status_keys
 
 
 @pytest.fixture
@@ -928,7 +924,7 @@ def test_consumer_status_keys(status_markers):
     ]
 
 
-# --- loxone_writes ---------------------------------------------------------------
+# --- loxone_writes
 
 
 @pytest.fixture

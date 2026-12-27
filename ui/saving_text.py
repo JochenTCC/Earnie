@@ -1,8 +1,4 @@
-"""Savings as text: the amount without a sign, its meaning in words.
-
-One place for the wording, so the Monitor tile and Chart 2 write a figure the same way.
-The decimal separator follows the viewer's browser language (`ui/number_format.py`).
-"""
+"""Savings as text: the amount without a sign, its meaning in words."""
 from __future__ import annotations
 
 from ui.number_format import format_euro
@@ -13,7 +9,7 @@ def euro_amount(euro: float) -> str:
 
 
 def saving_is_loss(euro: float) -> bool:
-    """A result that rounds to 0.00 € counts as saved, so no "0.00 € mehr ausgegeben" appears."""
+    """True when ``euro`` [€], rounded to cents, is negative."""
     return round(euro, 2) < 0
 
 

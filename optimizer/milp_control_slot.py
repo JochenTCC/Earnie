@@ -1,7 +1,4 @@
-"""Battery control envelope per MILP slot (limits_only / read_only, self-consumption coupling).
-
-Split out of ``optimizer.milp_horizon`` (still re-exported there).
-"""
+"""Battery control envelope per MILP slot (limits_only / read_only, self-consumption coupling)."""
 from __future__ import annotations
 
 import pulp
@@ -26,7 +23,6 @@ def _add_control_slot_constraints(
     apply_self_consumption: bool = True,
     p_curtail=None,
 ) -> None:
-    """Apply limits_only / read_only envelope (full = no extra constraints)."""
     from house_config.battery_control import (
         BATTERY_CONTROL_LIMITS_ONLY,
         BATTERY_CONTROL_READ_ONLY,
@@ -36,10 +32,8 @@ def _add_control_slot_constraints(
     control = control_from_battery_params(battery_params)
     if control not in (BATTERY_CONTROL_LIMITS_ONLY, BATTERY_CONTROL_READ_ONLY):
         return
-    # No grid charge / no battery export
     prob += p_charge <= max_power * (1 - delta_import)
     prob += p_discharge <= max_power * delta_import
-    # Charge from PV only; discharge covers house load only
     prob += p_charge <= float(p_pv)
     prob += p_discharge <= p_con + p_flex
     if control == BATTERY_CONTROL_READ_ONLY and apply_self_consumption:
@@ -74,11 +68,6 @@ def _add_self_consumption_coupling(
     suffix: str = "",
     p_curtail=None,
 ) -> None:
-    """Pin battery+grid to residual split (greedy self-consumption accounting).
-
-    ``p_curtail`` only in slots with an export cap: PV that neither the battery nor the grid
-    may take is curtailed there. Without it such a slot has no solution.
-    """
     tag = f"_{suffix}" if suffix else ""
     surplus = pulp.LpVariable(f"sc_surplus{tag}_{t}", lowBound=0)
     deficit = pulp.LpVariable(f"sc_deficit{tag}_{t}", lowBound=0)

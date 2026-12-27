@@ -48,7 +48,6 @@ def test_export_limit_is_skipped_not_posted(post_mock):
     assert error is None
     assert adapter.last_skipped_fields() == ["set_grid_export_power_limit"]
     assert adapter.last_unconfigured_fields() == []
-    # Only the two ESS limits went out; no write for the export cap.
     assert post_mock.call_count == 2
 
 
@@ -75,7 +74,6 @@ def test_unwired_fields_warn_once_per_adapter(post_mock, caplog):
     soc = [m for m in messages if "set_ess_target_soc" in m]
     assert len(export) == 1 and "NOT enforced" in export[0]
     assert len(soc) == 1
-    # A second adapter instance (e.g. after config reload) warns again.
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="integrations.openems_adapter"):
         _adapter().write_setpoints(_setpoint(set_grid_export_power_limit=0.0))

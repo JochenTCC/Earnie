@@ -1,4 +1,4 @@
-"""tf1.grid_area_levies: existing installs get the corrected grid catalog through the wizard."""
+"""tf1.grid_area_levies: migration wizard step for the grid catalog of existing installs."""
 from __future__ import annotations
 
 import json
@@ -76,7 +76,7 @@ def test_old_seed_becomes_the_corrected_seed_and_stays_done(config_dir):
 
 
 def test_the_step_writes_what_the_seed_holds_today():
-    """Drop this when the seed moves past the 2026 regulations; the golden stays the step's record."""
+    """The golden grid catalog of the step equals the share seed."""
     golden = FIXTURES / "goldens" / SNAPSHOT / "grid_fees.json"
     assert json.loads(golden.read_text(encoding="utf-8")) == json.loads(SHARE_SEED.read_text(encoding="utf-8"))
 
@@ -104,7 +104,7 @@ def test_add_keeps_the_edited_work_price(config_dir):
     area = _area(_read(config_dir), "AT-WIEN")
     assert area["base_cent_kwh"]["unmetered_power"] == 8.1
     assert area["levy_set"] == LEVY_SET_ID
-    assert "check" not in area  # the edited price is not what was checked
+    assert "check" not in area
     assert plan_migration(config_dir).pending_step_ids == ()
 
 
@@ -120,7 +120,7 @@ def test_skip_is_recorded_and_not_asked_again(config_dir):
     fee = _fee(config_dir, "AT-WIEN")
     assert fee.base_cent_kwh == 8.1
     assert fee.components == ()
-    assert _fee(config_dir, "AT-VBG").components  # the other areas got theirs
+    assert _fee(config_dir, "AT-VBG").components
 
 
 def test_unknown_answer_blocks(config_dir):
@@ -153,10 +153,10 @@ def test_area_outside_the_regulation_and_done_area_stay_untouched(config_dir):
 
 
 def test_archived_configs_keep_their_prices(config_dir):
-    """Recorder replay and pack import: the prices of a recorded plan do not change afterwards."""
+    """Unattended migration of archived configs changes no prices."""
     docs = load_pack_docs(config_dir)
     assert STEP.detect(docs)
     assert migrate_docs_unattended(docs, label="snapshot") == docs
-    _edit_work_price(config_dir)  # and an open question does not stop them either
+    _edit_work_price(config_dir)
     edited = load_pack_docs(config_dir)
     assert migrate_docs_unattended(edited, label="snapshot") == edited

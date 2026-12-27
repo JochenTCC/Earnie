@@ -1,8 +1,7 @@
-"""Irradiance per surface computed from one site request, against Open-Meteo's own values.
+"""Irradiance per surface from one site request, against Open-Meteo's own values.
 
-``tests/fixtures/tilted_irradiance/munich.json``: Open-Meteo Historical Forecast API, 14 days in
-winter and in summer at a neutral point, ``global_tilted_irradiance`` of four surfaces.
-Data: https://open-meteo.com/, CC BY 4.0.
+Data in ``tests/fixtures/tilted_irradiance/munich.json``: Open-Meteo Historical Forecast API,
+https://open-meteo.com/, CC BY 4.0.
 """
 from __future__ import annotations
 
@@ -54,7 +53,6 @@ def _computed(period: str, key: str, horizon) -> list[float]:
 
 
 def _deviation(values, reference) -> float:
-    """Sum of the absolute hourly errors as a share of the reference total."""
     return sum(abs(a - b) for a, b in zip(values, reference, strict=True)) / sum(reference)
 
 
@@ -70,8 +68,7 @@ def test_matches_open_meteo_tilted_irradiance(period, key):
 @pytest.mark.parametrize("period", PERIODS)
 @pytest.mark.parametrize("key", SURFACES)
 def test_shading_matches_the_mask_on_open_meteo_values(period, key):
-    """Same total as subtracting the blocked beam (archive path). Single hours differ more:
-    where the sun crosses the horizon line, six samples per hour resolve it instead of four."""
+    """The computed shaded total matches the mask on Open-Meteo values within 1 %."""
     stamps, data = _recorded(period)
     masked = shade_tilted_wm2(
         stamps,
@@ -94,7 +91,6 @@ def _one_hour(stamp=_NOON, *, ghi=800.0, dni=700.0, diffuse=100.0, tilt=0.0, azi
 
 def test_sun_behind_the_horizon_leaves_sky_and_ground_only():
     assert _one_hour(horizon=_WALL) == pytest.approx(100.0)
-    # Vertical: half of the sky, half of the ground at albedo 0.2.
     assert _one_hour(tilt=90.0, horizon=_WALL) == pytest.approx(100.0 / 2 + 800.0 * 0.2 / 2)
     assert _one_hour(tilt=90.0) > _one_hour(tilt=90.0, horizon=_WALL)
 
@@ -107,7 +103,6 @@ def test_low_horizon_changes_nothing_at_noon():
 def test_beam_factor_is_a_mean_over_the_time_with_sun():
     where = dict(lat=LAT, lon=LON, tilt_deg=0.0, azimuth_deg=0.0, horizon=None)
     assert beam_factor(datetime(2026, 6, 21, 0), **where) == 0.0
-    # Sunrise at about 03:13 UTC: only the samples with the sun up count, none is averaged as 0.
     sunrise_hour = beam_factor(datetime(2026, 6, 21, 4), **where)
     assert math.sin(math.radians(1.0)) < sunrise_hour < math.sin(math.radians(7.0))
 

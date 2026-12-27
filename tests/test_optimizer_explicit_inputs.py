@@ -27,7 +27,7 @@ def _consumer(**extra) -> dict:
     }
 
 
-# --- Outdoor temperature: no assumed 10 °C -------------------------------------------------
+# --- Outdoor temperature
 
 
 def test_outdoor_forecast_without_forecast_and_sensor_fails_loud():
@@ -63,7 +63,7 @@ def test_live_ambient_forecast_without_sources_fails_loud(monkeypatch):
             tls._live_ambient_forecast(4)
 
 
-# --- Store T_eq: visible setpoint default --------------------------------------------------
+# --- Store T_eq
 
 
 def test_missing_teq_starts_at_setpoint_with_warning(caplog):
@@ -91,7 +91,7 @@ def test_observability_names_the_setpoint_start(mock_readings):
     assert item["eq_source"] == tls.EQ_SOURCE_SETPOINT_NO_VALUE
 
 
-# --- Heat pump power: no 3 kW default ------------------------------------------------------
+# --- Heat pump power
 
 
 @patch("optimizer.thermal_live_store.resolve_heat_storage_readings")
@@ -106,7 +106,7 @@ def test_missing_heat_pump_power_fails_loud(mock_readings):
         )
 
 
-# --- Observability: only a store needs the outdoor temperature ------------------------------
+# --- Observability
 
 
 def test_observability_without_store_needs_no_outdoor_temperature(monkeypatch):

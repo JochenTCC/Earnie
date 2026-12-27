@@ -1,4 +1,4 @@
-"""Import cap in the SE month report (max-power tariff P6c): plan causes per booked slot, days, table."""
+"""Import cap in the SE month report: plan causes per booked slot, days, table."""
 from __future__ import annotations
 
 import os
@@ -31,7 +31,7 @@ LIMIT = icr.SLOT_LIMIT_KEY
 CAUSE = icr.SLOT_CAUSE_KEY
 
 
-# --- marks per plan slot ---------------------------------------------------------------------
+# --- marks per plan slot
 
 
 def test_plan_slot_marks_name_the_cause_where_the_plan_goes_over():
@@ -120,7 +120,7 @@ def test_first_slot_mark_without_a_limit_at_slot_zero():
     assert icr.first_slot_mark({}, ImportCaps((None, 2.0), (None, "2027-01"))) is None
 
 
-# --- chart rows of both SE paths ------------------------------------------------------------
+# --- chart rows of both SE paths
 
 
 @pytest.mark.parametrize("commit_hours", [1, 8])
@@ -146,11 +146,10 @@ def test_chart_rows_carry_limit_and_cause(se_env, commit_hours):
     assert rows[0][CAUSE] is None
 
 
-# --- booked slots over the cap --------------------------------------------------------------
+# --- booked slots over the cap
 
 
 def _capped(peaks_kw: dict[datetime, float], marks: dict[datetime, tuple[float, str | None]]) -> pd.DataFrame:
-    """``_frame`` with the plan's limit 2.5 kW (cap 3, margin 0.5) and causes at given slots."""
     frame = _frame(peaks_kw)
     frame[LIMIT] = 2.5
     frame[CAUSE] = None
@@ -211,7 +210,7 @@ def test_a_slot_over_the_cap_without_a_plan_limit_fails(tmp_path):
 
 
 def test_a_run_books_causes_for_every_slot_over_the_cap(se_env, all_months_active):
-    """A cap of 0.1 kW cannot hold; every booked slot over it gets a cause."""
+    """A run books a known cause for every slot over the import cap."""
     frame, _, _ = _run(se_env, {**se_env["scenario"], "import_cap_kw": 0.1, "import_cap_margin_kw": 0.05})
     assert frame[LIMIT].notna().all()
     unique, _ = cc._unique_slots(frame)
@@ -231,7 +230,7 @@ def test_a_run_without_a_cap_has_no_cap_columns(se_env):
     assert CAUSE not in frame.columns
 
 
-# --- the table ------------------------------------------------------------------------------
+# --- the table
 
 
 def _meta(months_by_result: dict[str, list[dict]]) -> dict:

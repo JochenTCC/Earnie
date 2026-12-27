@@ -1,4 +1,4 @@
-"""Tests for LoxAPP3 normalize / multi-source structure compare (2.4.f)."""
+"""LoxAPP3 normalization and multi-source structure compare."""
 from __future__ import annotations
 
 import json
@@ -86,7 +86,7 @@ def test_scan_structure_runs_all_variants(get_mock, post_mock, token_mock):
 
 @patch("integrations.loxone_structure.requests.get")
 def test_scan_structure_records_loxapp3_failure_probe_also_fails(get_mock):
-    """Without Merker HTTP, presence probe needs LoxAPP3 — both fail when MS is down."""
+    """With the Miniserver down, LoxAPP3 and HTTP probe fail and MCP is skipped."""
     get_mock.side_effect = requests.ConnectionError("down")
     result = scan_structure(
         host="192.168.1.10",
@@ -197,7 +197,7 @@ def test_probe_mcp17_resolves_connect_then_posts_with_auth(
 def test_probe_mcp17_connect_follow_would_401_but_manual_redirect_ok(
     get_mock, post_mock, token_mock
 ):
-    """Regression: do not treat relay GET 401 (OAuth challenge) as resolve failure."""
+    """A 401 on the POST after the relay redirect is reported as a rejected OAuth Bearer."""
     get_response = MagicMock()
     get_response.status_code = 307
     get_response.headers = {

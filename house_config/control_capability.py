@@ -27,8 +27,6 @@ def control_capability_warnings(
         return []
 
     vendor = ha_ess_force_enables_ess_active(ha_ess_force)
-    # Activation = key present (Q8, all backends since 2026-10-18): an empty value counts,
-    # also next to a kept hub address on another key.
     available = available_functions(
         ehal_map or {},
         vendor_ess_active=vendor,

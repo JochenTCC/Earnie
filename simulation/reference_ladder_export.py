@@ -1,11 +1,6 @@
-"""Study export of the reference ladder: L0–L3 per day and scenario, rule sensitivity.
+"""Study export of the reference ladder per day and scenario.
 
-Spec: ``docs/dev/rule-based-reference.md`` §§ 4.7, 5. Reads a finished SE run (series file and
-log). ``l*_eur`` is booked electricity without fixed fees, ``l*_fuel_eur`` the fuel from the log's
-``heat_fuel`` block, ``l*_total_eur`` both; only ``*_with_fuel_*`` compares a saving including
-fuel. L3 plans with perfect foresight (spec O1), so L2 − L3 is an upper bound. A second run in
-forecast mode gives the other end of the range (``docs/dev/se-forecast-mode.md`` § 4): the
-``*_forecast`` columns.
+See internal doc ``rule-based-reference`` and internal doc ``se-forecast-mode``.
 """
 from __future__ import annotations
 
@@ -33,7 +28,7 @@ SENSITIVITY_PRIORITIES = (SURPLUS_CONSUMER_FIRST, SURPLUS_BATTERY_FIRST)
 LADDER_STEPS = ("l0", "l1", "l2", "l3")
 
 
-# Booked cents differ by the CSV's rounding only: L0–L2 do not depend on L3's plan.
+# [EUR]
 REFERENCE_MATCH_TOLERANCE_EUR = 0.05
 
 
@@ -58,7 +53,7 @@ def rule_key(rule_params: dict) -> tuple[float, str]:
 
 
 def sensitivity_grid() -> list[dict]:
-    """All parameter sets of spec § 4.7, the default first: it wins a tie for "best"."""
+    """All rule parameter sets of the sensitivity study, the default first."""
     grid = [
         {"lock_quantile": quantile, "surplus_priority": priority}
         for quantile in SENSITIVITY_QUANTILES
@@ -71,7 +66,7 @@ def sensitivity_grid() -> list[dict]:
 
 
 def has_heating_rod(scenario_params: dict) -> bool:
-    """The rod has no energy target; only beside a fuel source does L2 run it (spec § 3.1)."""
+    """True when the scenario has a heating rod consumer."""
     from simulation.engine_scenario import _flexible_consumers_from_scenario
 
     return any(is_heating_rod_consumer(c) for c in _flexible_consumers_from_scenario(scenario_params))
@@ -97,7 +92,6 @@ def _fuel_block(meta: dict, result_id: str) -> dict:
 
 
 def _fuel_per_day(meta: dict, result_id: str) -> pd.DataFrame:
-    """Columns ``fuel_kwh``, ``fuel_eur``, ``rod_kwh`` per day; the period's totals are in the block."""
     days = _fuel_block(meta, result_id).get(HEAT_FUEL_DAILY_KEY)
     if days is None:
         raise ValueError(f"Backtesting-Log ohne Brennstoff je Tag für {result_id!r}: Lauf neu rechnen.")
@@ -107,7 +101,6 @@ def _fuel_per_day(meta: dict, result_id: str) -> pd.DataFrame:
 
 
 def _energy_columns(part: pd.DataFrame, group) -> pd.DataFrame:
-    """Import, export and battery throughput (charged + discharged, AC side). L0 has no battery."""
     return pd.DataFrame(
         {
             "import_kwh": part["import_kwh"].groupby(group).sum(),
@@ -138,7 +131,7 @@ def _step_ids(meta: dict, scenario_id: str) -> dict[str, str]:
 
 
 def assert_references_match(meta: dict, hourly: pd.DataFrame, forecast: ForecastRun) -> None:
-    """L0–L2 must be the same in both runs, or their L3 values are not one range."""
+    """Raise ValueError when L0 to L2 differ between the perfect and the forecast run."""
     for scenario_id in meta["ladder_by_scenario"]:
         ids = _step_ids(meta, scenario_id)
         forecast_ids = _step_ids(forecast.meta, scenario_id)
@@ -164,7 +157,7 @@ def daily_ladder_frame(
     scenarios: dict[str, dict],
     forecast: ForecastRun | None = None,
 ) -> pd.DataFrame:
-    """One row per day and scenario; a day missing on one step fails loud."""
+    """One row per day and scenario [EUR, kWh]; a day missing on one step raises."""
     frames: list[pd.DataFrame] = []
     labels = meta.get("labels", {})
     for scenario_id in meta["ladder_by_scenario"]:
@@ -190,7 +183,6 @@ def daily_ladder_frame(
             )
         for step in LADDER_STEPS:
             day[f"{step}_total_eur"] = day[f"{step}_eur"] + day[f"{step}_fuel_eur"]
-        # Booked per day: the end-SoC term exists only for the period (summary).
         day["l2_l3_with_fuel_eur"] = day["l2_total_eur"] - day["l3_total_eur"]
         if forecast is not None:
             day["l3_total_forecast_eur"] = day["l3_forecast_eur"] + day["l3_fuel_forecast_eur"]
@@ -213,7 +205,6 @@ def _plausibility_failed(meta: dict, result_id: str) -> int:
 
 
 def _forecast_columns(scenario_id: str, l0_eur: float, l0_fuel_eur: float, forecast: ForecastRun) -> dict:
-    """The range's other end; the end-SoC term is the forecast run's own (spec § 4)."""
     meta, hourly = forecast
     l2_id = _step_ids(meta, scenario_id)["l2"]
     l2_eur = _total(hourly, l2_id)
@@ -249,7 +240,7 @@ def summary_frame(
     scenarios: dict[str, dict],
     forecast: ForecastRun | None = None,
 ) -> pd.DataFrame:
-    """One row per scenario. ``l2_adjusted`` carries the end-SoC term (spec § 3.3)."""
+    """One row per scenario with the ladder totals, savings and SoC corrections."""
     rows: list[dict] = []
     for scenario_id in meta["ladder_by_scenario"]:
         ids = _step_ids(meta, scenario_id)
@@ -311,11 +302,7 @@ def sensitivity_frame(
     runs: dict[tuple[str, tuple[float, str]], SensitivityRun],
     grid: Iterable[dict],
 ) -> pd.DataFrame:
-    """One row per scenario and parameter set; the default comes from the SE run itself.
-
-    "Best in hindsight" is the set with the lowest L2 cost including fuel and the end-SoC
-    term, so the smallest saving: the most generous reading for the rules.
-    """
+    """One row per scenario and rule parameter set, the best in hindsight marked."""
     rows: list[dict] = []
     default_key = rule_key(DEFAULT_RULE_PARAMS)
     grid_list = list(grid)

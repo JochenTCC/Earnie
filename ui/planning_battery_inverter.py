@@ -69,7 +69,7 @@ def render_inverter_select(
     current_id: str,
     widget_base: str = "planning_battery_inverter",
 ) -> str:
-    """Return selected inverter_id (may be empty if catalog empty)."""
+    """Return the selected inverter_id; empty if the catalog is empty or nothing is selected."""
     inv_map = selectable_inverters_for_battery(battery_id=battery_id)
     inv_ids = sorted(inv_map.keys())
     if not inv_ids:
@@ -83,8 +83,6 @@ def render_inverter_select(
     )
     key = f"{session_scope}__{widget_base}"
     current = str(current_id or "").strip()
-    # A stored inverter that is not offered (removed or owned by another battery) is not
-    # silently replaced by the first option: the select stays empty until the user picks.
     missing = bool(current) and current not in inv_map
     if key not in st.session_state:
         if current in inv_map:
@@ -128,8 +126,6 @@ def render_builtin_inverter_section(
         f"Kennung `{inv_id}` · owned_by `{battery_id}` · "
         "AC = Insel (nur angeschlossene Verbraucher; AC-Eingang am Netz)"
     )
-    # The inverter may be newer than the session seed (created by the save that made
-    # the Powerstation physical), or its widgets were hidden: fill from the stored entry.
     seed_builtin_inverter_widgets(session_scope, inverter, only_missing=True)
     label = labeled_text_input(
         "WR-Bezeichnung",
@@ -181,7 +177,6 @@ def render_builtin_inverter_section(
 
 
 def _builtin_inverter_seed(inverter: dict) -> dict[str, object]:
-    """Widget values (key suffix → value) of a stored built-in inverter."""
     control = str(inverter.get("control") or DEFAULT_BATTERY_CONTROL).strip().lower()
     if control not in BATTERY_CONTROL_VALUES:
         control = DEFAULT_BATTERY_CONTROL
@@ -213,21 +208,15 @@ def seed_builtin_inverter_widgets(
         st.session_state[key] = value
 
 
-# Inverter fields the built-in section does not edit; they stay as stored.
 _BUILTIN_KEPT_FIELDS = ("max_ac_charge_kw", "regulates_on")
 
 
 def persist_builtin_inverter(payload: dict | None, *, battery_id: str) -> None:
-    """Write the form's built-in inverter fields onto the battery's stored inverter.
-
-    The id and bindings come from the stored entry (a rename moved it to ``wr_<new>``),
-    fields the section does not show are kept.
-    """
+    """Write the form's fields onto the battery's stored inverter; ``ValueError`` if it is missing."""
     from ui.house_config_entities_io import _load_components_document
 
     if not payload or not battery_id:
         return
-    # From the file just written by upsert_battery, not from the loaded config.
     stored = next(
         (
             item
@@ -268,7 +257,6 @@ def render_ecoflow_preset_button(*, is_new: bool) -> bool:
 
     battery, inverter = ecoflow_delta_3_seeds()
     try:
-        # Battery first so owned_by topology validates; it creates the owned inverter.
         bat_id = upsert_battery(battery, stable_id="")
     except ConfigReadOnlyError:
         st.caption(SHADOW_READONLY_CAPTION)
@@ -276,14 +264,11 @@ def render_ecoflow_preset_button(*, is_new: bool) -> bool:
     except ValueError as exc:
         st.error(str(exc))
         return False
-    # The battery id may differ from the preset's (id taken): enrich the inverter the
-    # battery owns, never the preset's fixed id (that one may belong to another battery).
     inv_id = owned_island_inverter_id(bat_id)
     inv_payload = {**inverter, "id": inv_id, "owned_by": bat_id}
     try:
         upsert_inverter(inv_payload, stable_id=inv_id)
     except ValueError as exc:
-        # No half-created preset: remove the battery (and its owned inverter) again.
         delete_battery(bat_id)
         st.error(f"EcoFlow-Vorlage nicht angelegt: {exc}")
         return False

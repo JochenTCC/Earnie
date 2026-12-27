@@ -1,16 +1,4 @@
-"""Washing machine, dishwasher and dryer of a study house (trial, section ``geraete`` of the parameter file).
-
-The energy is part of the household electricity. Each appliance gets one hourly profile per house:
-on which days it runs and when it starts is random, with a fixed seed, so L0 to L3 share the same
-runs. ``geraete.rolle`` says what Earnie may do with them: ``known`` keeps the profile as fixed load
-in every ladder step (the person starts the appliance, Earnie only uses the battery); ``flex`` keeps
-energy and run days of the profile but lets L2 (cheapest block) and L3 (plan) choose the start inside
-the window ``fenster_earnie``, L0 and L1 keep the profile's times.
-
-``fenster_start`` is where the random starts fall (with the peaks ``haeufungen``), ``fenster_earnie``
-where Earnie may move them; it holds ``fenster_start``. Hours count from midnight of the run day, so
-an Earnie window up to 24 lets a run start at midnight, and a late run ends after midnight.
-"""
+"""Washing machine, dishwasher and dryer profiles of a study house (section ``geraete``)."""
 from __future__ import annotations
 
 import csv
@@ -22,7 +10,6 @@ from pathlib import Path
 
 HOURS_PER_DAY = 24
 DAYS_PER_WEEK = 7
-# The window of a run reaches past the year's end, and the first one starts the day before.
 MARGIN_DAYS = 31
 _EPS = 1e-9
 
@@ -42,7 +29,7 @@ class Appliance:
 
 
 def start_hour_weights(params: dict) -> dict[int, float]:
-    """Weight per start hour: even over the window, with a slight peak around each ``haeufungen`` hour."""
+    """Draw weight per start hour of the appliance start window ``fenster_start`` (not normalised)."""
     first, last = params["geraete"]["fenster_start"]
     peak = params["geraete"]["haeufung_gewicht"]
     width = params["geraete"]["haeufung_breite_h"]
@@ -81,10 +68,7 @@ def _hour_shares(duration_h: float) -> list[float]:
 
 
 def write_profile(path: Path, runs: dict[date, int], power_kw: float, duration_h: float, params: dict) -> float:
-    """Write the hourly profile in Earnie's CSV format; returns the kWh of the price year.
-
-    A run that starts late carries its last hours into the next day.
-    """
+    """Write the hourly profile [kW] as Earnie CSV; returns the energy of the price year [kWh]."""
     year = int(params["preisjahr"])
     shares = _hour_shares(duration_h)
     first = date(year, 1, 1) - timedelta(days=MARGIN_DAYS)
@@ -109,13 +93,12 @@ def write_profile(path: Path, runs: dict[date, int], power_kw: float, duration_h
                 kw = load.get((offset, hour), 0.0)
                 if day.year == year:
                     annual += kw
-                # Earnie looks a slot up by this exact text; another format would read as 0 kW.
                 writer.writerow([f"{day.isoformat()} {hour:02d}:00:00", f"{kw:.4f}"])
     return annual
 
 
 def build_appliances(house, params: dict, config_dir: Path) -> list[Appliance]:
-    """Profiles of the house's appliances under ``<config>/appliances``; nothing when the trial is off."""
+    """Write the profiles under ``<config>/appliances`` and return the appliances; empty when switched off."""
     grid = params["geraete"]
     if not grid["aktiv"]:
         return []
@@ -135,17 +118,12 @@ def build_appliances(house, params: dict, config_dir: Path) -> list[Appliance]:
 
 
 def baseload_target_kwh(household_kwh: float, profile_consumers: list[dict]) -> float:
-    """Flat baseload the house must keep: the appliances are part of the household electricity."""
+    """Flat baseload [kWh/a] the house must keep beside the consumers with a CSV profile."""
     return household_kwh - sum(float(c["annual_kwh"]) for c in profile_consumers if c.get("use_profile_csv"))
 
 
 def flex_schedule(appliance: Appliance, params: dict) -> dict:
-    """Earnie schedule of a ``flex`` appliance: start window = ``fenster_earnie`` as start hour +- shift.
-
-    Energy and run days come from the CSV (``use_profile_csv``); ``runs_per_week`` only has to be a
-    positive integer for Earnie's schedule check, so the weekly runs are rounded up. Earnie takes the
-    start hours modulo 24, so a window end of 24 is a start at midnight.
-    """
+    """Earnie schedule dict of a ``flex`` appliance with its allowed start window."""
     first, last = params["geraete"]["fenster_earnie"]
     shift = (last - first) // 2
     return {
@@ -157,7 +135,7 @@ def flex_schedule(appliance: Appliance, params: dict) -> dict:
 
 
 def appliance_consumer(appliance: Appliance, template: dict, params: dict) -> dict:
-    """House profile row with the role of ``geraete.rolle``; the CSV carries energy and run days."""
+    """House profile row of an appliance in the role ``geraete.rolle``, using its CSV profile."""
     role = params["geraete"]["rolle"]
     consumer = {k: v for k, v in template.items() if k not in ("appliance_recommendation", "schedule")}
     consumer.update(

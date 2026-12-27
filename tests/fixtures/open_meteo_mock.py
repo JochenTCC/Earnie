@@ -54,7 +54,6 @@ def _fake_fetch_archive_payload(
     hourly_vars: str,
     extra_params: dict | None = None,
 ) -> dict:
-    """UTC payload of a house with a horizon (SUSI P3a): same values, DNI 0, so nothing is shaded."""
     del lat, lon, extra_params
     index = _hourly_index(start - timedelta(days=1), max(start, end - timedelta(days=1)))
     hourly: dict[str, list] = {"time": [stamp.strftime("%Y-%m-%dT%H:%M") for stamp in index]}

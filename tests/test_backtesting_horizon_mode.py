@@ -103,7 +103,6 @@ class TestSunriseBacktestingRun:
             initial_soc=50.0,
             horizon_mode=SUNRISE_WINDOW,
         )
-        # Three abutting sunrise books SA(start−1)→SA(end+1) (~24h each, ±4 QH).
         assert 280 <= len(df) <= 296
         assert df.index.is_unique
         assert len(clip_results_to_period(df, start, end)) == 192
@@ -127,12 +126,11 @@ class TestSunriseBacktestingRun:
             start, end, scenario, prices, cache=cache, horizon_mode=SUNRISE_WINDOW
         )
         assert len(df_fixed) == 192
-        # Sunrise books spill past the period on both ends; the period itself matches.
         assert len(clip_results_to_period(df_sunrise, start, end)) == len(df_fixed)
 
 
 class TestSunriseHorizonSizing:
-    """Diagnose: volle SA₂-Matrix vs. 24h-Output — Ursache für Laufzeit-Unterschied."""
+    """Längen von Planungs-Matrix, Buchungs-Ausschnitt und Output-Schritt bei sunrise_window."""
 
     @pytest.fixture(autouse=True)
     def _fixtures(self, monkeypatch):

@@ -1,8 +1,4 @@
-"""Unit tests for pure helpers of Manuelle Geräte and Analyse Verbrauch & Kosten.
-
-Render paths are covered by tests/apptest/test_devices_cov_apptest.py,
-test_consumer_analysis_cov_apptest.py and test_period_navigation_cov_apptest.py.
-"""
+"""Pure helpers of Manuelle Geräte and Analyse Verbrauch & Kosten."""
 from __future__ import annotations
 
 import json
@@ -32,7 +28,7 @@ from ui.consumption_display.period import (
 )
 from ui.pages import page_devices
 
-# --- page_devices ------------------------------------------------------------------------
+# --- page_devices
 
 
 @pytest.mark.parametrize(
@@ -71,8 +67,8 @@ def test_recommendation_table_css_is_one_style_block_with_all_parts():
     assert css.strip().startswith("<style>") and css.strip().endswith("</style>")
     assert css.count("<style>") == 1
     assert page_devices._rec_table_col_rules() in css
-    assert "flex-wrap: nowrap" in css  # layout part
-    assert "line-height: 0.8" in css  # cell part
+    assert "flex-wrap: nowrap" in css
+    assert "line-height: 0.8" in css
 
 
 def test_schedule_matches_option_compares_in_planning_timezone():
@@ -80,7 +76,6 @@ def test_schedule_matches_option_compares_in_planning_timezone():
     option = datetime(2026, 9, 20, 14, 30, tzinfo=tz)
     same_instant_utc = option.astimezone(ZoneInfo("UTC")).isoformat()
     assert page_devices.schedule_matches_option({"start_at": same_instant_utc}, option)
-    # Naive stored value means planning-local time.
     assert page_devices.schedule_matches_option({"start_at": "2026-09-20T14:30:00"}, option)
     assert not page_devices.schedule_matches_option(
         {"start_at": "2026-09-20T15:00:00"}, option
@@ -89,7 +84,7 @@ def test_schedule_matches_option_compares_in_planning_timezone():
     assert not page_devices.schedule_matches_option({"start_at": ""}, option)
 
 
-# --- consumer_cost_analysis_data -------------------------------------------------------
+# --- consumer_cost_analysis_data
 
 
 def test_entries_by_slot_keeps_latest_entry_per_quarter_hour():
@@ -120,7 +115,7 @@ def test_consumer_labels_prefer_name_then_label_then_id():
     assert labels == {BASELOAD_ID: BASELOAD_LABEL, "wp": "Wärmepumpe", "7": "Pool", "ev": "ev"}
 
 
-# --- consumer_cost_analysis_charts -----------------------------------------------------
+# --- consumer_cost_analysis_charts
 
 _WINDOW = TimeWindow(
     start=datetime(2026, 9, 13), end=datetime(2026, 9, 20), kind=PeriodKind.ROLLING_7
@@ -129,7 +124,6 @@ _LABELS = {BASELOAD_ID: BASELOAD_LABEL, "wp": "Wärmepumpe"}
 
 
 def _slot(hour: int, *, pv: float = 0.0):
-    # Consumer listed before baseload: the charts must still put baseload first.
     return build_slot_from_powers(
         slot_start=datetime(2026, 9, 19, hour),
         price_cent=40.0,
@@ -151,7 +145,6 @@ def test_window_source_mix_chart_stacks_sources_per_consumer():
     bars = {trace.name: trace for trace in fig.data}
     assert list(bars) == ["PV", "Batterie", "Netz"]
     assert list(bars["PV"].x) == ["Grundlast", "Wärmepumpe"]
-    # 0.25 h slots: slot 1 grid 4 kW, slot 2 PV 2 kW + grid 2 kW; split 1:3.
     assert list(bars["PV"].y) == pytest.approx([0.125, 0.375])
     assert list(bars["Netz"].y) == pytest.approx([0.375, 1.125])
     assert list(bars["Batterie"].y) == pytest.approx([0.0, 0.0])
@@ -162,10 +155,9 @@ def test_window_cost_chart_grid_cost_per_consumer(monkeypatch):
     fig = charts.window_cost_chart([_slot(10)], labels=_LABELS, window=_WINDOW)
     (trace,) = fig.data
     assert list(trace.x) == ["Grundlast", "Wärmepumpe"]
-    # 4 kW × 0.25 h × 0.40 €/kWh = 0.40 €, split 1:3.
     assert list(trace.y) == pytest.approx([0.1, 0.3])
     assert trace.marker.color[0] == charts.COLOR_BASELOAD
-    assert trace.marker.color[1] == charts.COLOR_GRID_IMPORT  # unknown consumer
+    assert trace.marker.color[1] == charts.COLOR_GRID_IMPORT
     assert fig.layout.title.text.startswith("Kosten (nur Netzanteil)")
     assert fig.layout.showlegend is False
 
@@ -199,8 +191,6 @@ class _FakeColumn:
 
 
 class _FakeSt:
-    """Records the Streamlit calls of the chart renderers (no script context needed)."""
-
     def __init__(self):
         self.calls: list[tuple[str, tuple, dict]] = []
 
@@ -218,7 +208,7 @@ def test_render_period_kpis_window_and_trailing_year(monkeypatch):
     fake = _FakeSt()
     monkeypatch.setattr(charts, "st", fake)
     old = build_slot_from_powers(
-        slot_start=datetime(2025, 1, 1, 10),  # > 365 days before now
+        slot_start=datetime(2025, 1, 1, 10),
         price_cent=40.0,
         pv_kw=0.0,
         load_by_id={BASELOAD_ID: 4.0},
@@ -240,7 +230,6 @@ def test_render_period_kpis_window_and_trailing_year(monkeypatch):
     metrics = {c[1][0]: (c[1][1], c[2]["help"]) for c in fake.calls if c[0] == "metric"}
     assert metrics[_WINDOW_LABEL][0] == charts.format_euro(0.4)
     assert "1 Slots" in metrics[_WINDOW_LABEL][1]
-    # Trailing year: the two 2026 slots only (old slot outside 365 days).
     assert metrics["Letzte 365 Tage"][0] == charts.format_euro(0.8)
     assert "2 Slots" in metrics["Letzte 365 Tage"][1]
     (frame_call,) = [c for c in fake.calls if c[0] == "dataframe"]
@@ -283,6 +272,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     monkeypatch.setattr(
         charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0, "battery_capacity_kwh": 10.0},
     )
+    monkeypatch.setattr(charts.config, "get_battery_params_list", lambda: [{"id": "b1"}])
     series = CostAnalysisSeries(
         slots=(_slot(10), _slot(11)),
         consumer_labels=_LABELS,
@@ -312,7 +302,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     assert captions[-1].startswith("Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige")
 
 
-# --- consumption_display.period --------------------------------------------------------
+# --- consumption_display.period
 
 
 @pytest.mark.parametrize(
@@ -331,7 +321,7 @@ def test_rolling_days_rejects_iso_week():
 def test_list_rolling_windows_for_kind_steps_back_from_latest():
     stamps = [
         (datetime(2026, 9, 1, 12) + timedelta(days=i)).isoformat() for i in range(15)
-    ]  # 01.09. … 15.09.
+    ]
     windows = list_rolling_windows_for_kind(stamps, PeriodKind.ROLLING_7)
     assert [(w.start.date(), w.end.date()) for w in windows] == [
         (date(2026, 8, 25), date(2026, 9, 1)),
@@ -353,15 +343,13 @@ def test_window_containing_date_most_of_the_day_or_none():
     w1 = TimeWindow(datetime(2026, 9, 1), datetime(2026, 9, 8), PeriodKind.ROLLING_7)
     w2 = TimeWindow(datetime(2026, 9, 8), datetime(2026, 9, 15), PeriodKind.ROLLING_7)
     assert window_containing_date([w1, w2], date(2026, 9, 3)) is w1
-    # Shared boundary day: w1 ends at its first instant, w2 holds the whole day
-    # (review 2026-11-28 #25: the first match was the window with almost none of it).
     assert window_containing_date([w1, w2], date(2026, 9, 8)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 15)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 16)) is None
     assert window_containing_date([], date(2026, 9, 3)) is None
 
 
-# --- sankey ------------------------------------------------------------------------------
+# --- sankey
 
 
 def test_house_sankey_without_breakdown_routes_via_system_node():
@@ -401,11 +389,11 @@ def test_sankey_breakdown_consumers_adds_metered_known_generics(monkeypatch):
     def _known(used_color_indices):
         seen_used.append(set(used_color_indices))
         return [
-            {"id": "pool", "chart_color_index": 4},  # metered → added
-            {"id": "sauna", "chart_color_index": 5},  # no meter → skipped
-            {"id": "wp", "chart_color_index": 6},  # already flex → skipped
-            {"id": "", "chart_color_index": 7},  # no id → skipped
-            {"id": "teich", "chart_color_index": "x"},  # metered, bad index kept out of used
+            {"id": "pool", "chart_color_index": 4},
+            {"id": "sauna", "chart_color_index": 5},
+            {"id": "wp", "chart_color_index": 6},
+            {"id": "", "chart_color_index": 7},
+            {"id": "teich", "chart_color_index": "x"},
         ]
 
     monkeypatch.setattr(sankey.config, "get_resolved_runtime_settings", lambda: {})
@@ -419,10 +407,10 @@ def test_sankey_breakdown_consumers_adds_metered_known_generics(monkeypatch):
 
     consumers = sankey._sankey_breakdown_consumers()
     assert [c["id"] for c in consumers] == ["wp", "ev", "pool", "teich"]
-    assert seen_used == [{2}]  # colour indices of the flex consumers
+    assert seen_used == [{2}]
 
 
-# --- support_package ---------------------------------------------------------------------
+# --- support_package
 
 
 def test_remember_live_soc_stores_value_in_session(monkeypatch):

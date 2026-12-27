@@ -1,10 +1,4 @@
-"""Rekey qualified heat / pool read kinds to the bare spelling the mapping UI stores.
-
-The signal list used to activate ``heatpump.<Kennung>.<kind>`` / ``pool.<Kennung>.<kind>``
-for kinds the mapping UI stores bare (``house_config.ehal_bindings.consumer_bare_stored_kinds``).
-A consumer could then hold one kind under two keys. This merges them into the bare key:
-a Merker in either key is kept; two different Merker names are a conflict for the user.
-"""
+"""Rekey qualified heat / pool read kinds to the bare spelling the mapping UI stores."""
 from __future__ import annotations
 
 import copy
@@ -15,7 +9,6 @@ from house_config.ehal_bindings import _profiles_iterable, consumer_bare_stored_
 
 
 def _qualified_bare_keys(consumer: dict) -> list[str]:
-    """Qualified keys of ``consumer`` whose kind belongs under the bare spelling."""
     bindings = consumer.get("ehal_bindings")
     if not isinstance(bindings, dict):
         return []
@@ -46,7 +39,6 @@ def _text(value: Any) -> str:
 
 
 def _merged_bare_bindings(consumer: dict, keys: list[str], conflicts: list[str]) -> dict:
-    """``consumer``'s bindings with ``keys`` moved to the bare kind; clashes go to ``conflicts``."""
     bindings = dict(consumer["ehal_bindings"])
     for key in keys:
         kind = field_kind(key)

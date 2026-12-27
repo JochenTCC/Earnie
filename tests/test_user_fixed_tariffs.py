@@ -19,7 +19,7 @@ from house_config.tariffs_store import (
 from ui.scenario_form_helpers import build_scenario_settings
 from ui.setup_readiness import missing_runtime_scenario_items_for
 
-SLOT = datetime(2026, 1, 15, 12)  # no time rules in a flat user area
+SLOT = datetime(2026, 1, 15, 12)
 
 
 def _minimal_tariffs() -> dict:
@@ -51,7 +51,6 @@ def _minimal_tariffs() -> dict:
 
 
 def _user_fixed_ref(tmp_path, land: str, *, import_cent=None, export_cent=None) -> dict:
-    """Pricing reference with Eigener Festpreis and a flat 5 ct user grid area."""
     (tmp_path / "tariffs.json").write_text(
         json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "import_tariffs": [], "export_tariffs": []}),
         encoding="utf-8",
@@ -93,7 +92,7 @@ def test_user_fixed_import_gets_land_vat_on_netznutzung(tmp_path, land, vat, exp
 
 
 def test_user_fixed_import_without_profile_has_no_vat_rate():
-    """No house profile → no grid fee, so the gross price needs no VAT rate."""
+    """Without a house profile the VAT rate of a user-fixed price is 0."""
     assert _user_fixed_vat(None) == 0.0
 
 

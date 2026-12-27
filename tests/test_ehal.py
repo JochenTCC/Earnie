@@ -80,7 +80,7 @@ def test_telemetry_rejects_negative_pv():
 
 
 def test_telemetry_rejects_retired_plant_pv():
-    """Bare plant sens_pv_production_active is retired from the telemetry schema."""
+    """The telemetry schema rejects a plant-level sens_pv_production_active."""
     doc = _envelope(
         sens_grid_power_active=0.0,
         sens_pv_production_active=0.0,
@@ -90,7 +90,7 @@ def test_telemetry_rejects_retired_plant_pv():
 
 
 def test_telemetry_allows_missing_plant_soc():
-    """Plant telemetry no longer requires flat sens_ess_soc (flat SoC retired)."""
+    """Plant telemetry is valid without sens_ess_soc."""
     doc = _envelope(sens_grid_power_active=0.0)
     assert validate_telemetry(doc)["sens_grid_power_active"] == 0.0
     assert "sens_ess_soc" not in validate_telemetry(doc)

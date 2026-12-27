@@ -1,9 +1,4 @@
-"""Derive a house from its free axes (study parameter plan v3, § 4.2). Pure, no Earnie imports.
-
-``derive_house`` turns persons, envelope, heating system, PV sizing, layout, battery ratio and EV
-pattern into the values the pack generator writes. Each rule's values come from ``haeuser.json``.
-``all_houses`` enumerates the valid combinations and ``stratified_sample`` draws from them.
-"""
+"""Study house derivation from its free axes, enumeration and sampling; no Earnie imports."""
 from __future__ import annotations
 
 import itertools
@@ -54,7 +49,7 @@ class DerivedHouse:
 
 
 def roof_cap_kwp(gross_floor_area_m2: float, layout: str, collector_m2: float, rules: dict) -> float:
-    """Usable roof per side, one side for south and two for east/west, less the collector."""
+    """Largest PV size [kWp] the usable roof takes beside the collector area."""
     footprint = gross_floor_area_m2 / rules["dach_geschosse"]
     side = footprint / 2.0 / math.cos(math.radians(rules["dach_neigung_grad"]))
     sides = 1 if layout == "sued" else 2
@@ -63,14 +58,14 @@ def roof_cap_kwp(gross_floor_area_m2: float, layout: str, collector_m2: float, r
 
 
 def storage_liters(heating_power_kw: float, collector_m2: float, rules: dict) -> float:
-    """Volume from the heating power within its limits; a collector asks for at least its own rule."""
+    """Heat store volume [l, whole litres] for a heating power [kW] and collector area [m²]."""
     by_power = rules["speicher_l_je_kw"] * heating_power_kw
     limited = min(rules["speicher_max_l"], max(rules["speicher_min_l"], by_power))
     return float(round(max(limited, rules["speicher_l_je_m2_kollektor"] * collector_m2)))
 
 
 def storage_loss_kw_per_k(liters: float, rules: dict) -> float:
-    """Upper limit of ErP class C, in W at the reference difference, as kW per K."""
+    """Heat loss [kW/K] of a store of ``liters`` [l], upper limit of ErP class C."""
     loss = rules["speicher_verlust_w"]
     return (loss["basis"] + loss["faktor"] * liters ** loss["exponent"]) / loss["bezug_k"] / 1000.0
 
@@ -87,7 +82,6 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
     household = float(rules["haushaltsstrom_kwh"][str(persons)])
     hot_water = rules["warmwasser_kwh_je_person_tag"] * persons * 365.0
     space_heat = gross * envelope["hwb_kwh_m2"]
-    # A list may set another heat-pump type per house; its seasonal performance factor comes from the envelope.
     if "wp_typ" in house and system["quelle"] != HEAT_PUMP:
         raise ParameterError(f"{house['id']}.wp_typ: {house['heizsystem']} hat keine Waermepumpe")
     wp_typ = house.get("wp_typ", system["wp_typ"]) if system["quelle"] == HEAT_PUMP else None
@@ -107,7 +101,6 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
     collector = rules["kollektor_m2_je_person"] * persons if system["kollektor"] else 0.0
     storage = storage_liters(heating_power, collector, rules) if system["speicher"] else 0.0
     band = rules["speicher_band_c"][system["quelle"]]
-    # A list may fix the roof per house (sensitivity: the roof does not bind); the grid uses the roof rule.
     cap = house.get("dach_kwp", roof_cap_kwp(gross, house["pv_belegung"], collector, rules))
     wanted = house["pv_kwp_je_mwh"] * demand / 1000.0
     pv, limit = wanted, "verbrauch"
@@ -116,7 +109,6 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
     if pv > cap:
         pv, limit = cap, "dach"
     if "pv_kwp" in house:
-        # A list may fix the PV per house (sensitivity: the demand varies, the plant stays); no rule applies then.
         pv, limit = house["pv_kwp"], "fest"
     return DerivedHouse(
         id=house["id"],
@@ -143,7 +135,6 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
         pv_wanted_kwp=wanted,
         pv_kwp=round(pv, 2),
         pv_limit=limit,
-        # A list may fix the battery per house (sensitivity: PV varies, the battery stays); else kWp times the axis.
         battery_kwh=round(house.get("speicher_kwh", pv * house["speicher_kwh_je_kwp"]), 1),
         ev_patterns=patterns,
     )
@@ -171,11 +162,7 @@ def all_houses(params: dict) -> list[dict]:
 
 
 def stratified_sample(params: dict, count: int, seed: int, *, min_per_level: int = 10) -> list[dict]:
-    """Random sample in which every axis level occurs at least ``min_per_level`` times if possible.
-
-    Each pick prefers the house whose levels are furthest below the minimum, ties broken by the
-    seeded shuffle, so the same seed gives the same sample.
-    """
+    """Seeded sample of up to ``count`` houses, covering each axis level ``min_per_level`` times if possible."""
     pool = all_houses(params)
     random.Random(seed).shuffle(pool)
     axes = list(params["achsen"])

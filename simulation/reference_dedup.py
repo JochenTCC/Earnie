@@ -1,15 +1,4 @@
-"""Compute SE reference flows once per physical setup and book them per tariff.
-
-L0 (Referenz ohne Speicher) and L1 (vendor-mode battery) book energy flows that do not
-depend on prices: L0 has no control, L1 is the inverter's own self-consumption mode and does
-not curtail at negative prices. Two scenarios that differ only in their tariff therefore have
-the same flows; only the booking differs. L2 curtails at negative feed-in prices and locks
-flex on price, so it is not shared across tariffs.
-
-The run plan keeps one result id per (setup, tariff), so fees, invoices and the log stay as
-they are; only the computation is shared (``share_by_physical_setup``), and the other result
-ids are booked from the computed series (``rebook_reference_frame``).
-"""
+"""SE reference flows shared per physical setup and booked per tariff."""
 from __future__ import annotations
 
 import json
@@ -23,25 +12,20 @@ from data.backtesting_prices import market_for_prices
 from data.tared_slot_prices import TARED_PRICING_KEY
 from data.market_prices import epex_prices_for_slots
 
-# Resolved scenario keys that only price energy. Everything else counts as physical setup;
-# a key missing here only costs a shared run, it never shares two different setups.
+# scenario keys that only price energy
 PRICE_PARAM_KEYS = frozenset(
     {
         TARED_PRICING_KEY,
         "_import_tariff_spec",
         "_export_tariff_spec",
         "k_push_cent",
-        # Set from the import tariff; it picks the spot market the prices come from.
         "market_zone",
     }
 )
 
 
 def physical_setup_key(scenario_params: dict | None) -> str | None:
-    """Sharing key of a reference's flows: the resolved params without the price keys.
-
-    ``None`` params (no scenario) have no key and are never shared.
-    """
+    """Sharing key of a reference's flows without price keys; ``None`` without params."""
     if scenario_params is None:
         return None
     physical = {k: v for k, v in scenario_params.items() if k not in PRICE_PARAM_KEYS}
@@ -76,12 +60,7 @@ def rebook_reference_frame(
     prices_df: pd.DataFrame,
     scenario_params: dict,
 ) -> pd.DataFrame:
-    """Book the flows of ``frame`` (``import_kwh`` / ``export_kwh`` per slot) at the tariff of
-    ``scenario_params``: end-customer price incl. grid fee and VAT, and feed-in price.
-
-    Same formula as ``_hour_cost_parts_without_optimization`` and
-    ``calculate_step_cost_parts_from_row``. Flow columns, SoC and attrs stay as they are.
-    """
+    """Copy of ``frame`` with its energy flows booked at the tariff of ``scenario_params``."""
     from simulation.engine import _brutto_prices_for_slots
 
     slots = [pd.Timestamp(ts).to_pydatetime() for ts in frame.index]

@@ -70,6 +70,7 @@ def _reserve_card(appliance: dict) -> dict[str, Any]:
         "id": str(appliance["id"]),
         "name": appliance["name"],
         "captions": shared.reserve_lines(appliance) if linked else [],
+        "released": linked and shared.reserve_released(appliance),
         "error": None if linked else shared.NO_POWERSTATION,
     }
 
@@ -92,6 +93,7 @@ def page(message: str | None = None) -> dict[str, Any]:
             "on": shared.TRIGGER_ON,
             "off": shared.TRIGGER_OFF,
             "off_help": shared.TRIGGER_OFF_HELP,
+            "off_locked_help": shared.TRIGGER_OFF_LOCKED_HELP,
         },
     }
     if not advice:
@@ -151,10 +153,13 @@ def _change_plan(body: dict[str, Any]) -> str | None:
 
 
 def _change_trigger(body: dict[str, Any]) -> None:
-    powerstation = shared.powerstation_of(_device(body, reserve=True))
+    appliance, on = _device(body, reserve=True), flag(body)
+    powerstation = shared.powerstation_of(appliance)
     if not powerstation:
         raise ValueError(shared.NO_POWERSTATION)
-    set_trigger(powerstation, active=flag(body))
+    if not on and not shared.reserve_released(appliance):
+        raise ValueError(shared.TRIGGER_OFF_LOCKED_HELP)
+    set_trigger(powerstation, active=on)
 
 
 def _change_stars(body: dict[str, Any]) -> str:

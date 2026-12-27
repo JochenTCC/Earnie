@@ -1,4 +1,4 @@
-"""Always-on cycle duration / punctuality log (EarlyStart P0)."""
+"""Always-on log of cycle duration and punctuality."""
 from __future__ import annotations
 
 import json
@@ -69,10 +69,7 @@ def test_writes_within_tolerance_count_as_on_time():
 
 
 def test_first_cycle_after_start_is_excluded_from_punctuality():
-    """A regular cycle with no planned tick stays in the log but not in rate or P95.
-
-    NAS 2026-10-15: the restart at 12:17 (late_by_sec +213 s) alone made P95 +213 s.
-    """
+    """The first cycle after a start is recorded but left out of the punctuality figures."""
     started = datetime(2026, 10, 15, 12, 17)
     writes = datetime(2026, 10, 15, 12, 18, 33)
     stats = CycleStats(trigger=TRIGGER_QH, started_at=started)
@@ -236,8 +233,7 @@ def test_early_start_punctuality_line_shows_lead_and_ready(runtime, caplog):
 
 
 def test_load_records_skips_unreadable_lines_with_warning(runtime, caplog):
-    """Regression (review 2026-11-28 runtime_store 1): a truncated line glued to the
-    next append must not make load_records raise after every cycle."""
+    """Unreadable lines are skipped with a warning that names their line numbers."""
     path = stats_path()
     good = {"tick": "2026-11-28T09:00:00", "on_time": True}
     path.write_text(
@@ -256,8 +252,7 @@ def test_load_records_skips_unreadable_lines_with_warning(runtime, caplog):
 
 
 def test_prune_with_unreadable_first_line_rewrites_without_it(runtime, caplog):
-    """Regression (review 2026-11-28 runtime_store 1): _prune_if_due ran in the
-    finally of cycle_stats_session and raised on an unreadable first line."""
+    """Appending prunes old rows and drops an unreadable first line."""
     path = stats_path()
     now = datetime(2026, 10, 15, 9, 0)
     old = {"tick": (now - timedelta(days=9)).isoformat()}

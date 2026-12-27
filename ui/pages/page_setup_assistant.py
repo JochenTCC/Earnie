@@ -1,10 +1,4 @@
-"""Einrichtung: the setup assistant (epic SetupAssistant, design docs/dev/setup-assistant.md).
-
-A rule-based interview in steps; the last step shows the proposal with the origin of every
-value, and „Übernehmen“ writes house profile, components and the Ist-Szenario in one go
-(``setup_assistant.apply``). The answers are kept in ``setup_assistant.json`` next to
-``house_profiles.json``, so the assistant can be opened again and continued.
-"""
+"""Einrichtung: the setup assistant page. See internal doc setup-assistant."""
 from __future__ import annotations
 
 from typing import Any
@@ -60,7 +54,6 @@ def _clear_widget_state() -> None:
 
 
 def _ensure_state() -> bool:
-    """Load the answers once per answers file (cloud sessions have their own); False on error."""
     path = _answers_path()
     if st.session_state.get(PATH_KEY) == path and ANSWERS_KEY in st.session_state:
         return True
@@ -75,7 +68,6 @@ def _ensure_state() -> bool:
     _clear_widget_state()
     st.session_state[ANSWERS_KEY] = doc["answers"]
     st.session_state[CREATED_KEY] = doc["created"]
-    # Already applied once: open on the proposal; otherwise on the first step with gaps.
     st.session_state[STEP_KEY] = (
         STEP_VORSCHLAG if doc["created"] else _first_open_step(doc["answers"])
     )
@@ -91,7 +83,6 @@ def _save_answers() -> None:
 
 
 def _go_to(step_id: str) -> None:
-    """Button callback: keep the answers on disk, then show ``step_id``."""
     _save_answers()
     st.session_state[STEP_KEY] = step_id
     st.session_state.pop(APPLIED_KEY, None)
@@ -125,9 +116,6 @@ def _render_navigation(current: str) -> None:
             )
 
 
-# --- proposal --------------------------------------------------------------------------------
-
-
 def _tariff_labels() -> dict[tuple[str, str], str]:
     from ui.setup_assistant_steps import tariff_choices
 
@@ -139,14 +127,12 @@ def _tariff_labels() -> dict[tuple[str, str], str]:
 
 
 def _dynamic_import_ids() -> frozenset[str]:
-    """Import tariffs with an hourly exchange price (type ``spot_hourly``)."""
     from ui.house_config_io import list_import_tariffs
 
     return frozenset(str(t["id"]) for t in list_import_tariffs() if t.get("type") == "spot_hourly")
 
 
 def _comparison() -> TariffComparisonSet | None:
-    """The user test environment compares with the dynamic vkw tariffs; else the usual rule."""
     from runtime_store.user_test import is_user_test
     from setup_assistant.comparisons import VKW_COMPARISON
 
@@ -205,7 +191,6 @@ def _apply(proposal: Proposal) -> None:
     reinit_after_write()
 
 
-# „So wird das Ergebnis genauer“ (design § 6): what the forms add beyond the interview.
 MORE_PRECISE: tuple[str, ...] = (
     "**Gemessenen Verbrauch hochladen:** Mit einer Verbrauchs-CSV (z. B. vom Smart Meter) rechnet "
     "Earnie mit Ihrem echten Tagesgang statt mit dem Richtwert (Hauskonfigurator → Hausprofil).",
@@ -261,11 +246,6 @@ def _render_applied_result() -> None:
 
 
 def _render_changes(proposal: Proposal) -> bool:
-    """On a re-apply: what would change per own object. False when the plan is refused.
-
-    While the result of an apply is shown, the list appears only once the files changed
-    since; until then there is nothing to apply again (False).
-    """
     from setup_assistant.apply import ApplyError, default_paths, plan_apply
     from setup_assistant.changes import preview_changes
 
@@ -277,7 +257,6 @@ def _render_changes(proposal: Proposal) -> bool:
         return False
     changes = preview_changes(plan, created)
     applied = st.session_state.get(APPLIED_KEY) or {}
-    # The loader adds defaults to the written files, so the list is not empty right after it.
     if "ok" in applied and applied.setdefault("changes", changes) == changes:
         return False
     st.markdown("**Was sich beim erneuten Übernehmen ändert**")

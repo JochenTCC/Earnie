@@ -1,8 +1,4 @@
-"""Live PV attribution and house-load derive (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to the
-façade (``config``, adapters, ``collect_scoped_pv_live_w``, ...) stay effective.
-"""
+"""Live PV attribution and derived house load."""
 from __future__ import annotations
 
 from typing import Any
@@ -27,7 +23,7 @@ def derive_sens_power_consumers_w(
     plant_pv_w: float,
     plant: dict | None = None,
 ) -> float:
-    """House load W: mapped value if present, else PV + grid + ESS with P2 tolerance."""
+    """House load [W] from the telemetry, derived from PV, grid and ESS if missing."""
     from integrations.plant_balance import (
         balance_tolerances_from_plant,
         derive_sens_power_consumers_w as derive_balanced,
@@ -59,7 +55,7 @@ def with_derived_sens_power_consumers(
 
 
 def collect_scoped_pv_live_w() -> dict[str, float]:
-    """Mapped ``inv.*.sens_inv_power_pv`` / ``pv.*.sens_pv_production_active`` live W."""
+    """Live PV power [W] per mapped ``inv.*`` / ``pv.*`` field (HA, Loxone); ``{}`` on other backends."""
     from integrations.pv_attribution import (
         collect_scoped_pv_live_from_bindings,
         load_components_for_attribution,
@@ -81,10 +77,7 @@ def collect_scoped_pv_live_w() -> dict[str, float]:
 
 
 def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
-    """Fill missing ``inv.*.sens_inv_power_pv`` from complete per-PV maps.
-
-    Does not write bare plant ``sens_pv_production_active`` (retired from telemetry).
-    """
+    """Telemetry with missing ``inv.*.sens_inv_power_pv`` filled from complete per-PV values."""
     from integrations.pv_attribution import (
         load_components_for_attribution,
         with_attributed_plant_pv,
@@ -94,7 +87,6 @@ def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
     inverters = list(components.get("inverters") or [])
     pv_systems = list(components.get("pv_systems") or [])
     scoped = live.collect_scoped_pv_live_w()
-    # Prefer values already on telemetry (tests / adapters) over fresh reads.
     for key, value in telemetry.items():
         key_s = str(key)
         is_pv_power = (
@@ -113,7 +105,7 @@ def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
 
 
 def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
-    """Plant AC PV W from scoped inv/pv on ``telemetry`` (OpenEMS: _sum channel)."""
+    """Plant AC PV power [W] from the inverter / PV values or the OpenEMS sum channel."""
     from integrations.pv_attribution import (
         derive_plant_pv_ac_w,
         grid_tied_inverters_with_pv,
@@ -132,7 +124,6 @@ def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
         return 0.0
     backend = str(live.config.get("EHAL_BACKEND") or "loxone").strip().lower()
     if backend == "openems" and not scoped:
-        # Scoped keys are activated without an address; OpenEMS has no reader for them.
         return live._openems_production_ac_w()
     if plant_pv_derive_coverage_complete(
         inverters, pv_systems, scoped_live=scoped
@@ -144,10 +135,6 @@ def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
 
 
 def _openems_production_ac_w() -> float:
-    """OpenEMS ``_sum/ProductionActivePower`` as plant AC PV (already AC).
-
-    Converted with the pv role ``openems`` block, like the adapter's house balance.
-    """
     from integrations.openems_adapter import openems_read_to_ehal
 
     adapter = live.get_openems_adapter()
@@ -161,7 +148,7 @@ def _openems_production_ac_w() -> float:
 
 
 def prepare_live_telemetry(telemetry: dict[str, Any]) -> dict[str, Any]:
-    """Post-read: inv/pv attribution then house-load derive from plant AC PV."""
+    """Telemetry with PV attribution and derived house load added."""
     attributed = live.with_live_pv_attribution(telemetry)
     plant_pv = live.plant_pv_ac_w_live(attributed)
     return live.with_derived_sens_power_consumers(attributed, plant_pv_w=plant_pv)

@@ -1,10 +1,4 @@
-"""Wallbox catalog and EV current fields: keys, normalization and storage shape (multi-EV M1).
-
-Constants of ``components.wallboxes[]`` and of the EV ↔ wallbox model (D1–D3), the
-normalization of a wallbox, its assignment on the EV and the EV's own phases and current
-range. The pair view and the save routing build on it in :mod:`house_config.wallboxes`,
-which re-exports every public name here.
-"""
+"""Wallbox catalog and EV current fields."""
 from __future__ import annotations
 
 import math
@@ -19,33 +13,24 @@ WALLBOX_ASSIGNMENT_KEY = "wallbox_assignment"
 ASSIGNMENT_FIXED = "fixed"
 ASSIGNMENT_DYNAMIC = "dynamic"
 
-# Wallbox policy for a car Earnie has not identified (D6, M3).
 UNKNOWN_VEHICLE_KEY = "unknown_vehicle"
 UNKNOWN_VEHICLE_OFF = "off"
 UNKNOWN_VEHICLE_PV_ONLY = "pv_only"
 UNKNOWN_VEHICLE_IMMEDIATE = "immediate"
 UNKNOWN_VEHICLE_POLICIES = (UNKNOWN_VEHICLE_OFF, UNKNOWN_VEHICLE_PV_ONLY, UNKNOWN_VEHICLE_IMMEDIATE)
 
-# EV consumer fields of the current model (D2).
 EV_PHASES_KEY = "phases"
 EV_MIN_CURRENT_KEY = "min_current_a"
 EV_MAX_CURRENT_KEY = "max_current_a"
 
-# Fields of the pre-dm6 EV consumer; a pack that still has them must be migrated.
 LEGACY_EV_POWER_KEYS = ("nominal_power_kw", "min_power_kw")
 LEGACY_SCHEDULE_CONVERSION_KEYS = ("nominal_power_voltage_v", "nominal_power_phases")
 
-# Resolved view keys (runtime only, never stored on the EV).
 VIEW_SCHEDULE_VOLTAGE = "nominal_power_voltage_v"
 VIEW_SCHEDULE_PHASES = "nominal_power_phases"
 VIEW_WALLBOX_KEY = "wallbox"
-# Dynamic EV view: the wallboxes it may use (normalized), runtime only.
 VIEW_DYNAMIC_KEY = "dynamic_wallboxes"
-# Charger Kennung of the view (``evcs.<charger_id>.*``): the wallbox of the pair (M4: fixed
-# pairs too; migrated packs have wallbox Kennung = EV Kennung).
 VIEW_CHARGER_ID_KEY = "charger_id"
-# Live view of a dynamic EV that is not assigned (multi-EV M4, D8): the wallboxes it may use
-# that are free at the start of the horizon. The MILP plans these EVs as one pool per slot.
 VIEW_POOL_KEY = "pool_wallbox_ids"
 
 _MIGRATE_HINT = (
@@ -126,9 +111,6 @@ def normalize_wallbox(raw: Any, *, index: int) -> dict[str, Any]:
 
 
 def _refuse_two_keys_of_one_kind(bindings: dict, *, label: str) -> None:
-    """One binding key per charger kind: ``set_evcs_max_current`` next to
-    ``evcs.<Wallbox>.set_evcs_max_current`` left it to dict order which one the readers
-    took (review 2026-11-28 house_config A1). The migration merges them."""
     by_kind: dict[str, list[str]] = {}
     for key in bindings:
         by_kind.setdefault(field_kind(str(key).strip()), []).append(str(key))
@@ -203,7 +185,7 @@ def wallboxes_by_id(components: dict | None) -> dict[str, dict[str, Any]]:
 
 
 def load_wallboxes_for_house(house_profiles_path: str) -> dict[str, dict[str, Any]]:
-    """Wallboxes from ``components.json`` in the same config directory as the house file."""
+    """Wallboxes from the ``components.json`` that belongs to the house file; empty without the file."""
     from house_config.components_store import load_components_document
     from house_config.heating_systems import components_path_for_house
 
@@ -242,7 +224,7 @@ def normalize_wallbox_assignment(raw: Any, *, label: str) -> dict[str, Any]:
 
 
 def reject_legacy_ev_fields(raw: dict, *, label: str) -> None:
-    """A pre-dm6 EV consumer (kW limits, conversion fields, charger bindings) fails loud."""
+    """Raise for fields of the old EV consumer shape."""
     legacy = [k for k in LEGACY_EV_POWER_KEYS if k in raw]
     sched = raw.get("charging_schedule")
     if isinstance(sched, dict):

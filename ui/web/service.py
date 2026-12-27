@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 import config
+from runtime_store import ui_variant
 from runtime_store.main_daemon import status
 from runtime_store.optimize_request import (
     OptimizeRequestError, plan_inputs_changed_since_last_run, request_optimize,
@@ -104,6 +105,7 @@ def page(message: str | None = None) -> dict[str, Any]:
         "performance": _performance(),
         "usage": _usage(),
         "points": _points(),
+        "switch_ui": shared.SWITCH_TO_STREAMLIT if ui_variant.switch_available() else None,
         "log": {"levels": list(shared._LOG_LEVELS), "shown": shared._LOG_LEVELS_DEFAULT,
                 "lines": shared._LOG_TAIL_LINES, "path": log_file()},
     }
@@ -158,16 +160,22 @@ def _restart(_body: dict[str, Any]) -> str:
     return RESTARTING
 
 
+def _switch_ui(_body: dict[str, Any]) -> str:
+    ui_variant.choose(ui_variant.STREAMLIT)
+    ui_variant.restart_with_chosen_variant()
+    return shared.SWITCHING
+
+
 def _change_usage(body: dict[str, Any]) -> None:
     if is_kill_switch_off():
         raise ValueError("Die Nutzungsstatistik ist mit EARNIE_USAGE_PING=off abgeschaltet.")
     set_consent("on" if flag(body) else "off")
 
 
-INPUTS = {"silent": _change_silent, "recompute": _recompute, "restart": _restart, "usage_ping": _change_usage}
+INPUTS = {"silent": _change_silent, "recompute": _recompute, "restart": _restart, "switch_ui": _switch_ui, "usage_ping": _change_usage}
 
 
 def change(body: dict[str, Any]) -> dict[str, Any]:
     kind = body["kind"]
     answer = page(INPUTS[kind](body))
-    return {**answer, "restarting": kind == "restart"}
+    return {**answer, "restarting": kind == "restart", "switching": kind == "switch_ui"}

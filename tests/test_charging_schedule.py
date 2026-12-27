@@ -1,10 +1,4 @@
-"""Gezielte Unit-Tests für optimizer/charging_schedule.py.
-
-Ergänzt tests/test_charging_context.py (das den Modul-Code primär über die
-charging_context-Fassade abdeckt) um die bislang unabgedeckten Zweige der
-reinen Hilfsfunktionen: Timezone-Alignment, Matrix-Zeitauflösung,
-Loxone-Zeit-Parsing (Text/Zahl/Wochentag) und die MILP-Fenster-Helfer.
-"""
+"""Unit-Tests für die Hilfsfunktionen in optimizer/charging_schedule.py."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -12,9 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from optimizer import charging_schedule as cs
 
 
-# ---------------------------------------------------------------------------
-# _align_like
-# ---------------------------------------------------------------------------
+# --- _align_like
 
 def test_align_like_naive_reference_strips_aware_dt():
     reference = datetime(2026, 1, 1, 12, 0)
@@ -37,9 +29,7 @@ def test_align_like_aware_reference_same_tz_passthrough():
     assert cs._align_like(reference, dt) is dt
 
 
-# ---------------------------------------------------------------------------
-# matrix_slot_datetime
-# ---------------------------------------------------------------------------
+# --- matrix_slot_datetime
 
 def test_matrix_slot_datetime_with_date_object():
     row = {"date": date(2026, 6, 1), "hour": 5}
@@ -58,9 +48,7 @@ def test_matrix_slot_datetime_without_date_falls_back_to_now():
     assert result.minute == 0 and result.second == 0 and result.microsecond == 0
 
 
-# ---------------------------------------------------------------------------
-# matrix_charging_anchor
-# ---------------------------------------------------------------------------
+# --- matrix_charging_anchor
 
 def test_matrix_charging_anchor_empty_matrix():
     assert cs.matrix_charging_anchor([]) is None
@@ -76,9 +64,7 @@ def test_matrix_charging_anchor_present():
     assert result == datetime(2026, 6, 1, 20, 0)
 
 
-# ---------------------------------------------------------------------------
-# parse_loxone_time_hm
-# ---------------------------------------------------------------------------
+# --- parse_loxone_time_hm
 
 def test_parse_loxone_time_hm_with_seconds():
     assert cs.parse_loxone_time_hm("07:30:15") == cs.time(hour=7, minute=30)
@@ -88,9 +74,7 @@ def test_parse_loxone_time_hm_invalid_returns_none():
     assert cs.parse_loxone_time_hm("not-a-time") is None
 
 
-# ---------------------------------------------------------------------------
-# parse_loxone_relative_ready_by
-# ---------------------------------------------------------------------------
+# --- parse_loxone_relative_ready_by
 
 def test_parse_loxone_relative_ready_by_no_comma():
     from_dt = datetime(2026, 6, 22, 10, 0)
@@ -103,7 +87,6 @@ def test_parse_loxone_relative_ready_by_invalid_clock():
 
 
 def test_parse_loxone_relative_ready_by_weekday_found():
-    # 2026-06-22 ist ein Montag.
     from_dt = datetime(2026, 6, 22, 10, 0)
     result = cs.parse_loxone_relative_ready_by("Mittwoch, 12:30", from_dt)
     assert result == datetime(2026, 6, 24, 12, 30)
@@ -114,9 +97,7 @@ def test_parse_loxone_relative_ready_by_unknown_label():
     assert cs.parse_loxone_relative_ready_by("Irgendwas, 12:30", from_dt) is None
 
 
-# ---------------------------------------------------------------------------
-# _strip_short_weekday_prefix
-# ---------------------------------------------------------------------------
+# --- _strip_short_weekday_prefix
 
 def test_strip_short_weekday_prefix_no_comma():
     assert cs._strip_short_weekday_prefix("12:30") == "12:30"
@@ -141,9 +122,7 @@ def test_strip_short_weekday_prefix_long_non_weekday_kept():
     assert cs._strip_short_weekday_prefix(text) == text
 
 
-# ---------------------------------------------------------------------------
-# _parse_loxone_ready_by_text (via parse_loxone_ready_by_time)
-# ---------------------------------------------------------------------------
+# --- _parse_loxone_ready_by_text (via parse_loxone_ready_by_time)
 
 def test_parse_ready_by_time_absolute_date_format():
     from_dt = datetime(2026, 6, 1, 0, 0)
@@ -156,9 +135,7 @@ def test_parse_ready_by_time_unparseable_text_returns_none():
     assert cs.parse_loxone_ready_by_time("total garbage", from_dt) is None
 
 
-# ---------------------------------------------------------------------------
-# _parse_loxone_ready_by_number (via parse_loxone_ready_by_time)
-# ---------------------------------------------------------------------------
+# --- _parse_loxone_ready_by_number (via parse_loxone_ready_by_time)
 
 def test_parse_ready_by_number_unix_timestamp():
     from_dt = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
@@ -190,9 +167,7 @@ def test_parse_ready_by_number_past_hour_rolls_to_next_day():
     assert result == datetime(2026, 6, 2, 4, 0)
 
 
-# ---------------------------------------------------------------------------
-# charging_deadline_after
-# ---------------------------------------------------------------------------
+# --- charging_deadline_after
 
 def test_charging_deadline_after_none_ready_hour():
     horizon_start = datetime(2026, 6, 22, 10, 0)
@@ -205,9 +180,7 @@ def test_charging_deadline_after_next_occurrence():
     assert cs.charging_deadline_after(horizon_start, consumer) == datetime(2026, 6, 23, 7, 0)
 
 
-# ---------------------------------------------------------------------------
-# _loxone_ready_raw
-# ---------------------------------------------------------------------------
+# --- _loxone_ready_raw
 
 def test_loxone_ready_raw_without_configured_marker(monkeypatch):
     monkeypatch.setattr(cs, "marker_get_evcs_ready_by_time", lambda consumer: None)
@@ -222,9 +195,7 @@ def test_loxone_ready_raw_fetches_via_ehal_live(monkeypatch):
     assert cs._loxone_ready_raw({"id": "eauto"}) == "Morgen, 06:00"
 
 
-# ---------------------------------------------------------------------------
-# _window_start_for_day
-# ---------------------------------------------------------------------------
+# --- _window_start_for_day
 
 def test_window_start_for_day_no_schedule_returns_none():
     consumer = {"charging_schedule": {}}
@@ -239,9 +210,7 @@ def test_window_start_for_day_without_reference_returns_unaligned():
     assert result == datetime(2026, 6, 22, 19, 0)
 
 
-# ---------------------------------------------------------------------------
-# next_scheduled_availability
-# ---------------------------------------------------------------------------
+# --- next_scheduled_availability
 
 def test_next_scheduled_availability_no_schedule_returns_none():
     consumer = {"charging_schedule": {}}
@@ -249,9 +218,7 @@ def test_next_scheduled_availability_no_schedule_returns_none():
     assert cs.next_scheduled_availability(horizon_start, consumer) is None
 
 
-# ---------------------------------------------------------------------------
-# hour_in_charging_window
-# ---------------------------------------------------------------------------
+# --- hour_in_charging_window
 
 def test_hour_in_charging_window_equal_bounds_always_true():
     assert cs.hour_in_charging_window(3, 19, 19) is True
@@ -268,9 +235,7 @@ def test_hour_in_charging_window_wraps_midnight():
     assert cs.hour_in_charging_window(10, 22, 6) is False
 
 
-# ---------------------------------------------------------------------------
-# consumer_charging_eligible_indices
-# ---------------------------------------------------------------------------
+# --- consumer_charging_eligible_indices
 
 def _matrix(start: datetime, hours: int = 6) -> list:
     return [
@@ -307,9 +272,7 @@ def test_eligible_indices_computes_deadline_from_config_when_missing():
             "weekend": {"ready_by_hour": 3},
         }
     }
-    # deadline wird aus consumer["charging_schedule"] berechnet (ctx={} -> kein "deadline").
     result = cs.consumer_charging_eligible_indices(matrix, consumer, list(range(10)), {})
-    # Slots vor der berechneten Deadline (nächstes 03:00 nach horizon_start) sind eligible.
     assert result == [0, 1, 2]
 
 
@@ -321,9 +284,7 @@ def test_eligible_indices_time_window_without_bounds_is_true():
     assert cs.consumer_charging_eligible_indices(matrix, consumer, [0], ctx) == [0]
 
 
-# ---------------------------------------------------------------------------
-# apply_charging_window_constraints
-# ---------------------------------------------------------------------------
+# --- apply_charging_window_constraints
 
 class _FakeConstraint:
     def __init__(self, var, value):
@@ -385,7 +346,6 @@ def test_apply_charging_window_constraints_blocks_ineligible_slots():
 
     assert eligible == [0, 1]
     blocked = {2, 3}
-    # Für jeden blockierten Slot: on==0, power==0, pv_follow==0 (3 Constraints je Slot).
     assert len(prob.constraints) == len(blocked) * 3
     blocked_on_names = {c.var for c in prob.constraints if c.var.startswith("on_")}
     assert blocked_on_names == {"on_2", "on_3"}
@@ -406,14 +366,11 @@ def test_apply_charging_window_constraints_without_optional_vars():
         prob, consumer_on, matrix, consumer, schedule_indices
     )
 
-    # Schedule ist deaktiviert -> alle Slots eligible, keine Constraints.
     assert eligible == schedule_indices
     assert prob.constraints == []
 
 
-# ---------------------------------------------------------------------------
-# schedule_indices_for_consumer
-# ---------------------------------------------------------------------------
+# --- schedule_indices_for_consumer
 
 def test_schedule_indices_for_consumer_inactive_returns_default():
     matrix = _matrix(datetime(2026, 6, 22, 0, 0))

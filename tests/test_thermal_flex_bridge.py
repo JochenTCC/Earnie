@@ -1,4 +1,4 @@
-"""Tests für Thermals P1a — Haus-Wärme MILP flex bridge."""
+"""Tests für die Haus-Wärme MILP flex bridge."""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -127,7 +127,7 @@ def test_planning_thermal_daily_targets_matches_single_calendar_day(monkeypatch)
 
 
 def test_planning_thermal_daily_targets_cross_midnight_is_slot_energy(monkeypatch):
-    """24h windows spanning two dates must not sum two full calendar days."""
+    """A 24 h window over two dates gets the slot energy, not two full days."""
     from datetime import timedelta
 
     from data.modeled_climate import ModeledClimateContext
@@ -164,7 +164,7 @@ def test_planning_thermal_daily_targets_cross_midnight_is_slot_energy(monkeypatc
 def test_thermal_book_slots_use_slot_aligned_energy_not_calendar_prorate(
     monkeypatch,
 ):
-    """Book-only schedule must require sum of book-slot climate kWh, not HDD×slots/96."""
+    """Book slots sum to their climate energy [kWh] and the book-only MILP solves optimally."""
     from datetime import timedelta
 
     from data.modeled_climate import ModeledClimateContext
@@ -228,7 +228,7 @@ def test_thermal_book_slots_use_slot_aligned_energy_not_calendar_prorate(
 
 
 def test_slot_aligned_thermal_energy_builds_year_model_once(monkeypatch):
-    """One 8760 h year model per call, not per slot (was ~5 s per MILP solve)."""
+    """Slot energies of one consumer come from a single year-model call."""
     from data import consumption_profiles
     from optimizer.slot_duration import energy_kwh_from_kw
     from optimizer.thermal_flex_context import _slot_aligned_thermal_energy_kwh
@@ -281,21 +281,20 @@ def test_prorate_thermal_day_target_scales_partial_days():
     assert _prorate_thermal_day_target_kwh(14.751, 28) == pytest.approx(
         round(14.751 * (28 * 0.25 / 24.0), 3)
     )
-    # 7 slots, max consecutive 4: cannot turn all 7 ON
     assert _max_on_slots_with_limits(7, max_hours=4, max_pulses=4) < 7
 
 
 @pytest.mark.parametrize(
     ("day_slots", "max_hours", "max_pulses", "expected"),
     [
-        (16, 16, 4, 16),  # fits in one run
-        (17, 16, 4, 16),  # one OFF needed (old bound said 17)
+        (16, 16, 4, 16),
+        (17, 16, 4, 16),
         (33, 16, 4, 32),
-        (34, 16, 4, 32),  # two OFF needed (old bound said 33)
+        (34, 16, 4, 32),
         (35, 16, 4, 33),
         (7, 4, 4, 6),
-        (10, 4, 4, 8),  # ON×4 OFF ON×4 OFF → 8
-        (96, 16, 2, 32),  # pulse cap binds: 2 × 16
+        (10, 4, 4, 8),
+        (96, 16, 2, 32),
         (0, 16, 4, 0),
     ],
 )
@@ -313,7 +312,7 @@ def test_max_on_slots_with_limits_matches_run_length_bound(
 
 
 def test_max_on_slots_with_limits_is_tight_against_milp_constraint():
-    """The bound equals the MILP's max ON count under the max-on rows."""
+    """The max-on bound equals the MILP's highest ON count under the max-on rows."""
     import pulp
 
     from optimizer.thermal_flex_context import (
@@ -338,7 +337,7 @@ def test_max_on_slots_with_limits_is_tight_against_milp_constraint():
 
 
 def test_thermal_milp_cross_midnight_window_is_feasible(monkeypatch):
-    """Partial calendar days in a 07:00 window must not make MILP Infeasible."""
+    """A window over partial calendar days is feasible in the MILP."""
     from datetime import timedelta
 
     from data.modeled_climate import ModeledClimateContext
@@ -372,7 +371,6 @@ def test_thermal_milp_cross_midnight_window_is_feasible(monkeypatch):
     contexts = resolve_thermal_flex_contexts(
         matrix, [consumer], profile, climate=climate
     )
-    # Slot-aligned: only days with modeled energy in the matrix (may be 1 of 2 dates).
     day_targets = contexts[consumer["id"]]["daily_targets"]
     assert contexts[consumer["id"]].get("targets_slot_aligned") is True
     assert day_targets
@@ -406,7 +404,6 @@ def test_thermal_milp_chooses_cheaper_hours():
     from optimizer.thermal_flex_context import add_thermal_flex_constraints
 
     profile = _house_profile()
-    # A large store, so the SE band (optimizer.hp_store) leaves the shift free here.
     profile["consumers"][0]["heat_storage"] = {"volume_liters": 5000.0, "tolerance_c": 20.0}
     consumer = planning_thermal_to_milp(_wp_consumer())
     day = date(2024, 1, 15)

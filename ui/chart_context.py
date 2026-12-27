@@ -1,4 +1,4 @@
-"""Live-Chart: S-2-Segmente SA₀→SA₁ / SA₁→SA₂, Zonen und Kosten-Summen."""
+"""Live-Chart: Segmente SA₀→SA₁ / SA₁→SA₂, Zonen und Kosten-Summen."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,7 +38,7 @@ SLOT_MILP = "milp"
 
 @dataclass(frozen=True)
 class ChartDisplayContext:
-    """Gemischte Chart-/Tabellen-Zeilen: Produktiv-Log (15 min) + MILP (1 h)."""
+    """Gemischte Chart-/Tabellen-Zeilen aus Produktiv-Log und MILP."""
 
     rows: list[dict]
     slot_datetimes: tuple[datetime, ...]
@@ -70,7 +70,7 @@ def live_now() -> datetime:
 
 
 def max_sunrise_cycle_offset(now: datetime | None = None) -> int:
-    """Max. SA-Zyklen zurück, solange SA₀ >= frühestem JSONL-Eintrag."""
+    """Max. Anzahl SA-Zyklen zurück mit Log-Daten; 0 ohne Log."""
     if optimization_history.earliest_replay_completed_at() is None:
         return 0
     return len(s2_navigable_cycles(now)) - 1
@@ -122,7 +122,7 @@ def cycle_offset_for_sa0_date(target: date, now: datetime | None = None) -> int 
 
 
 def s2_date_picker_bounds(now: datetime | None = None) -> tuple[date, date] | None:
-    """Min-/Max-Datum für die S-2-Datumsauswahl (nur Tage mit Log-Daten)."""
+    """(Min, Max) der navigierbaren SA₀-Daten für die Datumsauswahl; ``None`` ohne Zyklus."""
     cycles = s2_navigable_cycles(now)
     if not cycles:
         return None
@@ -185,28 +185,16 @@ def build_live_chart_context(
 
 
 def _row_slot(row: dict) -> datetime | None:
-    """Prefer QH-preserving parse; fall back to hour-normalized for legacy rows."""
     return parse_chart_row_slot_datetime(row) or parse_row_slot_datetime(row)
 
 
 def _instant(slot: datetime) -> datetime:
-    """Lookup key of a slot: the UTC instant.
-
-    Chart slots carry fixed offsets, plan rows the planning ``ZoneInfo``. A ``ZoneInfo``
-    time in the autumn fold ignores ``fold`` when hashed and never equals a time of
-    another zone, so a lookup by the raw value misses or merges the repeated hour.
-    """
     if slot.tzinfo is None:
         raise ValueError(f"chart slot without timezone: {slot!r}")
     return slot.astimezone(timezone.utc)
 
 
 def _first_chart_slot(chart: UiChartWindow) -> datetime:
-    """Start of the first chart slot.
-
-    ``chart.start`` is the exact sunrise (e.g. 04:53:58); the slot that contains it
-    starts earlier (04:45) and belongs to the window.
-    """
     if chart.slot_datetimes:
         return chart.slot_datetimes[0]
     return chart.start
@@ -262,7 +250,6 @@ def align_rows_to_chart_slots(
             continue
         hour = _instant(normalize_hour_slot(slot))
         if hour in by_hour:
-            # Stamp chart slot (ZoneInfo); never keep matrix ISO strings.
             aligned.append(_quarter_row_from_milp(by_hour[hour], slot))
         else:
             aligned.append(_empty_chart_row(slot))
@@ -297,7 +284,6 @@ def _milp_row_for_quarter_slot(
     slot: datetime,
     hour_start: datetime,
 ) -> dict:
-    """Prefer exact QH MILP row; fall back to hour-start for legacy hourly matrices."""
     for row in sim_rows:
         row_slot = _row_slot(row)
         if row_slot is not None and _instant(row_slot) == _instant(slot):
@@ -306,7 +292,6 @@ def _milp_row_for_quarter_slot(
 
 
 def _quarter_row_from_milp(milp_row: dict, slot: datetime) -> dict:
-    """Copy MILP payload onto ``slot`` — always replace ISO-string slot_datetime."""
     row = dict(milp_row)
     row["slot_datetime"] = slot
     row["Uhrzeit"] = slot.strftime("%d.%m. %H:%M")
@@ -318,7 +303,6 @@ def _milp_tail_rows(
     sim_rows: list[dict],
     history_end_exclusive: datetime,
 ) -> tuple[list[dict], tuple[datetime, ...], tuple[str, ...]]:
-    """MILP-Zeilen ab history_end_exclusive (1h oder 15-min in laufender Stunde ab x:15)."""
     chart = chart_context.chart_window
     now = chart_context.now
     hour_start = normalize_hour_slot(now)
@@ -359,7 +343,6 @@ def _display_deviation_events(
     history_slot_count: int,
     total_slot_count: int,
 ) -> tuple[tuple[DeviationEvent, ...], ...]:
-    """Historie-Events + leere Tuples für MILP/neutral/grün."""
     if history is None or history_slot_count <= 0:
         return empty_deviation_series(total_slot_count)
     history_events = history.slot_deviation_events
@@ -373,7 +356,6 @@ def _milp_only_context(
     chart: UiChartWindow,
     rows_input: list[dict],
 ) -> ChartDisplayContext:
-    """Segment SA₁→SA₂: ausschließlich MILP-Zeilen auf den Chart-Slots."""
     hourly_rows = align_rows_to_chart_slots(rows_input, chart)
     return ChartDisplayContext(
         rows=hourly_rows,
@@ -394,8 +376,6 @@ def _history_only_end_exclusive(chart: UiChartWindow) -> datetime:
 
 
 def _history_only_context(chart: UiChartWindow) -> ChartDisplayContext:
-    """Vergangener SA-Zyklus: ausschließlich Produktiv-Log."""
-    # Same slots as the chart window: up to and including the slot that holds chart.end.
     history = build_chart_history(chart.start, _history_only_end_exclusive(chart))
     return ChartDisplayContext(
         rows=history.rows,
@@ -414,7 +394,6 @@ def _milp_tail_context(
     rows_input: list[dict],
     history_end: datetime,
 ) -> ChartDisplayContext:
-    """Live-Segment ohne Log-Historie: nur der MILP-Tail."""
     milp_rows, milp_slots, milp_qualities = _milp_tail_rows(
         chart_context, rows_input, history_end
     )
@@ -435,7 +414,6 @@ def _mixed_history_milp_context(
     rows_input: list[dict],
     history_end: datetime,
 ) -> ChartDisplayContext:
-    """Live-Segment: Produktiv-Log bis ``history_end``, danach MILP."""
     history = build_chart_history(chart_context.chart_window.start, history_end)
     milp_rows, milp_slots, milp_qualities = _milp_tail_rows(
         chart_context, rows_input, history_end
@@ -460,11 +438,7 @@ def build_chart_display_context(
     chart_context: LiveChartContext,
     sim_rows: list[dict] | None,
 ) -> ChartDisplayContext:
-    """
-    Mischt Produktiv-Log (15 min) mit MILP (1 h bzw. 15-min-Soll in laufender Stunde ab x:15).
-
-    Segment SA₁→SA₂: nur MILP. Vergangene SA-Zyklen: nur Log.
-    """
+    """Chart-Zeilen je nach Fenster: Produktiv-Log, MILP oder beides."""
     chart = chart_context.chart_window
     rows_input = sim_rows or []
 
@@ -483,12 +457,7 @@ def align_rows_to_display_slots(
     sim_rows: list[dict],
     slot_datetimes: tuple[datetime, ...],
 ) -> list[dict]:
-    """MILP-Zeilen auf beliebige Display-Slots (inkl. Viertelstunden) abbilden.
-
-    A row for the exact slot wins; only without one does the row of the full hour fill
-    the slot (hourly rows). Quarter-hour plans start at *Jetzt*, e.g. 18:15: looking up
-    the hour alone found no 18:00 row and left 18:15-18:45 empty (gap in SoC BL Ziel).
-    """
+    """MILP-Zeile je Display-Slot: exakter Slot, sonst volle Stunde, sonst leere Zeile."""
     by_slot: dict[datetime, dict] = {}
     for row in sim_rows:
         slot = _row_slot(row)
@@ -507,10 +476,6 @@ def align_rows_to_display_slots(
 
 
 def _slot_durations(starts: list[datetime]) -> list[timedelta]:
-    """Length of each slot = gap to the next start; the last one repeats the previous gap.
-
-    A single slot is one quarter-hour (the MILP matrix and the log are quarter-hourly).
-    """
     if not starts:
         return []
     if len(starts) == 1:
@@ -540,15 +505,7 @@ def align_hourly_increments_to_display_slots(
     chart: UiChartWindow,
     slot_datetimes: tuple[datetime, ...],
 ) -> list[float]:
-    """Map per-row matrix increments (€ / kWh) onto the display slots, keeping the sum.
-
-    Each matrix row covers ``[slot, next row slot)``. Its value is split evenly over the
-    display slots that start inside that interval (display finer than the matrix, e.g. a
-    legacy hourly matrix on quarter-hour slots); a row with no display slot starting
-    inside it goes whole to the display slot that contains its start (display coarser
-    than the matrix, e.g. four quarter-hour rows on one hourly slot). Rows outside the
-    display axis are dropped, so Σ result = Σ of the rows that lie on the axis.
-    """
+    """Matrix increments [€ / kWh] on the display slots, sum kept; rows off the axis are dropped."""
     rows = _matrix_rows_on_axis(hourly_values, matrix, chart)
     display = list(slot_datetimes)
     display_ends = [
@@ -576,7 +533,6 @@ def align_hourly_increments_to_display_slots(
 def _actual_slot_increments(
     display_ctx: ChartDisplayContext,
 ) -> tuple[list[float], list[float]]:
-    """Pro-Slot-Ist-Inkremente aus dem Produktiv-Log (fehlende Slots = NaN)."""
     slot_count = len(display_ctx.slot_datetimes)
     cost = [float("nan")] * slot_count
     kwh = [float("nan")] * slot_count
@@ -596,11 +552,6 @@ def _plan_kwh_after_window(
     matrix: list[dict],
     chart: UiChartWindow,
 ) -> tuple[float, float]:
-    """Plan energy of baseline and optimized after the window, up to the horizon end.
-
-    Chart 2's consumption control is zero at the horizon end, also when the window
-    (a phone's 24 h segment) ends before it.
-    """
     baseline = source.get("hourly_matched_baseline_consumption_kwh") or []
     optimized = source.get("hourly_optimized_consumption_kwh") or []
     baseline_total = 0.0

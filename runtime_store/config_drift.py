@@ -1,11 +1,4 @@
-"""
-config_drift.py – Vergleich der Anwender-config.json mit der Image-Vorlage share/config/config.example.json
-(nur Hinweise, kein Auto-Merge).
-
-Die Kopie von config.example.json im Config-Ordner wird nicht verglichen: Der Bootstrap legt sie nur an,
-wenn sie fehlt, und frischt sie nach Updates nicht auf. Nach einer Migration, die einen Key entfernt,
-würde sie diesen Key sonst weiter als fehlend melden.
-"""
+"""config_drift.py – Vergleich der Anwender-config.json mit der Image-Vorlage (nur Hinweise)."""
 from __future__ import annotations
 
 import json
@@ -18,7 +11,6 @@ from .persist_paths import bundled_config_example_file, resolve_config_json_path
 
 _SKIP_KEYS = frozenset({"$schema"})
 
-# In 2.0 these live in sidecars (components.json, house_profiles.json, local_settings.json).
 _LEGACY_ROOT_KEYS_RELOCATED_2_0 = frozenset({
     "eauto_milp",
     "batteries",
@@ -81,7 +73,6 @@ def _prepare_example_for_drift(
     example: dict[str, Any],
     actual: dict[str, Any],
 ) -> dict[str, Any]:
-    """Drop example keys relocated to sidecars so stale config.example.json does not false-alarm."""
     if not _is_2_0_migrated_config(actual):
         return example
     filtered = {

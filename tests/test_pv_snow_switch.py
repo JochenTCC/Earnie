@@ -1,4 +1,4 @@
-"""PV snow switch (``docs/dev/pv-snow-switch.md``)."""
+"""PV snow switch (internal doc ``pv-snow-switch``)."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from data import live_consumption, live_planning_matrix, pv_snow
 from runtime_store import pv_snow_state
 
 TZ = ZoneInfo("Europe/Vienna")
-NOW = datetime(2026, 11, 28, 10, 0, tzinfo=TZ)  # Saturday
+NOW = datetime(2026, 11, 28, 10, 0, tzinfo=TZ)
 QH = timedelta(minutes=15)
 INV = "inv.inv_a.sens_inv_power_pv"
 PV_WEST = "pv.roof_west.sens_pv_production_active"
@@ -84,7 +84,7 @@ def _write_raw(state_file, planes):
     state_file.write_text(json.dumps({"planes": planes, "history": []}), encoding="utf-8")
 
 
-# --- state -----------------------------------------------------------------
+# --- state
 
 
 def test_activate_sets_safety_limit_of_14_days():
@@ -96,7 +96,7 @@ def test_activate_sets_safety_limit_of_14_days():
 
 
 def test_dev45_file_loads_with_safety_limit(state_file):
-    """dev.45 entries (until = next day 12:00, no frost fields) stay active, 14 days."""
+    """An entry without frost fields loads as active with the 14-day safety limit."""
     _write_raw(state_file, {
         "roof_west": {
             "factor": 0.0, "since": NOW.isoformat(),
@@ -165,7 +165,7 @@ def test_save_is_atomic_and_roundtrips(state_file, monkeypatch):
     assert [p.name for p in state_file.parent.iterdir()] == [state_file.name]
 
 
-# --- forecast scaling ------------------------------------------------------
+# --- forecast scaling
 
 
 def test_apply_snow_factors_only_before_planned_end():
@@ -219,7 +219,7 @@ def _patch_matrix_inputs(monkeypatch, by_system, slot_starts):
 
 
 def test_matrix_plans_without_pv_until_first_frost_free_day(state_file, forecast, monkeypatch):
-    """Rule 2: Sat (activation day) frost, Sun mild → no PV until Sun 24:00, then raw."""
+    """A marked plane plans without PV until the end of the first frost-free day."""
     forecast["days"] = _days(FROST, MILD, FROST)
     starts = [
         NOW,
@@ -279,7 +279,7 @@ def test_matrix_with_broken_state_file_plans_unscaled_and_logs(
     assert "Zustand nicht lesbar" in caplog.text
 
 
-# --- planned end (rule 2) --------------------------------------------------
+# --- planned end
 
 
 def _entry(since=NOW, frost_day=None):
@@ -298,7 +298,7 @@ def test_planned_end_skips_activation_day():
 
 def test_planned_end_today_counts_seen_samples():
     since = NOW - timedelta(days=1)
-    mild_rest = [-5.0] * NOW.hour + [2.0] * (24 - NOW.hour)  # frost only before now
+    mild_rest = [-5.0] * NOW.hour + [2.0] * (24 - NOW.hour)
     no_frost_seen = {"date": NOW.date().isoformat(), "frost": False, "samples": 40}
     end, _ = pv_snow.planned_end(
         _entry(since, no_frost_seen), "roof_west", now=NOW,
@@ -332,7 +332,7 @@ def test_planned_ends_logs_forecast_failure(forecast, caplog):
     assert "Temperaturprognose nicht verfügbar" in caplog.text
 
 
-# --- frost-free day (rule 1) -----------------------------------------------
+# --- frost-free day
 
 
 def test_quarter_hours_in_day_handles_dst():
@@ -432,7 +432,7 @@ def outdoor(monkeypatch):
 
 
 def test_measured_outdoor_uses_the_house_binding(outdoor):
-    """Review 4.1: the binding of the loaded house profile is read (was "" → never)."""
+    """The measured outdoor temperature is read via the binding of the house profile."""
     from ehal.qualified_ids import qualified_plant_id
 
     address = qualified_plant_id("sens_temperature_outside")
@@ -490,7 +490,7 @@ def test_no_outdoor_source_at_all_gives_no_sample(outdoor, caplog):
     assert "keine Frost-Probe" in caplog.text
 
 
-# --- measured-share release ------------------------------------------------
+# --- measured-share release
 
 
 def _cycle(state, *, raw=RAW, scoped, now=NOW, pv_systems=PV_SYSTEMS):
@@ -566,7 +566,7 @@ def test_release_on_safety_limit_and_removed_plane():
     assert sorted(result.released) == [("carport", "plane_removed"), ("roof_west", "time_limit")]
 
 
-# --- daemon check ----------------------------------------------------------
+# --- daemon check
 
 
 def test_daemon_check_samples_frost_and_stores_planned_end(daemon_env, forecast):
@@ -637,7 +637,7 @@ def test_daemon_check_keeps_ui_click_during_live_read(daemon_env, monkeypatch):
     assert [h["reason"] for h in saved["history"]] == ["manual"]
 
 
-# --- panel -----------------------------------------------------------------
+# --- panel
 
 
 def test_plane_options_only_markable_and_unique():
@@ -662,7 +662,6 @@ def test_fmt_moment_shows_midnight_as_24_00_of_the_day_before():
         "Mi 02.12. 24:00"
     )
     assert fmt_moment(NOW, NOW) == "heute 10:00"
-    # Review 4.3: a start at midnight stays 00:00 of its own day.
     assert fmt_moment(midnight, NOW) == "morgen 00:00"
 
 
@@ -708,7 +707,7 @@ def test_panel_checkbox_activates_and_ends(panel, forecast):
     captions = " ".join(c.value for c in at.caption)
     assert "Planung ohne PV bis Mo 30.11. 24:00" in captions
     assert "erster frostfreier Tag laut Prognose" in captions
-    assert "über die Summe des Wechselrichters" in captions  # West has no own signal
+    assert "über die Summe des Wechselrichters" in captions
     at.checkbox(key="pv_snow_cb::roof_west").uncheck().run()
     assert pv_snow_state.load_state()["planes"] == {}
     assert "von Hand beendet" in " ".join(c.value for c in at.caption)
@@ -738,7 +737,7 @@ def test_panel_with_broken_file_shows_error_and_reset(panel, state_file):
 
 
 def test_panel_hint_skipped_when_components_unreadable(panel):
-    """Review 4.4: a load error must not name every plane as unmeasured."""
+    """With unreadable components the panel shows no hint about unmeasured planes."""
     _panel_components["components"]["doc"] = OSError("components.json weg")
     pv_snow_state.save_state(_active(planes=["roof_east", "roof_west"]))
     at = panel().run()
@@ -755,13 +754,12 @@ def test_panel_checkboxes_side_by_side_and_wrap(panel, monkeypatch):
     pv_snow_state.save_state(_active(planes=["p1"]))
     at = panel().run()
     assert not at.exception
-    # Three per row: row 1 = columns 0..2, row 2 = columns 3..5 (only 3 used).
     assert len(at.columns) == 6
     assert [c.checkbox[0].label for c in at.columns[:4]] == [
         f"❄️ Feld {i} verschneit" for i in range(4)
     ]
     assert not any(len(c.checkbox) for c in at.columns[4:])
-    assert "Planung ohne PV bis" in at.columns[1].caption[0].value  # status below its box
+    assert "Planung ohne PV bis" in at.columns[1].caption[0].value
     assert not at.columns[0].caption
 
 
@@ -789,7 +787,7 @@ def test_panel_shown_with_frost_tomorrow(panel, forecast):
 
 
 def test_panel_shown_with_frost_earlier_today(panel, forecast):
-    """A frosty night that has passed still counts: snow may lie since then."""
+    """The panel is shown when it froze earlier today."""
     forecast["days"] = _days([-1.0] + [3.0] * 23, MILD)
     at = panel().run()
     assert len(at.checkbox) == 2
@@ -802,12 +800,12 @@ def test_panel_stays_visible_while_a_plane_is_marked(panel, forecast):
     assert at.checkbox(key="pv_snow_cb::roof_west").value is True
     at.checkbox(key="pv_snow_cb::roof_west").uncheck().run()
     assert pv_snow_state.load_state()["planes"] == {}
-    assert not at.checkbox  # ended by hand, no frost → checkboxes gone
+    assert not at.checkbox
     assert "von Hand beendet" in " ".join(c.value for c in at.caption)
 
 
 def test_panel_hidden_still_names_todays_automatic_end(panel, forecast):
-    """Review d146dbc9: a frost-free-day end hid the panel and with it the end line."""
+    """Without checkboxes the panel still names today's automatic end."""
     forecast["days"] = _days(MILD, MILD)
     state = pv_snow_state.release(
         _active(planes=["roof_west"], now=NOW - timedelta(days=2)), ["roof_west"],
@@ -839,7 +837,7 @@ def test_frost_today_or_tomorrow_rejects_incomplete_forecast(forecast):
 
 
 def test_invalid_frost_day_date_is_a_load_error(state_file):
-    """Review 4.2: a broken date failed every daemon cycle; now it is a load error."""
+    """A frost day date that is not ISO raises on load."""
     entry = _active(planes=["roof_west"])["planes"]["roof_west"]
     entry["frost_day"] = {"date": "29.11.2026", "frost": False, "samples": 3}
     _write_raw(state_file, {"roof_west": entry})

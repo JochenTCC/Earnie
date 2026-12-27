@@ -20,8 +20,7 @@ from ui.flash import flash
 from ui.frontend import st
 from version import display_version
 
-# {form_key: ip} queued by the Smarthome-Backend scan ("Dieses Backend verwenden");
-# applied by render_loxone_credentials_form before its IP widget is created.
+# {form_key: ip}
 LOXONE_IP_PENDING_KEY = "sb_loxone_ip_pending"
 
 LOXONE_IP_HELP = (
@@ -33,12 +32,6 @@ LOXONE_IP_HELP = (
 def _save_loxone_credentials(
     ip: str, user: str, password: str, *, select_loxone_backend: bool = False
 ) -> str | None:
-    """Speichert .env und lädt Config neu. Liefert Fehlermeldung oder None.
-
-    ``select_loxone_backend``: also set ``ehal.backend=loxone`` — only once the
-    credentials are valid and written, so picking Loxone under "Backend ändern"
-    does not switch away from HA/OpenEMS before anything is saved.
-    """
     validation_error = validate_loxone_credentials(ip, user, password)
     if validation_error:
         return validation_error
@@ -112,18 +105,13 @@ def _render_loxone_dotenv_conflict_hint() -> None:
 def render_loxone_credentials_form(
     *, form_key: str = "loxone_setup_form", select_loxone_backend: bool = False
 ) -> None:
-    """Formular für Miniserver-IP, Benutzer und Passwort.
-
-    ``select_loxone_backend``: on a successful save also switch ``ehal.backend``
-    to Loxone (Smarthome-Backend credentials step).
-    """
+    """Formular für Miniserver-IP, Benutzer und Passwort; ggf. ``ehal.backend`` auf Loxone setzen."""
     dotenv_path = resolve_dotenv_path()
     env_ip, env_user, env_pass = read_loxone_credentials()
     ip_key = f"{form_key}_ip"
     discovered = str(st.session_state.get("sb_discovered_loxone_host") or "").strip()
     pending = st.session_state.get(LOXONE_IP_PENDING_KEY)
     if isinstance(pending, dict) and form_key in pending:
-        # Set before the widget exists in this run (Streamlit widget-key rule).
         st.session_state[ip_key] = pending.pop(form_key)
     elif ip_key not in st.session_state:
         st.session_state[ip_key] = discovered or env_ip
@@ -157,8 +145,6 @@ def render_loxone_credentials_form(
     if error:
         st.error(error)
         return
-    # First-run wizard choice must not stick after connect (would reopen the
-    # credentials step inside Backend ändern on the configured SB page).
     st.session_state.pop("sb_chosen_backend", None)
     st.session_state.pop("sb_discovered_loxone_host", None)
     st.rerun()
@@ -222,11 +208,7 @@ def render_loxone_verify_results(*, button_key: str = "loxone_verify_button") ->
 
 
 def render_ehal_setup_page() -> None:
-    """Blocking first-run: same Smarthome-Backend (SB) flow as the nav page.
-
-    One implementation for "pick + configure a backend" — see
-    ui/pages/page_smarthome_backend.py and docs/dev/done/smarthome-backend-page.md.
-    """
+    """Blocking first-run page: the Smarthome-Backend page."""
     from ui.pages.page_smarthome_backend import render as render_smarthome_backend_page
 
     st.caption(f"Version {display_version()}")

@@ -13,7 +13,7 @@ class ConsumptionDisplayMode(str, Enum):
 
 @dataclass(frozen=True)
 class ScenarioConsumerSeries:
-    """Stündlicher kW je Verbraucher für ein Szenario (index-aligned zu Timestamps)."""
+    """Stündliche Leistung [kW] je Verbraucher für ein Szenario (index-aligned zu Timestamps)."""
 
     label: str
     consumer_kw: dict[str, list[float]]

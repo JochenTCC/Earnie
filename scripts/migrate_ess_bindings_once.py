@@ -1,6 +1,6 @@
-"""One-off: move plant-flat ESS bindings onto batteries (2.7.m / Quellenwahl).
+"""Legacy entry (ESS bindings onto batteries): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 """
 from __future__ import annotations
 

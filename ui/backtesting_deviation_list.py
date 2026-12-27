@@ -45,6 +45,12 @@ from ui.simulation_results import (
 )
 
 _DASH = "—"
+RECALCULATED_WINDOW_NOTE = (
+    "Nachrechnung: Dieser Plan stammt nicht aus dem Lauf, Earnie hat das Fenster einzeln neu "
+    "gerechnet. Übernommen wird nur der Ladestand der Batterie, nicht der "
+    "Wärmespeicherstand und nicht die Bezugsspitze des Monats. Das Chart kann deshalb von "
+    "den gebuchten Kosten des Laufs abweichen."
+)
 
 KIND_LABELS: dict[str, str] = {
     "consumption_tolerance": "Verbrauchstoleranz",
@@ -184,7 +190,6 @@ def _resolve_chart_view(
     *,
     segment_toggle: str,
 ) -> tuple[str, int]:
-    """Chart-Ansicht folgt dem Planungshorizont des Backtesting-Logs."""
     if not log_supports_sunrise_chart_view(meta):
         return VIEW_MODE_24H, 0
     segment_index = 0 if segment_toggle == "SA₀→SA₁" else 1
@@ -254,6 +259,8 @@ def _render_deviation_charts(
         )
         return
 
+    if bundle.window_recalculated:
+        st.info(RECALCULATED_WINDOW_NOTE)
     chart_suffix = f"{view_mode}_{segment_index}_{scenario_id}"
     render_optimization_chart1(
         bundle,
@@ -273,7 +280,6 @@ def _optimized_scenario_ids(meta: dict) -> list[str]:
     return [
         str(scenario_id)
         for scenario_id in meta.get("scenario_ids", [])
-        # References (ref:/l1:/l2:) are not optimized and have no window plans.
         if scenario_id != ref_id and not is_scenario_reference_id(str(scenario_id))
     ]
 
@@ -296,7 +302,6 @@ def _run_anchors_from_hourly(
     meta: dict,
     hourly_df: pd.DataFrame,
 ) -> list[datetime] | None:
-    """In-run anchors from already-loaded hourly log (avoids cons_data rescan)."""
     bounds = nav_bounds_from_period(meta.get("period") or {})
     if bounds is None or hourly_df is None or hourly_df.empty:
         return None
@@ -326,7 +331,6 @@ def _run_anchors_from_stored(
     stored: dict[date, str],
     hourly_df: pd.DataFrame | None,
 ) -> list[datetime]:
-    """The run's saved anchors whose 24 h before the anchor hold booked rows."""
     if hourly_df is None or hourly_df.empty or "ts" not in hourly_df.columns:
         return []
     part = hourly_df
@@ -416,7 +420,6 @@ def _select_scenario_from_radio(
     cases_by_scenario: dict[str, dict],
     labels_map: dict[str, str],
 ) -> str | None:
-    """Einzel-Auswahl per Radio-Liste; Abweichungen am Label markiert."""
     if not scenario_options:
         return None
     default = _default_active_scenario(
@@ -448,7 +451,6 @@ def _render_deviation_header(
     window_anchor: str,
     scenario_id: str,
 ) -> None:
-    """Fenster/Szenario/Art headline plus the kind-specific captions."""
     window = _format_deviation_window({"window_anchor": window_anchor}, meta)
     scenario = _scenario_label(scenario_id, labels_map)
     if case is None:
@@ -543,7 +545,6 @@ def _scenario_options_for_cell(
     fallback_ids: list[str],
     cases_by_scenario: dict[str, dict],
 ) -> list[str]:
-    """Szenarien mit Abweichung zuerst, danach die unauffälligen."""
     with_deviation = [sid for sid in fallback_ids if sid in cases_by_scenario]
     without_deviation = [sid for sid in fallback_ids if sid not in cases_by_scenario]
     return with_deviation + without_deviation
@@ -554,7 +555,6 @@ def _resolve_deviation_selection(
     meta: dict,
     labels_map: dict[str, str],
 ) -> tuple[date, str, str] | None:
-    """Kalendertag, Szenario und Fenster-Anker; None wenn nichts wählbar ist."""
     selected_date = render_deviation_calendar(index, meta)
     if selected_date is None:
         selected_date = default_calendar_date(index)

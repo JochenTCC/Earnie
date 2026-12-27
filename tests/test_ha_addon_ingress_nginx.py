@@ -8,7 +8,6 @@ _RUN_SH = _ADDON / "run.sh"
 _TEMPLATE = _ADDON / "nginx" / "ingress.conf.template"
 _STARTING_HTML = _ADDON / "nginx" / "earnie-starting.html"
 
-# Realistic Supervisor ingress_entry (token shape from dogfood log 20b22c55_…).
 _SAMPLE_ENTRY = "/api/hassio_ingress/ybwsM4ii2jvfpzSaw4gJyFT7Z2jkuEc371s-YiRJH7M"
 
 

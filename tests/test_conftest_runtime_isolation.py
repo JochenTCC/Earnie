@@ -1,11 +1,4 @@
-"""The autouse fixture ``_isolated_runtime_dir`` gives every test a runtime dir of its own.
-
-Regression: ``_restore_default_test_config_after_test`` ran after it and set
-``EARNIE_RUNTIME_PATH`` back to the one import-time dir of the process, so all tests of a
-worker shared it. A push inbox flushed by one test was loaded by the next one
-(``test_the_inbox_tracks_when_a_repeated_value_changed_and_how_often`` got the change
-interval of the slow-counter test before it, 119.99 instead of 120 s).
-"""
+"""The autouse fixture ``_isolated_runtime_dir`` gives every test a runtime dir of its own."""
 from __future__ import annotations
 
 from pathlib import Path

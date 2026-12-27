@@ -37,14 +37,14 @@ logger = logging.getLogger(__name__)
 
 
 def _cc():
-    """Facade module — tests patch symbols on optimizer.charging_context."""
+    # Patch point: optimizer.charging_context.
     from optimizer import charging_context as cc
 
     return cc
 
 
 def suppresses_live_charging_output(ctx: dict | None) -> bool:
-    """Kein Loxone-Sollwert und keine Buchung: Prognose bei Abwesenheit ohne Anschluss."""
+    """True: kein Loxone-Sollwert und keine Buchung."""
     if not ctx:
         return False
     return bool(ctx.get("anticipated") and not ctx.get("plugged_in"))
@@ -62,7 +62,6 @@ def _loxone_inactive_context(source_label: str) -> dict:
 
 
 def _loxone_plugged_in_complete_context() -> dict:
-    """Angeschlossen, Ladeziel erreicht (Ist-SOC) — FertigUm wird nicht verwendet."""
     return {
         "active": False,
         "plugged_in": True,
@@ -74,7 +73,6 @@ def _loxone_plugged_in_complete_context() -> dict:
 
 
 def _plugged_in_fulfilled_context(ctx: dict) -> dict:
-    """Angeschlossen, Sessionziel in diesem Plug-Zyklus bereits erfüllt."""
     return {
         **{key: ctx[key] for key in ("limit_soc", "actual_soc") if key in ctx},
         "active": False,
@@ -94,7 +92,6 @@ def _context_from_connect_prognosis(
     path: str,
     target_kwh: float,
 ) -> dict:
-    """Build anticipated charging context from ``ConnectPrognosis``."""
     if prognosis.phase == PHASE_INACTIVE:
         reason = prognosis.inactive_reason or "keine gültige Fertigstellungszeit"
         if path == "loxone":
@@ -163,7 +160,6 @@ def _loxone_absent_forecast_context(
 def _immediate_minimum_fields(
     consumer: dict, actual_soc: float | None, capacity_kwh: float | None
 ) -> dict:
-    """Immediate minimum SoC of a plugged-in car („Jetzt laden“ or smarthome) and its energy."""
     soc_min_immediate = _cc().resolve_get_evcs_soc_min_immediate(consumer)
     urgent_min_kwh = urgent_min_kwh_from_soc(
         consumer,
@@ -177,6 +173,27 @@ def _immediate_minimum_fields(
     }
 
 
+def _read_plugged_in(consumer: dict, plug_name: str) -> bool | None:
+    value = ehal_live.read_generic_value(plug_name)
+    if value is None or (value == 0 and ehal_live.push_value_never_sent(plug_name)):
+        logger.warning(
+            "%s: Steckersignal '%s' ohne Wert – Earnie plant wie ohne angeschlossenes Auto.",
+            consumer.get("name") or consumer.get("id"),
+            plug_name,
+        )
+        return None
+    return int(round(float(value))) == 1
+
+
+def _name_missing_plug_value(ctx: dict, plugged_in: bool | None) -> dict:
+    if plugged_in is not None:
+        return ctx
+    label = str(ctx["source_label"])
+    for claim in ("nicht angeschlossen", "abwesend"):
+        label = label.replace(claim, "Steckersignal ohne Wert")
+    return {**ctx, "plug_unknown": True, "source_label": label}
+
+
 def fetch_loxone_charging_context(
     consumer: dict,
     horizon_start: datetime,
@@ -185,21 +202,20 @@ def fetch_loxone_charging_context(
 ) -> dict:
     sched = consumer.get("charging_schedule") or {}
     if is_pool_ev(consumer):
-        plugged_in = False  # not assigned: at no wallbox yet (multi-EV M4, D8)
+        plugged_in = False
     else:
         plug_name = marker_sens_evcs_connected(consumer)
-        plugged_val = (
-            ehal_live.read_generic_value(plug_name) if plug_name else None
-        )
-        plugged_in = plugged_val is not None and int(round(float(plugged_val))) == 1
+        plugged_in = _read_plugged_in(consumer, plug_name) if plug_name else False
     if not plugged_in:
         if sched.get("forecast_when_absent"):
-            return _loxone_absent_forecast_context(
+            absent = _loxone_absent_forecast_context(
                 consumer,
                 horizon_start,
                 open_cycle_deadline=open_cycle_deadline,
             )
-        return _loxone_inactive_context("loxone (nicht angeschlossen)")
+        else:
+            absent = _loxone_inactive_context("loxone (nicht angeschlossen)")
+        return _name_missing_plug_value(absent, plugged_in)
     if _cc().loxone_reports_charge_complete(consumer):
         return _loxone_plugged_in_complete_context()
     ready_raw = _facade_loxone_ready_raw(consumer)
@@ -237,8 +253,6 @@ def historical_charging_context(
     from . import targets as optimizer_targets
 
     charging_anchor = matrix_charging_anchor(matrix)
-    # Pass the consumer: without a list the helper takes the Live profile's consumers,
-    # and an SE scenario on another house profile has consumers Live does not know.
     targets = optimizer_targets.resolve_horizon_consumer_targets_kwh(
         matrix, consumer_daily_targets_kwh, flexible_consumers=[consumer]
     )
@@ -269,19 +283,31 @@ def _config_path_with_plugged_in(
     *,
     open_cycle_deadline: datetime | None = None,
 ) -> dict:
-    """Attach Loxone plugged_in; suppress live output when absent (anticipated)."""
     if is_pool_ev(consumer):
-        plugged_in = False  # not assigned: at no wallbox yet (multi-EV M4, D8)
+        plugged_in = False
     else:
         plug_name = marker_sens_evcs_connected(consumer)
         if not plug_name:
             return result
-        plugged_val = ehal_live.read_generic_value(plug_name)
-        plugged_in = plugged_val is not None and int(round(float(plugged_val))) == 1
+        plugged_in = _read_plugged_in(consumer, plug_name)
     if plugged_in:
         out = dict(result)
         out["plugged_in"] = True
         return out
+    absent = _config_path_absent_context(
+        result, consumer, sched, horizon_start, ready_raw, open_cycle_deadline
+    )
+    return _name_missing_plug_value(absent, plugged_in)
+
+
+def _config_path_absent_context(
+    result: dict,
+    consumer: dict,
+    sched: dict,
+    horizon_start: datetime,
+    ready_raw: str | float | None,
+    open_cycle_deadline: datetime | None,
+) -> dict:
     if not sched.get("forecast_when_absent"):
         return _loxone_inactive_context("config (nicht angeschlossen)")
     target_kwh = float(result.get("target_kwh") or 0.0)
@@ -315,14 +341,12 @@ def _config_path_apply_live_ist_soc(
     limit_soc: float,
     from_loxone: bool,
 ) -> dict:
-    """Plugged-in config path: energy from Ist-SOC (not daily_rest_soc forecast)."""
     if out.get("plugged_in") is not True:
         return out
     if _cc().loxone_reports_charge_complete(consumer):
         return _loxone_plugged_in_complete_context()
     soc_val = _cc().fetch_loxone_actual_soc_percent(consumer)
     if soc_val is None:
-        # The target stays the energy from the configured rest SoC, not what is still missing.
         return {**out, "limit_soc": limit_soc, "soc_unknown": True}
     target_kwh = config.Config.target_kwh_from_rest_soc(
         consumer,
@@ -347,7 +371,6 @@ def _resolve_config_path_charging_context(
     *,
     open_cycle_deadline: datetime | None = None,
 ) -> dict:
-    """Config daily_target_source: rest-SoC + FertigUm/Ist-SOC overlays."""
     day_sched = config_day_schedule(consumer, horizon_start)
     rest_soc = day_sched.get("daily_rest_soc")
     capacity_kwh = ehal_live.resolve_consumer_battery_capacity_kwh(consumer)
@@ -362,8 +385,6 @@ def _resolve_config_path_charging_context(
     deadline, from_loxone = resolve_charging_deadline(
         consumer, horizon_start, horizon_start, ready_raw=ready_raw
     )
-    # FertigUm overrides config ready_by_hour; drop config hour-window so later
-    # deadlines (e.g. 14:00) are actually eligible for planning/charging.
     use_time_window = not from_loxone
     if from_loxone:
         source_label = "config.json (daily_rest_soc → kWh, FertigUm Loxone)"
@@ -449,7 +470,6 @@ def _load_consumer_state_json() -> dict:
 
 
 def _load_plug_cycle_fulfilled_flags() -> dict[str, bool]:
-    """Leichtgewichtiger Read des Plug-Zyklus-Latch aus flexible_consumers_state."""
     raw = _load_consumer_state_json()
     fulfilled = raw.get("plug_cycle_fulfilled") or {}
     if not isinstance(fulfilled, dict):
@@ -458,7 +478,6 @@ def _load_plug_cycle_fulfilled_flags() -> dict[str, bool]:
 
 
 def _load_open_charging_deadlines() -> dict[str, str]:
-    """Read open plug-cycle deadlines (survive brief unplug until FertigUm)."""
     from .charging_session import sync_open_charging_deadlines
 
     raw = _load_consumer_state_json()

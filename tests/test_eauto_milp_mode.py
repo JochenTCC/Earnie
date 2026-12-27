@@ -190,18 +190,14 @@ class TestEautoBacktestingPreset:
         consumer = _eauto_consumer()
         matrix = _matrix(6, logged_day=True)
         params = _eauto_milp_params()
-        # One QH at P_nom delivers 3.5 * 0.25 = 0.875 kWh
         assert eauto_modus_b_uses_milp(consumer, matrix, 7.0, params)
         assert eauto_modus_b_uses_milp(consumer, matrix, 1.0, params)
         assert not eauto_modus_b_uses_milp(consumer, matrix, 0.5, params)
 
     def test_preset_charge_kw_scales_remaining_by_dt_h(self):
         consumer = _eauto_consumer()
-        # rem 0.3 kWh / 0.25 h = 1.2 kW → floor at min 1.4
         assert eauto_preset_charge_kw(consumer, 0.3) == 1.4
-        # rem 0.5 kWh / 0.25 h = 2.0 kW
         assert eauto_preset_charge_kw(consumer, 0.5) == 2.0
-        # rem 2.0 kWh / 0.25 h = 8.0 kW → cap at P_nom 3.5
         assert eauto_preset_charge_kw(consumer, 2.0) == 3.5
 
     def test_preset_charges_at_cheapest_slot_only(self):
@@ -209,7 +205,6 @@ class TestEautoBacktestingPreset:
         matrix = _matrix(6, logged_day=True)
         params = _eauto_milp_params()
         schedule = list(range(6))
-        # rem 0.5 fits in one QH at 2.0 kW (below P_nom*dt)
         assert eauto_preset_power_now(
             matrix, consumer, 0.5, schedule, None, params
         ) == 2.0
@@ -218,7 +213,7 @@ class TestEautoBacktestingPreset:
         ) == 0.0
 
     def test_preset_charges_when_deadline_slots_exhausted(self):
-        """Tail after partial MILP: preset must deliver when only one slot remains."""
+        """With one slot left before the deadline the preset charges the remaining energy."""
         from datetime import datetime
 
         consumer = _ev_consumer_canonical()
@@ -243,7 +238,6 @@ class TestEautoBacktestingPreset:
         power = eauto_preset_power_now(
             matrix, consumer, 2.5, [0], ctx, params
         )
-        # 2.5 kWh / 0.25 h = 10 kW (fits one QH at P_nom=11)
         assert power == pytest.approx(10.0, abs=0.01)
 
     def test_logged_day_small_target_uses_preset_not_milp(self):
@@ -258,11 +252,10 @@ class TestEautoBacktestingPreset:
             consumer_remaining_kwh={"eauto": 0.5},
             charging_contexts={},
         )
-        # 0.5 kWh / 0.25 h = 2.0 kW at cheapest t0
         assert powers["eauto"] == 2.0
 
     def test_logged_day_open_loop_places_preset_at_cheapest_not_t0(self):
-        """SE sunrise open-loop: small EV target must land on cheapest eligible slot."""
+        """Open loop: a small EV target lands in a cheap slot, not in slot 0."""
         from datetime import datetime, timedelta
 
         from optimizer.slot_duration import DEFAULT_DT_H
@@ -285,7 +278,7 @@ class TestEautoBacktestingPreset:
                 }
             )
         consumer = _eauto_consumer()
-        target = 0.5  # fits one QH at P_nom*dt_h = 0.875
+        target = 0.5
         ctx = {
             "active": True,
             "deadline": datetime(2025, 2, 4, 7),
@@ -306,7 +299,6 @@ class TestEautoBacktestingPreset:
         energy = sum(p * DEFAULT_DT_H for p in powers)
         assert energy == pytest.approx(target, abs=0.01)
         assert powers[0] == 0.0
-        # hour 2 is first cheapest eligible night slot (index 19 from 07:00 start)
         assert powers[19] == pytest.approx(target / DEFAULT_DT_H, abs=0.01)
 
     def test_live_small_target_uses_preset(self):

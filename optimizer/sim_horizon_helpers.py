@@ -28,7 +28,6 @@ def _commit_slots_for_buffer(
     matrix_len: int,
     remaining_len: int,
 ) -> int:
-    """Wall-clock commit_hours → QH slot count; open-loop when >= matrix_len."""
     if commit_hours >= matrix_len:
         return remaining_len
     return min(
@@ -42,7 +41,6 @@ def _terminal_soc_for_commit(
     remaining_slice_len: int,
     horizon_terminal_soc: float | None,
 ) -> float | None:
-    """K=1: Terminal nur in der letzten Slot-Solve; K>1: Terminal solange Fensterende enthalten."""
     if horizon_terminal_soc is None:
         return None
     if commit_hours <= 1:
@@ -56,12 +54,6 @@ def _flex_indices_for_book_hours(
     flex_book_hours: int | None,
     flex_book_start: int = 0,
 ) -> list[int]:
-    """
-    Flex-eligible indices relative to remaining_slice.
-
-    flex_book_hours=None: all remaining hours (Live / truncated SE).
-    Otherwise only absolute hours [flex_book_start, flex_book_start + flex_book_hours).
-    """
     if flex_book_hours is None:
         return list(range(remaining_len))
     if flex_book_hours < 1:
@@ -88,7 +80,6 @@ def _cap_flex_delivery(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> bool:
-    """Begrenzt Flex-Leistung auf verbleibendes Horizontziel; True wenn gekappt."""
     dt_h = validate_dt_h(dt_h)
     flex_capped = False
     for consumer in consumers_cfg:
@@ -118,10 +109,6 @@ def _apply_forced_grid_recharge_at_horizon_end(
     battery_params: dict,
     horizon_anchor_soc: float,
 ) -> float:
-    """
-    Netz-Zwangsladen am Horizontende, wenn SoC auf SOC_min liegt und der
-    Terminal-Anker (Simulations-initial_soc) darüber liegt.
-    """
     if not chart_rows or battery_params.get("battery_capacity_kwh", 0.0) <= 0.0:
         return end_soc
     min_soc = float(battery_params["min_soc"])
@@ -158,7 +145,6 @@ def _apply_forced_grid_recharge_at_horizon_end(
         **bat.idle_drain_kwargs(battery_params),
     )
     last["Geplante Batterie-Aktion (kW)"] = round(batt_new, 2)
-    # Steuerbefehl must match the applied charge power (after SoC clip / prior action).
     last["Steuerbefehl"] = bat.steuerbefehl_for_mode(
         bat.MODE_ZWANGS_LADEN, max(0.0, float(batt_new))
     )

@@ -1,4 +1,3 @@
-# tests/test_consumption_bundle_cache.py
 from __future__ import annotations
 
 from ui.consumption_display.bundle_cache import (
@@ -82,7 +81,7 @@ def test_csv_probe_key_includes_path_and_series():
 
 
 def test_series_fingerprint_sees_values_between_the_sample_points():
-    """Invert switches or a corrected import change values off the first/middle/last points."""
+    """The series fingerprint changes when a value inside the series changes."""
     base = [(f"2024-01-01T{h:02d}:00:00", 1.0) for h in range(10)]
     changed = list(base)
     changed[2] = (changed[2][0], -1.0)
@@ -91,7 +90,7 @@ def test_series_fingerprint_sees_values_between_the_sample_points():
 
 
 def test_profile_csv_lookup_rereads_a_rewritten_file(tmp_path):
-    """Imports overwrite fixed paths; the CSV cache must follow the file, not the path."""
+    """The CSV lookup rereads a rewritten file."""
     import os
     from datetime import datetime
 

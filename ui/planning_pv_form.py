@@ -135,7 +135,6 @@ def _apply_profile_pv_defaults(session_scope: str, profiles: dict[str, dict]) ->
     raw = st.session_state.get(_scoped_key(session_scope, "planning_pv_defaults_profile"))
     profile_id = str(raw or "").strip()
     if profile_id not in profiles:
-        # Bezeichnung option → id
         for pid, profile in profiles.items():
             if str(profile.get("label") or pid) == profile_id:
                 profile_id = pid
@@ -160,7 +159,6 @@ def _default_profile_for_pv(profiles: dict[str, dict]) -> dict:
 def _seed_pv_defaults_profile(
     session_scope: str, profiles: dict[str, dict], default_profile: dict
 ) -> None:
-    """Preselect the profile whose PV defaults a new PV field starts from."""
     if profiles:
         profile_ids = sorted(profiles.keys())
         default_profile_id = str(default_profile.get("id", profile_ids[0]))
@@ -170,7 +168,6 @@ def _seed_pv_defaults_profile(
 
 
 def _seed_pv_provisional_label(session_scope: str, existing: dict, label: str) -> None:
-    """Bezeichnung seed for the deferred id lock (new / unlocked PV fields)."""
     if session_scope == "__new__" or (existing and not is_id_locked(existing)):
         if existing:
             seed = str(existing.get(ID_PROVISIONAL_LABEL_KEY) or label).strip()
@@ -217,7 +214,6 @@ def _seed_pv_widget_state(
 
 
 def _pv_widget_state_missing(session_scope: str) -> bool:
-    """True when sync metadata exists but scoped widget keys were dropped (e.g. page navigation)."""
     return _scoped_key(session_scope, "planning_pv_label") not in st.session_state
 
 
@@ -295,7 +291,6 @@ def _resolve_pv_existing(
 
 
 def _render_pv_select() -> dict:
-    """PV selectbox plus session reseed; returns the editor context."""
     _apply_pending_pv_select()
     system_map = _pv_by_id()
     system_ids = sorted(system_map.keys())
@@ -338,7 +333,6 @@ def _render_pv_profile_defaults(session_scope: str, profiles: dict[str, dict]) -
         profiles, profile_ids, new_option=None
     )
     profile_key = _scoped_key(session_scope, "planning_pv_defaults_profile")
-    # Legacy session may hold a profile id — map to Bezeichnung option.
     raw_profile = st.session_state.get(profile_key)
     if raw_profile in profiles and raw_profile not in profile_id_by_display:
         st.session_state[profile_key] = str(
@@ -439,10 +433,6 @@ def _render_pv_fields(ctx: dict) -> dict:
 
 
 def _render_pv_power_warnings(fields: dict, *, stable_id: str) -> None:
-    """Warn about implausible kWp (likely Wp): the array in the form and all stored arrays.
-
-    Warning only; saving stays possible and the value is never corrected.
-    """
     current = {
         "id": stable_id,
         "label": str(fields["label"] or "").strip(),
@@ -472,7 +462,6 @@ def _persist_pv_form(
         if baseline == payload_fingerprint(payload):
             return
     if suppress and ready:
-        # Mark draft as clean without writing so delete-of-last is not undone.
         st.session_state[f"_auto_persist_fp::{persist_key}"] = payload_fingerprint(
             payload
         )

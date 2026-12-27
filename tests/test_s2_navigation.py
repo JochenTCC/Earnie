@@ -1,4 +1,4 @@
-"""Tests für S-2-Navigation (Zyklus + Segment, Spec §4)."""
+"""Tests für die S-2-Navigation (Zyklus und Segment)."""
 from __future__ import annotations
 
 from datetime import date, datetime

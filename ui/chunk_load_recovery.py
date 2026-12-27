@@ -5,13 +5,7 @@ import streamlit as st
 
 
 def inject_chunk_load_recovery() -> None:
-    """
-    Once per tab: hard-reload if a dynamic import fails (old hashed /static/js chunk).
-
-    After a Streamlit upgrade, a phone may keep an old main bundle that imports
-    chunk names that no longer exist; the server then returns index.html for those
-    URLs and the UI shows TypeError: Failed to fetch dynamically imported module.
-    """
+    """Once per tab: hard-reload if a dynamic import fails (old hashed /static/js chunk)."""
     st.html(
         """
 <script>

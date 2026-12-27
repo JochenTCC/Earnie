@@ -1,6 +1,6 @@
 # Migration fixtures (ConfigMigration P0)
 
-Scrubbed **before**-state pack snapshots for the guided config migration epic. Inventory: [`docs/dev/done/Config-Migration-Inventory.md`](../../../docs/dev/done/Config-Migration-Inventory.md). Design: [`docs/dev/done/Config-Migration-Draft.md`](../../../docs/dev/done/Config-Migration-Draft.md).
+Scrubbed **before**-state pack snapshots for the guided config migration epic. Inventory: internal doc `Config-Migration-Inventory`. Design: internal doc `Config-Migration-Draft`.
 
 **Source:** private repo Earnie-env-home (`config/`). Never commit raw content from that repo.
 

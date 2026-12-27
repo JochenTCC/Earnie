@@ -137,7 +137,7 @@ def test_savings_info_from_snapshot_recomputes_hourly_series():
 
 
 def test_chart2_sa1_sa2_snapshot_bundle_has_nonzero_hourly_costs():
-    """Regression: chart_debug_20260715_191843 — SA₁→SA₂ Chart 2 must not be all zeros."""
+    """The SA₁→SA₂ Chart 2 bundle of a recorded snapshot has non-zero hourly costs."""
     manifest_path = (
         Path(__file__).resolve().parents[1]
         / "chart_debug_review"

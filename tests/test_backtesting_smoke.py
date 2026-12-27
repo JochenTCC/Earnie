@@ -43,7 +43,6 @@ def _mock_open_meteo_for_smoke(monkeypatch):
 
 
 def _smoke_scenario_without_house_overlay(runtime_scenario_params: dict) -> dict:
-    """Historische CSV hat waermepumpe_kw, kein Hausprofil-Overlay im Smoke-Test."""
     scenario = dict(runtime_scenario_params)
     scenario.pop("_house_profile", None)
     scenario.pop("_planning_flex_consumers", None)
@@ -75,7 +74,6 @@ def smoke_anchor(historical_cache: HistoricalDataCache) -> pd.Timestamp:
 @pytest.fixture(scope="module")
 def smoke_prices_df(smoke_anchor: pd.Timestamp) -> pd.DataFrame:
     sim_cfg = config.get_scenario_explorer_conf()
-    # The sunrise window plans from SA₀, up to about two days before the anchor.
     start = smoke_anchor.normalize() - pd.Timedelta(days=3)
     end = smoke_anchor.normalize() + pd.Timedelta(days=2)
     return load_market_prices(
@@ -152,7 +150,6 @@ def test_backtesting_run_simulation_single_window(
         cache=historical_cache,
         scenario_id=config.get_live_scenario_id(),
     )
-    # One calendar day = two abutting sunrise books (SA(d−1)→SA(d)→SA(d+1)).
     assert 184 <= len(df) <= 200
     assert plausibility.failed == []
     assert df["sim_cost"].notna().all()

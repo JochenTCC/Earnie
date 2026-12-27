@@ -1,9 +1,4 @@
-"""Hauskonfigurator (SUSI P2): solar gains, gross floor area and the Grundlast gain factor.
-
-The fixture house ``test_home`` has heating on and the migrated ``solar_gains`` block (off,
-SUSI window suggestion). Turning the switch on shows the window fields; every change is
-auto-saved into ``house_profiles.json``.
-"""
+"""Hauskonfigurator: solar gains, gross floor area and the Grundlast gain factor."""
 from __future__ import annotations
 
 import json
@@ -58,7 +53,6 @@ def _keys(at: AppTest) -> set[str]:
 
 
 def test_solar_switch_shows_windows_and_saves_them(monkeypatch) -> None:
-    # The offline climate has no hourly window irradiance: keep the year model out of it.
     monkeypatch.setattr(
         "ui.house_config_profile_thermal_annual._render_wp_annual_metric",
         lambda *_a, **_k: None,
@@ -90,7 +84,6 @@ def test_gross_floor_area_and_baseload_gain_are_saved() -> None:
     raw = _raw_profile()
     assert raw["thermal"]["gross_floor_area_m2"] == 150.0
     assert raw["baseload_internal_gain_factor"] == 0.6
-    # Turning the switch back off keeps the values in the file.
     at.checkbox(key=_SOLAR).set_value(False)
     at = _run(at)
     assert _raw_profile()["thermal"]["solar_gains"]["window_area_m2"]["s"] == 10.0

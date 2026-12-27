@@ -68,9 +68,8 @@ def test_load_hourly_profile_lookup_and_hour_fallback(tmp_path):
         "7;0;10;9.0\n",
         encoding="utf-8",
     )
-    # Saturday 2024-06-01 is weekday 5
     exact = datetime(2024, 6, 1, 10)
-    fallback_hour = datetime(2024, 6, 8, 11)  # different weekday, same hour fallback
+    fallback_hour = datetime(2024, 6, 8, 11)
     values = pm._load_hourly_profile([exact, fallback_hour], str(path))
     assert values[0] == pytest.approx(1.25)
     assert values[1] == pytest.approx(0.75)
@@ -365,7 +364,6 @@ def test_check_and_update_profile_on_new_month(tmp_path, monkeypatch):
     flex = tmp_path / "f.csv"
     for path in (cons, total, flex):
         path.write_text("Month;Weekday;Hour;ev\n", encoding="utf-8")
-    # Force "old" mtime via planning_now in a later month.
     monkeypatch.setattr(pm, "consumption_profiles_file", lambda: str(cons))
     monkeypatch.setattr(pm, "total_consumption_profiles_file", lambda: str(total))
     monkeypatch.setattr(pm, "flexible_consumer_profiles_file", lambda: str(flex))

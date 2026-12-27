@@ -98,7 +98,6 @@ def test_new_oemag_month_propagates_to_seeded_tariffs():
     assert _rate(doc, "oemag_scaled_fee", 2026, 7) == pytest.approx(
         round(8.0 * 5.85 / 7.15 - 1.5, 4)
     )
-    # RefMarkt-Tarif und manuelle Tabelle bleiben unberührt.
     assert _rate(doc, "refmarkt_minus_fee", 2026, 7) == pytest.approx(4.4)
     assert _rate(doc, "manual_table", 2026, 7) is None
     assert any("oemag_monthly_feed_in_rates 2026-07" in line for line in report.changes)
@@ -145,7 +144,6 @@ def test_check_reports_drift():
     doc["export_tariffs"][0]["monthly_rates"][0]["tariff_cent_kwh"] = 9.99
     report = check_catalog(doc)
     assert any("oemag_like 2025-07" in line for line in report.changes)
-    # check_catalog ändert das Dokument nicht.
     assert doc["export_tariffs"][0]["monthly_rates"][0]["tariff_cent_kwh"] == 9.99
 
 

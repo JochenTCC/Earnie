@@ -1,4 +1,3 @@
-# tests/test_backtesting_cons_data.py
 """Tests für cons_data-Validierung und Backtesting-UI-Hilfen."""
 from __future__ import annotations
 
@@ -243,8 +242,7 @@ def test_cons_data_ready_requires_match(monkeypatch):
     assert cons_data_ready() is True
 
 def test_cons_data_duplicate_stamps_keep_the_later_row():
-    """Review of 69434f5d: an unstable sort before ``duplicated(keep="last")`` kept the
-    earlier of two rows with one stamp in some positions (e.g. rows appended by hand)."""
+    """Of two rows with the same timestamp the later one is kept."""
     import pandas as pd
 
     from data.cons_data_store import _normalize_cons_dataframe

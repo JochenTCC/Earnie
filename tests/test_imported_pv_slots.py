@@ -88,7 +88,6 @@ def test_get_pv_for_slots_falls_back_when_short_csv(tmp_path: Path, monkeypatch)
             "_planning_pv_systems": [],
         },
     )
-    # Short import → synthetic/weather path (not constant 9.0 from CSV).
     assert values != [9.0]
 
 

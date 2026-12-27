@@ -11,8 +11,6 @@ from simulation.engine import (
     window_slot_datetimes,
 )
 
-# Fenster mit geloggtem E-Auto-Ladeziel > Schwelle lösen CBC sehr lange / hängen
-# (use_time_window=True + variable E-Auto-Leistung). Für Smoke-Tests ohne E-Auto wählen.
 DEFAULT_MAX_EAUTO_KWH = 0.05
 
 
@@ -22,11 +20,7 @@ def select_backtesting_smoke_anchor(
     prefer_date: date | None = None,
     max_eauto_kwh: float = DEFAULT_MAX_EAUTO_KWH,
 ) -> datetime:
-    """
-    Liefert einen 24h-Anker mit gültigen Log-Daten und minimalem E-Auto-Verbrauch.
-
-    Ziel: run_simulation in wenigen Sekunden statt Minuten (kein schweres E-Auto-MILP).
-    """
+    """24h-Anker mit Log-Daten und E-Auto-Verbrauch ≤ max_eauto_kwh [kWh]; ValueError, wenn keiner passt."""
     cache = cache or HistoricalDataCache()
     cache.load()
     idx = cache._consumption_df.index

@@ -11,7 +11,6 @@ from data.loxone_csv_timeseries import (
     load_loxone_value_hourly,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
 TZ = "Europe/Vienna"
 
 
@@ -35,7 +34,6 @@ def test_detect_comma_sep_english_decimal(tmp_path: Path) -> None:
 
 def test_detect_comma_sep_quoted_german_decimal(tmp_path: Path) -> None:
     path = tmp_path / "de_quoted.csv"
-    # Leading integer rows must not hide later quoted decimals.
     lines = ["Datum,Zeit,Leistung Produktion [kW]"]
     lines.extend(f"01.07.2024,{h:02d}:00:00,0" for h in range(6))
     lines.append('01.07.2024,07:10:00,"0,03"')
@@ -65,8 +63,6 @@ def test_load_quoted_german_decimal_hourly(tmp_path: Path) -> None:
     assert raw.loc["2024-07-01 08:10:00"] == pytest.approx(0.2)
     assert raw.loc["2024-07-01 08:50:00"] == pytest.approx(0.6)
     series = load_loxone_value_hourly(str(path), timezone_name=TZ)
-    # Must not collapse quoted decimals to NaN / stay at 0 via ZOH. The last sample (08:50)
-    # holds to the end of its hour (review 2026-11-28 data 17): (10 x 1.5 + 10 x 0.6) / 60.
     assert series.loc["2024-07-01 08:00:00"] == pytest.approx(0.35, rel=1e-4)
 
 
@@ -84,8 +80,7 @@ def test_to_numeric_power_recovers_german_decimal_strings() -> None:
 
 
 def test_combined_iso_timestamps_are_not_read_day_first(tmp_path: Path) -> None:
-    """Regression (review 2026-11-28 house_config C1): the ``dayfirst`` fallback read
-    2024-01-02 as 1 Feb and dropped every day > 12."""
+    """Combined ISO timestamps are not read day-first."""
     import pandas as pd
 
     from data.loxone_csv_timeseries import load_loxone_raw_value_series
@@ -111,17 +106,12 @@ def test_mixed_iso_and_day_first_timestamps_fail_loud(tmp_path: Path) -> None:
         load_loxone_raw_value_series(str(path))
 
 
-# --- data 17: DST on the naive wall clock -------------------------------------------------
+# --- DST on the naive wall clock
 
 
 def _quarter_hour_log(
     path: Path, day: str, *, skip_hour: int | None = None, repeat_hour: int | None = None
 ) -> None:
-    """Loxone log of one local day at 1 kW every 15 min, as the Miniserver writes it.
-
-    ``skip_hour``: the hour the clock jumps over (spring). ``repeat_hour``: the hour the
-    clock runs through twice (autumn), first pass 1 kW, second pass 3 kW.
-    """
     import pandas as pd
 
     start = pd.Timestamp(day)
@@ -148,7 +138,6 @@ def test_spring_dst_day_has_23_hours_without_0200(tmp_path: Path) -> None:
     day = series[(series.index >= "2026-03-29") & (series.index < "2026-03-30")]
     assert pd.Timestamp("2026-03-29 02:00") not in day.index
     assert len(day) == 23
-    # 1 kW over 23 real hours = 23 kWh; the 01:45 value is not held across a missing hour.
     assert float(day.sum()) == pytest.approx(23.0)
 
 
@@ -161,8 +150,6 @@ def test_autumn_dst_day_has_one_0200_row_and_24_hours(tmp_path: Path) -> None:
     day = series[(series.index >= "2026-10-25") & (series.index < "2026-10-26")]
     assert len(day) == 24
     assert list(day.index).count(pd.Timestamp("2026-10-25 02:00")) == 1
-    # Both passes feed that row: each repeated wall-clock minute keeps one of its two samples
-    # (the loader sorts and drops duplicates; which pass wins is not defined).
     assert 1.0 <= float(day.loc["2026-10-25 02:00"]) <= 3.0
 
 

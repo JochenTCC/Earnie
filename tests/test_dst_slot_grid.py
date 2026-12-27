@@ -81,8 +81,8 @@ def test_ledger_grid_matches_slots_booked_as_iso_strings():
 
 
 def test_price_slots_of_the_repeated_hour_are_distinct():
-    first = datetime(2026, 10, 25, 0, 30, tzinfo=UTC)  # 02:30 +02:00
-    second = datetime(2026, 10, 25, 1, 30, tzinfo=UTC)  # 02:30 +01:00
+    first = datetime(2026, 10, 25, 0, 30, tzinfo=UTC)
+    second = datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
 
     a, b = mp.normalize_price_slot(first), mp.normalize_price_slot(second)
 

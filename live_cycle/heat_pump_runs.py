@@ -1,9 +1,4 @@
-"""Heat pump run state in the Live cycle (HeatControl § 8.7): the three bookings of a cycle.
-
-``runtime_store.heat_pump_run_store`` keeps the state. A failed booking is logged as a warning
-and never stops the cycle: the plan then sees the state of the cycle before (one start more or
-less in the pulse limit, a run not held), which the warning names.
-"""
+"""Heat pump run state in the Live cycle; a failed booking is logged and never stops the cycle."""
 from __future__ import annotations
 
 import logging
@@ -20,7 +15,6 @@ SLOT_MINUTES = 15.0
 
 
 def _counts_starts(consumer: dict) -> bool:
-    """Heat pumps and heating rods: both have a limit of starts per day."""
     return is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer)
 
 
@@ -47,9 +41,7 @@ def book_closed_interval(closed: dict | None) -> None:
 
 
 def mark_cycle_start(live_consumers: list, flex_kw: dict | None, now: datetime) -> None:
-    """Live power of each heat pump at the cycle start; before the recorder's start state."""
-    # A heat pump without a reading is "not running" (None), loud in the run store: a stale
-    # "running" would keep holding a run nobody measures.
+    """Store the live power of each heat pump at the cycle start; no reading is stored as ``None``."""
     measured = {
         str(c["id"]): (
             flex_kw_lookup(flex_kw, c)
@@ -70,7 +62,7 @@ def mark_cycle_start(live_consumers: list, flex_kw: dict | None, now: datetime) 
 
 
 def record_sent_targets(targets_c: dict[str, float] | None, now: datetime) -> None:
-    """Store target per heat pump sent this cycle (0 = none); the next cycle may hold it."""
+    """Store the sent store charge target [°C] per heat pump (0 = none); ``None`` stores nothing."""
     if targets_c is None:
         return
     try:

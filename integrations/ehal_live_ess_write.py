@@ -1,8 +1,4 @@
-"""ESS Design C1 setpoint writes for OpenEMS/HA (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to the
-façade (``config``, adapters, backend checks, ``map_ess_setpoints``, ...) stay effective.
-"""
+"""ESS setpoint writes for OpenEMS / HA."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -22,7 +18,6 @@ def _control_ess_setpoints(
     max_discharge_kw: float,
     automatik_discharge_cap_kw: float | None = None,
 ) -> tuple[float | None, float, float, int]:
-    """``map_ess_setpoints`` honouring limits-only battery control (no active power)."""
     from house_config.battery_control import BATTERY_CONTROL_LIMITS_ONLY
 
     active_kw, charge_kw, discharge_kw, control_cmd = live.map_ess_setpoints(
@@ -51,7 +46,6 @@ def _build_ess_setpoint_docs(
     ess_values: tuple[float | None, float, float, int],
     export_cap_kw: float | None | object,
 ) -> tuple[dict[str, Any], dict[str, float]]:
-    """EHAL setpoint doc (W) and the matching write-record field map."""
     from optimizer.export_power_limit import export_limit_setpoint_w
     from optimizer.live_export_limit import live_unconstrained_export_kw
 
@@ -91,7 +85,6 @@ def _resolve_ess_max_powers_kw(
     max_charge_power_kw: float | None,
     max_discharge_power_kw: float | None,
 ) -> tuple[float, float]:
-    """(max charge kW, max discharge kW): explicit args, else shared max, else params."""
     if max_charge_power_kw is None and max_discharge_power_kw is None and max_power_kw is not None:
         max_charge_power_kw = float(max_power_kw)
         max_discharge_power_kw = float(max_power_kw)
@@ -112,12 +105,10 @@ def _ess_target_soc_value(
     target_power_kw: float,
     battery_params: dict,
 ) -> float:
-    """``set_ess_target_soc`` (%) for the mode actually written."""
     from integrations.loxone_writes import ess_target_soc_percent
 
     from house_config.battery_control import BATTERY_CONTROL_LIMITS_ONLY
 
-    # limits_only drops forced modes (``_control_ess_setpoints``): no buffer then.
     target_mode = (
         0 if control == BATTERY_CONTROL_LIMITS_ONLY and mode in (1, 3) else mode
     )
@@ -135,7 +126,6 @@ def _ess_write_records(
     ts: str,
     error: EhalWriteError | None,
 ) -> list[dict[str, Any]]:
-    """Persist a write error and build the ``ehal_writes`` trace rows."""
     if error is not None:
         live.persist_write_error(error)
     from integrations.ehal_live_records import _last_skipped_messages
@@ -163,18 +153,7 @@ def write_ess_setpoints_from_control(
     target_soc: float | None = None,
     min_soc_pct: float | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
-    """Map optimizer mode/power to EHAL Design C1 ESS setpoints.
-
-    ``automatik_discharge_cap_kw`` caps the discharge limit in Automatik (virtual reserve floor).
-    ``target_soc`` (optimizer target SoC in %) adds ``set_ess_target_soc``; the adapter
-    writes it only where the battery activates that field. ``min_soc_pct`` adds
-    ``set_ess_min_soc`` (device minimum SoC, %): only in the cycle that decided to write it
-    (``integrations.ehal_live_ess_min_soc``), never as a per-cycle value.
-
-    When ``export_cap_kw`` is passed (including ``None`` = unconstrained), also write
-    ``set_grid_export_power_limit`` (W magnitude; plant export maximum = PV kWp + force
-    discharge kW when unconstrained, see ``live_unconstrained_export_kw``).
-    """
+    """Write mode/power [kW] as ESS setpoints; returns (error or None, trace rows), empty for a read-only battery."""
     from house_config.battery_control import (
         BATTERY_CONTROL_FULL,
         BATTERY_CONTROL_READ_ONLY,
@@ -201,8 +180,6 @@ def write_ess_setpoints_from_control(
         automatik_discharge_cap_kw,
     )
     if active_kw is None and live.is_ha_backend() and control == BATTERY_CONTROL_FULL:
-        # The HA ``number`` is sticky: omitting the active power would leave the last force
-        # in place (L18). 0 W is the release the HA force automation understands.
         active_kw = 0.0
     adapter = live.get_network_adapter()
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")

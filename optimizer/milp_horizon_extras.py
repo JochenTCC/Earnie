@@ -1,4 +1,4 @@
-"""Terminal / reserve / sunrise constraints and objective of the horizon MILP (split from milp_horizon)."""
+"""Constraints and objective of the horizon MILP."""
 from __future__ import annotations
 
 import logging
@@ -12,10 +12,9 @@ from .slot_duration import validate_dt_h
 logger = logging.getLogger(__name__)
 
 LOOKAHEAD_ENV = "EARNIE_SE_LOOKAHEAD_H"
+# h; 0 = off
 DEFAULT_LOOKAHEAD_H = 8.0
-"""SE: hours the plan looks past SA₂ (decided 2026-11-09). The study sets the variable, 0 turns it off."""
 BASE_LEVEL_ENV = "EARNIE_BASE_LEVEL"
-# First-prototype assumptions, to be replaced by the empirical rule of the backlog item.
 BASE_LEVEL_DAY_PER_LOOKAHEAD = 1.5
 BASE_LEVEL_RESERVE_SHARE = 0.1
 BASE_LEVEL_MAX_SHARE = 0.5
@@ -28,7 +27,7 @@ def base_level_enabled() -> bool:
 
 
 def lookahead_hours() -> float:
-    """SE look-ahead past SA₂: ``DEFAULT_LOOKAHEAD_H`` unless ``EARNIE_SE_LOOKAHEAD_H`` is set."""
+    """SE look-ahead (h); ``EARNIE_SE_LOOKAHEAD_H`` overrides it."""
     raw = os.environ.get(LOOKAHEAD_ENV, "").strip()
     if not raw:
         return DEFAULT_LOOKAHEAD_H
@@ -39,14 +38,13 @@ def lookahead_hours() -> float:
 
 
 def _plant_energy_series(model: MilpHorizonModel) -> list[list]:
-    """Energy variables of every house battery in the model (one list per battery)."""
     if not model.ess_ids or not model.e_batt_by_ess:
         raise ValueError("MILP-Modell ohne Speicher-Variablen je ESS (e_batt_by_ess fehlt).")
     return [model.e_batt_by_ess[eid] for eid in model.ess_ids]
 
 
 def plant_capacity_kwh(model: MilpHorizonModel) -> float:
-    """Summed capacity [kWh] of the house batteries in the model: the base of the SoC anchors."""
+    """Summed capacity [kWh] of the house batteries in the model."""
     if not model.ess_ids or not model.battery_params_by_id:
         raise ValueError("MILP-Modell ohne Speicher-Parameter je ESS (battery_params_by_id fehlt).")
     return sum(
@@ -56,17 +54,10 @@ def plant_capacity_kwh(model: MilpHorizonModel) -> float:
 
 
 def _plant_energy_at(model: MilpHorizonModel, slot_index: int):
-    """Energy [kWh] stored in all house batteries at the end of ``slot_index``.
-
-    The SoC anchors (terminal, hold) bind this sum: the callers' targets are plant SoC values
-    (``plant_start_soc``, the SE carry-in chain), so a single battery must not be pinned to them.
-    With one battery the sum is ``model.e_batt[slot_index]``.
-    """
     return pulp.lpSum(series[slot_index] for series in _plant_energy_series(model))
 
 
 def _add_terminal_soc_constraint(model: MilpHorizonModel, e_terminal: float) -> None:
-    """Energy of all house batteries at the horizon end = target (anchor at simulation start)."""
     if model.horizon < 1:
         return
     model.prob += _plant_energy_at(model, model.horizon - 1) == e_terminal
@@ -77,7 +68,6 @@ def _add_soc_equality_constraint(
     slot_index: int,
     e_kwh: float,
 ) -> None:
-    """Energy of all house batteries at the end of slot_index equals e_kwh (SE SA₁ carry-in)."""
     if model.horizon < 1:
         return
     if slot_index < 0 or slot_index >= model.horizon:
@@ -93,13 +83,6 @@ def _add_sunrise_soc_min_constraint(
     sunrise_index: int,
     e_min_kwh: float,
 ) -> None:
-    """
-    Legacy no-op: ``e_batt`` already has lowBound=e_min every slot.
-
-    Hard ``e_batt[sunrise] == SOC_min`` forced dumping residual evening SoC at SA₁
-    (Chart jump ~20%→10%). Live uses PV-only charge through sunrise instead; SE
-    SA₁ carry-in uses ``_add_soc_equality_constraint``.
-    """
     del model, sunrise_index, e_min_kwh
 
 
@@ -108,13 +91,6 @@ def _add_pv_only_charge_through_sunrise(
     matrix: list[dict[str, Any]],
     sunrise_index: int,
 ) -> None:
-    """
-    No grid-charged battery increase through the sunrise SOC_min slot.
-
-    Hourly MPC otherwise charges before SA₁ for later flex, then re-opts the flex
-    away and is forced to export to meet SOC_min (SoC spike at SA₁). Spec assumes
-    night grid charge is economically irrelevant for this battery size.
-    """
     if model.horizon < 1:
         return
     last = min(sunrise_index, model.horizon - 1)
@@ -129,7 +105,6 @@ def _terminal_soc_energy_kwh(
     model: MilpHorizonModel,
     terminal_soc_percent: float | None,
 ) -> float | None:
-    """Target energy [kWh] of all house batteries for a plant SoC in percent."""
     if terminal_soc_percent is None:
         return None
     return (terminal_soc_percent / 100.0) * plant_capacity_kwh(model)
@@ -145,11 +120,6 @@ def _add_milp_objective(
     wear_cent_per_kwh_by_ess: dict[str, float] | None = None,
     base_level_start: tuple[int, float] | None = None,
 ) -> None:
-    """Objective: energy cost, battery wear, curtailment, tie-breaks and credits.
-
-    ``wear_cent_per_kwh`` prices the throughput of all batteries alike; ``wear_cent_per_kwh_by_ess``
-    prices each battery's own throughput (``ValueError`` when both are set).
-    """
     dt_h = validate_dt_h(model.dt_h)
     energy_cost = pulp.lpSum([
         (
@@ -161,7 +131,6 @@ def _add_milp_objective(
         for t in range(model.horizon)
     ])
     wear_cost = _wear_cost(model, dt_h, wear_cent_per_kwh, wear_cent_per_kwh_by_ess)
-    # Prefer export over free curtail when k_push ≈ 0; still << real tariffs.
     curtail_cost = 0.0
     if model.p_pv_curtail:
         curtail_cost = 1e-4 * dt_h * pulp.lpSum(
@@ -193,7 +162,6 @@ def _wear_cost(
     wear_cent_per_kwh: float,
     wear_cent_per_kwh_by_ess: dict[str, float] | None,
 ):
-    """Wear [ct] of the battery throughput (charge + discharge) over the horizon."""
     if wear_cent_per_kwh_by_ess is None:
         if wear_cent_per_kwh <= 0.0:
             return 0.0
@@ -207,7 +175,6 @@ def _wear_cost(
     if missing:
         raise ValueError(f"Verschleiß fehlt für Speicher {missing}.")
     if len(ess_ids) == 1:
-        # One battery: its throughput is the aggregate (same objective as before per-ESS wear).
         return _wear_cost(model, dt_h, float(wear_cent_per_kwh_by_ess[ess_ids[0]]), None)
     wear_cost = 0.0
     for eid in ess_ids:
@@ -222,7 +189,6 @@ def _wear_cost(
 
 
 def _base_level_target_kwh(surplus_lookahead_kwh: float, e_min: float, e_max: float) -> float:
-    """Night level [kWh] that still leaves room for tomorrow's expected surplus and the reserve."""
     surplus = surplus_lookahead_kwh * BASE_LEVEL_DAY_PER_LOOKAHEAD
     room = e_max - surplus - BASE_LEVEL_RESERVE_SHARE * e_max
     return max(e_min, min(room, BASE_LEVEL_MAX_SHARE * e_max))
@@ -234,12 +200,6 @@ def _base_level_pv_energy(
     last_slot: int,
     start: tuple[int, float],
 ):
-    """Energy [kWh] in the house batteries at ``last_slot`` that did not come from the grid since ``start``.
-
-    It grows by what PV can charge beyond the load into any house battery (each with its own
-    efficiency) and falls with the plant energy (``_plant_energy_at``), so a discharge takes grid
-    energy first. Energy at ``start`` counts in full, its origin is not known.
-    """
     first_slot, energy = start
     ess_ids = list(model.ess_ids)
     single = len(ess_ids) == 1
@@ -276,15 +236,6 @@ def _base_level_credit(
     matrix: list[dict[str, Any]],
     start: tuple[int, float] | None,
 ):
-    """Prototype of the SoC base level: value of the energy held at SA₂ up to the level (off by default).
-
-    Needs the look-ahead: the slots past the book are tomorrow's first hours. The value is a bonus:
-    the energy can still replace an import past SA₂, so value and use add up and a price below the
-    buy price alone would not keep the grid out. Only energy that did not come from the grid earns
-    it (``_base_level_pv_energy``). ``start`` is the first tracked slot and the plant energy
-    before it (``optimizer.milp._base_level_start``). Target, held energy and PV energy are those
-    of all house batteries together, like the SoC anchors.
-    """
     if not base_level_enabled():
         return 0.0
     if start is None:
@@ -316,7 +267,6 @@ def _base_level_credit(
 
 
 def _heating_rod_fuel_credit(model: MilpHorizonModel):
-    """Avoided fuel cost [cent] of heating rods beside a fuel heat source (SUSI P1)."""
     credit = 0.0
     dt_h = float(model.dt_h)
     for consumer in model.planned_consumers:

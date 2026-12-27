@@ -1,4 +1,4 @@
-"""Binding P5e — migration dm4.ha_pull_removal."""
+"""Migration dm4.ha_pull_removal."""
 from __future__ import annotations
 
 from runtime_store.migration.steps.ha_pull_removal import (

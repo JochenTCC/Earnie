@@ -1,9 +1,4 @@
-"""Run control of a Live heat pump with a store (HeatControl § 8.7, decided 2026-12-11).
-
-Bug of 2026-11-16 / 2026-12-11 (reference plant): Earnie took the store target back after the
-planned slot, so a run the controller had started ended at the slot clock, not at the target;
-the pulse limit ignored the day's starts. These tests fail on the code before § 8.7.
-"""
+"""Run control of a Live heat pump with a store."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -91,11 +86,9 @@ def _runs(powers: list[float]) -> list[list[float]]:
 
 
 def test_a_started_run_is_held_until_the_store_reaches_the_sent_target(monkeypatch):
-    """The bug: a run the controller started was dropped after its slot (target 0)."""
+    """A started run is held until the store reaches the sent target."""
     from optimizer.heat_storage_target import heat_storage_targets
 
-    # 42.5 °C at 00:00, expensive now, cheap from 02:00: on its own the plan waits. The last
-    # cycle sent 42.3 °C, so the controller (tolerance 5 K) charges until 47.3 °C.
     held = PlanRunInputs(starts_today=1, running_now=True, held_target_c=42.3, held_minutes=15.0)
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=held)
     powers = _powers(model, len(matrix))
@@ -117,7 +110,6 @@ def test_the_hold_ends_at_its_time_limit(monkeypatch, caplog):
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=expired)
     free = PlanRunInputs(1, True, None, 0.0)
     reference, _rows = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=free)
-    # Past the limit the plan is the one of a running heat pump without a held target.
     assert _powers(model, len(matrix)) == pytest.approx(_powers(reference, len(matrix)), abs=1e-6)
     assert "Plan hält ihn nicht länger" in caplog.text
 
@@ -128,7 +120,6 @@ def test_only_the_last_slot_of_a_run_is_partial(monkeypatch):
     assert runs
     for run in runs:
         assert all(kw == pytest.approx(_FULL_KW, abs=1e-6) for kw in run[:-1])
-    # The store needs no multiple of a slot's heat: some run ends with a partial slot.
     assert any(run[-1] < _FULL_KW - 1e-3 for run in runs)
 
 
@@ -150,19 +141,16 @@ def test_levels_zero_and_one_keep_full_slots(monkeypatch):
 
 
 def test_the_pulse_limit_counts_todays_starts(monkeypatch):
-    """The bug: each cycle allowed four new pulses for the rest of the day."""
+    """With the day's starts used up, the plan starts no further run."""
     spent = PlanRunInputs(starts_today=4, running_now=False, held_target_c=None, held_minutes=0.0)
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=spent)
     assert all(kw <= 1e-3 for kw in _powers(model, len(matrix)))
 
 
 def test_a_running_heat_pump_continues_its_counted_run(monkeypatch):
-    # Four starts today, the fourth still running: it may go on, but start no fifth.
     running = PlanRunInputs(starts_today=4, running_now=True, held_target_c=None, held_minutes=0.0)
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=running)
     powers = _powers(model, len(matrix))
-    # 42.5 °C runs out of the band before the cheap hours: the plan keeps the counted run
-    # going from slot 0 and starts no other.
     assert powers[0] > 1e-3
     assert len(_runs(powers)) == 1
 
@@ -179,8 +167,7 @@ def test_a_pulse_budget_of_zero_allows_no_start():
 
 
 def test_every_planned_start_charges_at_least_the_controller_hysteresis(monkeypatch):
-    """Ten planned runs never started on the reference plant: the controller starts only when
-    the store is a full hysteresis (2 × tolerance) below the end of the charge."""
+    """Every planned run charges at least a full controller hysteresis."""
     from tests.test_thermal_store_model import _BAND, _JAZ
 
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch)
@@ -206,8 +193,7 @@ def test_start_heat_takes_the_lowest_cop_of_the_store():
 
 
 def test_a_forced_slot_still_starts_when_the_days_starts_are_spent(monkeypatch, caplog):
-    """Review finding: a forced slot (bottom sensor below the band) with a spent budget made the
-    MILP infeasible."""
+    """A forced slot still starts a run when the day's starts are used up, with a log message."""
     spent = PlanRunInputs(starts_today=4, running_now=False, held_target_c=None, held_minutes=0.0)
     model, matrix = _solve(
         _plan(42.5), _consumer(), monkeypatch, run_inputs=spent, forced=[0, 1, 2, 3]

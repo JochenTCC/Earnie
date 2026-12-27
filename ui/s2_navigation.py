@@ -27,7 +27,6 @@ def s2_forward_disabled(
 ) -> bool:
     """True, wenn „Vor →“ deaktiviert sein soll."""
     if span == "full":
-        # Forecast already on the SA₀→SA₂ plot; → only moves toward live.
         return cycle_offset == 0
     if segment_index >= 1:
         return True
@@ -58,12 +57,7 @@ def apply_s2_nav_back(
     *,
     span: ChartSpan = "segment",
 ) -> tuple[int, int]:
-    """
-    Nächster Zustand nach „← Zurück“.
-
-    Segment-Modus: SA₁→SA₂ → SA₀→SA₁; sonst einen SA-Zyklus zurück.
-    Full-Span: immer einen Zyklus zurück (Segment bleibt 0).
-    """
+    """(cycle_offset, segment_index) nach „← Zurück“; an der Grenze unverändert."""
     if span == "full":
         if cycle_offset >= max_cycle:
             return cycle_offset, 0
@@ -81,12 +75,7 @@ def apply_s2_nav_forward(
     *,
     span: ChartSpan = "segment",
 ) -> tuple[int, int]:
-    """
-    Nächster Zustand nach „Vor →“.
-
-    Segment-Modus: cycle_offset > 0 → Zyklus Richtung Live; Live → SA₁→SA₂.
-    Full-Span: nur Zyklus Richtung Live; bei Live no-op (→ disabled).
-    """
+    """(cycle_offset, segment_index) nach „Vor →“."""
     if span == "full":
         if cycle_offset > 0:
             return cycle_offset - 1, 0

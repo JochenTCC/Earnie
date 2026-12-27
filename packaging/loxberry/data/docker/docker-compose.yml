@@ -36,7 +36,8 @@ services:
       --
       --server.enableCORS false
       --server.enableXsrfProtection false
-    restart: on-failure:3
+    # unless-stopped: starts again after a reboot or Docker update (on-failure stays down then).
+    restart: unless-stopped
     ports:
       - "${STREAMLIT_PORT:-8501}:8501"
       # Daemon Earnie_Request_Optimize / telemetry / status.json (Loxone VI / VO → host:8541).

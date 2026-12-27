@@ -15,7 +15,11 @@ _MAIN = Path(__file__).resolve().parent.parent / "main.py"
 
 
 def web_ui_selected() -> bool:
-    """``EARNIE_UI``: ``web`` or ``streamlit`` (default), else an error."""
+    """The UI of the development switch, else ``EARNIE_UI``: ``web`` or ``streamlit`` (default)."""
+    from runtime_store.ui_variant import WEB, chosen_variant
+
+    if (chosen := chosen_variant()) is not None:
+        return chosen == WEB
     raw = os.environ.get(UI_ENV, "").strip().lower()
     if raw not in ("", "streamlit", "web"):
         raise ValueError(f"{UI_ENV}: web oder streamlit erwartet (erhalten: {raw!r}).")

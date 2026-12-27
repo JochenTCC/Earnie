@@ -1,4 +1,4 @@
-"""Thermals P2 — house indoor RC unit tests."""
+"""House indoor RC unit tests."""
 from __future__ import annotations
 
 from optimizer.thermal_house import (
@@ -55,7 +55,6 @@ def test_calibrate_h_from_ambient():
         target_temp_c=21.0,
         heating_limit_c=15.0,
     )
-    # 100 h × (21-0) = 2100 → H = 1.0
     assert h == 1.0
 
 
@@ -77,7 +76,6 @@ def test_house_year_winter_keeps_band_without_store():
         daily_radiation_mj=radiation,
         building_mass="mittel",
         house_tolerance_c=0.5,
-        # Short winter-only series would over-calibrate H; fix envelope like EAW order.
         house_heat_loss_kw_per_k=0.12,
     )
     assert len(result.hourly_house_temp_c) == 14 * 24

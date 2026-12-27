@@ -1,4 +1,4 @@
-"""Activate required EHAL binding keys on Hauskonfigurator save / migration (P5a)."""
+"""Activate required EHAL binding keys."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,7 +16,7 @@ from house_config.inverter import DEFAULT_INVERTER_CONTROL
 
 
 def activate_plant_required(plant: dict[str, Any]) -> dict[str, Any]:
-    """Return plant dict with required plant keys; strip retired plant PV binding."""
+    """Plant with its required binding keys, without the plant PV key."""
     out = dict(plant) if isinstance(plant, dict) else {}
     keys = required_binding_keys(component_kind="plant")
     bindings = activate_required_keys(out.get("ehal_bindings"), keys)
@@ -30,10 +30,7 @@ def activate_battery_required(
     backend: str,
     grid_tied_house: bool = False,
 ) -> dict[str, Any]:
-    """``grid_tied_house``: battery is on the grid-tied bus → ``sens_ess_power`` required.
-
-    ``backend``: active EHAL hub (Loxone + ``control: full`` also needs ``set_ess_mode``).
-    """
+    """Battery with its required binding keys; ``grid_tied_house`` adds ``sens_ess_power``."""
     out = dict(battery) if isinstance(battery, dict) else {}
     bid = str(out.get("id") or "").strip()
     if not bid:
@@ -72,11 +69,7 @@ def activate_inverter_required(
 
 
 def activate_pv_system_required(pv: dict[str, Any]) -> dict[str, Any]:
-    """PV systems have no required kinds; bindings stay as they are.
-
-    An empty ``pv.{id}.sens_pv_production_active`` is the push-only activation of the
-    optional per-plane power (signal list toggle) and must survive every save.
-    """
+    """PV system copy; it has no required keys."""
     out = dict(pv) if isinstance(pv, dict) else {}
     if not str(out.get("id") or "").strip():
         return out
@@ -86,10 +79,6 @@ def activate_pv_system_required(pv: dict[str, Any]) -> dict[str, Any]:
 
 
 def _is_dm6_ev(consumer: dict[str, Any]) -> bool:
-    """An EV's charger keys (and their activation) live on its wallbox since data model 6.
-
-    ``dm6.wallboxes`` activates them there for packs it migrates.
-    """
     return str(consumer.get("type") or "").strip() == "ev"
 
 
@@ -112,12 +101,6 @@ def activate_wallbox_required(wallbox: dict[str, Any]) -> dict[str, Any]:
 
 
 def _wallbox_missing_required(bindings: Any, wallbox_id: str) -> tuple[str, ...]:
-    """Required charger keys of the wallbox whose kind it holds under no spelling.
-
-    A charger kind counts as present under the bare ``<kind>`` or another ``evcs.*`` Kennung
-    too, so activation never adds a second key for it; ``dm6.wallbox_charger_keys`` rekeys
-    those to ``evcs.<Wallbox>.<kind>``.
-    """
     from ehal.qualified_ids import field_kind
 
     held = {field_kind(str(k)) for k in bindings} if isinstance(bindings, dict) else set()
@@ -147,11 +130,7 @@ def activate_batteries_required(
     *,
     backend: str,
 ) -> list[Any]:
-    """Required keys on every battery; grid-tied house batteries also need ``sens_ess_power``.
-
-    Call again after an inverter changes (``ac_connection``) — it decides which
-    batteries are grid-tied.
-    """
+    """Batteries with their required binding keys."""
     grid_tied = grid_tied_house_battery_ids(batteries, inverters)
     return [
         activate_battery_required(
@@ -211,7 +190,6 @@ def activate_required_in_house(house: dict[str, Any]) -> dict[str, Any]:
 
 
 def _activate_profile_consumers(profile: Any) -> Any:
-    """Profile with required keys on every consumer; non-dict profiles stay as they are."""
     if not isinstance(profile, dict):
         return profile
     consumers = [
@@ -248,7 +226,6 @@ def _plant_missing_required(plant: dict[str, Any]) -> bool:
     keys = required_binding_keys(component_kind="plant")
     if missing_required_keys(plant.get("ehal_bindings"), keys):
         return True
-    # Retired plant PV key still present → migration/activation needed.
     bindings = plant.get("ehal_bindings")
     return isinstance(bindings, dict) and "sens_pv_production_active" in bindings
 

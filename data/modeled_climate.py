@@ -83,7 +83,6 @@ def _append_unseen_surface(
 
 
 def _collector_surface_or_none(consumer: dict, profile: dict) -> TiltedSurface | None:
-    """Collector surface of a thermal consumer; ``None`` without solar thermal area."""
     thermal = consumer.get("thermal") or consumer
     area_m2 = float(thermal.get("solar_thermal_area_m2", 0.0) or 0.0)
     if area_m2 <= 0.0:
@@ -123,7 +122,7 @@ class ModeledPvSystem:
     label: str
     surface: TiltedSurface
     kwp: float
-    # DC losses besides temperature (SUSI P3b); components carry it as ``dc_loss_fraction``.
+    # DC losses besides temperature, fraction 0…1
     dc_loss_fraction: float
 
 
@@ -160,11 +159,6 @@ def _planning_system_from_item(index: int, item: object) -> ModeledPvSystem:
 
 
 def _legacy_planning_systems(scenario_params: dict) -> list[ModeledPvSystem]:
-    """One system from the scalar ``pv_kwp`` / ``pv_tilt`` / ``pv_azimuth`` keys.
-
-    Without a PV component there is no ``dc_loss_fraction``: the system takes the documented
-    default :data:`DEFAULT_PV_DC_LOSS_FRACTION`.
-    """
     profile = scenario_params.get("_house_profile")
     if not isinstance(profile, dict):
         profile = None
@@ -236,8 +230,7 @@ def _single_system(
 
 
 def planning_dc_loss_fraction(planning_pv_systems: list[dict]) -> float:
-    """kWp-weighted ``dc_loss_fraction`` of resolved PV systems, for paths that model the plant
-    as one surface; :data:`DEFAULT_PV_DC_LOSS_FRACTION` when there is no PV component."""
+    """kWp-weighted ``dc_loss_fraction`` of the PV systems; the default without PV power."""
     total_kwp = 0.0
     weighted = 0.0
     for index, item in enumerate(planning_pv_systems or []):
@@ -256,7 +249,6 @@ def _hours_in_year(year: int) -> int:
 
 
 def _slot_hour_index_in_year(slot_dt: datetime) -> int:
-    """Wall-clock hours since 1 January of the slot's year (8784 positions in a leap year)."""
     year_start = datetime(slot_dt.year, 1, 1)
     naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
     return int((naive - year_start).total_seconds() // 3600)
@@ -272,7 +264,6 @@ def _profile_kw_at(profile: list[float], index: int, *, what: str, year: int) ->
 
 
 def _reference_year_slot(slot_dt: datetime, reference_year: int) -> datetime:
-    """Same calendar day and hour in ``reference_year``; 29 February becomes 28 February."""
     try:
         return slot_dt.replace(year=reference_year)
     except ValueError:
@@ -280,7 +271,6 @@ def _reference_year_slot(slot_dt: datetime, reference_year: int) -> datetime:
 
 
 def _last_full_archive_year(archive_end: date) -> int:
-    """Last calendar year the Open-Meteo archive covers completely, with settled values."""
     from runtime_store.planning_clock import planning_now
 
     year = archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
@@ -306,12 +296,12 @@ class ModeledClimateContext:
         default_factory=dict,
         repr=False,
     )
-    # (consumer_id, heating_system_id, year): scenarios may swap the heating system.
+    # (consumer_id, heating_system_id, year)
     _thermal_year_profiles: dict[tuple[str, str, int], list[float]] = field(
         default_factory=dict,
         repr=False,
     )
-    # Same key: the heat pump's COP per hour of the year model (SUSI P7); None = no hour COP.
+    # same key; None = no hour COP
     _thermal_year_cops: dict[tuple[str, str, int], list[float] | None] = field(
         default_factory=dict,
         repr=False,
@@ -320,7 +310,7 @@ class ModeledClimateContext:
         default_factory=dict,
         repr=False,
     )
-    # (consumer_id, heating_system_id, heating switch, cooling block, year).
+    # (consumer_id, heating_system_id, heating switch, cooling block, year)
     _cooling_year_profiles: dict[tuple, list[float]] = field(
         default_factory=dict,
         repr=False,
@@ -342,7 +332,7 @@ class ModeledClimateContext:
 
     @property
     def horizon(self) -> HorizonProfile | None:
-        """Horizon of the house profile (SUSI P3a); None without one."""
+        """Horizon of the house profile; None without one."""
         return horizon_from_profile(self.house_profile)
 
     @classmethod
@@ -353,8 +343,7 @@ class ModeledClimateContext:
         kwp: float,
         dc_loss_fraction: float = DEFAULT_PV_DC_LOSS_FRACTION,
     ) -> ModeledClimateContext:
-        """One PV surface of ``kwp`` on the profile's roof; ``dc_loss_fraction`` as the PV
-        systems' :func:`planning_dc_loss_fraction` (the default when there is no component)."""
+        """Context with one PV surface of ``kwp`` on the roof of the house profile."""
         lat = float(profile["latitude"])
         lon = float(profile["longitude"])
         timezone = str(profile.get("timezone_name") or config.get_planning_timezone())
@@ -442,15 +431,11 @@ class ModeledClimateContext:
         return self._range_bundles[key]
 
     def _archive_slot(self, slot_dt: datetime, *, what: str) -> datetime:
-        """``slot_dt`` itself inside the Open-Meteo archive, else the same day and hour of the
-        last full archive year (reference-year rule as the thermal RC profiles; logged once
-        per kind and year). Maintainer decision 2026-11-29 (review data 12)."""
         from data.open_meteo_solar_archive import archive_latest_complete_date
 
         from data.open_meteo_climate_series import local_wall_clock_slot
 
         archive_end = archive_latest_complete_date()
-        # The archive bundles are indexed by local wall clock without zone.
         slot_dt = local_wall_clock_slot(slot_dt, self.timezone)
         wall = slot_dt
         if wall.date() <= archive_end:
@@ -489,7 +474,7 @@ class ModeledClimateContext:
         self,
         slot_datetimes: list[datetime],
     ) -> dict[str, list[float]]:
-        """Per-system kW series keyed by PV system id (for weekly charts)."""
+        """PV power [kW DC] per slot, keyed by PV system id; ``{}`` without PV systems."""
         if not self.pv_systems:
             return {}
         by_year: dict[int, OpenMeteoClimateBundle] = {}
@@ -517,14 +502,6 @@ class ModeledClimateContext:
         return {system.id: system.label for system in self.pv_systems}
 
     def _reference_house_heat_loss(self, consumer: dict, thermal: dict) -> float | None:
-        """Envelope H [kW/K] calibrated once on the reference year.
-
-        ``house_year_result`` calibrates H on the series it is given so that the annual
-        heat demand equals the spec. For an incomplete calendar year (the current year,
-        archive ends yesterday) that squeezes the full-year demand into fewer days and
-        inflates every month. H is a building property: calibrate on the complete
-        reference year and apply it to the weather of any year.
-        """
         from house_config.heating_systems import consumer_input_power_kw
         from optimizer.thermal_parameters import house_thermal_parameters
 
@@ -556,7 +533,6 @@ class ModeledClimateContext:
         return profile
 
     def _thermal_year_kwargs(self, consumer: dict, year: int) -> dict:
-        """Year-model keywords of a thermal consumer with the climate of calendar ``year``."""
         from house_config.heating_systems import consumer_input_power_kw
         from optimizer.house_gains import thermal_climate_kwargs
 
@@ -574,11 +550,7 @@ class ModeledClimateContext:
         return {**params, **climate}
 
     def thermal_daily_for_date(self, consumer: dict, profile: dict, day: date, daily_fn) -> float:
-        """Day value of the year model (``daily_fn``: electricity, heat or fuel per day).
-
-        Same house and same days as ``thermal_consumer_kw_at``: H of the reference year, and a
-        day after the archive end is the same day of the last full archive year.
-        """
+        """Day value of the year model, as given by ``daily_fn`` (electricity, heat or fuel [kWh])."""
         slot = self._archive_slot(datetime(day.year, day.month, day.day, 12), what="Heizung")
         kwargs = self._thermal_year_kwargs(consumer, slot.year)
         kwargs["latitude"] = float(profile["latitude"])
@@ -587,8 +559,7 @@ class ModeledClimateContext:
         return float(daily[slot.timetuple().tm_yday - 1])
 
     def heat_pump_cop_at(self, consumer: dict, slot_dt: datetime) -> float | None:
-        """The year model's COP of the heat pump at ``slot_dt`` (SUSI P7), same slot mapping as
-        ``thermal_consumer_kw_at``; None where the year model has no COP by the hour."""
+        """Heat pump COP of the year model at ``slot_dt``; None where it has no COP by the hour."""
         slot_dt = self._archive_slot(slot_dt, what="Heizung")
         consumer_id = str(consumer.get("id") or consumer.get("label") or "thermal")
         key = (consumer_id, str(consumer.get("heating_system_id") or ""), slot_dt.year)
@@ -611,10 +582,7 @@ class ModeledClimateContext:
         )
 
     def cooling_kw_at(self, consumer: dict, profile: dict, slot_dt: datetime) -> float:
-        """Air-conditioning kW at ``slot_dt`` with the weather of the slot's year.
-
-        H is the reference-year calibration (as for the heating, ``_reference_house_heat_loss``).
-        """
+        """Air-conditioning power [kW] at ``slot_dt`` with the weather of its year."""
         from optimizer.house_cooling import cooling_year_hourly_kw
 
         slot_dt = self._archive_slot(slot_dt, what="Kühlung")
@@ -669,7 +637,6 @@ class ModeledClimateContext:
     def thermal_rc_consumer_kw_at(self, consumer: dict, slot_dt: datetime) -> float:
         profile = self._thermal_rc_hourly_profile_for_year(consumer, slot_dt.year)
         archive_year = self._thermal_rc_archive_year(slot_dt.year)
-        # The profile carries the archive year's weather: index that year's day and hour.
         lookup = (
             slot_dt if archive_year == slot_dt.year else _reference_year_slot(slot_dt, archive_year)
         )
@@ -717,7 +684,7 @@ def reference_climate_for_thermal(
     house_profile: dict | None,
     year: int,
 ) -> tuple[OpenMeteoClimateBundle, TiltedSurface]:
-    """Open-Meteo archive bundle (temperature + collector surface) for one calendar year."""
+    """(Open-Meteo archive bundle, collector surface) for one calendar year."""
     lat = float(thermal["latitude"])
     lon = float(thermal["longitude"])
     profile = house_profile or {}
@@ -736,7 +703,6 @@ def reference_climate_for_thermal(
         lon=lon,
         timezone=timezone,
         surfaces=thermal_bundle_surfaces(thermal, collector),
-        # The thermal block carries the profile's horizon like latitude / longitude.
         horizon=horizon_from_profile(thermal) or horizon_from_profile(house_profile),
     )
     return bundle, collector
@@ -748,11 +714,7 @@ def thermal_annual_kwh_from_archive(
     house_profile: dict | None = None,
     reference_year: int | None = None,
 ) -> tuple[float, int]:
-    """
-    WP-Jahresbedarf (kWh/a) aus Open-Meteo-Archiv am Standort.
-
-    Returns (annual_kwh, reference_year).
-    """
+    """(electric demand of the heat source [kWh/a], reference year) from the Open-Meteo archive."""
     return _thermal_annual_from_archive(
         thermal,
         house_profile=house_profile,
@@ -767,7 +729,7 @@ def thermal_annual_fuel_kwh_from_archive(
     house_profile: dict | None = None,
     reference_year: int | None = None,
 ) -> tuple[float, int]:
-    """Brennstoffbedarf (kWh/a Endenergie) aus dem Open-Meteo-Archiv; 0 bei elektrischer Quelle."""
+    """(fuel demand [kWh/a final energy], reference year); 0 for an electric heat source."""
     return _thermal_annual_from_archive(
         thermal,
         house_profile=house_profile,
@@ -782,7 +744,7 @@ def thermal_annual_heat_kwh_from_archive(
     house_profile: dict | None = None,
     reference_year: int | None = None,
 ) -> tuple[float, int]:
-    """Wärme der Wärmequelle (kWh_th/a) aus dem Open-Meteo-Archiv, für jede Wärmequelle."""
+    """(heat of the heat source [kWh_th/a], reference year) from the Open-Meteo archive."""
     return _thermal_annual_from_archive(
         thermal,
         house_profile=house_profile,

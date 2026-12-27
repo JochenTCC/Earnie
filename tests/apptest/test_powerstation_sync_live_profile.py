@@ -1,13 +1,4 @@
-"""Powerstation links follow the live house profile, not the profile just saved.
-
-Bug (2026-11-21 review, slice 2a-7): saving any house profile rebuilt the
-``attached_consumer_ids`` of every Powerstation from that profile's consumers only, so
-saving a second profile without a reserve consumer emptied the links of the live
-profile (the runtime reads them against the live profile's consumers). Decision
-2026-11-30: the links are built from the live profile; saving another profile leaves
-them alone. Runs on the isolated config copy of ``tests/apptest/conftest.py``
-(live scenario ``live`` → profile ``test_home``).
-"""
+"""Powerstation links follow the live house profile, not the profile just saved."""
 from __future__ import annotations
 
 import copy
@@ -82,7 +73,6 @@ def _save(profile: dict) -> None:
 
 
 def _setup() -> tuple[str, dict]:
-    """Powerstation linked from the live profile, plus a second profile without links."""
     from ui.house_config_entities_io import upsert_battery
 
     ps_id = upsert_battery(dict(_PS))
@@ -92,7 +82,6 @@ def _setup() -> tuple[str, dict]:
     live["consumers"] = list(live.get("consumers") or []) + [_reserve_consumer(ps_id)]
     _save(live)
     assert _attached(ps_id) == ["kuehl"]
-    # A heating system belongs to one house: the second profile has none.
     other.update(id="zweitprofil", label="Zweitprofil", heating_enabled=False, consumers=[])
     return ps_id, other
 
@@ -122,7 +111,7 @@ def test_saving_the_live_profile_still_rebuilds_the_links() -> None:
     assert _attached(ps_id) == []
 
 
-# --- Review 2026-11-30: battery form and live-scenario switch -------------------------
+# --- Battery form and live-scenario switch
 
 
 def _with_other_profile_link(ps_id: str, other: dict, cid: str = "box") -> None:

@@ -1,9 +1,4 @@
-"""Regression: the Loxone import saves, in the current format (found 2026-12-25).
-
-Backlog: "the Loxone import failed for a house with a heating system" and "after a Loxone
-import the optimizer did not start". Both ran into the example configuration (data model 6)
-with ``tests/fixtures/loxapp3_greenfield.json``.
-"""
+"""Regression: the Loxone import saves a house in the current format."""
 from __future__ import annotations
 
 import json
@@ -88,11 +83,11 @@ def _heating_consumers(pack: Path) -> list[dict]:
     return [c for c in consumers if c["type"] == "thermal_annual"]
 
 
-# --- Bug 1: house with a heating system ---
+# --- house with a heating system
 
 
 def test_import_into_house_with_heating_system_attaches_the_heat_pump_meter(pack) -> None:
-    """Unfixed: ValueError "heating_example_efh_2: heating_power_kw fehlt", nothing saved."""
+    """The import attaches the heat pump meter to the existing heating consumer."""
     systems = _read(pack, "components.json")["heating_systems"]
 
     report = _import_and_save()
@@ -115,7 +110,7 @@ def test_import_finds_the_heating_of_a_house_with_heating_switched_off(pack) -> 
 
 @pytest.mark.parametrize("with_signals", [True, False], ids=["merker", "meter_only"])
 def test_new_heat_pump_needs_its_heating_power(pack, with_signals) -> None:
-    """Unfixed: 3.5 kW without a word (Merker), or a save error (meter only)."""
+    """A new heat pump requires the heating power [kW]; without it the import raises."""
     from ui.house_config_io import load_house_profiles
 
     _edit_profile(pack, _drop_heating)
@@ -136,12 +131,12 @@ def test_new_heat_pump_needs_its_heating_power(pack, with_signals) -> None:
     assert heating["heating_power_kw"] == 8.0
 
 
-# --- Bug 2: the saved files are in the current format ---
+# --- the saved files are in the current format
 
 
 @pytest.mark.parametrize("heating", [True, False], ids=["with_heating", "without_heating"])
 def test_no_pending_migration_after_import(pack, heating) -> None:
-    """Unfixed: ``dm6.wallbox_charger_keys`` pending, the optimizer refuses its start."""
+    """No migration step is pending after the import."""
     if not heating:
         _edit_profile(pack, _drop_heating)
 
@@ -156,7 +151,7 @@ def test_no_pending_migration_after_import(pack, heating) -> None:
 
 
 def test_import_keeps_a_mapped_charger_signal(pack) -> None:
-    """Unfixed: the import's empty flag replaced the address of the wallbox signal."""
+    """The import keeps the address of an already mapped wallbox signal."""
     doc = _read(pack, "components.json")
     doc["wallboxes"][0]["ehal_bindings"]["evcs.ev.set_evcs_max_current"] = "Soll_A"
     (pack / "components.json").write_text(json.dumps(doc), encoding="utf-8")

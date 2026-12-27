@@ -1,44 +1,4 @@
-"""Persist the PV snow switch (design: ``docs/dev/pv-snow-switch.md``).
-
-Runtime state, not a pack file: survives a daemon / container restart, no migration.
-
-Layout::
-
-    {
-      "planes": {
-        "roof_south": {
-          "factor": 0.0,
-          "since": "2026-11-28T08:10:00+01:00",
-          "until": "2026-12-12T08:10:00+01:00",     # safety limit: since + 14 days
-          "set_by": "ui",
-          "good_cycles": 0,                          # judged quarter-hours ≥ 50 %
-          "last_counted_slot": null,
-          "frost_day": {"date": "2026-11-29", "frost": false, "samples": 40},
-          "last_temp_slot": "2026-11-29T10:00:00+01:00",
-          "planned_end": "2026-12-01T00:00:00+01:00",   # last computed (UI / log)
-          "planned_end_reason": "forecast_frost_free_day"
-        }
-      },
-      "history": [
-        {"plane": "roof_south", "since": "…", "ended": "…", "reason": "frost_free_day"}
-      ]
-    }
-
-Every active entry carries ``until``: an entry without it is a load error, never a
-silent permanent state.
-
-Older files (documented, decided 2026-11-29):
-
-- first build without ``last_counted_slot``: read as ``None``;
-- dev.45 build without ``frost_day``: the frost fields start empty and ``until`` becomes
-  ``since + 14 days`` (the old fixed end "next day 12:00" no longer exists).
-
-Every other missing field stays a load error.
-
-The daemon and the UI both write the file: the daemon merges its result onto a fresh read
-right before saving (:func:`merge_daemon_result`), so a click in between is not lost.
-Writes are atomic (temp file + replace).
-"""
+"""Persisted PV snow switch state (``planes``, ``history``). Design: internal doc ``pv-snow-switch``."""
 from __future__ import annotations
 
 import json
@@ -83,7 +43,6 @@ def _parse_ts(value: Any, *, field: str, plane: str) -> datetime:
 
 
 def _upgrade_legacy_entry(entry: dict[str, Any], plane: str) -> None:
-    """Fill the fields of older builds (module docstring); nothing else."""
     entry.setdefault("last_counted_slot", None)
     if "frost_day" not in entry:
         since = _parse_ts(entry.get("since"), field="since", plane=plane)
@@ -93,7 +52,6 @@ def _upgrade_legacy_entry(entry: dict[str, Any], plane: str) -> None:
 
 
 def _validate_frost_day(frost_day: Any, plane: str) -> None:
-    """``frost_day`` is ``None`` or ``{date: ISO date str, frost: bool, samples: int}``."""
     if frost_day is None:
         return
     if not (
@@ -115,7 +73,6 @@ def _validate_frost_day(frost_day: Any, plane: str) -> None:
 
 
 def _validate_entry(plane: str, entry: Any) -> dict[str, Any]:
-    """Checked copy of one plane entry, legacy fields filled (module docstring)."""
     if not isinstance(entry, dict):
         raise ValueError(f"{FILENAME}: Eintrag '{plane}' muss ein Objekt sein.")
     entry = dict(entry)
@@ -151,10 +108,7 @@ def _validate(raw: Any) -> dict[str, Any]:
 
 
 def load_state() -> dict[str, Any]:
-    """Current state; :func:`empty_state` when the file does not exist yet.
-
-    Raises ``ValueError`` (also for invalid JSON) or ``OSError`` for a broken file.
-    """
+    """Current state, empty without file; ``ValueError`` or ``OSError`` for a broken file."""
     path = _path()
     if not os.path.isfile(path):
         return empty_state()
@@ -190,7 +144,7 @@ def activate(
     set_by: str,
     factor: float = 0.0,
 ) -> dict[str, Any]:
-    """Mark ``planes`` snow-covered; safety limit ``until`` = now + 14 days."""
+    """Copy of ``state`` with ``planes`` marked snow-covered at ``factor``, with an end time ``until``."""
     if not planes:
         raise ValueError("Schnee-Schalter: keine PV-Fläche gewählt.")
     if now.tzinfo is None:
@@ -240,10 +194,7 @@ def release(
 def expire(
     state: dict[str, Any], *, now: datetime, known_planes: set[str]
 ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-    """Release entries past ``until`` or for planes no longer configured.
-
-    Returns ``(state, [(plane, reason), …])``.
-    """
+    """(state, [(plane, reason)]) with expired or no longer configured planes released."""
     ended: list[tuple[str, str]] = []
     out = state
     for plane, entry in sorted(state["planes"].items()):
@@ -272,11 +223,7 @@ def active_factors(state: dict[str, Any], *, now: datetime) -> dict[str, float]:
 def merge_daemon_result(
     fresh: dict[str, Any], base: dict[str, Any], result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Apply the daemon's change ``base`` → ``result`` onto ``fresh`` (read before save).
-
-    An entry is identified by plane and ``since``. When the UI ended or re-set a plane
-    after ``base`` was read, the UI's version wins; planes the UI added stay untouched.
-    """
+    """``fresh`` with the daemon's change ``base`` to ``result`` applied; UI changes win."""
     planes = {k: dict(v) for k, v in fresh["planes"].items()}
     history = list(fresh["history"])
     seen = {json.dumps(h, sort_keys=True) for h in base["history"]}
@@ -284,7 +231,7 @@ def merge_daemon_result(
     for plane, old in base["planes"].items():
         cur = planes.get(plane)
         if cur is None or cur.get("since") != old.get("since"):
-            continue  # ended or re-set by the UI meanwhile
+            continue
         new = result["planes"].get(plane)
         if new is None:
             planes.pop(plane)

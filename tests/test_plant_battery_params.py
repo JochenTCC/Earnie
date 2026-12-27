@@ -53,7 +53,6 @@ def test_two_different_batteries_keep_usable_energy():
     plant = plant_battery_params([small, large])
 
     assert plant["battery_capacity_kwh"] == pytest.approx(20.0)
-    # Energy limits add up: 1.0 + 1.5 kWh at the bottom, 4.5 + 15.0 kWh at the top.
     assert plant["min_soc"] / 100.0 * 20.0 == pytest.approx(2.5)
     assert plant["max_soc"] / 100.0 * 20.0 == pytest.approx(19.5)
     assert plant["efficiency"] == pytest.approx((5.0 * 0.90 + 15.0 * 0.98) / 20.0)
@@ -149,7 +148,6 @@ def test_open_loop_books_the_plant_soc(monkeypatch):
         current_soc_by_id={"a": 40.0, "b": 60.0},
     )
 
-    # (5 kWh · 40 % + 10 kWh · 60 %) / 15 kWh
     assert rows[0]["Simulierter SoC (%)"] == pytest.approx(53.3, abs=0.05)
     with pytest.raises(ValueError, match="no SoC for house battery"):
         simulate_horizon(

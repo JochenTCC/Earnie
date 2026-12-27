@@ -1,11 +1,4 @@
-"""Device minimum SoC (``set_ess_min_soc``) that holds the virtual reserve floor.
-
-Design: ``docs/dev/ess-min-soc-reserve-hold.md``. Pure logic, no I/O: the value the device
-should hold, the hold latch after an appliance run, the write decision (change thresholds and
-the daily cap) and how the plan treats a floor the device enforces.
-
-Units: SoC in %, energy in kWh.
-"""
+"""Device minimum SoC (``set_ess_min_soc``)."""
 from __future__ import annotations
 
 import math
@@ -22,15 +15,11 @@ from runtime_store.powerstation_reserves import (
 
 from .reserve_price_floor import BASE_MIN_SOC_KEY, SOC_READING_RESOLUTION_PCT
 
-# Battery params key: the minimum SoC (%) the device holds in this cycle.
+# %
 DEVICE_MIN_SOC_KEY = "_device_min_soc"
 
-# The device value has one decimal (Huawei 47082: gain 10).
 RESOLUTION_PCT = 0.1
-# A reserve changed state (start, stop, refill done): write from this difference on.
 STEP_MIN_PCT = 0.1
-# Same states, floor moved (capacity, min_soc, target edited, learned target): bundle small
-# changes, write from this difference on.
 DRIFT_MIN_PCT = 0.5
 
 _EPS = 1e-9
@@ -66,7 +55,6 @@ def _state_contributions(
     states: dict[str, str],
     latches: dict[str, float],
 ) -> tuple[dict[str, float], dict[str, float], list[dict[str, Any]]]:
-    """Contributions known from the reserve states and latches; reserves still to latch."""
     contributions: dict[str, float] = {}
     new_latches: dict[str, float] = {}
     latching: list[dict[str, Any]] = []
@@ -99,14 +87,7 @@ def compute_target(
     soc_reading: float,
     hold_kwh: dict[str, float] | None,
 ) -> MinSocTarget:
-    """Device minimum SoC = base ``min_soc`` + the virtual reserves' contributions.
-
-    Per reserve: full (``standby``) → its target; appliance running (``discharging``) → 0, so
-    a start releases only its own share; refill pending (``empty`` / ``charging``) → the
-    energy latched from the SoC reading the first time it is seen in that state, at most its
-    target ("Min-SoC = current SoC" after a run). Rounded up to 0.1 %, clamped to
-    ``[base_min_soc, max_soc − 0.1]``.
-    """
+    """Minimum SoC (%) the device should hold in this cycle."""
     capacity = float(capacity_kwh)
     if capacity <= 0.0:
         raise ValueError(f"set_ess_min_soc: battery capacity {capacity} kWh must be > 0")
@@ -115,8 +96,6 @@ def compute_target(
     virtual = _virtual(reserves)
     states = {str(r["powerstation_id"]): str(r.get("state") or STATE_EMPTY) for r in virtual}
     contributions, new_latches, latching = _state_contributions(virtual, states, latches)
-    # Latch what the reading shows above the base and the other reserves (whole percent,
-    # rounded down: the device must not sit above the true SoC).
     reading_kwh = math.floor(float(soc_reading) + _EPS) / 100.0 * capacity
     for reserve in latching:
         ps_id = str(reserve["powerstation_id"])
@@ -137,7 +116,7 @@ def compute_target(
 
 
 def change_reason(previous_states: dict[str, str], target: MinSocTarget) -> str | None:
-    """German log/trace reason for a reserve state change; ``None`` when no state changed."""
+    """German log/trace reason for a reserve state change."""
     parts: list[str] = []
     for ps_id, state in sorted(target.reserve_states.items()):
         before = previous_states.get(ps_id)
@@ -168,18 +147,11 @@ class MinSocDecision:
     writes_today: int
     cap: int
     target: MinSocTarget | None = field(default=None, compare=False)
-    # What the device holds before this cycle's write (read-back or last written value).
     device_pct: float | None = None
 
     @property
     def held_pct(self) -> float | None:
-        """Minimum SoC the plan may rely on in this cycle.
-
-        The write goes out after the solve and may fail: with a write decided, only the lower
-        of the old and the new value is sure. A raise (refill done) therefore counts from the
-        next cycle; until then Entladesperre / discharge cap hold the difference. ``None``
-        (nothing sure, e.g. before the first write) leaves the plan on the old reserve hold.
-        """
+        """Minimum SoC the plan may rely on in this cycle."""
         if self.device_pct is None:
             return None
         if self.write:
@@ -193,7 +165,6 @@ def _write_reason_and_need(
     step_reason: str | None,
     startup: bool,
 ) -> tuple[str, bool]:
-    """Reason of a write and whether the change reaches its threshold."""
     if last_pct is None:
         return ("Start" if startup else "erste Schreibung"), True
     diff = abs(float(target_pct) - float(last_pct))
@@ -215,12 +186,7 @@ def decide_write(
     target: MinSocTarget | None = None,
     device_pct: float | None = None,
 ) -> MinSocDecision:
-    """Write only on a real change, and only below the daily cap.
-
-    A reserve state change writes from ``STEP_MIN_PCT`` on, any other change (drift) from
-    ``DRIFT_MIN_PCT`` on. No value written yet → write. Every attempt counts against ``cap``.
-    ``device_pct`` (what the device holds, default: ``last_pct``) only feeds ``held_pct``.
-    """
+    """Write decision for this cycle."""
     if device_pct is None:
         device_pct = last_pct
     if int(cap) < 1:
@@ -271,19 +237,14 @@ def apply_device_min_soc(
 
 
 def device_floor_kwh(bat: dict) -> float | None:
-    """Energy (kWh) below which the device does not discharge; ``None`` without the channel."""
+    """Energy (kWh) below which the device does not discharge."""
     if DEVICE_MIN_SOC_KEY not in bat:
         return None
     return float(bat[DEVICE_MIN_SOC_KEY]) / 100.0 * float(bat["battery_capacity_kwh"])
 
 
 def device_bound_kwh(bat: dict, e_init: float) -> float | None:
-    """Lower energy bound per slot from the device floor: ``min(device floor, start energy)``.
-
-    The device does not discharge below its floor, so the plan must not either. A start below
-    the device floor (reading truncation, the hold latch after a run) is not forced up: the
-    device holds where it is, the reserve refill stays the price-aware floor's job.
-    """
+    """Lower energy bound (kWh) from the device floor."""
     floor = device_floor_kwh(bat)
     if floor is None:
         return None
@@ -291,15 +252,32 @@ def device_bound_kwh(bat: dict, e_init: float) -> float | None:
 
 
 def device_holds_floor(bat: dict, slot0_floor_kwh: float) -> bool:
-    """The device's own minimum SoC covers the reserve floor of slot 0.
-
-    ``slot0_floor_kwh`` is the price-aware floor before the tolerance band (P3): the band only
-    keeps a whole-percent reading from causing pulses, which a device floor does not have.
-    """
+    """The device's own minimum SoC covers the reserve floor of slot 0."""
     floor = device_floor_kwh(bat)
     if floor is None:
         return False
     return float(slot0_floor_kwh) <= floor + 1e-6
+
+
+def reserve_above_device_floor(bat: dict, floors_kwh: list[float], base_kwh: float) -> list[bool]:
+    """Slots with a reserve floor that the device's own minimum SoC does not cover."""
+    return [f > base_kwh + _EPS and not device_holds_floor(bat, f) for f in floors_kwh]
+
+
+def planned_mode_as_sent(
+    mode: int, *, soc: float, battery_params: dict, reserve_above_device: bool
+) -> int:
+    """Mode the live cycle will send for a planned slot (``hold_mode_with_device_floor``)."""
+    from .battery import MODE_AUTOMATIK, MODE_ENTLADESPERRE
+
+    if mode != MODE_ENTLADESPERRE or DEVICE_MIN_SOC_KEY not in battery_params:
+        return mode
+    device = float(battery_params[DEVICE_MIN_SOC_KEY])
+    if float(soc) > device + SOC_READING_RESOLUTION_PCT + _EPS:
+        return mode
+    if reserve_above_device:
+        return mode
+    return MODE_AUTOMATIK
 
 
 def hold_mode_with_device_floor(
@@ -310,14 +288,7 @@ def hold_mode_with_device_floor(
     matrix: list[dict[str, Any]],
     dt_h: float,
 ) -> tuple[tuple[int, float, float], bool]:
-    """Send a hold at the device floor as Automatik, so the inverter can sleep there.
-
-    ``control`` is ``(mode, target_power_kw, target_soc)``. Entladesperre is replaced by
-    Automatik (target SoC 99) when the reading is at most one reading step above the device
-    minimum SoC and the device covers the reserve floor of slot 0. Above that band the hold is
-    the plan's (price-driven) and stays Entladesperre. Returns the control and whether it was
-    converted.
-    """
+    """Control ``(mode, target_power_kw, target_soc)`` to send for a hold, and whether it was converted."""
     from .battery import MODE_AUTOMATIK, MODE_ENTLADESPERRE
     from .reserve_price_floor import effective_floor_kwh
 
@@ -330,7 +301,8 @@ def hold_mode_with_device_floor(
         return control, False
     e_init = float(soc_reading) / 100.0 * float(bat["battery_capacity_kwh"])
     effective = effective_floor_kwh(bat, matrix, horizon=len(matrix), e_init=e_init, dt_h=dt_h)
-    if effective is not None and effective[0].held_now:
-        if not device_holds_floor(bat, effective[0].floor_kwh[0]):
+    if effective is not None:
+        plan = effective[0]
+        if any(reserve_above_device_floor(bat, plan.floor_kwh[:1], plan.base_kwh)):
             return control, False
     return (MODE_AUTOMATIK, 0.0, 99.0), True

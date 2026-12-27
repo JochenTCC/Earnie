@@ -43,11 +43,7 @@ def setup_port() -> int:
 
 
 def streamlit_port(*, require_config: bool = True) -> int:
-    """Port für `streamlit run` (Env-Override hat Vorrang vor config.json).
-
-    When ``require_config`` is False (ConfigMigration mode), env or default
-    ``8501`` is used without importing ``config``.
-    """
+    """UI port: env override, else config.json; without ``require_config`` env or 8501."""
     env = _parse_env_port()
     if env is not None:
         return env

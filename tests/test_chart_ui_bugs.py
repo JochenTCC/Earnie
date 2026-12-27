@@ -1,4 +1,4 @@
-"""Regressionstests für S-2-UI-Chart-Bugs (Backlog Zeile 10ff)."""
+"""Regressionstests für UI-Fehler der Charts."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -40,7 +40,6 @@ def _dt(year: int, month: int, day: int, hour: int, minute: int = 0) -> datetime
 
 
 def _mixed_resolution_slots() -> list[datetime]:
-    """Viertelstunden 14:00–14:45, danach stündlich (Spec §6)."""
     start = _dt(2026, 6, 15, 14, 0)
     quarters = [start + timedelta(minutes=15 * index) for index in range(4)]
     hours = [_dt(2026, 6, 15, hour, 0) for hour in range(15, 18)]
@@ -201,7 +200,6 @@ def test_missing_slot_backgrounds_align_with_mixed_axis():
 
 
 def _trace_x_vienna(raw_x, tz=_TZ) -> datetime:
-    """Plotly-X aus Trace: naive Werte = Planungszeitzone (nicht UTC)."""
     ts = pd.Timestamp(raw_x)
     if ts.tzinfo is None:
         return ts.tz_localize(tz).to_pydatetime()

@@ -48,6 +48,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 #shell-notices { max-width: 760px; margin: 0 auto; padding: 0 16px; }
 #page-error { max-width: 728px; margin: 8px auto; }
 footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; font-size: .85rem; color: var(--muted); }
+#credit { max-width: 760px; margin: 0 auto; padding: 0 16px; }
 footer .bound { color: #008000; }
 footer .unbound { color: #c62828; }
 .starts { border-collapse: collapse; margin-top: 8px; }
@@ -133,4 +134,11 @@ a.button { display: inline-block; padding: 6px 14px; border: 1px solid var(--lin
   #ehal-test-rows td { grid-column: 2; padding: 2px 0; border: 0; overflow-wrap: anywhere; }
   #ehal-test-rows td:first-child { grid-area: 1 / 1; }
   #ehal-test-rows td code { overflow-wrap: anywhere; }
+}
+#menu { display: none; }
+@media (max-width: 720px) {
+  #menu { display: block; min-height: 40px; }
+  #menu ~ nav { display: none; }
+  #menu[aria-expanded="true"] ~ nav { display: flex; flex-direction: column; flex-wrap: nowrap; flex-basis: 100%; }
+  nav a { padding: 10px; }
 }

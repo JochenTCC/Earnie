@@ -33,7 +33,6 @@ def test_over_allocated_when_consumers_exceed_annual():
     result = compute_baseload_kwh(4000, [_generic(3000), _generic(1500)])
     assert result["over_allocated"] is True
     assert result["shortfall_kwh"] == pytest.approx(500.0)
-    # existing clamp semantics stay (baseload = floor) but are now flagged
     assert result["baseload_kwh"] == pytest.approx(4000 * BASELOAD_MIN_FRACTION)
     assert result["suggested_annual_kwh"] >= 4500 + TYPICAL_BASELOAD_KWH
     assert result["suggested_consumer_reduction_kwh"] == pytest.approx(
@@ -61,7 +60,7 @@ def test_floored_case_is_warning_not_error():
         "baseload_min_kwh": 80.0,
         "id": "p",
     }
-    ensure_baseload_not_over_allocated(profile)  # must not raise
+    ensure_baseload_not_over_allocated(profile)
     message = baseload_allocation_message(4000, 3950)
     assert message is not None and "Mindest-Grundlast" in message
 
@@ -115,7 +114,6 @@ def _bind_house_paths(tmp_path, monkeypatch):
 
 
 def _profile(annual_kwh: float) -> dict:
-    """One schedule-driven consumer: 1 kW × 10 h × 7 runs/week ≈ 3 650 kWh/a."""
     return {
         "id": "home",
         "label": "Home",
@@ -155,7 +153,7 @@ def test_configurator_save_accepts_valid_allocation(tmp_path, monkeypatch):
     assert path.exists()
 
 
-# --- context independence (Weg 1 + lazy): same profile -> same baseload / fingerprint ---
+# --- context independence
 
 
 def _thermal_profile_raw() -> dict:

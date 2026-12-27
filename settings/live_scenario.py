@@ -206,7 +206,7 @@ def get_backtesting_scenarios(
 
 
 def ensure_live_scenario_enabled(scenarios: list[dict], live_scenario_id: str) -> None:
-    """The Live scenario always runs in the SE; ``enabled: false`` on it is a leftover."""
+    """Raise when the Live scenario has ``enabled: false``."""
     for scenario in scenarios:
         if scenario.get("id") == live_scenario_id and scenario.get("enabled", True) is False:
             raise ValueError(
@@ -224,7 +224,7 @@ def get_planning_pv_systems(
     pv_tilt: float,
     pv_azimuth: float,
 ) -> list[dict]:
-    """Resolved PV systems from the live scenario (empty when deferred/bootstrap)."""
+    """Copies of the PV systems; else one ``pv`` entry from the scalars, empty without ``pv_kwp``."""
     if isinstance(planning_pv_systems, list) and planning_pv_systems:
         return [dict(item) for item in planning_pv_systems]
     if float(pv_kwp or 0.0) <= 0.0:
@@ -236,7 +236,6 @@ def get_planning_pv_systems(
             "pv_kwp": float(pv_kwp),
             "pv_tilt": float(pv_tilt or 0.0),
             "pv_azimuth": float(pv_azimuth or 0.0),
-            # Scalar PV without a component: the documented default (SUSI P3b).
             "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
         }
     ]
@@ -315,7 +314,6 @@ def battery_params_snapshot(get_attr: Callable[..., Any]) -> dict:
         "max_charge_power_kw": max_charge_f,
         "max_discharge_power_kw": max_discharge_f,
         "max_power_kw": max(max_charge_f, max_discharge_f),
-        # Flat runtime without planning: battery_efficiency is full path η.
         "efficiency": get_attr("BATTERY_EFFICIENCY", cast=float),
         "standby_power_kw": get_attr("BATTERY_STANDBY_POWER_KW", default=0.0, cast=float),
         "control": str(get_attr("BATTERY_CONTROL", default="full") or "full").strip().lower()
@@ -331,7 +329,7 @@ def battery_params_snapshot(get_attr: Callable[..., Any]) -> dict:
 
 
 def battery_params_list_snapshot(get_attr: Callable[..., Any]) -> list[dict]:
-    """All selected ESS params for multi-ESS (2.7.c). Falls back to singular snapshot."""
+    """Params of all selected batteries, else the single snapshot; empty without capacity."""
     from house_config.entity_resolution import battery_params_from_planning
 
     planning = get_attr("_planning_batteries", default=None)

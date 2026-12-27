@@ -54,7 +54,7 @@ def feasible_target_kwh(
     *,
     dt_h: float | None = None,
 ) -> float:
-    """Rundet das Ziel auf die kleinste mit min_on erreichbare Energiemenge."""
+    """Mit ganzen Einschaltperioden erreichbares Ziel (kWh)."""
     from .slot_duration import DEFAULT_DT_H, validate_dt_h
 
     if target <= 0:
@@ -76,12 +76,11 @@ def max_delivery_cap_kwh(
     *,
     dt_h: float | None = None,
 ) -> float:
-    """Obergrenze für Flex-Energie: Ziel plus höchstens eine Mindestperiode (min_on-Granularität)."""
+    """Obergrenze (kWh) für Flex-Energie."""
     return feasible_target_kwh(consumer, target, day_hours, dt_h=dt_h)
 
 
 def _override_daily_target_kwh(cid: str, targets_kwh: dict, row_date) -> float | None:
-    """Override from ``consumer_daily_targets_kwh``: per day first, then flat; None if absent."""
     if row_date is not None and row_date in targets_kwh:
         day_targets = targets_kwh[row_date]
         if isinstance(day_targets, dict) and cid in day_targets:
@@ -92,7 +91,6 @@ def _override_daily_target_kwh(cid: str, targets_kwh: dict, row_date) -> float |
 
 
 def _schedule_daily_target_kwh(consumer: dict, when: datetime) -> float | None:
-    """Config target from an enabled charging schedule; None when it gives none."""
     if not (
         consumer.get("daily_target_source", "config") == "config"
         and consumer.get("charging_schedule", {}).get("enabled")
@@ -115,7 +113,7 @@ def resolve_daily_target_kwh(
     ref_datetime: datetime | None = None,
     horizon_flex_kwh: float | None = None,
 ) -> float:
-    """Tagesziel aus Overrides oder – je nach Modus – Logs bzw. daily_target_source."""
+    """Tagesziel (kWh) des Verbrauchers."""
     cid = consumer["id"]
     if consumer_daily_targets_kwh is not None and logged_targets_only:
         override = _override_daily_target_kwh(cid, consumer_daily_targets_kwh, row_date)
@@ -147,9 +145,6 @@ def _live_heat_storage_horizon_need_kwh(
     profile: dict,
     optimization_matrix: list,
 ) -> float | None:
-    """Live + heat_storage: electricity the store can take over the horizon (HDD calendar sum is
-    wrong here). Only gates whether the MILP plans the heat pump; the store level decides how
-    much it runs (HeatControl P4)."""
     from optimizer.thermal_live_store import live_store_plan_for_matrix
 
     plan = live_store_plan_for_matrix(source, profile, optimization_matrix)
@@ -163,7 +158,6 @@ def _live_house_horizon_need_kwh(
     profile: dict,
     optimization_matrix: list,
 ) -> float:
-    """Live without storage: WP electric of the house horizon plan over the matrix slots."""
     from optimizer.thermal_live_store import (
         hourly_electric_to_slot_energy_kwh,
         live_house_plan_for_matrix,
@@ -184,12 +178,7 @@ def resolve_thermal_annual_horizon_kwh(
     consumer: dict,
     optimization_matrix: list | None,
 ) -> float:
-    """Horizon WP electric target for thermal_annual.
-
-    Live + heat_storage: the store's room over the horizon (not full-calendar HDD).
-    Live without storage: house horizon plan over the matrix slots (ThermalHorizon P4).
-    Otherwise (SE / backtesting): sum of HDD day targets over calendar dates in the matrix.
-    """
+    """Horizon target (kWh) of a thermal_annual consumer."""
     if not optimization_matrix:
         return 0.0
     from optimizer.scenario_planning_scope import planning_runtime_settings
@@ -246,18 +235,12 @@ def resolve_heating_rod_horizon_kwh(
     consumer: dict,
     optimization_matrix: list | None,
 ) -> float:
-    """Upper bound [kWh] for a heating rod: the parent's heat demand over the matrix days.
-
-    The rod has no delivery target; this only lets the MILP plan it (the store caps it, in the
-    SE ``optimizer.rod_store``). Live: the store's free heat, 0 while a signal of the rod is
-    missing. SE: the parent comes from the scenario's profile (``planning_scenario_scope``).
-    """
+    """Upper bound [kWh] for a heating rod."""
     if not optimization_matrix:
         return 0.0
     from optimizer.live_cycle_scope import is_live_thermal_planning
     from optimizer.scenario_planning_scope import planning_runtime_settings
 
-    # SE: the scenario's profile (heating-system variant, other house), not the Live one.
     profile = planning_runtime_settings().get("_house_profile")
     if not profile:
         return 0.0
@@ -292,16 +275,9 @@ def resolve_heating_rod_horizon_kwh(
 
 
 def is_measured_thermal_target(consumer: dict, optimization_matrix: list | None) -> bool:
-    """True when the target is computed from a temperature that already holds today's heat.
-
-    Pool: the measured water temperature. Heat pump and heating rod: the store temperature or
-    the room / carried house temperature (``thermal_live_carry``). The delivered kWh must not be
-    subtracted from such a target again (it would plan too little heat for the horizon).
-    """
+    """True for a target computed from a measured temperature."""
     from optimizer.live_cycle_scope import is_live_thermal_planning
 
-    # Same condition as the Live store level (``thermal_rc_live``), so a measured target is
-    # never squeezed into today's slots without its subtraction.
     if not is_live_thermal_planning(optimization_matrix):
         return False
     source = consumer.get("daily_target_source")
@@ -311,7 +287,6 @@ def is_measured_thermal_target(consumer: dict, optimization_matrix: list | None)
 
 
 def _live_heat_need_from_temperature(consumer_id: str) -> bool:
-    """A store or a living area; without both only hot water per day is planned, no temperature."""
     from house_config.planning_flex_bridge import _house_thermal_consumers
     from optimizer.scenario_planning_scope import planning_runtime_settings
     from optimizer.thermal_coupled import heat_storage_enabled
@@ -347,7 +322,6 @@ def resolve_horizon_target_kwh(
     if source == "thermal_annual" and not logged_targets_only:
         return resolve_thermal_annual_horizon_kwh(consumer, optimization_matrix)
     if source == "heating_rod":
-        # No logged or booked target exists for the rod (it only replaces heat).
         return resolve_heating_rod_horizon_kwh(consumer, optimization_matrix)
     return resolve_daily_target_kwh(
         consumer,
@@ -372,10 +346,7 @@ def resolve_horizon_consumer_targets_kwh(
     *,
     flexible_consumers: list | None = None,
 ) -> dict[str, float]:
-    """
-    Flex-Zielenergie je Verbraucher für den gesamten Planungshorizont (einmalig).
-    Kein erneutes Zählen bei Kalendertagwechsel im rollierenden Horizont.
-    """
+    """Flex-Zielenergie (kWh) je Verbraucher für den Planungshorizont."""
     consumers_cfg = (
         flexible_consumers
         if flexible_consumers is not None
@@ -396,7 +367,6 @@ def resolve_horizon_consumer_targets_kwh(
             else planning_now()
         )
     if is_flat_target_override(consumer_daily_targets_kwh) and logged_targets_only:
-        # The book has no rod entry: its bound is the parent's heat demand, not a target.
         return {
             c["id"]: round(
                 resolve_heating_rod_horizon_kwh(c, optimization_matrix)
@@ -441,19 +411,7 @@ def resolve_matched_baseline_horizon_targets(
     consumers: list | None = None,
     horizon_targets_kwh: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """
-    Horizont-Ziele für BL-Ziel-Simulation.
-
-    ``consumers``: flex consumers of the window (default: the live scenario's).
-
-    Verbraucher mit daily_target_source=config und daily_target_kwh=0, aber
-    Profil-Energie im Horizont, erhalten die Profil-Summe als Ziel — sonst
-    fehlt Flex-Konkurrenz in der Batterie-Simulation (inflated SoC BL Ziel).
-    EV/Ladeplan und explizite Config-Ziele bleiben unverändert.
-
-    ``horizon_targets_kwh``: the control solve's remaining energy (Live Chart 1). It replaces
-    the daily-target base, so BL Ziel delivers what the shown plan delivers.
-    """
+    """Horizont-Ziele für BL-Ziel-Simulation."""
     from data import consumer_targets
 
     consumers_cfg = (
@@ -478,7 +436,6 @@ def resolve_matched_baseline_horizon_targets(
 
 
 def _fill_profile_targets(targets: dict, consumers_cfg: list, profile_totals: dict) -> None:
-    """Config consumers without a target but with profile energy get the profile sum."""
     for consumer in consumers_cfg:
         cid = consumer["id"]
         if (consumer.get("charging_schedule") or {}).get("enabled"):
@@ -507,13 +464,7 @@ def with_plan_energy_targets(
     plan_energy_ids: list[str] | tuple[str, ...],
     n_slots: int,
 ) -> dict[str, float]:
-    """Remaining energy with the plan's own energy for ``plan_energy_ids`` (Live).
-
-    A heat pump on a Live store plan has no delivery in the MILP: it keeps the store in its
-    band and reaches the terminal level, so its remaining kWh (daily target) is only a hint.
-    BL Ziel delivers what the plan delivers for it, summed from the schedule's
-    ``consumer_powers`` over the first ``n_slots`` slots (the chart rows' window).
-    """
+    """Remaining energy (kWh) per consumer, with the plan's own energy for ``plan_energy_ids``."""
     from optimizer.slot_duration import DEFAULT_DT_H
 
     if len(horizon_schedule) < n_slots:
@@ -542,11 +493,6 @@ def resolve_applied_daily_targets(
 
 
 def _live_thermal_annual_label(consumer: dict, optimization_matrix: list | None) -> str | None:
-    """Source label of a heat pump planned by a Live horizon plan; None outside Live.
-
-    Same Live test as the planning (``is_live_thermal_planning``): a Live matrix whose first
-    row stays ``forecast`` is still Live inside the cycle.
-    """
     from optimizer.live_cycle_scope import is_live_thermal_planning
 
     if not is_live_thermal_planning(optimization_matrix):
@@ -565,7 +511,6 @@ def _live_thermal_annual_label(consumer: dict, optimization_matrix: list | None)
         None,
     )
     if source is None:
-        # Planned in Live all the same; no store/house-plan detail without the house entry.
         logging.getLogger(__name__).warning(
             "Wärmeverbraucher %s: Live-Planung, aber kein passender Eintrag im Hausprofil.",
             consumer["id"],
@@ -588,7 +533,6 @@ _SOURCE_LABELS = {
 
 
 def _target_source_label(consumer: dict, ctx: dict | None, mode, matrix: list) -> str:
-    """Source label of one consumer's target for the UI detail."""
     if ctx and ctx.get("source_label"):
         return ctx["source_label"]
     if mode == "profile_spec":
@@ -610,10 +554,7 @@ def build_applied_targets_detail(
     consumers: list | None = None,
     horizon_targets_kwh: dict[str, float] | None = None,
 ) -> list[dict]:
-    """Bereitet die genutzten Tagesziele mit Verbrauchername und Quelle für die UI auf.
-
-    ``horizon_targets_kwh``: the control solve's remaining energy (Live); it is the target shown.
-    """
+    """Bereitet die genutzten Tagesziele mit Verbrauchername und Quelle für die UI auf."""
     consumption_mode = (
         optimization_matrix[0].get("consumption_mode") if optimization_matrix else None
     )
@@ -647,11 +588,7 @@ def build_baseline_targets_detail(
     *,
     consumers: list | None = None,
 ) -> list[dict]:
-    """
-    Ermittelt die pro Verbraucher in der Baseline enthaltene Tagesenergie.
-    Historisch: geloggte Summen im Gesamtverbrauchs-Stundenprofil.
-    Echtzeit: Summe der stündlichen Flex-Profile (flexible_consumer_profiles.csv).
-    """
+    """Ermittelt die pro Verbraucher in der Baseline enthaltene Tagesenergie."""
     if not optimization_matrix:
         return []
     consumption_mode = optimization_matrix[0].get("consumption_mode")
@@ -725,11 +662,7 @@ def build_energy_comparison_detail(
     consumers: list | None = None,
     horizon_targets_kwh: dict[str, float] | None = None,
 ) -> list[dict]:
-    """Kombiniert Profil-Baseline, Ziel-Baseline und Optimierung je Verbraucher inkl. Grundlast.
-
-    ``profile_fallback_kwh``: BL Ziel energy of config consumers with target 0 that the
-    matched baseline simulates for the SoC only; it is not part of BL Ziel € / kWh.
-    """
+    """Kombiniert Profil-Baseline, Ziel-Baseline und Optimierung je Verbraucher inkl. Grundlast."""
     baseload_kwh = resolve_baseload_kwh(optimization_matrix)
     consumption_mode = (
         optimization_matrix[0].get("consumption_mode") if optimization_matrix else None

@@ -8,17 +8,17 @@ paths:
 
 ## 1. File Structure & Responsibilities
 
-* **`backlog/Backlog.md`:** Open features of the **numbered versions in progress** (today 2.8 and 2.8.1), sorted by version. Repeated `### Version …` headings are intentional – move blocks, do not merge them. This repo is public: see §8 for what may go here.
+* **`backlog/Backlog.md`:** Open features of the **numbered versions in progress** (today 2.8.1 and 2.9), sorted by version. Repeated `### Version …` headings are intentional – move blocks, do not merge them. This repo is public: see §8 for what may go here.
 
 * **Future backlog (private, outside this repo):** research items, ideas and every epic or item not yet assigned to a numbered version (`2.+1`, `3.0`, …) live in the private file `../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md` (same format and IDs; drafts in `Backlog-Zukunft/` next to it). Cut made with Release 2.8 (2026-12-03).
 
-* **`backlog/Epics.md`:** Registry of the epic and phase names (`roadmap-nomenclature.md` §4).
+* **`backlog/Epics.md`:** Registry of the epic and phase names that appear in public files (`roadmap-nomenclature.md` §4); the full registry is the internal doc `backlog`, file `Epics.md`.
 
 * **`ROADMAP.md`** (repo root, German): the public outline of the future themes, no dates, no IDs, no business details. Update it when a theme starts, ends or changes.
 
 * **`backlog/Backlog-Bugfixes.md`:** Open bugs, deviations, and regressions (`xfail`). Contains the dedicated chapters `## Bugfix Verifications Pending` and `## Document Review Findings`.
 
-* **`backlog/Backlog-Erledigt.md`:** Central archive for all completed features, bugfixes, and document-review findings.
+* **`backlog/Backlog-Erledigt.md`:** Archive of completed features, bugfixes, and document-review findings since the last official release, in short form (§9). After an official release the older sections are deleted here; the internal archive keeps all of them.
 
 ## 2. Archiving & Maintenance Rules
 
@@ -89,8 +89,22 @@ Example: ``- [x] **Shadow R4 — Feed gaps** `[dev]`: …``. Sub-bullets inherit
 
 ## 8. Public and private backlog
 
-* **New idea, research item or epic without a numbered version** → the private future backlog (`../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md`), never `backlog/Backlog.md`. Design drafts for such items are written there too (`Backlog-Zukunft/`); they move to `docs/dev/` when the epic is planned into a version.
+* **New idea, research item or epic without a numbered version** → the private future backlog (`../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md`), never `backlog/Backlog.md`. Design drafts for such items are written there too (`Backlog-Zukunft/`); they stay private when the epic is planned into a version (`docs-separation.md`); the public entry names them as `internal doc <name>`.
 * **Planning a version:** its items move from the private file into `backlog/Backlog.md` under `### Version X.Y`, IDs unchanged. Before they go public, remove references to private content: paths or links into private repos, customer data, business decisions (pricing, tiers, partners, funding, trademarks). Tracker rows of moved items switch `backlog` from `Earnie-Projekt:<id>` to `Earnie:<id>` (skill `tracker-sync`).
 * **Moving items out** (a version is cut down, an item is postponed past the numbered versions): back to the private file, same rule the other way round.
 * **No pointers into the private file** from public files: name a moved item at most by its title (e.g. "moved to Version 2.+1"), never by path or link.
 * Bugfixes (`Backlog-Bugfixes.md`) and the archive (`Backlog-Erledigt.md`) stay public; a bug that reveals a future plan is written without that plan.
+
+## 9. Short public entry, full text internal
+
+Decided 2026-12-26 (maintainer, `docs-separation.md`). Every item exists twice under **the same title and marker**:
+
+| | Public `backlog/*.md` | Internal doc `backlog` (same file names; place: skill `docs-separation`) |
+|---|---|---|
+| **Open item** | title, marker, one or two sentences on the effect for users, observable **Done when**, **Tracker** line, sub-item titles | design, decisions with reasons, measurements, findings, module names |
+| **Bug** | symptom, status, **Live check** / **Acceptance** that a user could do | cause, fix, tests, how it was found |
+| **Archive** | title, date, marker, one sentence on the effect | everything else |
+
+* **Never public:** algorithms, model or tuning values, module / function / test names, measurements of a plant, and the topics the skill `docs-separation` lists as internal.
+* Write the internal entry first, then the short public one, both in the same change. Moving an item (pending, done) moves it in both.
+* The test path of a bugfix goes into the internal entry and the commit, not into the public entry.

@@ -1,7 +1,4 @@
-"""Preis und Einspeisepreis auf der SoC-Achse.
-
-Split from ``ui.chart_soc``, which re-exports every name here.
-"""
+"""Preis und Einspeisepreis auf der SoC-Achse."""
 from __future__ import annotations
 
 import pandas as pd

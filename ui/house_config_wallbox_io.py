@@ -1,9 +1,4 @@
-"""Wallboxes ``components.json`` ``wallboxes[]`` for the Hauskonfigurator (multi-EV M1b).
-
-A wallbox is plant hardware: its Kennung is fixed when it is created (the EVs reference it in
-``wallbox_assignment`` and its charger IDs are ``evcs.<Kennung>.*``). The Wallboxen tab edits
-label, voltage, phases and current range; the charger bindings are mapped on EHAL-Com.
-"""
+"""Wallboxes (``components.json`` ``wallboxes[]``) for the Hauskonfigurator."""
 from __future__ import annotations
 
 from typing import Any
@@ -55,11 +50,7 @@ def wallboxes_map() -> dict[str, dict[str, Any]]:
 
 
 def upsert_wallbox(fields: dict[str, Any], *, stable_id: str = "") -> str:
-    """Create (``stable_id`` empty) or update a wallbox; return its Kennung.
-
-    A new wallbox gets its Kennung from the label. An update keeps the Kennung and the
-    charger bindings and fails when an EV at the wallbox would lose its common current.
-    """
+    """Create (``stable_id`` empty) or update a wallbox; return its Kennung. Invalid input raises ``ValueError``."""
     from house_config.required_signal_activation import activate_wallbox_required
     from ui.house_config_entities_io import _save_components_document
 

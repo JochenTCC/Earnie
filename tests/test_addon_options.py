@@ -1,4 +1,3 @@
-# tests/test_addon_options.py
 from __future__ import annotations
 
 import json
@@ -23,7 +22,6 @@ def test_noop_outside_addon_context(tmp_path, monkeypatch):
     config_path = tmp_path / "config.json"
     _write_json(config_path, {"ehal": {"backend": "loxone", "adapter_id": "loxone-home"}})
     monkeypatch.setenv("EARNIE_ENV_PATH", str(tmp_path))
-    # resolve_config_json_path uses env; also point options away
     monkeypatch.setattr(addon_options, "resolve_config_json_path", lambda: str(config_path))
     assert addon_options.apply_addon_options(config_just_created=True) is False
     assert _read_json(config_path)["ehal"]["backend"] == "loxone"
@@ -79,7 +77,7 @@ def test_port_merge_from_options(tmp_path, monkeypatch):
     assert addon_options.apply_addon_options(config_just_created=False) is True
     payload = _read_json(config_path)
     assert payload["ui"]["streamlit_port"] == 8511
-    assert payload["system"]["ehal_http_port"] == 8541  # fixed container port
+    assert payload["system"]["ehal_http_port"] == 8541
     assert "ehal_loxone_http_port" not in payload["system"]
     assert payload["ehal"]["backend"] == "ha"
 
@@ -89,7 +87,7 @@ def test_port_merge_from_options(tmp_path, monkeypatch):
     [{"ehal_http_port": 8560}, {"ehal_http_port": 8541, "ehal_loxone_http_port": 8551}, {}],
 )
 def test_ehal_http_port_option_is_informational(tmp_path, monkeypatch, caplog, options):
-    """Only container port 8541 is mapped: another listen port cuts Home Assistant off."""
+    """``ehal_http_port`` is set to container port 8541; a differing option is logged as without effect."""
     monkeypatch.setenv("EARNIE_INSTALL_CONTEXT", "homeassistant_addon")
     config_path = tmp_path / "config.json"
     options_path = tmp_path / "options.json"
@@ -118,7 +116,6 @@ def test_addon_start_listens_on_the_mapped_port(channel):
 
 
 def _no_ping_spawn(monkeypatch) -> None:
-    """set_consent("on") → refresh_points may spawn a real ping; not under test here."""
     from runtime_store import usage_ping as up
 
     monkeypatch.setattr(up, "spawn_maybe_send_ping", lambda: False)
@@ -170,3 +167,27 @@ def test_usage_ping_option_absent_leaves_consent(tmp_path, monkeypatch):
     state = up.load_state()
     assert state["consent"] == "on"
     assert state["install_id"] == install_id
+
+
+def test_a_failing_write_keeps_the_old_config(tmp_path, monkeypatch, caplog):
+    """A failing write of the add-on options leaves config.json unchanged and no temporary file."""
+    import os
+
+    monkeypatch.setenv("EARNIE_INSTALL_CONTEXT", "homeassistant_addon")
+    config_path = tmp_path / "config.json"
+    options_path = tmp_path / "options.json"
+    _write_json(config_path, {"ehal": {"backend": "ha"}, "ui": {"streamlit_port": 8501}, "system": {}})
+    _write_json(options_path, {"streamlit_port": 8600})
+    before = config_path.read_bytes()
+    monkeypatch.setattr(addon_options, "resolve_config_json_path", lambda: str(config_path))
+    monkeypatch.setattr(addon_options, "options_path", lambda: str(options_path))
+
+    def _power_cut(*_args, **_kwargs):
+        raise OSError("power cut")
+
+    monkeypatch.setattr(os, "fsync", _power_cut)
+    monkeypatch.setattr(addon_options.json, "dump", lambda _d, handle, **_k: (handle.write("{"), _power_cut()))
+    assert addon_options.apply_addon_options(config_just_created=False) is False
+    assert config_path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.json", "options.json"]
+    assert "cannot write" in caplog.text

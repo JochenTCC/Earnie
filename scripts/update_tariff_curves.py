@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""CLI: Monatliche Referenzkurven im Tarifkatalog nachziehen (Katalog-Wartung).
+"""CLI: Monatskurven im Tarifkatalog nachziehen (OeMAG-Marktpreise, E-Control-Referenzmarktwerte PV).
 
-Trägt neue OeMAG-Marktpreise / E-Control-Referenzmarktwerte PV in die Shared-Kurven
-ein und rechnet alle Tarife mit ``monthly_seed`` für die betroffenen Monate nach.
-
-Beispiele::
-
-    python -m scripts.update_tariff_curves --oemag 2026-07=6.146 --refmarkt 2026-07=4.21
-    python -m scripts.update_tariff_curves --set export:monthly_sunny_web_recherche:2026-09=5.9
-    python -m scripts.update_tariff_curves --check        # Drift Katalog ↔ Seeds, schreibt nichts
+python -m scripts.update_tariff_curves --oemag 2026-07=6.146 [--check]
 """
 from __future__ import annotations
 
@@ -33,7 +26,6 @@ from data.monthly_float_rates import (
 
 DEFAULT_CATALOG = ROOT / "share" / "config" / "tariffs.json"
 _TARIFF_LISTS = {"import": "import_tariffs", "export": "export_tariffs"}
-# Abweichungen unterhalb dieser Schwelle gelten als Rundungsrauschen.
 _EPS = 5e-5
 
 YearMonth = tuple[int, int]
@@ -145,7 +137,6 @@ def _reseed_tariff(
     months: set[YearMonth] | None,
     report: UpdateReport,
 ) -> bool:
-    """Seeded Monatswerte übernehmen; ``months=None`` = alle Monate der Kurve."""
     seeded = build_seeded_monthly_rates(doc, tariff)
     by_month = _rows_by_month(tariff.get("monthly_rates", []))
     changed = False
@@ -174,7 +165,6 @@ def _reseed_tariff(
 
 
 def _warn_months_beyond_curve(doc: dict, report: UpdateReport) -> None:
-    """Seeded Tarife mit Monaten ohne Kurvenwert (Platzhalter/Fallback) melden."""
     for side, tariff in _iter_tariffs(doc):
         curve = monthly_seed_curve(tariff)
         if curve is None:

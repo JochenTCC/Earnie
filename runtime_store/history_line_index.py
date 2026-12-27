@@ -1,9 +1,4 @@
-"""Index of the history JSONL lines: instant and byte position, without the parsed entries.
-
-The history (active file plus 12 monthly archives) grows to several 100 MB a year. Readers
-need a few days of it, so only the position of each line stays in memory (about 17 bytes);
-:mod:`runtime_store.optimization_history` parses the lines of the asked window.
-"""
+"""Index of the history JSONL lines: instant and byte position, without the parsed entries."""
 from __future__ import annotations
 
 import os
@@ -11,7 +6,7 @@ from array import array
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-# Result of reading one line: (sort instant as Unix time, line has a clear instant).
+# (sort instant [Unix s], line has a clear instant)
 LineTime = tuple[float, bool]
 LineTimeReader = Callable[[bytes, str, int], "LineTime | None"]
 
@@ -39,7 +34,6 @@ class _FileIndex:
     file_id: tuple[int, int]
     size: int = 0
     mtime_ns: int = 0
-    # End of the last complete line; a line without its newline is read again next time.
     complete_end: int = 0
     line_count: int = 0
     head: bytes = b""
@@ -54,7 +48,6 @@ class _FileIndex:
                 yield LineRef(sort_time, self.path, self.file_id, offset)
 
     def extend(self, handle, read_time: LineTimeReader) -> None:
-        """Index the lines from ``complete_end`` to the end of the open file."""
         while self.offsets and self.offsets[-1] >= self.complete_end:
             self.times.pop()
             self.offsets.pop()
@@ -65,7 +58,6 @@ class _FileIndex:
         for line in handle:
             line_no += 1
             complete = line.endswith(b"\n")
-            # A half-written last line is no error: the daemon is writing it right now.
             line_time = read_time(line, self.path, line_no if complete else 0)
             if line_time is not None:
                 self.times.append(line_time[0])
@@ -79,10 +71,6 @@ class _FileIndex:
         self.tail = _probe(handle, max(0, self.complete_end - _PROBE_BYTES))
 
     def is_continued_by(self, handle, stat: os.stat_result) -> bool:
-        """True when the open file still starts with everything indexed so far.
-
-        The same size counts as well: a backup or virus scanner changes only the mtime.
-        """
         if file_identity(stat) != self.file_id or stat.st_size < self.size:
             return False
         tail_start = max(0, self.complete_end - _PROBE_BYTES)
@@ -104,7 +92,7 @@ class HistoryLineIndex:
     def __init__(self, read_time: LineTimeReader, generation: int = 0) -> None:
         self._read_time = read_time
         self._files: dict[str, _FileIndex] = {}
-        #: Rises when known lines may have changed (file rotated, removed or rewritten).
+        #: Rises when known lines may have changed.
         self.generation = generation
 
     def refresh(self, paths: list[str]) -> None:
@@ -133,7 +121,6 @@ class HistoryLineIndex:
                 if stat.st_size != known.size:
                     known.extend(handle, self._read_time)
         except FileNotFoundError:
-            # Rotated away between listing and reading: the file is gone, not unreadable.
             if self._files.pop(path, None) is not None:
                 self.generation += 1
             return
@@ -156,7 +143,7 @@ class HistoryLineIndex:
 
 
 def iter_lines_from_end(path: str) -> Iterator[bytes]:
-    """Lines of a file, last one first, read in blocks from the end."""
+    """Lines of a file as bytes without line ends, last one first."""
     with open(path, "rb") as handle:
         position = handle.seek(0, os.SEEK_END)
         rest = b""

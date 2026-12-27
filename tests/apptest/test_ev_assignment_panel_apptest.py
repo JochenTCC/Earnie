@@ -1,4 +1,4 @@
-"""AppTest: Monitor section „Wallboxen“ of the dynamic EV assignment (multi-EV M3)."""
+"""AppTest: Monitor section „Wallboxen“ of the dynamic EV assignment."""
 from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest

@@ -1,4 +1,4 @@
-"""EHAL Live-Lesen / Live-Schreiben field tables (pure data, split from ``ehal_debug_mapping``)."""
+"""Field tables of the EHAL Live read and Live write views."""
 from __future__ import annotations
 
 from ehal.heat_fields import THERMAL_ANNUAL_READ_KINDS
@@ -8,11 +8,9 @@ from ehal.field_catalog import (
     TELEMETRY_REQUIRED,
 )
 
-# Unmapped Mapping cells stay empty (not an em-dash).
 _MAPPING_EMPTY = ""
 _MAPPING_DERIVED = "—(abgeleitet)"
 
-# House-wide plant reads (grid kinds are storage-bare; Live shows grid.meter.*).
 PLANT_HOUSE_LIVE_READ_FIELDS: tuple[str, ...] = (
     "sens_grid_power_active",
     "sens_power_consumers",
@@ -24,8 +22,6 @@ PLANT_HOUSE_LIVE_READ_FIELDS: tuple[str, ...] = (
     "sens_grid_energy_export",
 )
 
-# Bare plant ESS kinds — Live rows only when no ehal-mappable battery exists.
-# SoC is never plant-flat (schema_version 4); only entity-scoped ess.{id}.sens_ess_soc.
 PLANT_ESS_LIVE_READ_KINDS: tuple[str, ...] = (
     "sens_ess_power",
     "get_ess_soc_min",
@@ -34,7 +30,6 @@ PLANT_ESS_LIVE_READ_KINDS: tuple[str, ...] = (
     "get_ess_max_discharge_power",
 )
 
-# Union for callers that still inspect the full plant read set.
 PLANT_LIVE_READ_FIELDS: tuple[str, ...] = (
     "sens_grid_power_active",
     "sens_ess_power",
@@ -55,7 +50,6 @@ CONSUMER_ENERGY_LIVE_READ_FIELDS: tuple[str, ...] = (
     "sens_energy_total",
 )
 
-# Per-battery entity-scoped read kinds (2.7.m).
 BATTERY_ESS_LIVE_READ_KINDS: tuple[str, ...] = (
     "sens_ess_soc",
     "sens_ess_power",
@@ -78,7 +72,6 @@ BATTERY_ESS_LIVE_WRITE_KINDS: tuple[str, ...] = (
 
 BATTERY_SOURCE_SELECT_KIND = "set_ess_source_select"
 
-# Per-inverter entity-scoped read/write kinds (2.7.l P4).
 INVERTER_LIVE_READ_KINDS: tuple[str, ...] = (
     "sens_inv_power_ac",
     "sens_inv_power_pv",
@@ -88,7 +81,6 @@ INVERTER_LIVE_READ_KINDS: tuple[str, ...] = (
 
 INVERTER_LIVE_WRITE_KINDS: tuple[str, ...] = ("set_inv_ac_power_limit",)
 
-# Per-PV-system entity-scoped read kinds.
 PV_LIVE_READ_KINDS: tuple[str, ...] = ("sens_pv_production_active",)
 
 PLANT_LIVE_WRITE_FIELDS: tuple[str, ...] = (
@@ -132,7 +124,6 @@ THERMAL_LIVE_READ_FIELDS: tuple[str, ...] = (
     "sens_heating_active",
 )
 
-# Store temperatures (level 0) + feedback signals (level 3, HeatControl P1).
 THERMAL_ANNUAL_LIVE_READ_FIELDS: tuple[str, ...] = THERMAL_ANNUAL_READ_KINDS
 
 NETWORK_LIVE_READ_FIELDS: tuple[str, ...] = TELEMETRY_REQUIRED + TELEMETRY_OPTIONAL

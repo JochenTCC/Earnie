@@ -1,4 +1,4 @@
-"""Import cap in Live (max-power tariff P5b): limits, cycle record, replay, Automatik report."""
+"""Import cap in Live: limits, cycle record, replay and Automatik report."""
 from __future__ import annotations
 
 import logging
@@ -53,7 +53,7 @@ def test_the_month_peak_lifts_the_limit(capped):
 
 
 def test_an_unknown_month_holds_the_cap_and_is_named(capped):
-    """After an install or a month change without a measured slot, the plan holds the cap itself."""
+    """A month without a measured peak uses the cap as limit and is listed as unknown."""
     ctx = resolve_live_import_caps(
         _matrix(datetime(2027, 3, 31, 23, 30), 4),
         params=capped,

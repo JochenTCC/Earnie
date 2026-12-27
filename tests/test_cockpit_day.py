@@ -1,4 +1,4 @@
-"""Day axis of the Cockpit card „So plant Earnie“ (P6): model and figure."""
+"""Day axis of the Cockpit card „So plant Earnie“: model and figure."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -39,7 +39,7 @@ def test_axis_covers_24_hours_and_marks_devices():
     assert len(axis.starts) == 96
     assert axis.battery[0] == cards.BATTERY_CHARGE and axis.battery[10] == cards.BATTERY_DISCHARGE
     assert axis.ev_on[40] and not axis.ev_on[39]
-    assert axis.rows == (day.ROW_SUN, day.ROW_PRICE, day.ROW_BATTERY, day.ROW_EV)  # used by the plan
+    assert axis.rows == (day.ROW_SUN, day.ROW_PRICE, day.ROW_BATTERY, day.ROW_EV)
 
 
 def test_rows_follow_the_devices():
@@ -75,18 +75,17 @@ def test_figure_has_one_trace_per_row_and_the_markers():
     price = fig.data[1]
     assert len(price.marker.color) == 96
     heat = fig.data[4]
-    assert set(heat.marker.color) == {"rgba(0,0,0,0)"}  # no heat in the plan: an empty band
+    assert set(heat.marker.color) == {"rgba(0,0,0,0)"}
 
 
 def test_price_row_flat_price_is_one_band():
-    """Review bug (also on the day axis): a fixed price was drawn as 24 h „teuer“."""
+    """A flat price is one medium band on the day axis."""
     axis = _axis([_slot(i, price_ct=30.0) for i in range(96)])
     assert set(axis.price_band) == {cards.PRICE_MID}
 
 
 def test_ready_marker_sits_at_the_local_clock_time():
-    """Review nit: the marker kept the deadline's own offset; Plotly ignores offsets, so a
-    deadline in UTC was drawn an hour off."""
+    """The ready marker of a deadline given in UTC sits at the local clock time."""
     utc = (START + timedelta(hours=18)).astimezone(timezone.utc)
     marker = day.ready_marker(utc, None, NOW)
     assert marker.when.utcoffset() == NOW.utcoffset()

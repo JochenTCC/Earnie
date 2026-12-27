@@ -1,18 +1,4 @@
-"""PV forecasts of the comparison logger as lines for Chart 1 (dev / maintainer install only).
-
-``scripts/pv_forecast_compare.py fetch`` writes one JSON line per run, source and PV system to
-``forecasts.jsonl`` (``fetched_at`` UTC, ``kwh`` per clock hour keyed ``YYYY-MM-DDTHH:00Z``).
-This module turns that file into one kW series per source for the hours of a chart.
-
-Run choice (decided 2026-11-21, maintainer, option a): for an hour ``H`` each source uses its
-**latest run fetched before ``H`` starts**, i.e. the forecast Earnie would have planned with.
-For future hours that is the latest run. The value is the hour's energy in kWh, which is the
-mean power in kW over that hour. Sources are summed over the PV systems; when a system has no
-value for an hour, the hour stays empty (no partial sum).
-
-Enabled only by ``EARNIE_PV_FORECAST_COMPARE_DIR`` (the logger's output directory). Without
-it nothing is read and Chart 1 is unchanged.
-"""
+"""PV forecasts of the comparison logger as kW series for Chart 1; needs EARNIE_PV_FORECAST_COMPARE_DIR."""
 from __future__ import annotations
 
 import json
@@ -25,7 +11,6 @@ from typing import Iterable, Sequence
 
 ENV_DIR = "EARNIE_PV_FORECAST_COMPARE_DIR"
 FORECASTS_FILENAME = "forecasts.jsonl"
-# A run reaches at most a few days ahead; older runs cannot be the latest before a chart hour.
 RUN_LOOKBACK = timedelta(days=4)
 
 SOURCE_LABELS: dict[str, str] = {
@@ -74,7 +59,6 @@ class _Run:
 
 
 def _fetched_at_prefix(line: str) -> str | None:
-    """``fetched_at`` text without a full JSON parse (filters most lines cheaply)."""
     marker = '"fetched_at":'
     start = line.find(marker)
     if start < 0:
@@ -89,7 +73,6 @@ def _fetched_at_prefix(line: str) -> str | None:
 def _read_runs(
     path: Path, *, earliest: datetime, latest: datetime
 ) -> dict[tuple[str, str], list[_Run]]:
-    """Runs per (source, system) fetched in [earliest, latest], sorted by ``fetched_at``."""
     runs: dict[tuple[str, str], list[_Run]] = {}
     with path.open(encoding="utf-8") as handle:
         for number, line in enumerate(handle, start=1):
@@ -121,7 +104,7 @@ def _latest_before(runs: Sequence[_Run], stamps: Sequence[datetime], hour_start:
 def series_by_source(
     path: Path, hour_starts: Iterable[datetime]
 ) -> dict[str, dict[str, float | None]]:
-    """kW per source and logger hour key for the given hour starts (rule a, summed systems)."""
+    """Per source ``{hour key: kW}`` summed over PV systems; None if a system has no value."""
     hours = sorted({_parse_utc(hour_key(h)) for h in hour_starts})
     if not hours:
         return {}
@@ -143,7 +126,6 @@ def _source_values(
     systems: list[str],
     hours: list[datetime],
 ) -> dict[str, float | None]:
-    """Summed kWh of ``systems`` of one source per hour key (None if one system lacks it)."""
     stamps = {s: [run.fetched_at for run in runs[(source, s)]] for s in systems}
     values: dict[str, float | None] = {}
     for hour in hours:
@@ -176,7 +158,7 @@ _CACHE: dict[tuple, dict[str, dict[str, float | None]]] = {}
 def cached_series_by_source(
     path: Path, hour_starts: Sequence[datetime]
 ) -> dict[str, dict[str, float | None]]:
-    """:func:`series_by_source`, cached per file state and chart hours (Chart 1 reruns often)."""
+    """:func:`series_by_source`, cached per file state and chart hours."""
     try:
         stat = path.stat()
     except OSError as exc:

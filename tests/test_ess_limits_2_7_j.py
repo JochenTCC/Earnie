@@ -1,4 +1,4 @@
-"""2.7.j ESS limits: migrate, resolve live vs HK, asymmetric map_ess_setpoints."""
+"""ESS limits: migration, live vs. house-profile resolution, asymmetric map_ess_setpoints."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -99,7 +99,6 @@ def test_resolve_effective_ess_limits_live_when_flag_on():
     assert out["min_soc"] == 20.0
     assert out["max_soc"] == 80.0
     assert out["max_charge_power_kw"] == 2.0
-    # Live discharge (8 kW) must not loosen HK discharge (6 kW).
     assert out["max_discharge_power_kw"] == 6.0
     assert out["max_power_kw"] == 6.0
 

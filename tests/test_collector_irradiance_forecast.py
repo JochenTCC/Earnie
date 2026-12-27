@@ -1,4 +1,4 @@
-"""ThermalHorizon P3 — collector irradiance from the Open-Meteo forecast."""
+"""Collector irradiance from the Open-Meteo forecast."""
 from __future__ import annotations
 
 import logging

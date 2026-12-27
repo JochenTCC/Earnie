@@ -1,4 +1,4 @@
-"""2.5.d/e: explicit dt_h scales SoC, objective energy, and delivery kWh."""
+"""An explicit dt_h scales SoC, objective energy and delivery kWh."""
 from __future__ import annotations
 
 from optimizer.battery import apply_soc_change, charge_kw_for_hourly_soc
@@ -36,7 +36,7 @@ def test_apply_soc_change_scales_with_dt_h():
     )
     soc_1h, _ = apply_soc_change(**kwargs, dt_h=1.0)
     soc_qh, _ = apply_soc_change(**kwargs, dt_h=0.25)
-    assert soc_1h == 90.0  # +40% capped at 90
+    assert soc_1h == 90.0
     assert soc_qh == 60.0
 
 

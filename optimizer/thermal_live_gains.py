@@ -1,16 +1,4 @@
-"""Live gains of the house RC over the ThermalHorizon (SUSI P2).
-
-Same sources as the year model (``optimizer.house_gains``), taken from what Live knows before
-the MILP runs:
-
-- Grundlast: the Live consumption forecast ``expected_p_act`` of the matrix (hourly mean) ×
-  ``baseload_internal_gain_factor``. Without a matrix (observability snapshot) the flat
-  Grundlast of the year model.
-- other consumers: their modeled kW per hour (schedules) × ``internal_gain_factor``.
-- windows: Open-Meteo forecast irradiance on the four vertical surfaces; when the forecast
-  fails, the last full archive year at the same day / hour with a warning (same rule as the
-  collector, ThermalHorizon P3).
-"""
+"""Live gains of the house RC over the ThermalHorizon."""
 from __future__ import annotations
 
 import logging
@@ -65,7 +53,6 @@ def _consumer_gain_kw(internal: dict[str, Any], start: datetime, horizon: int) -
 
 
 def _flat_baseload_kw(thermal: dict[str, Any], consumer: dict, house_profile: dict) -> float:
-    """Grundlast kW of the year model (no matrix): annual − others − own heating electric."""
     from optimizer.house_gains import baseload_gain_kw, other_consumers_annual_kwh
     from optimizer.thermal_live_house import _thermal_with_nominal
     from optimizer.thermal_parameters import house_thermal_parameters
@@ -117,7 +104,7 @@ def _window_wm2_forecast(
             direction,
         )
         return _archive_window_wm2(profile, surface, start, horizon), SOLAR_SOURCE_ARCHIVE_FALLBACK
-    except Exception as exc:  # noqa: BLE001 — same documented fallback as the collector
+    except Exception as exc:  # noqa: BLE001
         logger.warning(
             "Fenster-Einstrahlungsprognose (%s) fehlgeschlagen (%s) – nutze Vorjahreswerte "
             "(Open-Meteo-Archiv) für die solaren Gewinne.",
@@ -198,11 +185,7 @@ def live_gain_kw_by_hour(
     horizon: int,
     baseload_kw_by_hour: list[float] | None,
 ) -> tuple[list[float], str]:
-    """Solar + internal gains (kW) per Live horizon hour and the window irradiance source.
-
-    ``baseload_kw_by_hour``: Grundlast forecast of the matrix; None = flat Grundlast of the
-    year model (no matrix at hand).
-    """
+    """Solar + internal gains (kW) per Live horizon hour and the window irradiance source."""
     thermal = consumer.get("thermal") or consumer
     start_hour = start.replace(minute=0, second=0, microsecond=0)
     solar, source = live_solar_gain_kw(thermal, house_profile, start=start_hour, horizon=horizon)

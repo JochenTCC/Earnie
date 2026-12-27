@@ -1,10 +1,6 @@
-"""Required EHAL signal kinds per component type and control level (Binding P5a).
+"""Required EHAL signal kinds and binding keys per component type and control level.
 
-Activation = key present in ``ehal_bindings`` (value may be empty). This module
-only lists *kinds* / qualified binding keys; it does not touch disk.
-
-Plant bare ``sens_pv_production_active`` is retired: live PV is mandatory as
-``inv.{id}.sens_inv_power_pv`` when the inverter has attached PV systems.
+A binding is activated when its key is in ``ehal_bindings`` (value may be empty).
 """
 from __future__ import annotations
 
@@ -22,28 +18,20 @@ from house_config.battery_control import (
 )
 from house_config.inverter import DEFAULT_INVERTER_CONTROL
 
-# ``wallbox``: Signal-list entity only (``components.wallboxes``, charger signals
-# ``evcs.<Wallbox>.*``); its required keys come from ``wallbox_required_keys``.
+# ``wallbox``: Signal-list entity only.
 ComponentKind = Literal["plant", "battery", "inverter", "pv_system", "consumer", "wallbox"]
 
-# Plant bare keys from telemetry (sens_ess_soc lives on the battery entity).
-# Plant PV is derived from inv.*.sens_inv_power_pv — not a plant binding.
 PLANT_REQUIRED_KINDS: tuple[str, ...] = (
     "sens_grid_power_active",
 )
 
 _BATTERY_TELEMETRY: tuple[str, ...] = ("sens_ess_soc",)
-# Plant ``sens_ess_power`` is the sum of these per grid-tied house battery
-# (``integrations.plant_balance``) — required there, optional elsewhere.
 _BATTERY_GRID_TIED_POWER: tuple[str, ...] = ("sens_ess_power",)
 _BATTERY_LIMITS: tuple[str, ...] = (
     "set_ess_charge_power_limit",
     "set_ess_discharge_power_limit",
 )
 _BATTERY_FORCE: tuple[str, ...] = ("set_ess_active_power",)
-# Loxone Virtual Inputs are sticky: Automatik is ``set_ess_mode = 0``, an omitted
-# active power does not release a force (decision 2026-11-21). HA / OpenEMS do not
-# need the mode (HA releases via ``set_ess_active_power = 0``, OpenEMS ignores it).
 _BATTERY_LOXONE_MODE: tuple[str, ...] = ("set_ess_mode",)
 _BACKEND_LOXONE = "loxone"
 _KNOWN_BACKENDS: frozenset[str] = frozenset({"loxone", "ha", "openems"})
@@ -104,7 +92,6 @@ def grid_tied_house_battery_ids(
 
 
 def _require_backend(backend: str | None) -> str:
-    """Normalized hub backend (``loxone`` / ``ha`` / ``openems``); fail loud otherwise."""
     value = str(backend or "").strip().lower()
     if value not in _KNOWN_BACKENDS:
         raise ValueError(
@@ -120,10 +107,7 @@ def required_kinds_for_battery(
     backend: str,
     grid_tied_house: bool = False,
 ) -> tuple[str, ...]:
-    """ESS kinds required for ``batteries[].control`` on the given hub backend.
-
-    ``set_ess_mode`` is required only on Loxone with ``control: full``.
-    """
+    """ESS kinds required for ``batteries[].control`` on the given hub backend."""
     hub = _require_backend(backend)
     level = control_from_battery_params({"control": control})
     kinds = list(_BATTERY_TELEMETRY)
@@ -213,10 +197,7 @@ def required_binding_keys(
     grid_tied_house: bool = False,
     backend: str | None = None,
 ) -> tuple[str, ...]:
-    """Required ``ehal_bindings`` keys for one component instance.
-
-    ``backend`` (EHAL hub) is required for batteries; other kinds ignore it.
-    """
+    """Required ``ehal_bindings`` keys of one component; batteries need ``backend``."""
     if component_kind == "plant":
         kinds = required_kinds_for_plant()
     elif component_kind == "battery":
@@ -284,7 +265,7 @@ def missing_required_keys(
 
 
 def strip_plant_pv_binding(bindings: dict[str, Any] | None) -> dict[str, Any]:
-    """Remove retired plant ``sens_pv_production_active`` binding key."""
+    """Copy of ``bindings`` without the plant key ``sens_pv_production_active``."""
     out = dict(bindings) if isinstance(bindings, dict) else {}
     out.pop(PLANT_PV_BINDING_KIND, None)
     return out

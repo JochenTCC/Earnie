@@ -41,14 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     config_dir = args.config_dir
-    # Same loaders as the EHAL-Com download: they add the wallbox signals to the EV.
     house = load_house_profiles_document(str(config_dir / "house_profiles.json"))
     components = load_components_document(str(config_dir / "components.json"))
     config_path = config_dir / "config.json"
     if not config_path.is_file():
         parser.error(f"{config_path} missing: the package needs ehal.ha.boolean_invert of it")
-    # Same polarity as Earnie publishes (the watchdog writes past Earnie); read like
-    # ``settings.config_loaders``: a part that is not a mapping counts as empty.
     config = json.loads(config_path.read_text(encoding="utf-8"))
     ehal = config.get("ehal") if isinstance(config.get("ehal"), dict) else {}
     ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}

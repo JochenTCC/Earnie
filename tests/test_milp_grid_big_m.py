@@ -1,4 +1,4 @@
-"""Grid Big-M must cover fixed (preset) flex power such as preset EV charging."""
+"""The MILP grid bound covers fixed (preset) flex power such as preset EV charging."""
 from __future__ import annotations
 
 import pulp
@@ -31,8 +31,6 @@ def _small_battery() -> dict:
 
 
 def test_big_m_grid_covers_fixed_flex_power():
-    # Preset EV charging (fixed flex, not a planned consumer) of 60 kW on top of 1 kW base
-    # load exceeds load + battery headroom and the 50 kW floor of the Big-M bound.
     matrix = _matrix(2)
     fixed_flex_by_t = {0: 60.0, 1: 0.0}
     model = _build_milp_model(matrix, 2, _small_battery(), 10.0, [], fixed_flex_by_t, {}, {})

@@ -1,15 +1,4 @@
-"""Home Assistant add-on Options → config.json (minimal 0.2 mapping).
-
-On add-on start:
-- Fresh ``config.json`` (just bootstrapped from minimal) → seed ``ehal.backend=ha``
-- Every start → merge ``streamlit_port`` from ``/data/options.json`` into ``ui.streamlit_port``
-  and set ``system.ehal_http_port`` to the add-on's fixed listen port (the options
-  ``ehal_http_port`` / ``ehal_loxone_http_port`` are informational)
-- Optional ``usage_ping`` bool → ``usage_ping.set_consent`` when the key is present
-
-Non-add-on installs are a no-op. Existing user configs are never force-switched
-away from a chosen backend.
-"""
+"""Home Assistant add-on Options applied to config.json."""
 from __future__ import annotations
 
 import json
@@ -19,6 +8,7 @@ from typing import Any
 
 from runtime_store.install_context import detect_install_context
 from runtime_store.persist_paths import resolve_config_json_path
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +16,6 @@ DEFAULT_OPTIONS_PATH = "/data/options.json"
 _HA_BACKEND = "ha"
 _HA_ADAPTER_ID = "earnie-hems"
 ADDON_EHAL_HTTP_PORT = 8541
-"""Listen port in the add-on: ``ports:`` in config.yaml maps this container port only."""
 
 
 def options_path() -> str:
@@ -81,7 +70,6 @@ def _seed_ha_backend(payload: dict[str, Any]) -> bool:
     ha = ehal.setdefault("ha", {})
     if not isinstance(ha, dict):
         ehal["ha"] = ha = {}
-    # URL/token live in .env (2.6.i); empty → Supervisor proxy at runtime.
     ha.pop("base_url", None)
     ha.pop("token", None)
     ha.setdefault("entities", ha.get("entities") if isinstance(ha.get("entities"), dict) else {})
@@ -107,11 +95,9 @@ def _merge_port_options(payload: dict[str, Any], options: dict[str, Any]) -> boo
 
 
 def _pin_ehal_http_port(payload: dict[str, Any]) -> bool:
-    """Another port in config.json does not count in the add-on; without an entry it is 8541."""
     system = payload.get("system")
     if not isinstance(system, dict):
         return False
-    # Drop legacy key when writing the canonical port (Binding Lx3).
     changed = system.pop("ehal_loxone_http_port", None) is not None
     if system.get("ehal_http_port", ADDON_EHAL_HTTP_PORT) != ADDON_EHAL_HTTP_PORT:
         system["ehal_http_port"] = ADDON_EHAL_HTTP_PORT
@@ -120,7 +106,6 @@ def _pin_ehal_http_port(payload: dict[str, Any]) -> bool:
 
 
 def _warn_on_other_ehal_http_port(options: dict[str, Any]) -> None:
-    """The option is informational: only container port 8541 is mapped to the host."""
     for name in ("ehal_http_port", "ehal_loxone_http_port"):
         port = _as_port(options.get(name))
         if port not in (None, ADDON_EHAL_HTTP_PORT):
@@ -134,7 +119,6 @@ def _warn_on_other_ehal_http_port(options: dict[str, Any]) -> None:
 
 
 def _apply_usage_ping_option(options: dict[str, Any]) -> None:
-    """Mirror HA add-on ``usage_ping`` bool into consent state when the key is present."""
     if "usage_ping" not in options:
         return
     raw = options.get("usage_ping")
@@ -184,6 +168,5 @@ def _write_config(path: str, payload: dict[str, Any]) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    write_bytes_atomic(path, text.encode("utf-8"))

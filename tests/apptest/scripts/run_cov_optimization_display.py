@@ -1,11 +1,4 @@
-"""Optimization result display (Chart 1, Chart 2) from synthetic rows.
-
-Mode from ``st.session_state["cov_mode"]`` (set by the test before the first run):
-``results`` -> bundle + Chart 1, S-2 nav buttons and Chart 2, as ``live_mode`` renders them,
-``snapshot`` -> bundle from a persisted main.py snapshot + Chart 1 + data-basis expander,
-``empty_snapshot`` -> snapshot without simulation rows (no bundle).
-No MILP runs: the rows are fixed numbers.
-"""
+"""Optimization result display (Chart 1, Chart 2) from fixed rows; mode by session key ``cov_mode``."""
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -23,7 +16,7 @@ from ui.simulation_results import (
 )
 
 NOW = datetime(2026, 7, 5, 10, 30, tzinfo=ZoneInfo("Europe/Vienna"))
-SEGMENT = 1  # SA1->SA2: only MILP rows, independent of the production log
+SEGMENT = 1  # SA1->SA2
 
 
 def _rows(ctx) -> list[dict]:

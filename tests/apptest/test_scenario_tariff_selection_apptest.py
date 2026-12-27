@@ -1,9 +1,4 @@
-"""Tarifauswahl im Szenarienkonfigurator (Earnie-TarEd P7 S5, Fälle TE1–TE3, TE6 und D6).
-
-Die Auswahl bleibt in Earnie (P7 D1); der Editor-Teil (TE4, Speicherpfad) ist in Earnie-TarEd getestet.
-Szenario ``entity_test`` (Hausprofil ``test_home``, AT): Bezug ``fixed_25ct``, Einspeisung
-``monthly_test``.
-"""
+"""Tarifauswahl im Szenarienkonfigurator."""
 from __future__ import annotations
 
 import json
@@ -40,7 +35,7 @@ def _user_fixed_option(at: AppTest, key: str) -> str:
     return next(o for o in at.selectbox(key=key).options if o.startswith(_USER_FIXED_LABEL))
 
 
-# --- TE1: filter vs. selection ----------------------------------------------------------
+# --- filter vs. selection
 
 
 def test_te1_land_filter_keeps_the_saved_tariff_selected():
@@ -49,8 +44,8 @@ def test_te1_land_filter_keeps_the_saved_tariff_selected():
     at.selectbox(key=_P + "scenario_tariff_land").set_value("DE").run()
     assert not at.exception
     imports = at.selectbox(key=_P + "scenario_import")
-    assert imports.value == before  # never silently replaced by a DE tariff
-    assert "DE Spot Test" in imports.options  # the filter applies to the rest of the list
+    assert imports.value == before
+    assert "DE Spot Test" in imports.options
     assert _stored_settings()["import_tariff_id"] == "fixed_25ct"
 
 
@@ -67,7 +62,7 @@ def test_te1_type_filter_keeps_the_saved_tariff_selected():
     assert _stored_settings()["import_tariff_id"] == "fixed_25ct"
 
 
-# --- TE2: profile switch ----------------------------------------------------------------
+# --- profile switch
 
 
 def _add_de_profile() -> None:
@@ -99,11 +94,11 @@ def test_te2_manual_land_filter_stays_while_the_profile_stays():
     assert at.selectbox(key=_P + "scenario_tariff_land").value == "CH"
 
 
-# --- TE3: own fixed price ---------------------------------------------------------------
+# --- own fixed price
 
 
 def test_te3_own_fixed_price_starts_empty_and_hides_when_deselected():
-    """ui/ review 2026-11-22: no invented 20 ct; nothing is saved until a price is entered."""
+    """The own fixed price starts empty, is saved only once entered and is dropped when deselected."""
     at = _session()
     catalog_pick = at.selectbox(key=_P + "scenario_import").value
     assert not [n for n in at.number_input if n.key == _P + "scenario_user_import_cent"]
@@ -130,7 +125,7 @@ def test_te3_own_fixed_price_shows_the_saved_value_in_a_new_session():
     assert _session().number_input(key=_P + "scenario_user_import_cent").value == 27.25
 
 
-# --- TE6: scenario switch ---------------------------------------------------------------
+# --- scenario switch
 
 
 def test_te6_scenario_switch_keeps_no_values_of_the_previous_scenario():
@@ -145,7 +140,6 @@ def test_te6_scenario_switch_keeps_no_values_of_the_previous_scenario():
     at = _session()
     at.selectbox(key=_P + "scenario_tariff_land").set_value("CH").run()
     at.selectbox(key=_P + "scenario_import").set_value(_user_fixed_option(at, _P + "scenario_import")).run()
-    # The own fixed price starts empty: enter one so the form is saved, not held as dirty.
     at.number_input(key=_P + "scenario_user_import_cent").set_value(31.5).run()
     open_scenario(at, other)
     assert not at.exception
@@ -158,7 +152,7 @@ def test_te6_scenario_switch_keeps_no_values_of_the_previous_scenario():
     assert not [n for n in at.number_input if n.key and n.key.endswith("scenario_user_import_cent")]
 
 
-# --- D6: next-month rate of a user monthly tariff ---------------------------------------
+# --- next-month rate of a user monthly tariff
 
 _USER_MONTHLY = {
     "id": "user_monatlich", "label": "Mein Monatstarif", "type": "monthly_table", "land": "AT",

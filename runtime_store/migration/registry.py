@@ -1,4 +1,4 @@
-"""Ordered MigrationStep registry (ConfigMigration P1)."""
+"""Ordered ``MigrationStep`` registry."""
 from __future__ import annotations
 
 from runtime_store.migration.steps.consumer_bare_bindings import (
@@ -64,9 +64,6 @@ from runtime_store.migration.steps.wallbox_charger_keys import (
 )
 from runtime_store.migration.types import MigrationStep
 
-# Inventory order (Earnie-env-home chronology + code dependencies). Data model 5 comes after
-# every dm4 step, data model 6 after every dm5 step; the tariff-track step consumes the dm5 grid-area hand-over; the correction of
-# the site's grid catalog needs its format and runs last.
 STEPS: tuple[MigrationStep, ...] = (
     EHAL,
     V3_TO_V4,

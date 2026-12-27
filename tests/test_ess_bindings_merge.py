@@ -9,7 +9,7 @@ from house_config.ess_bindings import (
 
 
 def test_empty_activation_returns_entity_scoped_qid():
-    """Q8: empty Merker on entity-scoped → exchange id, not plant-flat."""
+    """An empty address on an entity-scoped field resolves to its exchange ID."""
     house_id = "15_kwh_speicher"
     batteries = [
         {
@@ -31,7 +31,7 @@ def test_empty_activation_returns_entity_scoped_qid():
 
 
 def test_primary_resolve_prefers_house_when_powerstations_listed_first():
-    """NAS-style: virtual/physical PS before house must not win primary SoC."""
+    """The house battery is primary even when powerstations are listed before it."""
     house_id = "15_kwh_speicher"
     batteries = [
         {"id": "virtual_gs", "type": "powerstation", "ehal_bindings": {}},
@@ -63,7 +63,6 @@ def test_primary_resolve_prefers_house_when_powerstations_listed_first():
     all_b = entity_scoped_battery_bindings(batteries)
     assert all_b[ess_field(house_id, "sens_ess_soc")] == "Earnie_Batterie_SoC"
     assert "sens_ess_soc" not in all_b
-    # Physical powerstations keep their entity-scoped key (virtual_gs is filtered out).
     assert all_b[ess_field("ecoflow_delta_3", "sens_ess_soc")] == "PS_SoC"
 
 

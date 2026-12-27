@@ -1,4 +1,4 @@
-"""Tests for Miniserver callback status persistence (H10)."""
+"""Persistence of the Miniserver callback status."""
 from __future__ import annotations
 
 import json

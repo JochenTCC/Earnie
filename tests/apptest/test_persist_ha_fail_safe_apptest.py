@@ -1,4 +1,4 @@
-"""T1, T3, T4: Fail-safe-Werte im HA-YAML-Paket (``ui/ha_carrier_download.py``)."""
+"""Fail-safe-Werte im HA-YAML-Paket (``ui/ha_carrier_download.py``)."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,6 @@ def _components_path() -> Path:
 
 @pytest.fixture(autouse=True)
 def _write_signals():
-    """Battery with a limit, the active power and a mode; restored after the test."""
     path = _components_path()
     original = path.read_bytes()
     doc = json.loads(original.decode("utf-8"))
@@ -112,7 +111,7 @@ def test_only_signals_with_a_unit_get_a_field() -> None:
     assert f"ha_fail_safe__{_MODE}" not in keys
 
 
-_ENABLE = "heatpump.wp.set_enable"  # the fixture's heat pump
+_ENABLE = "heatpump.wp.set_enable"
 
 
 def test_an_enable_is_picked_from_a_selectbox_and_saved() -> None:
@@ -135,7 +134,7 @@ def test_a_saved_choice_can_be_cleared_again() -> None:
     at = _save(at)
 
     at = _run()
-    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").select_index(0)  # "kein Wert"
+    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").select_index(0)
     at = _save(at)
 
     assert_clean(at)
@@ -151,7 +150,6 @@ def test_an_invalid_saved_choice_is_an_error_not_rounded() -> None:
 
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S)
 
-    # Loading the house profile rejects it: no form that would round it to 0 and save that.
     assert not at.exception
     assert any(_ENABLE in text and "0.5" in text for text in messages(at)["error"])
     assert not at.get("download_button")

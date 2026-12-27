@@ -75,7 +75,7 @@ def test_savings_view_preserves_full_horizon_totals_in_dict():
 
 
 def test_max_sunrise_cycle_offset_accepts_naive_log_timestamp(monkeypatch):
-    """JSONL completed_at ist oft naive lokale Zeit ohne TZ-Offset."""
+    """A naive log timestamp is accepted for the sunrise cycle offset."""
     from ui.chart_context import max_sunrise_cycle_offset
 
     naive_earliest = datetime(2026, 6, 10, 8, 0)
@@ -110,7 +110,7 @@ def test_savings_view_aligns_hourly_to_full_chart_window():
 
 
 def test_build_display_savings_series_keeps_forecast_and_actual_separate():
-    """S-2 P3a: Ist-Inkremente getrennt; MILP-Optimiert wird nicht mit Log überschrieben."""
+    """Ist-Kosten bleiben getrennt; MILP-Optimiert wird nicht mit dem Log überschrieben."""
     slots = (
         _dt(2026, 6, 15, 10, 0),
         _dt(2026, 6, 15, 10, 15),
@@ -164,7 +164,7 @@ def test_build_display_savings_series_keeps_forecast_and_actual_separate():
 
 
 def test_build_display_savings_series_has_no_plan_values_in_gray_zone():
-    """Gray slots hold no plan costs: realised savings come from the ledger (Ledger P7)."""
+    """Gray slots hold no plan costs; the view carries the ledger savings."""
     slots = (
         _dt(2026, 6, 15, 10, 0),
         _dt(2026, 6, 15, 10, 15),

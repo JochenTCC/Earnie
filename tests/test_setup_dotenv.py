@@ -1,4 +1,3 @@
-# tests/test_setup_dotenv.py
 """Tests für Loxone-Setup-Helfer in der Streamlit-UI."""
 from __future__ import annotations
 

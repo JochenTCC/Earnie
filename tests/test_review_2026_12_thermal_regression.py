@@ -1,4 +1,4 @@
-"""Regression tests for the heating findings of the December 2026 review (THERM-1 to THERM-9)."""
+"""Heating plan: delivered heat, store temperature, time window, hot water and cold house."""
 from __future__ import annotations
 
 import json
@@ -94,7 +94,6 @@ def _matrix(start: datetime, slots: int = 96) -> list[dict]:
 
 
 def _cycle(house, source: dict, at: datetime, decide, *, live_kw=None) -> float:
-    """One Live cycle: plan, decision on this slot's power, booking. Returns the power."""
     house["now"] = at
     matrix = _matrix(at)
     with live_cycle_scope():
@@ -109,7 +108,7 @@ def _cycle(house, source: dict, at: datetime, decide, *, live_kw=None) -> float:
     return power
 
 
-# --- THERM-1: the house remembers what it got ---
+# --- the house remembers what it got
 
 
 @pytest.mark.parametrize(
@@ -120,7 +119,7 @@ def _cycle(house, source: dict, at: datetime, decide, *, live_kw=None) -> float:
     ],
 )
 def test_therm1_the_days_heat_arrives_whenever_it_is_cheap(house, decide):
-    kwh_day = 24.0 * _H * 21.5 / 2.6  # steady heat loss at 0 °C, COP about 2.6
+    kwh_day = 24.0 * _H * 21.5 / 2.6
     delivered = [
         _cycle(house, _source(), _START + timedelta(minutes=15 * slot), decide) / 4
         for slot in range(2 * 96)
@@ -149,7 +148,7 @@ def test_therm1_state_of_the_same_slot_missed_cycles_and_long_gaps(house):
 
 
 def test_therm1_a_second_run_in_the_slot_books_the_whole_slot(house):
-    """The reserves book only the minutes since the first run; the house restarts the slot."""
+    """A second run in the same slot keeps the start temperature and the slot's end temperature."""
     source = _source()
     _cycle(house, source, _START, lambda *_: True)
     first = _state(optimizer.CONSUMER_STATE_FILE)
@@ -178,10 +177,10 @@ def test_therm1_the_room_sensor_goes_first(house, caplog, sensor, start):
     ("planned", "live", "last_on", "expected"),
     [
         (1.9, None, True, 1.9),
-        (1.9, 0.0, False, 1.9),  # released this moment: the meter lags behind
-        (1.9, 0.0, True, 0.0),  # released, but the heat pump does not run
+        (1.9, 0.0, False, 1.9),
+        (1.9, 0.0, True, 0.0),
         (0.0, 1.7, True, 0.0),
-        (0.0, 1.7, False, 1.7),  # the controller heats by itself
+        (0.0, 1.7, False, 1.7),
     ],
 )
 def test_therm1_measured_power_counts_except_when_the_release_changes(planned, live, last_on, expected):
@@ -195,7 +194,7 @@ def test_therm1_hot_water_is_neither_forgotten_nor_made_twice():
     assert ahead == pytest.approx([0.0, 0.0, 0.15, 0.25])
 
 
-# --- THERM-2: the need already holds the delivered heat ---
+# --- the need already holds the delivered heat
 
 
 @pytest.mark.parametrize(
@@ -220,7 +219,7 @@ def test_therm2_booked_energy_is_not_taken_off_twice(monkeypatch, consumer, ther
     assert is_measured_thermal_target(consumer, _matrix(_START, 4)) is measured
 
 
-# --- THERM-3: an impossible store temperature ---
+# --- an impossible store temperature
 
 
 @pytest.mark.parametrize("value", [-127.0, 200.0])
@@ -231,7 +230,7 @@ def test_therm3_an_impossible_store_temperature_counts_as_missing(house, caplog,
     assert "unplausibel" in caplog.text
 
 
-# --- THERM-4: fuel and rod use the same house and days as the heat pump ---
+# --- fuel and rod use the same house and days as the heat pump
 
 
 def test_therm4_fuel_of_the_current_year_and_after_the_archive_end(monkeypatch):
@@ -254,7 +253,7 @@ def test_therm4_fuel_of_the_current_year_and_after_the_archive_end(monkeypatch):
     assert fuel(date(2026, 12, 1)) == fuel(date(2025, 12, 1)) > 0.0
 
 
-# --- THERM-5: the heat pump stays in its time window ---
+# --- the heat pump stays in its time window
 
 
 @pytest.mark.parametrize("running", [False, True])
@@ -277,7 +276,7 @@ def test_therm5_no_new_run_outside_the_window(monkeypatch, running):
     assert not [t for t in on if t >= 60]
 
 
-# --- THERM-6: hot water and heating share the heat pump's power ---
+# --- hot water and heating share the heat pump's power
 
 
 def test_therm6_a_small_heat_pump_never_needs_more_than_it_can_give():
@@ -294,7 +293,7 @@ def test_therm6_a_small_heat_pump_never_needs_more_than_it_can_give():
     thermal_daily_pwm_hourly_profile(daily, nominal_power_kw=0.9)
 
 
-# --- THERM-7: two full days in a row ---
+# --- two full days in a row
 
 
 @pytest.mark.parametrize(("max_on", "pulses"), [(24, 4), (48, 4), (16, 8), (16, 4)])
@@ -313,7 +312,7 @@ def test_therm7_two_days_at_the_limit_fit_together(max_on, pulses, first):
     assert pulp.LpStatus[prob.solve(pulp.PULP_CBC_CMD(msg=0, timeLimit=30))] == "Optimal"
 
 
-# --- THERM-8: starts of today ---
+# --- starts of today
 
 
 @pytest.mark.parametrize(
@@ -343,7 +342,7 @@ def test_therm8_the_run_state_covers_heating_rods(monkeypatch):
     assert seen == {"rod": 3.0, "wp": 0.0}
 
 
-# --- THERM-9: the house beside a store ---
+# --- the house beside a store
 
 
 def test_therm9_the_store_plan_sees_the_heat_drawn_in_the_first_hours(house):
@@ -358,7 +357,7 @@ def test_therm9_the_store_plan_sees_the_heat_drawn_in_the_first_hours(house):
     assert sum(plan.space_kw_by_hour[:3]) >= 0.8 * 3 * steady
 
 
-# --- A house far below its comfort band is heated now ---
+# --- A house far below its comfort band is heated now
 
 
 def _solve_house(consumer: dict, *, below_band_k: float, prices: list[float], running: bool = False):
@@ -405,10 +404,7 @@ def _milp_house(**extra) -> dict:
     [(0.0, False, False), (0.9, False, False), (1.1, False, True), (0.6, True, True), (0.4, True, False)],
 )
 def test_a_far_too_cold_house_does_not_wait_for_the_cheapest_hours(below_band_k, running, too_cold, caplog):
-    """Prices falling all day: the plan put the day's heat before midnight, day after day.
-
-    A heat pump that runs goes on until the house is clearly warmer, else it starts 20 times a day.
-    """
+    """Only a house far below its comfort band is heated in the first slot at falling prices, with a log."""
     falling = [24.0 - 0.15 * slot for slot in range(96)]
     on = _solve_house(_milp_house(), below_band_k=below_band_k, prices=falling, running=running)
     assert (0 in on) == too_cold

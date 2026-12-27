@@ -1,12 +1,6 @@
-"""Install-context detection — narrows the Smarthome-Backend discovery scan.
+"""Install-context detection via ``EARNIE_INSTALL_CONTEXT``.
 
-Set by packaging, not guessed from the filesystem: the LoxBerry plugin compose
-(``packaging/loxberry/data/docker/docker-compose.yml``) and the Home-Assistant
-add-on entrypoint (``packaging/homeassistant-addon/earnie/run.sh``) both export
-``EARNIE_INSTALL_CONTEXT``. Any other deployment (plain docker-compose, bare
-metal, dev checkout) leaves it unset — "manual", no narrowing possible.
-
-See docs/dev/done/smarthome-backend-page.md (M2) and docs/dev/done/SB-Identification-Draft.md.
+See internal doc smarthome-backend-page and internal doc SB-Identification-Draft.
 """
 from __future__ import annotations
 
@@ -30,11 +24,7 @@ def detect_install_context() -> InstallContext:
 def install_context_target_kinds(
     context: InstallContext | None = None,
 ) -> list[str] | None:
-    """Backend kind(s) implied by the install context, for a ``targeted`` SB scan.
-
-    ``None`` means no narrowing — run a full passive scan (manual/unknown install,
-    per SB-Identification-Draft.md's "In other cases make a full scan" fallback).
-    """
+    """Backend kinds implied by the install context, or ``None`` for no narrowing."""
     resolved = context if context is not None else detect_install_context()
     if resolved == "loxberry":
         return ["loxone"]

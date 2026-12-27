@@ -1,4 +1,4 @@
-"""Tests für Produktiv-Log in der S-2-Simulations-Tabelle (Phase 2)."""
+"""Tests für das Produktiv-Log in der Simulations-Tabelle."""
 from __future__ import annotations
 
 import json
@@ -325,7 +325,7 @@ def test_build_chart_display_quarter_soll_from_milp_hour_zero(history_files):
 def test_build_chart_display_qh_milp_uses_exact_slots_not_missing_hour_zero(
     history_files,
 ):
-    """QH MILP starting mid-hour must fill remainder QHs (dump 20260811_203552)."""
+    """A quarter-hour MILP starting mid-hour fills the remaining quarter-hours with its own values."""
     now = _dt(2026, 8, 11, 20, 34)
     chart_context = build_live_chart_context(0, 0, now=now)
     _write_jsonl(
@@ -441,12 +441,11 @@ def test_build_chart_display_past_cycle_is_history_only(history_files):
     display = build_chart_display_context(chart_context, [])
     assert display.history_only is True
     assert all(q != SLOT_MILP for q in display.slot_qualities)
-    # Same axis as the chart window: no extra hour after the closing sunrise.
     assert display.slot_datetimes == chart_context.chart_window.slot_datetimes
 
 
 def test_build_chart_history_sanitizes_implausible_soc_spike(history_files):
-    """Prod dump debug_dump_20260819_135605: 51.2 % spike at 00:15 with ~0 kW battery."""
+    """An implausible SoC spike in the log history is replaced by a plausible value."""
     window_start = _dt(2026, 8, 18, 0, 0)
     snapshot = {
         "house_kw": 0.91,

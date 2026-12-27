@@ -58,7 +58,6 @@ def test_every_baseline_from_the_same_log(baseline, live, dyn):
     deltas = _deltas(_meta(), baseline)
     assert deltas["Live"] == live
     assert deltas["Dynamisch"] == dyn
-    # Reference rows never get a Δ.
     assert deltas["ref:dyn"] == deltas["l1:live"] == "—"
 
 
@@ -73,7 +72,6 @@ def test_options_are_live_and_the_references_that_ran():
     assert baseline_options(_meta(), totals, "live") == ["live", "historical", "l0", "l1"]
     assert baseline_options(_meta(["l1"]), totals, "live") == ["live", "l1"]
     assert baseline_options(_meta([]), totals, "live") == ["live"]
-    # A narrowed run without Live has no Live baseline.
     assert baseline_options(_meta([]), {"dyn": 1.0}, "live") == []
 
 

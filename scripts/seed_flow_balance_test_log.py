@@ -64,7 +64,6 @@ def seed_flow_balance_test_log(
 
 
 def _validate_history_chart_rows(entries: list[dict]) -> None:
-    """Chart-Zeilen aus dem Log müssen zu den Szenario-Metadaten passen."""
     flex = flow_balance_flex_pairs()
     scenarios = {item.scenario_id: item for item in flow_balance_scenario_rows()}
     for entry in entries:

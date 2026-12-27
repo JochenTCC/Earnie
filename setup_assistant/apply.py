@@ -1,10 +1,4 @@
-"""Write a confirmed proposal through the existing stores (design § 6, § 8).
-
-All or nothing: every document is built and checked in memory first; then the files are
-written, and when one write fails the files written before are restored. The assistant only
-replaces objects it created itself (``created`` in ``setup_assistant.json``); an Ist-Szenario
-that already points to other objects is an error, not overwritten.
-"""
+"""Write a confirmed proposal through the existing stores, all or nothing."""
 from __future__ import annotations
 
 import copy
@@ -52,7 +46,6 @@ _SCENARIO_REF_KEYS: dict[str, str] = {
 }
 
 
-# PV can have several fields: the first id is stored under the created key, the rest here.
 _MORE_IDS_KEYS: dict[str, str] = {
     "pv_system_id": "more_pv_system_ids",
     "pv_planned_id": "more_pv_planned_ids",
@@ -119,7 +112,6 @@ def _profile_list(doc: dict) -> list[dict]:
 
 
 def _own_id(previous: str | None, label: str, existing: set[str]) -> str:
-    """The assistant's earlier id while its object still exists, else a new free id."""
     if previous and previous in existing:
         return previous
     return slug_id(label, existing=existing)
@@ -130,7 +122,6 @@ def _live_entry(scenarios: list[dict], live_id: str) -> dict | None:
 
 
 def _check_live_refs(settings: dict, created: dict[str, str]) -> None:
-    """The Ist-Szenario may only point to nothing or to the assistant's own objects."""
     foreign: list[str] = []
     profile_id = str(settings.get("house_profile_id") or "").strip()
     if profile_id and profile_id != created.get("house_profile_id"):
@@ -157,14 +148,12 @@ def _place_components(
     new_created: dict[str, str],
     id_map: dict[str, str],
 ) -> dict:
-    """Components with the assistant's objects placed; ``id_map``: proposal id → written id."""
     out = {key: list(value) if isinstance(value, list) else value for key, value in components.items()}
     own_ids: set[str] = set()
     for attr, list_key, created_key in _COMPONENT_KINDS:
         value = getattr(proposal, attr)
         specs = list(value) if isinstance(value, tuple) else [value] if value is not None else []
         previous = component_ids(created, created_key)
-        # The answer changed to „nein“ or a PV field was removed: the assistant's own object goes.
         gone = set(previous[len(specs) :])
         items = [dict(item) for item in out.get(list_key) or [] if item.get("id") not in gone]
         placed: list[str] = []
@@ -184,7 +173,6 @@ def _place_components(
 
 
 def _with_placed(items: list[dict], spec: dict, own: str) -> list[dict]:
-    """``items`` with ``spec`` stored under ``own`` (replacing the entry with that id)."""
     assert_unique_label(spec["label"], [item for item in items if item.get("id") != own])
     placed = {**spec, "id": own}
     index = next((i for i, item in enumerate(items) if item.get("id") == own), None)
@@ -194,7 +182,6 @@ def _with_placed(items: list[dict], spec: dict, own: str) -> list[dict]:
 
 
 def _link_own_inverter(components: dict, inverter_id: str | None, own_ids: set[str]) -> None:
-    """The assistant's batteries and PV arrays hang on the assistant's inverter."""
     if not inverter_id:
         return
     for list_key in ("batteries", "pv_systems"):
@@ -206,7 +193,6 @@ def _link_own_inverter(components: dict, inverter_id: str | None, own_ids: set[s
 def _referenced_elsewhere(
     scenarios: list[dict], skip_ids: set[str], removed: list[tuple[str, str]]
 ) -> list[str]:
-    """Labels of foreign scenarios that still use a component the assistant removes."""
     hits: list[str] = []
     for scenario in scenarios:
         if str(scenario.get("id", "")).strip() in skip_ids:
@@ -235,7 +221,6 @@ def _place_scenarios(
     id_map: dict[str, str],
     new_created: dict,
 ) -> list[dict]:
-    """Replace the assistant's comparison scenarios; foreign scenarios stay untouched."""
     kept = [s for s in scenarios if str(s.get("id")) not in previous_ids]
     taken = {str(s.get("id")) for s in kept} | {live_id}
     own_ids: list[str] = []
@@ -266,8 +251,6 @@ def _live_settings(current: dict, proposal: Proposal, ids: dict[str, str]) -> di
     return settings
 
 
-# Profile fields the assistant owns; on re-apply everything else (heating, CSVs, consumers the
-# user added in the forms …) stays as the forms left it.
 _ASSISTANT_PROFILE_KEYS: tuple[str, ...] = (
     "label",
     "annual_kwh",
@@ -289,7 +272,6 @@ def _merged_profile(
     previous_consumer_ids: list[str],
     new_created: dict,
 ) -> dict:
-    """The profile to write: new, or the existing own profile with the assistant's fields."""
     assistant_consumers = [dict(c) for c in proposed.get("consumers") or []]
     if existing is None:
         profile = {**proposed, "id": profile_id}
@@ -325,13 +307,6 @@ def _merged_profile(
 
 
 def _merge_heating(profile: dict, proposed: dict, existing: dict, kept: list[dict]) -> None:
-    """Heating switch and building fields on a re-apply.
-
-    With a heating answer the assistant sets the switch and its building fields (other
-    ``thermal`` fields from the forms stay); a heating consumer from the forms next to it is an
-    error. With „nicht betrachten“ the forms' heating stays as it is; only when no heating
-    consumer is left does the switch go off.
-    """
     foreign_heating = [c for c in kept if c.get("type") == "thermal_annual"]
     if "thermal" in proposed:
         if foreign_heating:
@@ -347,15 +322,13 @@ def _merge_heating(profile: dict, proposed: dict, existing: dict, kept: list[dic
 
 
 def _check_profiles(path: str, doc: dict, components: dict, profile_id: str) -> None:
-    """The profiles as the save will normalize them, against the components about to be
-    written (a new wallbox is not on disk yet); Σ consumers must leave the base load."""
     from house_config.baseload import ensure_baseload_not_over_allocated
     from house_config.heating_systems import assert_reference_systems_unshared
     from house_config.heating_systems import heating_systems_by_id
     from house_config.profiles_store import normalize_house_profiles_document
     from house_config.wallbox_catalog import wallboxes_by_id
 
-    del path  # the catalogs come from the components about to be written, not from disk
+    del path
     normalized = normalize_house_profiles_document(
         copy.deepcopy(doc),
         heating_systems=heating_systems_by_id(components),
@@ -366,8 +339,6 @@ def _check_profiles(path: str, doc: dict, components: dict, profile_id: str) -> 
 
 
 def _assign_own_components(profile: dict, new_created: dict) -> dict:
-    """The assistant's EV charges at its wallbox and its heating uses its heating system
-    (ids as written)."""
     wallbox_id = new_created.get("wallbox_id")
     heating_system_id = new_created.get("heating_system_id")
     consumers = []
@@ -424,7 +395,6 @@ class ApplyPlan:
 def _refuse_removal_in_use(
     scenarios: list[dict], skip_ids: set[str], created: dict, new_created: dict
 ) -> None:
-    """``ApplyError`` when a foreign scenario still uses a component the assistant removes."""
     removed = [
         (key, item_id)
         for key in _SCENARIO_REF_KEYS
@@ -462,7 +432,6 @@ def _with_live_settings(
 def _check_documents(
     paths: ApplyPaths, profiles_doc: dict, components: dict, profile_id: str
 ) -> None:
-    """Validate what would be written (``ApplyError`` otherwise; nothing is written yet)."""
     from opendata.http import ApiUnreachableError
 
     try:
@@ -471,7 +440,6 @@ def _check_documents(
     except ValueError as exc:
         raise ApplyError(f"Vorschlag ist ungültig, nichts gespeichert: {exc}") from exc
     except ApiUnreachableError as exc:
-        # The heating's electricity per year needs the weather at the place (Open-Meteo).
         raise ApplyError(
             "Die Wetterdaten für die Heizung sind gerade nicht erreichbar, nichts gespeichert. "
             f"Versuchen Sie es später noch einmal ({exc})."
@@ -517,8 +485,6 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
     own_grid = profile["netznutzung"].get("area_id") == OWN_AREA
     if own_grid:
         profile["netznutzung"] = stored_own_grid_fee(profile["netznutzung"], profile_id=profile_id)
-    # Required signal keys (empty = not bound yet), as every save of the forms writes them:
-    # without them the configuration counts as not migrated and the app stops at the migration page.
     new_components = activate_required_in_components(
         new_components, backend=active_ehal_backend(config_doc)
     )

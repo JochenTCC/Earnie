@@ -20,9 +20,9 @@ Run in parallel:
 - `git diff --cached`
 - `git log -5 --oneline` (commit style)
 - Chat history for this session: what was completed, what remains open?
-- **Private earnie-env (if present):** `git status` / `git diff` in the sibling private site-pack repo (default `..\Earnie-env-home`, see `docs/dev/private-env.md` / `scripts/link_private_env.ps1`). Do not invent a second path; if the junction exists, follow its target.
+- **Private earnie-env (if present):** `git status` / `git diff` in the sibling private site-pack repo (default `..\Earnie-env-home`, see internal doc `private-env` / `scripts/link_private_env.ps1`). Do not invent a second path; if the junction exists, follow its target.
 - **Shared checkout (`docs/workflow/parallel-sessions.md`):** other sessions may have uncommitted changes in the same checkout; commit only this session's files — the rest belongs to the user or another session.
-- **Private regression repo (if present):** `git status -sb` in `Earnie-regression-private` (parent of `$EARNIE_REGRESSION_PRIVATE_DIR`, default sibling `..\Earnie-regression-private`, see `docs/workflow/regression-suite.md` §4). Needed for §2b and the publish-guide warning.
+- **Private regression repo (if present):** `git status -sb` in `Earnie-regression-private` (parent of `$EARNIE_REGRESSION_PRIVATE_DIR`, default sibling `..\Earnie-regression-private`, see internal doc `regression-suite` §4). Needed for §2b and the publish-guide warning.
 
 ## 2. Classify changes
 
@@ -74,14 +74,15 @@ Rules:
 Format, bugfix steps, document findings, audience markers and public / private split: `.claude/rules/backlog.md`; IDs: `roadmap-nomenclature.md`. At session end:
 
 - Move finished items to `backlog/Backlog-Erledigt.md` under `### <Topic> (YYYY-MM-DD)` with **today's** date (Europe/Vienna); leave open phases and next steps in the source file.
-- Fixes that still need a live check go to `## Bugfix Verifications Pending`, not to the archive, and name the pytest path and / or the `REG-…` case.
+- Every entry has two texts (`backlog.md` §9): the full one in the internal doc `backlog`, the short one (effect, status, live check) here.
+- Fixes that still need a live check go to `## Bugfix Verifications Pending`, not to the archive; the internal entry names the pytest path and / or the `REG-…` case.
 - Document only what the session / diff really completed.
-- **Bugfix regression (hard):** a **code** bugfix is committed only with a new pytest regression (**A**; cite GitHub `#N` when available) and / or a private golden case (**B**, §2b), see skill `bugfix-regression-test`. Without one, only an exception from that skill or the user's explicit decision in chat; the reason goes into the backlog entry.
+- **Bugfix regression (hard):** a **code** bugfix is committed only with a new pytest regression (**A**; cite GitHub `#N` when available) and / or a private golden case (**B**, §2b), see skill `bugfix-regression-test`. Without one, only an exception from that skill or the user's explicit decision in chat; the reason goes into the internal backlog entry.
 - Missing audience marker: ask the user with a proposal before writing the entry.
 - `version.py` stays unchanged; a bump (e.g. PATCH after a bugfix) is only proposed.
 - **Anonymize before commit:** scrub personal / customer names in `Backlog-Bugfixes.md` and `Backlog-Erledigt.md` per `backlog-anonymize-users.md` (ask once per new name) before staging them.
 
-Include the changed backlog files in the commit.
+Include the changed backlog files in the commit; the internal ones are a separate commit in their own repo, asked for like the private files in §2.
 
 ## 4. Commit
 

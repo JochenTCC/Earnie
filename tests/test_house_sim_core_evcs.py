@@ -1,4 +1,4 @@
-"""HouseSim wallbox write-back W1: wallbox and EV physics in house_sim.core."""
+"""HouseSim wallbox write-back: wallbox and EV physics in house_sim.core."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -31,7 +31,6 @@ CAR_3P = EvParams(
 
 
 def _no_model_package() -> ArchetypePackage:
-    """evcc_en without its wallbox model (the legacy fixed-power path)."""
     base = load_archetype("evcc_en")
     params = {k: v for k, v in base.house_params.items() if k not in ("wallboxes", "evs")}
     return replace(base, house_params=params)
@@ -72,7 +71,7 @@ def _step(state, package, overlay=None, wallbox_setpoints=None, dt_h=0.25):
     )
 
 
-# --- charge power -------------------------------------------------------------
+# --- charge power
 
 
 def test_power_is_current_times_voltage_times_phases():
@@ -132,7 +131,6 @@ def test_disabled_wallbox_gives_zero():
 
 
 def test_full_car_draws_no_more_than_remaining_energy():
-    # 0.5 % of 60 kWh = 0.3 kWh left; in 0.25 h that is 1.2 kW at most.
     power = charge_power_w(
         BOX_3P, CAR_3P, soc_pct=99.5, setpoints=WallboxSetpoints(16.0), dt_h=0.25
     )
@@ -155,7 +153,7 @@ def test_writable_wallbox_with_car_but_no_setpoints_raises():
         charge_power_w(BOX_3P, CAR_3P, soc_pct=40.0, setpoints=None, dt_h=0.25)
 
 
-# --- parameters ---------------------------------------------------------------
+# --- parameters
 
 
 def test_parse_rejects_missing_field_and_bad_phases():
@@ -190,7 +188,7 @@ def test_initial_ev_must_exist():
         initial_physics(package)
 
 
-# --- step_physics -------------------------------------------------------------
+# --- step_physics
 
 
 def test_written_current_drives_grid_power_and_ev_soc():
@@ -202,7 +200,6 @@ def test_written_current_drives_grid_power_and_ev_soc():
     power_w = 10.0 * 230.0 * 3
     assert nxt.evcs_power_w == pytest.approx(power_w)
     assert nxt.evcs.wallbox_power_w == {"lp1": pytest.approx(power_w), "lp2": 0.0}
-    # base load 1.5 kW + EV, PV tick 1 = 1.2 kW, ESS 0.
     assert nxt.grid_power_w == pytest.approx((1.5 + power_w / 1000.0 - 1.2) * 1000.0)
     expected_soc = 40.0 + power_w / 1000.0 * 0.25 / 60.0 * 100.0
     assert nxt.evcs.ev_soc_pct["car_a"] == pytest.approx(expected_soc)
@@ -219,7 +216,6 @@ def test_two_wallboxes_charge_two_cars_with_own_setpoints():
         {"lp1": WallboxSetpoints(6.0), "lp2": WallboxSetpoints(32.0)},
     )
     assert nxt.evcs.wallbox_power_w["lp1"] == pytest.approx(6.0 * 230.0 * 3)
-    # lp2: 32 A × 230 V × 1 phase = 7.36 kW, car_b allows 32 A.
     assert nxt.evcs.wallbox_power_w["lp2"] == pytest.approx(32.0 * 230.0)
     assert nxt.evcs.ev_soc_pct["car_b"] == pytest.approx(20.0 + 7.36 * 0.25 / 40.0 * 100.0)
     assert nxt.evcs_power_w == pytest.approx(6.0 * 230.0 * 3 + 32.0 * 230.0)

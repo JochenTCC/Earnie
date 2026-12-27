@@ -1,11 +1,9 @@
-# config.py
 import os
 import json
 
 from runtime_store.dotenv_io import loxone_credentials_configured
 from runtime_store.dotenv_loader import load_app_dotenv
 
-# Sensible Daten aus .env laden (Prod: config/.env, Dev: Fallback ./.env)
 load_app_dotenv(override=True)
 
 from runtime_store.persist_paths import (
@@ -41,7 +39,7 @@ def _default_require_loxone_credentials() -> bool:
 
 
 class Config:
-    # --- Delegation an settings/* (API-Stabilität für Tests und Caller) ---
+    # --- Delegation an settings/*
     _read_json_dict = staticmethod(read_json_dict)
     _consumer_has_daily_target = staticmethod(fc_settings.consumer_has_daily_target)
     _charging_efficiency = staticmethod(fc_settings.charging_efficiency)
@@ -206,7 +204,7 @@ class Config:
         return cast(value) if cast and value is not None else value
 
     def get_planning_pv_systems(self) -> list[dict]:
-        """Resolved PV systems from the live scenario (empty when deferred/bootstrap)."""
+        """PV systems of the live scenario (copies), else one from the scalar PV values, else empty."""
         return live_scenario.get_planning_pv_systems(
             planning_pv_systems=getattr(self, "_planning_pv_systems", None),
             pv_kwp=float(getattr(self, "PV_KWP", 0.0) or 0.0),
@@ -215,7 +213,7 @@ class Config:
         )
 
     def get_planning_inverters(self) -> list[dict]:
-        """Resolved inverters referenced by selected PV/batteries (Inverter P3)."""
+        """Resolved inverters referenced by the selected PV systems and batteries (copies)."""
         planning = getattr(self, "_planning_inverters", None)
         if isinstance(planning, list):
             return [dict(item) for item in planning if isinstance(item, dict)]
@@ -277,7 +275,7 @@ class Config:
         )
 
     def get_battery_wear_cent_per_kwh(self, capacity_kwh: float) -> float:
-        """Verschleiß ct/kWh Durchsatz für MILP; aus batteries[] wenn battery_id gesetzt."""
+        """Verschleiß [ct/kWh Durchsatz] für MILP; ohne Batterie 0, ``battery_wear`` fehlt: ValueError."""
         return live_scenario.get_battery_wear_cent_per_kwh(
             resolved=self.get_resolved_runtime_settings(),
             live_scenario_id=self.get_live_scenario_id(),
@@ -286,7 +284,7 @@ class Config:
         )
 
     def get_push_price_cent(self) -> float | None:
-        """Constant of a fixed export tariff; ``None`` for other tariffs (slot prices only)."""
+        """Constant of a fixed export tariff [ct/kWh]; ``None`` for other tariffs (slot prices only)."""
         return self.get('K_PUSH_CENT', cast=float)
 
     def get_feed_in_settings(self, runtime_override: dict | None = None):
@@ -298,7 +296,7 @@ class Config:
         return live_scenario.get_feed_in_settings(runtime)
 
     def get_backtesting_feed_in_settings(self, runtime_override: dict | None = None):
-        """Einspeise-Settings für Backtesting inkl. monatlicher Fixtarife."""
+        """Einspeise-Settings für Backtesting aus dem Runtime-Szenario oder ``runtime_override``."""
         runtime = (
             runtime_override
             if runtime_override is not None
@@ -406,7 +404,7 @@ class Config:
         self._load_all()
 
     def get_scenario_explorer_conf(self) -> dict:
-        """Gibt den Block scenario_explorer_conf aus der JSON-Struktur zurück."""
+        """Die geladenen Werte des Blocks ``scenario_explorer_conf`` als dict."""
         return live_scenario.scenario_explorer_conf_snapshot(self)
 
     def get_scenario_settings(self) -> dict:
@@ -504,7 +502,7 @@ class Config:
         )
 
     def get_backtesting_scenarios(self) -> dict[str, dict]:
-        """Alle aufgelösten Szenarien aus backtesting_scenarios.json."""
+        """Aktivierte Szenarien aus backtesting_scenarios.json, aufgelöst, nach ID."""
         scenarios = self.get_scenarios()
         live_scenario.ensure_live_scenario_enabled(scenarios, self.get_live_scenario_id())
         return live_scenario.get_backtesting_scenarios(
@@ -537,7 +535,7 @@ class Config:
         self._load_all()
 
     def update_runtime_settings(self, new_settings: dict) -> None:
-        """Alias für update_live_scenario_settings (API-Stabilität)."""
+        """Alias für update_live_scenario_settings."""
         self.update_live_scenario_settings(new_settings)
 
 
@@ -557,7 +555,7 @@ CONFIG = Config(require_loxone_credentials=_default_require_loxone_credentials()
 
 
 def reinit_config(require_loxone_credentials: bool | None = None) -> None:
-    """Lädt die Konfiguration neu (z. B. nach Bootstrap mit neu angelegter config.json)."""
+    """Löst die Config-Pfade neu auf und ersetzt ``CONFIG``."""
     global CONFIG, CONFIG_JSON_PATH, BACKTESTING_SCENARIOS_JSON_PATH, LOCAL_SETTINGS_JSON_PATH
     global TARIFFS_JSON_PATH, HOUSE_PROFILES_JSON_PATH, COMPONENTS_JSON_PATH
     CONFIG_JSON_PATH = resolve_config_json_path()

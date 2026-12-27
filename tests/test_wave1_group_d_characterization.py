@@ -1,9 +1,4 @@
-"""Characterization tests for the wave-1 complexity splits, group D (docs/dev/complexity-gate-15.md).
-
-They pin today's behaviour of branches the module tests do not reach: reserve trigger sync and
-release, fill basis, reserve price floor checks, reference-flex block move, recorder dump
-selection, push inbox reads, snow state validation, savings ledger chain start.
-"""
+"""Characterization tests of reserve, savings ledger and push inbox; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import gzip
@@ -25,7 +20,7 @@ from tests.test_savings_ledger_daemon import _closed, _cycle, ledger  # noqa: F4
 T0 = datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc)
 
 
-# --- powerstation_live.sync_triggers_from_telemetry -------------------------------------------
+# --- powerstation_live.sync_triggers_from_telemetry
 
 
 @pytest.fixture
@@ -99,7 +94,7 @@ def test_sync_running_reserve_keeps_run_without_confirmation(sync_env):
     assert sync_env.calls["trigger"] == ["vps"]
 
 
-# --- powerstation_live.release_virtual_reserves_on_appliance_start ---------------------------
+# --- powerstation_live.release_virtual_reserves_on_appliance_start
 
 
 @pytest.fixture
@@ -149,11 +144,9 @@ def release_env(monkeypatch):
 def test_release_checks_each_virtual_reserve_once_and_stops_at_first_signal(release_env):
     assert live.release_virtual_reserves_on_appliance_start(now=T0) == ["v1"]
     calls = release_env.calls
-    # Consumers are read once for all reserves; the appliance without id is not read.
     assert calls["consumers"] == [1]
     assert calls["signal"] == ["wm", "dryer"]
     assert calls["trigger"] == ["v1"]
-    # The latched reserve v2 only stamps its run.
     assert calls["note"] == ["v2"]
 
 
@@ -174,7 +167,7 @@ def test_release_without_any_signal_latches_nothing(release_env):
     assert release_env.calls["note"] == []
 
 
-# --- powerstation_live.update_reserve_fill_basis ---------------------------------------------
+# --- powerstation_live.update_reserve_fill_basis
 
 
 @pytest.fixture
@@ -249,7 +242,7 @@ def test_fill_basis_paying_slot_without_fill_price_fails_loud(basis_env):
     assert basis_env.calls["save"] == []
 
 
-# --- reserve_price_floor -----------------------------------------------------------------------
+# --- reserve_price_floor
 
 
 def _bat(**extra):
@@ -300,7 +293,7 @@ def test_reserve_price_floor_basis_and_slot_sources():
     assert plan.base_kwh == 1.0
 
 
-# --- sim_reference_flex._move_to_cheapest_block ---------------------------------------------
+# --- sim_reference_flex._move_to_cheapest_block
 
 
 def test_move_to_cheapest_block_without_active_slot_keeps_plan():
@@ -332,7 +325,6 @@ def test_move_to_cheapest_block_unpublished_window_reports_false():
     day = datetime(2026, 6, 1, 23, 0)
     matrix = [{"slot_datetime": day + timedelta(minutes=15 * t)} for t in range(8)]
     prices = {row["slot_datetime"]: 10.0 for row in matrix}
-    # Window starts after the day-ahead publication: the next day counts as published.
     assert srf._move_to_cheapest_block([1.0] * 8, list(range(8)), matrix, prices) is True
     early = [{"slot_datetime": datetime(2026, 6, 1, 11, 0) + timedelta(hours=t)} for t in range(14)]
     early_prices = {row["slot_datetime"]: 10.0 for row in early}
@@ -352,7 +344,7 @@ def test_shaped_flex_without_shape_starts_at_first_eligible_slot():
     assert result.per_slot == [{"a": 0.0, "b": 0.0}, {"a": 1.0, "b": 0.0}, {"a": 0.0, "b": 0.0}]
 
 
-# --- cycle_recorder.collect_recorder_dump_payload --------------------------------------------
+# --- cycle_recorder.collect_recorder_dump_payload
 
 
 def _segment(root, day: date, entries) -> None:
@@ -394,7 +386,7 @@ def test_recorder_dump_empty_without_segments_or_recent_ones(tmp_path):
     assert cycle_recorder.collect_recorder_dump_payload(retention=0, recorder_root=tmp_path) == empty
 
 
-# --- ehal_push_inbox ---------------------------------------------------------------------------
+# --- ehal_push_inbox
 
 
 def _row(value, age_s, *, parse_ok=True):
@@ -468,7 +460,6 @@ def test_record_push_rejects_and_interval_ema(fresh_inbox, monkeypatch):
     assert row["peer"] == "?"
     assert inbox.record_push("ess.house.sens_ess_soc", "41", now=T0 + timedelta(seconds=30)) == "ok"
     assert inbox.memory_snapshot()["ess.house.sens_ess_soc"]["interval_ema_s"] == 13.0
-    # Outside the EMA window (> 1 h): the smoothed interval stays.
     assert inbox.record_push("ess.house.sens_ess_soc", "42", now=T0 + timedelta(hours=2)) == "ok"
     assert inbox.memory_snapshot()["ess.house.sens_ess_soc"]["interval_ema_s"] == 13.0
 
@@ -476,7 +467,7 @@ def test_record_push_rejects_and_interval_ema(fresh_inbox, monkeypatch):
     assert inbox.record_push("ess.house.sens_ess_power", "1", now=T0) == "full"
 
 
-# --- pv_snow_state._validate --------------------------------------------------------------------
+# --- pv_snow_state._validate
 
 
 def _snow_entry(**extra):
@@ -525,14 +516,14 @@ def test_snow_state_validation_keeps_entries_and_history():
     frost = {"date": "2026-11-29", "frost": False, "samples": 4}
     raw = {"planes": {"p": _snow_entry(frost_day=frost)}, "history": ({"a": 1},)}
     with pytest.raises(ValueError):
-        pv_snow_state._validate(raw)  # history must be a list
+        pv_snow_state._validate(raw)
     raw["history"] = [{"a": 1}]
     out = pv_snow_state._validate(raw)
     assert out == {"planes": {"p": _snow_entry(frost_day=frost)}, "history": [{"a": 1}]}
     assert out["planes"]["p"] is not raw["planes"]["p"]
 
 
-# --- savings_ledger_daemon._on_cycle -----------------------------------------------------------
+# --- savings_ledger_daemon._on_cycle
 
 
 def test_first_slot_without_chain_keeps_prices_until_the_chain_starts(ledger, monkeypatch):  # noqa: F811

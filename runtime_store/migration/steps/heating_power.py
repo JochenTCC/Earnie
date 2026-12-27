@@ -1,15 +1,4 @@
-"""Step dm5.heating_power — heating-system catalog: electric nominal power → heating power.
-
-Every ``components.json`` ``heating_systems[]`` entry with ``nominal_power_kw`` gets
-``heating_power_kw`` (thermal kW) = ``nominal_power_kw`` × efficiency of its heat source
-(JAZ for a heat pump, Nutzungsgrad for every other source, the stored value or the
-documented default of ``share/config/heat_source_defaults.json``). The loader derives the
-input power back as heating power / efficiency, so results do not change. An entry with
-``nominal_power_kw`` 0 or missing gets no heating power; the loader then asks for it (fail
-loud, no default). Fuel sources lose ``min_on_quarterhours`` (only the MILP of an electric
-source reads it). Runs after ``dm5.heating_systems``, which moves ``nominal_power_kw`` into
-the catalog in the same wizard run. Design: ``docs/dev/heating-system-variants.md``.
-"""
+"""Step dm5.heating_power: heating-system catalog from electric nominal power to heating power."""
 from __future__ import annotations
 
 import copy
@@ -52,10 +41,7 @@ def _blocked(docs: Docs, message_de: str) -> StepResult:
 
 
 def convert_entry(entry: dict[str, Any]) -> dict[str, Any]:
-    """Entry with ``heating_power_kw`` in place of ``nominal_power_kw`` (key order kept).
-
-    Raises ``ValueError`` (German) on an invalid heat source or both power fields.
-    """
+    """Copy of ``entry`` with ``heating_power_kw`` [kW thermal]; ``ValueError`` on both fields or bad source."""
     label = f"Heizsystem '{entry.get('id') or '?'}'"
     if HEATING_POWER_KEY in entry:
         raise ValueError(

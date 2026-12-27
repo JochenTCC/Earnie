@@ -1,4 +1,4 @@
-"""Monitor block "Leistungspreis" in the cap's observe mode (max-power tariff P6d-2)."""
+"""Monitor block „Leistungspreis“ in the observe mode of the power cap."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -63,7 +63,7 @@ def _panel(params, peak, observe_peak, report, baseline=None):
     )
 
 
-# --- what the block holds -------------------------------------------------------------------
+# --- what the block holds
 
 
 def test_the_saving_compares_both_peaks_of_the_observed_quarter_hours(tmp_path: Path):
@@ -78,7 +78,7 @@ def test_the_saving_compares_both_peaks_of_the_observed_quarter_hours(tmp_path: 
     assert panel.gross_eur == pytest.approx(21.0 * VAT_FACTOR)
     assert panel.observe_baseline_peak.peak_kw == 6.0
     assert panel.saving_gross_eur == pytest.approx(1.5 * VAT_FACTOR)
-    assert panel.planning_limit_kw == pytest.approx(4.7)  # the shadow plan's ratchet: 5.0 − 0.3
+    assert panel.planning_limit_kw == pytest.approx(4.7)
     assert [e["slot"] for e in panel.measured] == ["2027-03-11T18:15"]
     assert len(panel.interventions) == 1
 
@@ -124,7 +124,7 @@ def test_a_cap_without_mode_or_without_the_hypothetical_store_fails_loud(tmp_pat
         )
 
 
-# --- what the block shows -------------------------------------------------------------------
+# --- what the block shows
 
 
 def _render(panel) -> None:

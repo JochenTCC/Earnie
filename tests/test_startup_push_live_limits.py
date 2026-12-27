@@ -1,4 +1,4 @@
-"""Startup safe push uses the live ESS limits like the cycle (no HK fallback)."""
+"""Startup safe push uses the live ESS limits like the cycle."""
 from __future__ import annotations
 
 import logging

@@ -33,7 +33,6 @@ def test_empty_pair_merges_into_bare_key():
     assert STEP.detect(docs)
     result = STEP.apply(docs, {})
     assert result.changed_files == ("house_profiles.json",)
-    # set_enable stays qualified (the mapping stores it so); heat kinds become bare.
     assert _bindings(result) == {
         "heatpump.waermepumpe.set_enable": "",
         "sens_temperature_heat_storage": "",

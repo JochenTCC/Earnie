@@ -1,8 +1,4 @@
-"""The proposal: objects to create plus, per topic, a card with every value and its origin.
-
-Design § 6. Derivations (``derive_*``) are pure: answers + type defaults → ``Proposal``. The
-page shows the cards; ``apply`` writes ``profile``, the components and ``live_settings``.
-"""
+"""The proposal: objects to create and, per topic, a card with every value and its origin."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -54,11 +50,10 @@ class Proposal:
     heating_system: dict[str, Any] | None = None
     pv_planned: tuple[dict[str, Any], ...] = ()
     battery_planned: dict[str, Any] | None = None
-    # Comparison scenarios {"id", "label", "settings"} next to the Ist-Szenario.
+    # Comparison scenarios (keys id, label, settings) next to the Ist-Szenario.
     scenarios: tuple[dict[str, Any], ...] = ()
     live_settings: dict[str, Any] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
-    # Answers that contradict each other: shown, and „Übernehmen“ is refused until fixed.
     conflicts: tuple[str, ...] = ()
 
 
@@ -84,7 +79,7 @@ HEATING_NOT_MODELLED = (
 
 
 def baseload_conflicts(annual_kwh: float, consumers_kwh: float) -> list[str]:
-    """The modelled consumers must leave the minimum base load (``BASELOAD_MIN_FRACTION``)."""
+    """German message when the consumers leave too little base load [kWh per year], else empty."""
     from house_config.baseload import BASELOAD_MIN_FRACTION
 
     if consumers_kwh <= float(annual_kwh) * (1.0 - BASELOAD_MIN_FRACTION):
@@ -106,13 +101,7 @@ def build_proposal(
     dynamic_import_ids: frozenset[str],
     comparison: TariffComparisonSet | None = None,
 ) -> Proposal:
-    """Proposal for complete ``answers`` (``IncompleteAnswersError`` when a step has gaps).
-
-    ``tariff_labels`` maps ``("import" | "export", tariff_id)`` to the display label of the
-    catalog; ``grid_area_labels`` maps area id to label; ``dynamic_import_ids`` are the
-    catalog import tariffs with an hourly price (no comparison „mit dynamischem Tarif“ then).
-    ``comparison``: fixed comparison tariffs instead of that rule (user test environment).
-    """
+    """``Proposal`` for complete ``answers``; ``IncompleteAnswersError`` when a step has gaps."""
     from setup_assistant.answers import missing_answers
     from setup_assistant.derive_appliances import derive_appliances
     from setup_assistant.derive_ev import derive_ev

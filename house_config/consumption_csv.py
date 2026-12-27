@@ -1,7 +1,8 @@
 """CSV-Format für historische Verbrauchsprofile: timestamp;power_kw (stündlich).
 
-Reading (``profile_csv_read``) and normalization (``profile_csv_normalize``) live in sibling
-modules; their public names are re-exported here.
+Import facade of ``profile_csv_read`` and ``profile_csv_normalize``. Patch points here for imports
+inside functions of the package: ``consumer_uses_profile_csv``, ``estimate_annual_kwh_from_profile_csv``,
+``load_hourly_profile_csv``; calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ MIN_HOURS_FULL_YEAR = 8760
 
 
 def consumer_uses_profile_csv(consumer: dict) -> bool:
-    """True when historical CSV is active for modeling (path + use flag)."""
+    """True when the consumer has a profile CSV that is in use."""
     path = str(consumer.get("profile_csv", "") or "").strip()
     if not path:
         return False
@@ -48,20 +49,11 @@ def latest_full_12_month_window(
     *,
     source: str = "",
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """Most recent 12 whole calendar months covered by the CSV time span.
-
-    Returns ``(start, end_exclusive)`` (first of the first month, first of the month
-    after the last one). A month counts as covered when the whole month lies inside
-    ``[first timestamp, last timestamp]`` of the file. Density is deliberately not
-    checked: a missing hour means 0 kW (sparse digital logs, see ``csv_kw_at_datetime``).
-
-    Raises ``ValueError`` (no silent fallback) when the file spans fewer than 12 whole months.
-    """
+    """``(start, end_exclusive)`` of the most recent 12 whole months; ``ValueError`` for a shorter file."""
     bounds = profile_rows_bounds(rows)
     if bounds is None:
         raise ValueError(f"Profil-CSV '{source}' enthält keine auswertbaren Zeitstempel.")
     first, last = bounds
-    # First whole month at/after the first sample, last whole month ending at/before the last sample.
     first_month = first.to_period("M")
     if first > first_month.start_time:
         first_month += 1
@@ -80,11 +72,7 @@ def latest_full_12_month_window(
 
 
 def estimate_annual_kwh_from_profile_csv(path: str) -> float:
-    """kWh/a from a canonical hourly profile CSV: sum over the most recent 12 whole months.
-
-    Missing hours inside the window count as 0 kW (no upscaling) — sparse digital logs.
-    A CSV spanning fewer than 12 whole months raises ``ValueError``.
-    """
+    """kWh over the most recent 12 whole months; ``ValueError`` for a shorter file."""
     rows = load_hourly_profile_csv(path)
     start, end_exclusive = latest_full_12_month_window(rows, source=path)
     stamps = pd.to_datetime([ts.replace(" ", "T", 1)[:19] for ts, _ in rows])
@@ -105,10 +93,7 @@ def load_and_normalize_profile_csv(
     digital_scale_kw: float | None = None,
     timezone_name: str,
 ) -> list[tuple[str, float]]:
-    """Detect format, normalize to hourly positive kW, enforce min length.
-
-    ``timezone_name``: zone of the CSV's naive wall clock (hourly ZOH drops the spring gap).
-    """
+    """(timestamp, kW) per hour, consumption positive; ``timezone_name`` is the zone of the CSV's wall clock."""
     series = detect_and_load_raw_series(path, timezone_name=timezone_name)
     return normalize_hourly_power_kw(
         series,
@@ -126,7 +111,7 @@ def normalize_profile_csv_file(
     digital_scale_kw: float | None = None,
     timezone_name: str,
 ) -> list[tuple[str, float]]:
-    """Normalize file in place and rewrite as canonical timestamp;power_kw."""
+    """Hourly (timestamp, kW) rows; the file is rewritten in canonical form."""
     rows = load_and_normalize_profile_csv(
         path,
         min_hours=min_hours,
@@ -166,7 +151,7 @@ def shared_import_span_hours(
     verbrauch_rows: list[tuple[str, float]] | None,
     pv_rows: list[tuple[str, float]] | None,
 ) -> int:
-    """Adequacy span: intersection when both series exist, else the single series."""
+    """Common hours of both series, or the hours of the only one; 0 without data or overlap."""
     v_bounds = profile_rows_bounds(verbrauch_rows or [])
     p_bounds = profile_rows_bounds(pv_rows or [])
     if v_bounds is None and p_bounds is None:
@@ -238,26 +223,18 @@ def _write_canonical_rows(target: Path, rows: list[tuple[str, float]]) -> None:
 
 
 class PartialImportError(OSError):
-    """Replacing a set of files failed and the rollback failed too: mixed state on disk."""
+    """Replacing a set of files failed and left a mixed state on disk."""
 
 
 def _os_reason(exc: OSError) -> str:
-    """Reason of an OS error without the paths it names (staging paths are internal)."""
     return str(exc.strerror or exc)
 
 
 def replace_files_together(pairs: list[tuple[Path, Path]]) -> None:
-    """Move each ``(staging, target)`` into place: all targets change, or none does.
-
-    The current targets are copied to ``*.upload-bak.csv`` first. If one replace fails
-    (e.g. the target is open in another program), the targets replaced so far are
-    restored and an ``OSError`` naming the target (not the staging copy) is raised. If
-    the restore fails too, ``PartialImportError`` names the files in a mixed state and
-    their backups are kept for a manual restore.
-    """
+    """Move each ``(staging, target)`` into place, all or none; ``PartialImportError`` when the rollback fails too."""
     backups: dict[Path, Path | None] = {}
     replaced: list[Path] = []
-    keep: set[Path] = set()  # targets left in the new state: their backups stay
+    keep: set[Path] = set()
     try:
         for _, target in pairs:
             backups[target] = _backup_target(target)
@@ -274,7 +251,6 @@ def replace_files_together(pairs: list[tuple[Path, Path]]) -> None:
 
 
 def _backup_target(target: Path) -> Path | None:
-    """Copy an existing ``target`` to ``*.upload-bak.csv``; ``None`` when there is none."""
     backup = target.with_name(f"{target.stem}.upload-bak.csv") if target.exists() else None
     if backup is not None:
         try:
@@ -294,7 +270,6 @@ def _raise_replace_failure(
     backups: dict[Path, Path | None],
     keep: set[Path],
 ) -> None:
-    """Roll back ``replaced`` and raise; failed restores go to ``keep`` (backups stay)."""
     failed = _rollback_replaced(replaced, backups)
     if failed:
         keep.update(failed)
@@ -322,7 +297,6 @@ def _raise_replace_failure(
 
 
 def _rollback_replaced(replaced: list[Path], backups: dict[Path, Path | None]) -> list[Path]:
-    """Restore ``replaced`` targets from their backups; return the ones that failed."""
     failed: list[Path] = []
     for target in replaced:
         backup = backups[target]
@@ -342,13 +316,7 @@ def write_canonical_hourly_csv_set(
     *,
     also_replace: list[tuple[Path, Path]] | None = None,
 ) -> None:
-    """Write several canonical CSVs together: all staged first, then moved into place.
-
-    ``also_replace``: further already-staged ``(staging, target)`` files that move into
-    place in the same step (e.g. the raw copy of an upload).
-    A failure while staging (disk full, no permission) leaves every target as it was and
-    removes the staged copies; replacing is all or nothing (``replace_files_together``).
-    """
+    """Write several canonical CSVs together, with already staged ``also_replace`` files."""
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     staged: list[tuple[Path, Path]] = []
@@ -383,17 +351,7 @@ def import_energiemonitor_to_canonical(
     source_label: str | None = None,
     keep_source_as: str | None = None,
 ) -> dict[str, str]:
-    """Parse Energiemonitor CSV; write Verbrauch (+ optional PV/Batt/Netz).
-
-    Verbrauch is taken from ``Leistung Verbrauch`` (not derived from Bilanz).
-    All columns are normalized before any file is written: an invalid column raises
-    ``ValueError`` and leaves every destination file unchanged.
-    ``source_label`` names the file in error messages (default: ``source_path``).
-    ``keep_source_as``: move ``source_path`` (a staging copy) there in the same step as
-    the series files, so the raw copy changes only together with them.
-    Returns paths: ``total_profile_csv``, optional ``pv_profile_csv`` /
-    ``battery_profile_csv`` / ``grid_profile_csv``.
-    """
+    """Paths of the written series files (``total_profile_csv``, optional PV, battery, grid)."""
     from data.energiemonitor_csv import load_energiemonitor_hourly
 
     if not str(verbrauch_dest or "").strip():
@@ -442,10 +400,7 @@ def import_energiemonitor_balance_to_canonical(
     invert_grid: bool = False,
     timezone_name: str,
 ) -> dict[str, object]:
-    """Derive Verbrauch from Produktion + Batterie + Energieversorger.
-
-    Returns paths + ``clipped_hours`` count.
-    """
+    """Paths of the written series and ``clipped_hours``; house load from the balance."""
     from data.energiemonitor_csv import load_energiemonitor_hourly
 
     series_map = load_energiemonitor_hourly(
@@ -525,7 +480,7 @@ def derive_and_write_balance_total(
     invert_grid: bool = False,
     timezone_name: str,
 ) -> dict[str, object]:
-    """Load PV + Netz (+ optional Batterie), derive total, write ``total_dest``."""
+    """Path of the written house load, ``clipped_hours`` and ``hours``; the input CSVs are rewritten too."""
     pv_rows = load_and_normalize_profile_csv(
         pv_path, min_hours=min_hours, timezone_name=timezone_name
     )
@@ -583,14 +538,7 @@ def derive_total_from_balance(
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> tuple[list[tuple[str, float]], int]:
-    """Derive house load: P_Ges = P_PV + P_Batt + P_Grid (+ = into system).
-
-    PV is generation and always positive (its rows are sign-normalized on import); only the
-    bipolar battery and grid series can be inverted (decision 2026-11-30, review C2).
-
-    Battery may be empty/None (treated as 0 kW). Returns (rows, clipped_negative_hours).
-    Intersection: PV ∩ Grid, and ∩ Battery when battery rows are present.
-    """
+    """House load rows [kW] and the count of clipped negative hours; battery and grid positive into the system."""
     pv = _rows_to_lookup(pv_rows)
     grid = _rows_to_lookup(grid_rows)
     batt = _rows_to_lookup(battery_rows or [])

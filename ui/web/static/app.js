@@ -334,7 +334,7 @@ function reserveCard(device, labels) {
     card.insertAdjacentHTML('beforeend', `<p class="notice error">${markdown(device.error)}</p>`);
     return card;
   }
-  card.insertAdjacentHTML('beforeend', `<div class="actions"><button>${escapeHtml(labels.on)}</button><button title="${escapeHtml(labels.off_help)}">${escapeHtml(labels.off)}</button></div>`);
+  card.insertAdjacentHTML('beforeend', `<div class="actions"><button>${escapeHtml(labels.on)}</button><button title="${escapeHtml(device.released ? labels.off_help : labels.off_locked_help)}"${device.released ? '' : ' disabled'}>${escapeHtml(labels.off)}</button></div>`);
   card.querySelectorAll('button').forEach((button, index) => button.addEventListener('click', () => saveDevice({ kind: 'device_trigger', device: device.id, on: index === 0 })));
   return card;
 }
@@ -401,6 +401,7 @@ function showService(data) {
   setHtml($('service-help'), paragraphs(data.help.split('\n\n')));
   show($('service-ehal'), data.error);
   $('service-status').innerHTML = markdown(data.status);
+  Object.assign($('service-switch-ui'), { textContent: data.switch_ui ?? '', hidden: !data.switch_ui });
   Object.assign($('service-recompute'), { textContent: data.recompute.label, disabled: !data.recompute.enabled });
   setText($('service-recompute-help'), data.recompute.help);
   Object.assign($('service-silent'), { checked: data.silent.on, disabled: data.silent.disabled });
@@ -477,6 +478,7 @@ async function saveService(change) {
     show($('service-error'), null);
     show($('service-message'), data.message);
     if (data.restarting) await waitForRestart();
+    if (data.switching) await waitForStreamlit();
   } catch (error) {
     await loadService().catch(() => {});
     show($('service-message'), null);
@@ -497,6 +499,19 @@ async function waitForRestart(back = () => location.reload()) {
   show($('offline'), 'Earnie antwortet seit 5 Minuten nicht. Bitte im Log nachsehen.');
 }
 
+async function waitForStreamlit() {
+  state.restarting = true;
+  schedule();
+  for (const button of document.querySelectorAll('main button')) button.disabled = true;
+  for (let tries = 0; tries < 150; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const answer = await fetch('_stcore/health').catch(() => null);
+    if (answer?.ok) { location.replace(location.pathname); return; }
+  }
+  show($('offline'), 'Earnie antwortet seit 5 Minuten nicht. Bitte im Log nachsehen.');
+}
+
+$('service-switch-ui').addEventListener('click', () => saveService({ kind: 'switch_ui' }));
 $('service-restart').addEventListener('click', () => saveService({ kind: 'restart' }));
 $('consumption-generate').addEventListener('click', () => run(generateConsumption, true));
 $('service-recompute').addEventListener('click', () => saveService({ kind: 'recompute' }));
@@ -1130,6 +1145,10 @@ function showFrame() {
     + `<p>${Object.entries(links).map(([label, url]) => markdown(`[${label}](${url})`)).join(' · ')}</p>`;
 }
 
+function openMenu(open) { $('menu').setAttribute('aria-expanded', open); }
+$('menu').addEventListener('click', () => openMenu($('menu').getAttribute('aria-expanded') !== 'true'));
+$('pages').addEventListener('click', () => openMenu(false));
+
 const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
   devices: { status: [], charts: [loadDevices, loadNotices] },
@@ -1157,6 +1176,8 @@ function schedule() {
 }
 
 function markPage() {
+  openMenu(false);
+  setText($('menu'), `☰ ${TITLES[state.page]}`);
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${state.page}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
@@ -1166,6 +1187,7 @@ async function openPage() {
   const wanted = location.hash.slice(1);
   state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
   for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+  show($('credit'), state.meta.credits?.[state.page]);
   state.failed.clear();
   show($('page-error'), null);
   editor.page = null;

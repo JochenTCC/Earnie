@@ -1,7 +1,6 @@
-"""Solve and control derivation of the cycle (P11, P14a).
+"""Solve and control derivation of the cycle.
 
-Module attributes are looked up at call time (``optimizer.milp_optimizer`` and others):
-tests and the EarlyStart runner patch them there.
+Patch points: module attributes such as ``optimizer.milp_optimizer``, looked up at call time.
 """
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ from optimizer.live_solve import live_solve_limits
 from runtime_store import cycle_duration_stats
 from runtime_store.cycle_timing import CycleTimer
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 
@@ -32,7 +30,7 @@ def solve_cycle(
     prepared: PreparedPlan,
     current_soc,
 ) -> SolveResult:
-    """P11: MILP solve with its solve log; marks the plan ready for the lead estimate."""
+    """Run the MILP solve with its solve log and return the ``SolveResult``."""
     begin_solve_log()
     with timing.phase("milp_live"), live_solve_limits(current_limits()):
         mode, target_power, target_soc, consumer_powers, consumer_pv_follow, milp_plan, urgent_obs = optimizer.milp_optimizer(
@@ -72,7 +70,7 @@ def solve_cycle(
 def derive_control(
     solved: SolveResult, prepared: PreparedPlan, thermal_observability: list, current_soc
 ) -> ControlDecision:
-    """P14a: control values from the plan (heat storage, battery plan, device floor, caps)."""
+    """Control values from the plan: heat storage, battery plan, device floor and caps."""
     milp_plan = solved.milp_plan
     optimization_matrix = prepared.optimization_matrix
     battery_params = prepared.battery_params
@@ -80,7 +78,6 @@ def derive_control(
     heat_storage_targets, heat_forced_charge = _heat_storage_plan(
         milp_plan, thermal_observability, solved.consumer_powers
     )
-    # Export cap travels only on set_grid_export_power_limit; set_ess_mode stays battery-only.
     export_cap = prepared.export_ctx["effective_export_cap_kw"]
     if isinstance(battery_params, list):
         from optimizer.milp_horizon import primary_battery_with_plant_power
@@ -111,10 +108,7 @@ def derive_control(
 def _heat_storage_plan(
     milp_plan, thermal_observability: list, consumer_powers: dict
 ) -> tuple[dict, frozenset]:
-    """Store charge targets and forced charges of the plan; attached to the thermal state."""
-    # HeatControl P3: store charge target per heat pump; none planned → 0 (no target).
     heat_storage_targets = dict((milp_plan or {}).get("heat_storage_targets") or {})
-    # HeatControl P5: heat pumps in a forced charge now (SG-Ready state 4).
     heat_forced_charge = frozenset((milp_plan or {}).get("heat_forced_charge") or ())
     from optimizer.heat_storage_target import attach_targets_to_observability
 
@@ -130,7 +124,6 @@ def _heat_storage_plan(
 
 
 def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_battery: dict):
-    """Battery power of slot 0 from the plan's (unconverted) mode; advances the reserves."""
     from optimizer.powerstation_live import (
         advance_physical_reserves,
         advance_virtual_reserves_from_plan,
@@ -145,7 +138,6 @@ def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_batter
         sum(solved.consumer_powers.values()),
         primary_battery["max_power_kw"],
     )
-    # A second run in the same quarter hour books only the time since the first one.
     dt_h = optimizer.hours_to_book()
     advance_virtual_reserves_from_plan(
         battery_plan_kw=float(battery_plan_kw),
@@ -157,11 +149,9 @@ def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_batter
 
 
 def _apply_device_floor(solved: SolveResult, prepared: PreparedPlan, current_soc) -> tuple:
-    """``(mode, target_power, target_soc)`` to send: a hold at the device floor → Automatik."""
     from optimizer.ess_min_soc import hold_mode_with_device_floor
     from optimizer.slot_duration import DEFAULT_DT_H
 
-    # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.
     (mode, target_power, target_soc), hold_converted = hold_mode_with_device_floor(
         (solved.mode, solved.target_power, solved.target_soc),
         soc_reading=float(current_soc),
@@ -179,11 +169,9 @@ def _apply_device_floor(solved: SolveResult, prepared: PreparedPlan, current_soc
 def _automatik_discharge_cap(
     solved: SolveResult, prepared: PreparedPlan, primary_battery: dict, current_soc, mode
 ) -> float | None:
-    """Discharge limit of Automatik: virtual reserve floor and the import cap plan."""
     from optimizer.powerstation_reserve import reserve_floor_discharge_cap_kw
     from optimizer.slot_duration import DEFAULT_DT_H
 
-    # Automatik must not drain the virtual reserve within the slot (refill ping-pong).
     automatik_discharge_cap = reserve_floor_discharge_cap_kw(
         prepared.battery_params,
         float(current_soc),
@@ -195,7 +183,6 @@ def _automatik_discharge_cap(
             "Automatik discharge limit capped at %.2f kW (virtual reserve floor)",
             automatik_discharge_cap,
         )
-    # Import cap: Automatik follows the plan's partial discharge instead of the whole deficit.
     import_cap_discharge = optimizer.import_cap_discharge_cap_kw(
         solved.milp_plan or {},
         prepared.optimization_matrix[0],

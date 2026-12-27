@@ -1,4 +1,4 @@
-"""What the web pages Cockpit and Monitor show, as JSON types (``docs/dev/web-ui.md``).
+"""What the web pages Cockpit and Monitor show, as JSON types (``internal doc web-ui``).
 
 Every figure and sentence comes from the functions the Streamlit pages use; this module only
 puts them together instead of rendering them. It runs in the daemon and therefore never
@@ -7,7 +7,7 @@ cycle would change its settings.
 
 Texts are the Markdown subset the pages use (bold, code, line break); ``static/app.js``
 escapes them first and then sets the format. Parts of the Streamlit pages that are missing here
-are listed in ``docs/dev/web-ui.md``.
+are listed in ``internal doc web-ui``.
 """
 from __future__ import annotations
 
@@ -191,10 +191,6 @@ def _ev_change(kind: Any, ev: dict, body: dict[str, Any]):
         if type(value) is not int or not 0 <= value <= 100:
             raise ValueError(f"Ladeziel muss eine ganze Zahl von 0 bis 100 sein (ist {value!r}).")
         return inputs.limit_change(ev, value)
-    if kind == "charge_now":
-        return inputs.charge_now_change(ev, panels.flag(body))
-    if kind == "reset":
-        return inputs.reset_ev_change(ev)
     raise ValueError(f"Unbekannte Eingabe: {kind!r}.")
 
 
@@ -204,6 +200,12 @@ def _change_ev(body: dict[str, Any]) -> str | None:
         raise ValueError(f"Unbekanntes E-Auto: {body.get('ev')!r}.")
     if body.get("kind") == "week":
         return panels.change_week(str(ev["id"]), body)
+    if body.get("kind") == "charge_now":
+        on = panels.flag(body)
+        inputs.apply_change(inputs.charge_now_change(ev, on))
+        return None if on else inputs.run_after_charge_now_off()
+    if body.get("kind") == "reset":
+        return inputs.run_after_charge_now_off() if inputs.end_exceptions(ev, inputs.apply_change) else None
     inputs.apply_change(_ev_change(body.get("kind"), ev, body))
     return None
 

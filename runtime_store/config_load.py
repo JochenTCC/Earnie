@@ -30,7 +30,6 @@ def _abort_config_error(exc: BaseException) -> None:
 
 
 def _prepare_config_path_or_message() -> tuple[str, str | None]:
-    """Lädt .env; liefert (Pfad, Fehlermeldung) — Meldung gesetzt, wenn config.json fehlt."""
     from runtime_store.dotenv_loader import load_app_dotenv
     from runtime_store.ha_secrets_migrate import apply_ha_secrets_migration_to_disk
     from runtime_store.persist_paths import resolve_config_json_path
@@ -39,7 +38,6 @@ def _prepare_config_path_or_message() -> tuple[str, str | None]:
     config_path = resolve_config_json_path()
     if not os.path.isfile(config_path):
         return config_path, _missing_config_message(config_path)
-    # 2.6.i: move ehal.ha base_url/token into .env before Config reads env.
     if apply_ha_secrets_migration_to_disk():
         load_app_dotenv(override=True)
     return config_path, None
@@ -55,16 +53,7 @@ def prepare_config_path() -> str:
 
 
 def load_config_for_ui() -> tuple[ModuleType | None, str | None]:
-    """Streamlit-Variante von ``load_config_or_exit`` + ``reinit_config_or_exit``.
-
-    Returns ``(config_module, None)`` on success, ``(module_or_None, message)`` when
-    the config cannot be loaded. Never raises ``SystemExit``: Streamlit's script
-    runner catches only ``Exception``, so ``SystemExit`` would kill the script
-    thread and leave the browser spinning without any message.
-
-    The migration gate is not checked here: ``app.py`` evaluates it before and
-    shows the migration wizard instead of calling this.
-    """
+    """``(config_module, None)`` or ``(module or None, error message)``; for Streamlit, no ``SystemExit``."""
     _config_path, message = _prepare_config_path_or_message()
     if message is not None:
         print(message, file=sys.stderr)
@@ -90,9 +79,7 @@ def load_config_or_exit() -> ModuleType:
     from runtime_store.config_write import restore_interrupted_write
 
     try:
-        # Before the gate: a half-written set would be judged wrongly.
         restore_interrupted_write()
-        # The gate reads the pack files too: invalid JSON there is a config error, no traceback.
         abort_if_migration_pending()
         import config as config_module
 

@@ -10,7 +10,6 @@ _MAP = Path(__file__).resolve().parents[1] / "share" / "loxone" / "greenfield_de
 
 
 def test_fixed_recipe_names_match_the_import_map():
-    # Docs review 2026-11-25: recipe "Earnie_WR_Leistung_PV" vs. import map "Earnie_PV_Leistung".
     names_by_field: dict[str, set[str]] = {}
     for marker in json.loads(_MAP.read_text(encoding="utf-8"))["markers"]:
         names_by_field.setdefault(marker["ehal_field"], set()).add(marker["name"])
