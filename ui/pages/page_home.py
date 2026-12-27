@@ -375,7 +375,7 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
         facts = replace(
             facts,
             silent=config.is_silent_mode(),
-            read_only=config.is_read_only_backend(),
+            awaits_confirmation=config.awaits_mqtt_confirmation(),
         )
     if picture is not None:
         if not demo.active():

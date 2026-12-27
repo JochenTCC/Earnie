@@ -45,7 +45,7 @@ Unten in der Sidebar liegt der Abschnitt **Info / About** mit folgenden Inhalten
 | **Konfiguration** | Hauskonfigurator, Szenarienkonfigurator, Tarife (zusammen mit dem Szenarienkonfigurator), Szenario-Explorer (wenn freigeschaltet) |
 | **Daemon Control** | Smarthome-Backend, EHAL-Com, Optimierer-Dienst |
 
-**Optimierer-Dienst:** Die Seite bietet Start, Stopp und Neustart, das Dienst-Log und den Umschalter **Silent / Loud** (`silent_mode` in `runtime/local_settings.json`). Für den Umschalter ist kein Neustart von `main.py` nötig. Details: [Betrieb](../einrichtung/betrieb.md) · Schreibverhalten: [EHAL-Com](ehal-com.md).
+**Optimierer-Dienst:** Die Seite bietet Start, Stopp und Neustart, das Dienst-Log und den Umschalter **Silent / Loud** (`silent_mode` in `runtime/local_settings.json`). Für den Umschalter ist kein Neustart von `main.py` nötig. Mit dem Backend MQTT gibt es dort zuerst die Freigabe **Sollwerte über MQTT freigeben**. Details: [Betrieb](../einrichtung/betrieb.md) · Schreibverhalten: [EHAL-Com](ehal-com.md).
 
 Während der Ersteinrichtung (Greenfield) sind zunächst nur **Konfiguration** und **Daemon Control** sichtbar. Die Daemon-Seiten erscheinen dabei auch dann, wenn `live_environment` in der Env fehlt. Solange kein Smarthome-Backend gewählt ist, zeigt Daemon Control nur **Smarthome-Backend**. Optimierer-Dienst und EHAL-Com erscheinen erst danach.
 

@@ -7,7 +7,14 @@ import secrets
 import threading
 
 import config
-from integrations.mqtt_status import STATE_CONFIG_ERROR, LinkReport
+from integrations.mqtt_status import (
+    STATE_CONFIG_ERROR,
+    STATE_CONNECTED,
+    STATE_CONNECTING,
+    STATE_STOPPED,
+    LinkReport,
+    load_mqtt_status,
+)
 from runtime_store.persist_paths import runtime_path
 from settings.mqtt_settings import MqttSettings, MqttSettingsError, load_mqtt_settings
 
@@ -19,6 +26,9 @@ _lock = threading.Lock()
 _link = None
 _link_settings: MqttSettings | None = None
 _config_error = ""
+_publisher = None
+_ledger_at_start: dict[str, str] | None = None
+_shut_down = False
 
 
 def instance_id() -> str:
@@ -41,15 +51,133 @@ def sync_ehal_transport() -> None:
     """Start, change or stop listener and broker connection to match the loaded configuration."""
     from integrations import ehal_live
     from integrations.ehal_request_http import start_ehal_request_http
+    from runtime_store.ehal_setup import mqtt_deselected
     from runtime_store.shadow.mode import is_shadow_mode
 
+    if _shut_down:
+        return
+    _sync_ledger()
     mqtt = ehal_live.is_mqtt_backend()
     start_ehal_request_http(config.get_ehal_http_port(), local_requests_only=mqtt)
+    _withdraw_mqtt_confirmation()
     with _lock:
-        if mqtt and not is_shadow_mode():
-            _sync_link()
+        if _shut_down:
+            return
+        if mqtt and not mqtt_deselected() and not is_shadow_mode():
+            if _ledger_at_start is not None:
+                _setpoint_publisher().observe()
+                _sync_link()
         else:
             _stop_link()
+            if not is_shadow_mode():
+                _report_no_link()
+
+
+def _report_no_link() -> None:
+    if load_mqtt_status().get("state") in (STATE_CONNECTED, STATE_CONNECTING):
+        LinkReport(None).state(STATE_STOPPED)
+
+
+def _sync_ledger() -> None:
+    global _ledger_at_start
+    from integrations.ehal_live_release import mqtt_unconfirmed
+    from integrations.ehal_write import (
+        adopt_unmarked_setpoints,
+        drop_setpoints_of,
+        drop_setpoints_of_other_backends,
+        ledger_readable,
+        load_published_records,
+    )
+
+    if _ledger_at_start is None:
+        if not ledger_readable():
+            return
+        adopt_unmarked_setpoints()
+        _ledger_at_start = {
+            qid: record["published_at"] for qid, record in load_published_records().items()
+        }
+    drop_setpoints_of_other_backends()
+    if mqtt_unconfirmed():
+        drop_setpoints_of("mqtt")
+
+
+def _withdraw_mqtt_confirmation() -> None:
+    from runtime_store.ehal_setup import mqtt_deselected
+    from runtime_store.shadow.mode import is_shadow_mode
+    from settings.system_settings import withdraw_mqtt_setpoint_confirmation
+
+    if mqtt_deselected() and not is_shadow_mode():
+        withdraw_mqtt_setpoint_confirmation(config.LOCAL_SETTINGS_JSON_PATH)
+
+
+def send_mqtt_heartbeat() -> None:
+    """Publish the heartbeat of the service; nothing without a broker connection or another backend."""
+    from integrations.ehal_live import is_mqtt_backend
+    from runtime_store.ehal_setup import mqtt_deselected
+
+    if not is_mqtt_backend() or mqtt_deselected():
+        return
+    if _publisher is not None:
+        _publisher.observe()
+    link = _link
+    if link is not None:
+        link.send_heartbeat()
+
+
+def _reported_link_error() -> str | None:
+    from runtime_store.main_daemon import status as daemon_status
+
+    if daemon_status().state != "running":
+        return "der Optimierer-Dienst läuft nicht"
+    state = load_mqtt_status()
+    if state.get("state") != STATE_CONNECTED:
+        return str(state.get("reason") or "keine Verbindung")
+    return None
+
+
+def broker_connected() -> bool:
+    """Whether the running service is connected to the broker, for the UI."""
+    from runtime_store.shadow.mode import is_shadow_mode
+
+    return not is_shadow_mode() and _reported_link_error() is None
+
+
+def setpoint_link_error() -> str | None:
+    """Why setpoints do not reach the MQTT broker now, or None; works in service and UI."""
+    from runtime_store.shadow.mode import is_shadow_mode
+
+    if is_shadow_mode():
+        return None
+    link = _link
+    if link is not None:
+        reason = link.setpoint_error()
+    else:
+        reason = _reported_link_error()
+        if reason is None and load_mqtt_status().get("sending") is False:
+            reason = "der Optimierer-Dienst sendet erst ab dem nächsten Durchlauf"
+    return None if reason is None else f"Sollwert nicht am MQTT-Broker angekommen: {reason}"
+
+
+def shut_down_ehal_transport() -> None:
+    """End of the service: release the setpoints at the broker, sign off, never connect again."""
+    from integrations.ehal_live import is_mqtt_backend
+
+    global _shut_down
+    _shut_down = True
+    link = _link
+    if link is not None and is_mqtt_backend() and link.setpoint_error() is None:
+        _release_at_broker(link)
+    stop_ehal_transport()
+
+
+def _release_at_broker(link) -> None:
+    from integrations.ehal_live_release import RELEASE
+
+    try:
+        if RELEASE.release_before_stop() and not link.wait_until_delivered():
+            logger.warning("MQTT: sichere Sollwerte beim Beenden nicht bestätigt.")
+    except Exception:  # noqa: BLE001 — logged; the service still has to sign off
+        logger.exception("MQTT: sichere Sollwerte beim Beenden nicht gesendet.")
 
 
 def stop_ehal_transport() -> None:
@@ -72,11 +200,12 @@ def _sync_link() -> None:
     if _link is not None and wanted == _link_settings:
         return
     _stop_link()
-    logger.warning(
-        "Backend MQTT: Earnie liest Messwerte vom Broker %s. Sollwerte werden mit MQTT noch "
-        "nicht gesendet, die Anlage wird nicht gesteuert.",
-        wanted.broker,
-    )
+    if config.awaits_mqtt_confirmation():
+        logger.warning(
+            "Backend MQTT: Earnie sendet noch keine Sollwerte an den Broker %s. Erst auf der Seite "
+            "Optimierer-Dienst bestätigen, dass das Smarthome bei einem Ausfall selbst übernimmt.",
+            wanted.broker,
+        )
     _link = _new_link(wanted)
     _link_settings = wanted
     _link.start()
@@ -105,7 +234,17 @@ def _new_link(settings: MqttSettings):
             request_optimize=lambda: _request_optimize(peer),
         ),
         LinkReport(settings),
+        _setpoint_publisher(),
     )
+
+
+def _setpoint_publisher():
+    global _publisher
+    from integrations.mqtt_setpoints import SetpointPublisher
+
+    if _publisher is None:
+        _publisher = SetpointPublisher(_ledger_at_start or {})
+    return _publisher
 
 
 def _is_activated(ehal_id: str) -> bool:
@@ -127,4 +266,4 @@ def _request_optimize(peer: str) -> None:
     accept_optimize_request(peer)
 
 
-atexit.register(stop_ehal_transport)
+atexit.register(shut_down_ehal_transport)

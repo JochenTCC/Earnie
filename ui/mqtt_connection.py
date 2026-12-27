@@ -9,6 +9,7 @@ import streamlit as st
 
 import config
 from integrations.ehal_live import reset_adapter_cache
+from integrations.ehal_write import drop_setpoints_of
 from integrations.mqtt_status import (
     STATE_CONFIG_ERROR,
     STATE_CONNECTED,
@@ -20,6 +21,7 @@ from integrations.mqtt_status import (
 from runtime_store.dotenv_io import write_mqtt_dotenv
 from runtime_store.ehal_setup import BACKEND_MQTT, mqtt_settings_error, resolve_adapter_id
 from runtime_store.main_daemon import status as daemon_status
+from runtime_store.persist_paths import resolve_local_settings_json_path
 from settings.mqtt_settings import (
     DEFAULT_BASE_TOPIC,
     PASSWORD_ENV,
@@ -30,16 +32,18 @@ from settings.mqtt_settings import (
     parse_mqtt_block,
     read_mqtt_login,
 )
+from settings.system_settings import withdraw_mqtt_setpoint_confirmation
 from ui.flash import flash
 from ui.house_config_io import load_main_config, save_main_config
 
-READ_ONLY_NOTICE = (
-    "Mit dem Backend **MQTT** liest Earnie Messwerte und berechnet den Plan. Sollwerte sendet "
-    "es noch nicht: Die Anlage wird **nicht** gesteuert, Earnie läuft im Silent-Modus."
+UNCONFIRMED_NOTICE = (
+    "Sollwerte über MQTT sind noch nicht freigegeben: Earnie liest und plant, die Anlage wird "
+    "**nicht** gesteuert. Erst im Smarthome den Rückfall einrichten, dann auf der Seite "
+    "**Optimierer-Dienst** freigeben."
 )
 NO_LOGIN_WARNING = (
     "Der Broker wird **ohne Anmeldung** benutzt. Jedes Gerät im Heimnetz kann Earnie falsche "
-    "Messwerte vorgeben. Besser: am Broker einen Benutzer für Earnie anlegen und hier eintragen."
+    "Messwerte und dem Smarthome falsche Sollwerte vorgeben. Besser: am Broker einen Benutzer für Earnie anlegen und hier eintragen."
 )
 
 
@@ -102,6 +106,9 @@ def _persist(data: dict[str, Any], block: dict[str, Any], username: str, passwor
     os.environ[USER_ENV] = username
     os.environ[PASSWORD_ENV] = password
     ehal = dict(data.get("ehal") or {})
+    if ehal.get("backend") != BACKEND_MQTT:
+        withdraw_mqtt_setpoint_confirmation(resolve_local_settings_json_path())
+        drop_setpoints_of(BACKEND_MQTT)
     ehal["backend"] = BACKEND_MQTT
     ehal["adapter_id"] = resolve_adapter_id(ehal.get("adapter_id"), BACKEND_MQTT)
     ehal["mqtt"] = block
@@ -116,7 +123,6 @@ def render_mqtt_connection_form(*, form_key: str = "ehal_mqtt_form") -> None:
     data = load_main_config()
     ehal = data.get("ehal") if isinstance(data.get("ehal"), dict) else {}
     block = ehal.get("mqtt") if isinstance(ehal.get("mqtt"), dict) else {}
-    st.info(READ_ONLY_NOTICE)
     st.caption(
         "Die Adresse steht in `config.json` unter `ehal.mqtt`, Benutzer und Passwort in "
         "`config/.env`."
@@ -194,7 +200,8 @@ def _render_findings(status: dict[str, Any]) -> None:
 
 def render_mqtt_status(*, findings: bool = True) -> None:
     """Connection state, what was ignored, and the standing notices of the MQTT backend."""
-    st.info(READ_ONLY_NOTICE)
+    if config.awaits_mqtt_confirmation():
+        st.info(UNCONFIRMED_NOTICE)
     ehal = load_main_config().get("ehal") or {}
     error = mqtt_settings_error(ehal)
     if error is not None:

@@ -1,8 +1,8 @@
 # MQTT-Broker
 
-Mit dem Backend **MQTT** (`ehal.backend = mqtt`) holt Earnie alle Messwerte von einem gewöhnlichen MQTT-Broker, z. B. Mosquitto. Welches Smarthome auf der anderen Seite steht, spielt keine Rolle: Es muss die Werte nur unter den vorgegebenen Topics senden.
+Mit dem Backend **MQTT** (`ehal.backend = mqtt`) tauscht Earnie Messwerte und Sollwerte über einen gewöhnlichen MQTT-Broker aus, z. B. Mosquitto. Welches Smarthome auf der anderen Seite steht, spielt keine Rolle: Es muss nur die vorgegebenen Topics verwenden.
 
-> **Hinweis:** Earnie liest mit diesem Backend und berechnet den Plan. Es sendet noch keine Sollwerte, die Anlage wird also nicht gesteuert. Der Silent-Modus ist deshalb fest eingeschaltet, und der Schreibtest auf **EHAL-Com** ist gesperrt.
+> **Wichtig:** Fällt Earnie oder der Broker aus, muss das Smarthome selbst auf sichere Werte gehen. Das kann Earnie über einen Broker nicht erzwingen. Ohne den [Rückfall im Smarthome](#rückfall-im-smarthome) bleibt der letzte Sollwert im Gerät stehen, z. B. eine erzwungene Entladung. Earnie steuert deshalb erst, wenn der Rückfall bestätigt ist.
 
 ## Voraussetzungen
 
@@ -18,6 +18,12 @@ Mit dem Backend **MQTT** (`ehal.backend = mqtt`) holt Earnie alle Messwerte von 
 4. Auf **EHAL-Com** in der **Signalliste** nachsehen, welche Signale Pflicht sind, und gewünschte optionale Signale aktivieren.
 5. Im Smarthome jedes aktivierte Lese-Signal unter seinem Topic senden (siehe unten).
 6. Auf **EHAL-Com** unter **Live-Lesen** prüfen, ob alle Werte ankommen.
+7. Im Smarthome die Sollwerte übernehmen (siehe [Sollwerte übernehmen](#sollwerte-übernehmen)).
+8. **Pflicht:** Im Smarthome den [Rückfall](#rückfall-im-smarthome) einrichten und testen: den Optimierer-Dienst stoppen und prüfen, dass die Geräte auf die sicheren Werte gehen.
+9. Auf der Seite **Optimierer-Dienst** den Rückfall bestätigen und **Sollwerte über MQTT freigeben** wählen. Bis dahin liest und plant Earnie nur.
+10. Mit dem **Schreibtest** auf **EHAL-Com** einzelne Sollwerte senden und die Reaktion der Geräte kontrollieren.
+
+Die Freigabe ist einmal nötig. Nach einem Wechsel zu einem anderen Backend und zurück fragt Earnie erneut. Ein- und ausschalten lässt sich das Senden danach wie gewohnt mit dem Silent-Modus.
 
 ## Einstellungen
 
@@ -71,11 +77,68 @@ earnie/telemetry/evcs.garage.sens_evcs_connected     1
 
 Eine `1` auf `earnie/cmd/request_optimize` stößt sofort einen Lauf an.
 
+## Sollwerte übernehmen
+
+Earnie sendet jeden Sollwert unter dem Präfix, `set` und der EHAL-ID aus der Signalliste. Der Inhalt ist nur die Zahl:
+
+```text
+earnie/heartbeat                                     1801389600   Unix-Zeit, alle 10 Sekunden
+earnie/set/ess.haus.set_ess_mode                     1            0 Automatik, 1 Laden/Entladesperre, 2 Entladen
+earnie/set/ess.haus.set_ess_active_power             -2500        W, Batterie lädt
+earnie/set/ess.haus.set_ess_charge_power_limit       5000         W
+earnie/set/ess.haus.set_ess_discharge_power_limit    0            W
+earnie/set/evcs.garage.set_evcs_mode                 2            0 aus, 1 PV, 2 sofort
+earnie/set/evcs.garage.set_evcs_max_current          16           A
+earnie/set/heatpump.wp.set_enable                    1            1 frei, 0 gesperrt
+```
+
+- **Einheit und Vorzeichen** wie bei den Messwerten: Leistung in **W**, nicht in kW; Batterie + = Entladen.
+- **Takt:** sofort bei einer Änderung und alle Sollwerte alle 30 Sekunden, immer ohne „retain“.
+- **Wiederholungen sind keine neuen Befehle.** Nur bei einer Änderung in das Gerät schreiben. Das gilt besonders für `set_ess_min_soc`, weil viele Geräte den Wert in einem Speicher mit begrenzter Schreibzahl ablegen.
+- **Gültigkeit:** Ein Sollwert, der 90 Sekunden nicht mehr kommt, gilt nicht mehr. Dann den sicheren Wert aus der Tabelle unten nehmen. Ausnahme ist `set_ess_min_soc`: Der Wert bleibt im Gerät.
+- **Alte Werte:** Earnie sendet nach einem Neustart keinen Sollwert von vorher und nach 20 Minuten ohne neuen Plan auch den E-Auto-Strom und die Freigaben nicht weiter.
+
+### Rückfall im Smarthome
+
+**Pflicht.** Sollwerte nur anwenden, solange **beides** gilt:
+
+1. `earnie/status` ist `online`.
+2. Der letzte `earnie/heartbeat` ist jünger als 60 Sekunden. Die Ankunft im Smarthome zählt, die Uhrzeiten müssen nicht gleich sein.
+
+Sonst diese Werte in die Geräte schreiben:
+
+| Sollwert | Sicherer Wert |
+| -------- | ------------- |
+| `set_ess_mode` | `0` (Automatik) |
+| `set_ess_active_power` | `0` |
+| `set_ess_charge_power_limit`, `set_ess_discharge_power_limit` | Höchstleistung der Batterie |
+| `set_ess_source_select` | `0` (Netz) |
+| `set_grid_export_power_limit`, `set_inv_ac_power_limit` | keine Begrenzung |
+| `set_sg_ready_state` | `2` (Normalbetrieb) |
+| `set_temperature_heat_storage_target`, `set_temperature_room_offset` | `0` |
+| `set_evcs_mode`, `set_evcs_max_current`, `set_enable` | je nach Anlage, z. B. Wallbox auf PV-Laden, Wärmepumpe frei |
+
+Wird der Optimierer-Dienst geordnet beendet, sendet Earnie vorher selbst die sicheren Werte für Batterie, Einspeisung und Wärmepumpe. Darauf nicht verlassen: Bei Stromausfall, unter Windows und beim Stoppen des Containers bleibt dafür keine Zeit.
+
+### Rückmeldung (optional)
+
+Das Smarthome kann den Wert, den das Gerät wirklich übernommen hat, unter `earnie/ack/` und derselben EHAL-ID zurücksenden, ohne „retain“ und bei jeder Änderung:
+
+```text
+earnie/ack/ess.haus.set_ess_discharge_power_limit    0
+```
+
+Die Signalliste auf **EHAL-Com** zeigt dann je Sollwert, ob das Smarthome ihn bestätigt oder einen anderen Wert meldet. Auf den Plan hat die Rückmeldung keinen Einfluss.
+
 ## Was passiert bei Störungen?
 
 | Situation | Verhalten |
 | --------- | --------- |
-| Broker nicht erreichbar | Earnie versucht es laufend weiter und zeigt den Grund auf **Smarthome-Backend** und **EHAL-Com** |
+| Broker nicht erreichbar | Earnie versucht es laufend weiter und zeigt den Grund auf **Smarthome-Backend** und **EHAL-Com**. Jeder Durchlauf meldet einen Schreibfehler. Nach dem Ausfall sendet Earnie nur die aktuellen Sollwerte, nichts wird nachgeholt |
+| Broker bestätigt einen Sollwert 10 Sekunden lang nicht | Earnie trennt die Verbindung und baut sie neu auf |
+| Verbunden, aber im Smarthome kommt kein Sollwert an | Freigabe und Silent-Modus auf **Optimierer-Dienst** prüfen, dann die Schreibrechte für `earnie/set/#`. Der Broker meldet fehlende Schreibrechte nicht |
+| 20 Minuten kein vollständiger Durchlauf | Earnie gibt Batterie, Einspeisung und Wärmepumpe frei. E-Auto-Strom und Freigaben sendet es nicht weiter |
+| Umschalten auf Silent | Earnie sendet etwa eine Minute lang die sicheren Werte, danach keine Sollwerte mehr. `status` und Heartbeat laufen weiter |
 | Anmeldung oder Zertifikat falsch | Wie oben, mit dem Grund im Klartext |
 | Verbunden, aber es kommt kein einziger Wert an | Topics und Rechte am Broker prüfen. Mosquitto mit ACL-Datei meldet fehlende Leserechte nicht, die Werte bleiben einfach aus |
 | Die Verbindung bricht alle paar Sekunden ab | Läuft ein zweites Earnie mit einer Kopie dieser Installation? Dort den Dienst stoppen, `runtime/mqtt_instance_id` löschen und ein eigenes `base_topic` eintragen |
@@ -88,35 +151,39 @@ EHAL-Com listet außerdem auf, was Earnie nicht verwendet: nicht lesbare Werte, 
 
 ## Rechte am Broker
 
-Wer am Broker schreiben darf, kann Earnie falsche Messwerte vorgeben. Deshalb Benutzer mit getrennten Rechten anlegen. Ohne Anmeldung funktioniert die Verbindung auch, die Oberfläche zeigt dann dauerhaft eine Warnung.
+Wer am Broker schreiben darf, kann Earnie falsche Messwerte und den Geräten falsche Sollwerte vorgeben. Deshalb Benutzer mit getrennten Rechten anlegen. Ohne Anmeldung funktioniert die Verbindung auch, die Oberfläche zeigt dann dauerhaft eine Warnung.
 
 | Benutzer | Schreiben | Lesen |
 | -------- | --------- | ----- |
-| Earnie | `earnie/status`, `earnie/info` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/status`, `earnie/info` |
-| Smarthome | `earnie/telemetry/#`, `earnie/cmd/#` | `earnie/#` |
+| Earnie | `earnie/set/#`, `earnie/heartbeat`, `earnie/status`, `earnie/info` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#`, `earnie/status`, `earnie/info` |
+| Smarthome | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#` | `earnie/#` |
 
 Beispiel für die ACL-Datei von Mosquitto:
 
 ```text
 user earnie
+topic write earnie/set/#
+topic write earnie/heartbeat
 topic write earnie/status
 topic write earnie/info
 topic read earnie/telemetry/#
 topic read earnie/cmd/#
+topic read earnie/ack/#
 topic read earnie/status
 topic read earnie/info
 
 user smarthome
 topic write earnie/telemetry/#
 topic write earnie/cmd/#
+topic write earnie/ack/#
 topic read earnie/#
 ```
 
-Auf `earnie/status` steht `online`, solange Earnie verbunden ist, sonst `offline`. `earnie/info` nennt die Version und mit `"setpoints": false`, dass Earnie keine Sollwerte sendet.
+Auf `earnie/status` steht `online`, solange Earnie verbunden ist, sonst `offline`. `earnie/info` nennt die Version und mit `"setpoints": true`, dass diese Version Sollwerte senden kann.
 
 ## Kein zweiter Weg über HTTP
 
-Mit dem Backend MQTT nimmt Earnie Messwerte nur über den Broker an. Der Port 8541 ist dann von außen nicht erreichbar und muss nicht freigegeben werden. Die Oberfläche nutzt ihn nur auf demselben Gerät, um einen Lauf anzustoßen.
+Mit dem Backend MQTT tauscht Earnie Messwerte und Sollwerte nur über den Broker aus. Der Port 8541 ist dann von außen nicht erreichbar und muss nicht freigegeben werden. Die Oberfläche nutzt ihn nur auf demselben Gerät, um einen Lauf anzustoßen.
 
 ## Siehe auch
 

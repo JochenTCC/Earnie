@@ -318,15 +318,17 @@ class Config:
     def is_silent_mode(self) -> bool:
         from runtime_store.shadow.mode import is_shadow_mode
 
-        if is_shadow_mode() or self.is_read_only_backend():
+        if is_shadow_mode() or self.awaits_mqtt_confirmation():
             return True
         return bool(self.get("SILENT_MODE", default=True))
 
-    def is_read_only_backend(self) -> bool:
-        """True when Earnie cannot send setpoints with the active backend."""
-        from runtime_store.ehal_setup import READ_ONLY_BACKENDS
+    def awaits_mqtt_confirmation(self) -> bool:
+        """True with MQTT until the user has confirmed the fallback of the smarthome."""
+        from runtime_store.ehal_setup import BACKEND_MQTT
 
-        return self.get("EHAL_BACKEND") in READ_ONLY_BACKENDS
+        return self.get("EHAL_BACKEND") == BACKEND_MQTT and not self.get(
+            "MQTT_SETPOINTS_CONFIRMED", default=False
+        )
 
     def is_loxone_silent_mode(self) -> bool:
         return self.is_silent_mode()
@@ -655,8 +657,8 @@ def is_loxone_silent_mode() -> bool:
     return CONFIG.is_loxone_silent_mode()
 
 
-def is_read_only_backend() -> bool:
-    return CONFIG.is_read_only_backend()
+def awaits_mqtt_confirmation() -> bool:
+    return CONFIG.awaits_mqtt_confirmation()
 
 
 

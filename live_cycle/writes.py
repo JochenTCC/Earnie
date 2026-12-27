@@ -112,8 +112,8 @@ def _release_not_renewed(cycle_mark: str) -> None:
 
 
 def _log_silent_setpoints() -> None:
-    if config.is_read_only_backend():
-        logger.info("Backend MQTT: Steuerwerte werden nicht gesendet (Earnie liest nur).")
+    if config.awaits_mqtt_confirmation():
+        logger.info("Backend MQTT: Steuerwerte werden nicht gesendet (Bestätigung fehlt noch).")
         return
     if ehal_live.is_ehal_network_backend():
         logger.info(
@@ -177,7 +177,11 @@ def _write_network_setpoints(
             heat_forced_charge=control.heat_forced_charge,
             room_offsets=control.room_offsets,
         )
-    if err_ess is None and err_evcs is None and err_inv is None:
+    err_flex = ehal_live.flex_write_error(
+        flex_enable_records, (err_ess, err_evcs, err_inv)
+    )
+    errors = (err_ess, err_evcs, err_inv, err_flex)
+    if all(error is None for error in errors) and not _broker_unreachable():
         ehal_live.clear_write_error()
     return (
         list(ess_records)
@@ -185,6 +189,12 @@ def _write_network_setpoints(
         + list(inv_records)
         + list(flex_enable_records)
     )
+
+
+def _broker_unreachable() -> bool:
+    from integrations.ehal_transport import setpoint_link_error
+
+    return ehal_live.is_mqtt_backend() and setpoint_link_error() is not None
 
 
 def _write_loxone_setpoints(

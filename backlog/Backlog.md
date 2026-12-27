@@ -44,7 +44,7 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - **Note:** the contract stays Earnie's (epic **Binding**): topics carry the qualified EHAL IDs in canonical EHAL units (`docs/referenz/ehal.md` § Transport).
   - [x] **MQTT P0 — Decisions** *(2026-12-27)*: MQTT becomes a fourth `ehal.backend` in the same build; plain numbers in EHAL units, one topic per qualified EHAL ID; state, plan and prices only with this backend.
   - [x] **MQTT P1 — Southbound read** *(built 2026-12-27)*: Earnie reads every activated signal from the broker; it sends no setpoints yet, the plant is not controlled. **Done when:** a Live cycle runs with all required signals over MQTT only. Setup: `docs/einrichtung/mqtt-broker.md`.
-  - [ ] **MQTT P2 — Southbound write:** setpoints, enables and the heartbeat go to the broker. **Done when:** every `set_*` of the Schreibtest arrives in EHAL units.
+  - [x] **MQTT P2 — Southbound write** *(built 2026-12-27)*: setpoints, enables and the heartbeat go to the broker, after the user has confirmed the fallback of the smarthome once. **Done when:** every `set_*` of the Schreibtest arrives in EHAL units. Setup: `docs/einrichtung/mqtt-broker.md`. **Live check** open: no plant runs MQTT yet.
   - [ ] **MQTT P3 — Signal list and export:** EHAL-Com shows MQTT as backend and exports the topic contract as a file.
   - [ ] **MQTT P4 — Northbound state and plan:** plan, current decisions, operating state and savings as retained topics.
   - [ ] **MQTT P5 — Northbound tariff prices:** import and export prices on the same connection, in the payloads of Earnie-TarEd.

@@ -90,6 +90,7 @@ from integrations.ehal_live_ess_write import (  # noqa: F401 — façade re-expo
 from integrations.ehal_live_evcs import (  # noqa: F401 — façade re-exports
     _evcs_mode_for_cycle,
     _write_one_charger,
+    flex_write_error,
     live_charger_consumers,
     live_ev_consumers,
     write_evcs_max_current_from_consumers,

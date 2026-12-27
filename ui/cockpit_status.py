@@ -57,7 +57,7 @@ class StatusFacts:
     cloud_pct: float | None = None  # forecast cloud cover now [%]; None: not known
     outdoor_c: float | None = None  # forecast outdoor temperature now [°C]; None: not known
     silent: bool = False  # Silent mode: the plan is not sent to the plant
-    read_only: bool = False  # backend without setpoints (MQTT)
+    awaits_confirmation: bool = False  # MQTT, setpoints not allowed yet
     # False: the battery charges from the grid although the plan does not want it
     grid_charge_planned: bool = True
 
@@ -261,11 +261,11 @@ def _rule_state(facts: StatusFacts) -> CockpitStatus | None:
             "Der Plan wird alle 15 Minuten neu gerechnet.",
             "plan_missing",
         )
-    if facts.read_only:
+    if facts.awaits_confirmation:
         return CockpitStatus(
             "👀",
             "Earnie beobachtet nur und steuert nichts (Backend MQTT).",
-            "Mit MQTT sendet Earnie noch keine Sollwerte.",
+            "Sollwerte über MQTT gibst du auf der Seite „Optimierer-Dienst“ frei.",
             "silent",
         )
     if facts.silent:

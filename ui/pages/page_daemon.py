@@ -24,7 +24,7 @@ from runtime_store.main_daemon import (
 )
 from runtime_store.persist_paths import log_file, resolve_local_settings_json_path
 from runtime_store.shadow.mode import is_shadow_mode
-from settings.system_settings import write_silent_mode_to_local_settings
+from settings.system_settings import confirm_mqtt_setpoints, write_silent_mode_to_local_settings
 from ui.number_format import format_decimal
 from ui.flash import flash
 from ui.help_hint import render_page_title_with_help
@@ -137,7 +137,7 @@ def _render_status(daemon: DaemonStatus) -> None:
 
 def _render_silent_mode_toggle() -> None:
     shadow = is_shadow_mode()
-    read_only = config.is_read_only_backend()
+    unconfirmed = config.awaits_mqtt_confirmation()
     current = bool(config.is_silent_mode())
     st.subheader("Schreibzugriffe")
     if shadow:
@@ -145,10 +145,10 @@ def _render_silent_mode_toggle() -> None:
             "Shadow-Modus (`EARNIE_SHADOW=1`): Silent-Umschalter deaktiviert — "
             "keine Sollwert-Schreibzugriffe."
         )
-    elif read_only:
+    elif unconfirmed:
         st.caption(
-            "Backend MQTT: Earnie liest nur, Sollwerte werden noch nicht gesendet. "
-            "Der Silent-Modus ist deshalb fest eingeschaltet."
+            "Backend MQTT: Earnie liest und plant, sendet aber noch keine Sollwerte. "
+            "Der Silent-Modus bleibt eingeschaltet, bis du das Senden unten freigibst."
         )
     else:
         st.caption(
@@ -158,15 +158,48 @@ def _render_silent_mode_toggle() -> None:
     st.session_state["daemon_silent_mode"] = current
     st.toggle(
         "Silent-Modus",
-        disabled=shadow or read_only,
+        disabled=shadow or unconfirmed,
         key="daemon_silent_mode",
         on_change=_save_silent_mode,
         help="Persistiert in runtime/local_settings.json (silent_mode).",
     )
+    if unconfirmed and not shadow:
+        _render_mqtt_confirmation()
+
+
+def _render_mqtt_confirmation() -> None:
+    st.warning(
+        "Mit der Freigabe steuert Earnie Batterie, Wallbox und Verbraucher über den MQTT-Broker. "
+        "Fällt Earnie aus, bleibt ohne Rückfall im Smarthome der letzte Sollwert im Gerät stehen, "
+        "z. B. eine erzwungene Entladung. Einrichtung: Doku „MQTT-Broker“, Abschnitt "
+        "„Rückfall im Smarthome“."
+    )
+    ready = st.checkbox(
+        "Mein Smarthome nimmt eigene sichere Werte, wenn `status` nicht `online` ist oder der "
+        "Heartbeat länger als 60 Sekunden ausbleibt.",
+        key="daemon_mqtt_fallback_ready",
+    )
+    st.button(
+        "Sollwerte über MQTT freigeben",
+        key="daemon_mqtt_confirm",
+        disabled=not ready,
+        on_click=_allow_mqtt_setpoints,
+    )
+
+
+def _allow_mqtt_setpoints() -> None:
+    if is_shadow_mode() or not st.session_state.get("daemon_mqtt_fallback_ready"):
+        return
+    confirm_mqtt_setpoints(resolve_local_settings_json_path())
+    reload_runtime_config()
+    flash(
+        "warning",
+        "Loud-Modus: Earnie sendet Sollwerte über MQTT, sobald der nächste Durchlauf fertig ist.",
+    )
 
 
 def _save_silent_mode() -> None:
-    if is_shadow_mode() or config.is_read_only_backend():
+    if is_shadow_mode() or config.awaits_mqtt_confirmation():
         return
     silent = bool(st.session_state["daemon_silent_mode"])
     write_silent_mode_to_local_settings(resolve_local_settings_json_path(), silent)

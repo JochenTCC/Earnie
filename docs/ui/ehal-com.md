@@ -28,10 +28,10 @@ The **smarthome backend** itself is picked on [Smarthome-Backend](smarthome-back
 | Loxone         | `config/.env` (`LOXONE_IP` / `USER` / `PASS`) | **Signalliste** (qualified IDs · Pflicht/aktiviert · match · VO/VI export) |
 | Home Assistant | optional `sign` / `boolean_invert` in `config.json` → `ehal.ha` | **Signalliste** + **HA YAML-Paket** download (`ENTITY_*` · periodic push · `status.json`) |
 | OpenEMS        | `config.json` → `ehal.openems`                | **Signalliste** (credentials on Smarthome-Backend) |
-| MQTT           | `config.json` → `ehal.mqtt`, login in `config/.env` | Broker state and ignored values, **Signalliste** with the topic rule, no export. Earnie only reads: Live-Schreiben stays empty and the Schreibtest is locked. Topics: [EHAL § MQTT](../referenz/ehal.md#mqtt) |
+| MQTT           | `config.json` → `ehal.mqtt`, login in `config/.env` | Broker state and ignored values, **Signalliste** with the topic rule and, per setpoint, the confirmation of the broker and the optional acknowledgement; no export. Live-Schreiben and Schreibtest work after the setpoints were allowed on **Optimierer-Dienst**. Topics: [EHAL § MQTT](../referenz/ehal.md#mqtt) |
 
 
-`ehal.backend` controls the live path in `main.py` (Loxone and HA: push inbox + `status.json`; OpenEMS: REST; MQTT: push inbox filled from the broker). Which backend choice makes sense when: [Choose Smarthome-Backend](../einrichtung/smarthome-backend-wahl.md).
+`ehal.backend` controls the live path in `main.py` (Loxone and HA: push inbox + `status.json`; OpenEMS: REST; MQTT: push inbox filled from the broker, setpoints published on it). Which backend choice makes sense when: [Choose Smarthome-Backend](../einrichtung/smarthome-backend-wahl.md).
 
 ## B) EHAL Wire (Fields, Units, Signals)
 
@@ -311,7 +311,7 @@ EHAL-Com has no status bar of its own. Write mode and service state live on **Op
 - **Silent-Modus** toggle (section *Schreibzugriffe*): when on, the optimizer does not write setpoints to the hub.
 - **Status**, **PID**, **Lock**, and **Letzter Optimierungslauf**: state of the optimizer service (`main.py`) and the age of its last run.
 
-Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. Switching to Silent releases the last setpoints once (battery automatic without forced power, heat pump normal operation; EV and enables stay); the same happens when no run completes for 20 minutes. See [Betrieb](../einrichtung/betrieb.md) (in German). EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
+Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. Switching to Silent releases the last setpoints once (battery automatic without forced power, heat pump normal operation; EV and enables stay); the same happens when no run completes for 20 minutes. With MQTT, EV and enables are not repeated after that, and setpoints need one confirmation before the first use. See [Betrieb](../einrichtung/betrieb.md) (in German). EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
 
 ### Live Read
 
@@ -374,7 +374,7 @@ The table lists **all** expected write fields. Values and success come from the 
 
 ### Schreibtest
 
-Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write fields (plant, entity-scoped `ess.{slug}.set_*`, EV, flex enable, heat pump). Enable **Senden** per row, set values, then write. A written value holds only until the next cycle publishes the plan (at most 15 minutes). Optional **Auto-Roundtrip**: for Loxone and HA, success = published into the ledger + hub `status.json` callback `fetched_at` (no hub value echo).
+Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write fields (plant, entity-scoped `ess.{slug}.set_*`, EV, flex enable, heat pump). Enable **Senden** per row, set values, then write. A written value holds only until the next cycle publishes the plan (at most 15 minutes). Optional **Auto-Roundtrip**: for Loxone and HA, success = published into the ledger + hub `status.json` callback `fetched_at` (no hub value echo); for MQTT, success = the broker confirmed the value.
 
 **Preconditions**
 

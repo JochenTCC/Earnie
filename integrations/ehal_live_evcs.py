@@ -29,16 +29,51 @@ def write_flex_enables_for_ha(
         heat_forced_charge=heat_forced_charge,
         room_offsets=room_offsets,
     )
+    link_error = _undelivered_reason(records)
+    mqtt = live.is_mqtt_backend()
     return [
         {
-            "field": record.io_name,
+            "field": (record.qualified_id if mqtt else "") or record.io_name,
             "value": record.value,
-            "success": record.success,
+            "success": record.success and link_error is None,
             "written_at": record.written_at,
-            "message": "" if record.success else "EHAL publish rejected",
+            "message": link_error or ("" if record.success else "EHAL publish rejected"),
         }
         for record in records
     ]
+
+
+def _undelivered_reason(records: list) -> str | None:
+    from integrations.ehal_transport import setpoint_link_error
+
+    return setpoint_link_error() if records and live.is_mqtt_backend() else None
+
+
+def flex_write_error(
+    records: list[dict[str, Any]], earlier: tuple[EhalWriteError | None, ...] = ()
+) -> EhalWriteError | None:
+    """MQTT: write error of undelivered flex setpoints, with the fields of ``earlier`` errors; else None."""
+    from ehal import validate_write_error
+    from ehal.qualified_ids import field_kind
+    from runtime_store.shadow.mode import is_shadow_mode
+
+    failed = [row for row in records if not row["success"]]
+    if not failed or not live.is_mqtt_backend() or is_shadow_mode():
+        return None
+    fields = {field_kind(str(row["field"])) for row in failed}
+    fields.update(name for error in earlier if error for name in error["failed_fields"])
+    error = validate_write_error(
+        {
+            "schema_version": EHAL_SCHEMA_VERSION,
+            "ts": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "adapter_id": live.get_network_adapter().cfg.adapter_id,
+            "failed_fields": sorted(fields),
+            "message": failed[0]["message"],
+            "retryable": True,
+        }
+    )
+    live.persist_write_error(error)
+    return error
 
 
 def write_evcs_max_current_from_consumers(

@@ -32,13 +32,25 @@ def telemetry_filter(base: str) -> str:
     return f"{base}/telemetry/#"
 
 
+def set_topic(base: str, ehal_id: str) -> str:
+    return f"{base}/set/{ehal_id}"
+
+
+def heartbeat_topic(base: str) -> str:
+    return f"{base}/heartbeat"
+
+
+def ack_filter(base: str) -> str:
+    return f"{base}/ack/#"
+
+
 def request_optimize_topic(base: str) -> str:
     return f"{base}/cmd/request_optimize"
 
 
-def ehal_id_of_topic(base: str, topic: str) -> str | None:
-    """EHAL ID of a telemetry topic, also when its dots are sent as levels; ``None`` for other topics."""
-    prefix = f"{base}/telemetry/"
+def ehal_id_of_topic(base: str, topic: str, direction: str = "telemetry") -> str | None:
+    """EHAL ID of a telemetry or ack topic, also when its dots are sent as levels; else ``None``."""
+    prefix = f"{base}/{direction}/"
     if not topic.startswith(prefix):
         return None
     return topic[len(prefix):].replace("/", ".")
@@ -50,6 +62,12 @@ def parse_number(text: str) -> float | None:
         return None
     value = float(text)
     return value if math.isfinite(value) else None
+
+
+def format_setpoint(value: float) -> str:
+    """Plain decimal number with at most three decimals, without exponent."""
+    text = f"{value:.3f}".rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
 
 
 def parse_signal(ehal_id: str, text: str) -> tuple[float | None, bool]:

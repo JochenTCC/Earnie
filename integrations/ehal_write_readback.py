@@ -19,12 +19,10 @@ def _read_back_ha(field: str) -> Any | None:
 
 
 def _read_back_ha_push(field: str) -> Any | None:
-    from integrations.ehal_write import load_published_records, published_fetched_at
+    from integrations.ehal_write import load_published_records, setpoint_delivered
 
-    if not published_fetched_at():
-        return None
     qid = _publish_id_for_probe(str(field))
-    if not qid:
+    if not qid or not setpoint_delivered(qid):
         return None
     rec = load_published_records().get(qid)
     if not rec:

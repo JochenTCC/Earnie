@@ -187,8 +187,8 @@ def test_openems_and_an_empty_ledger_are_left_alone(plant, release) -> None:
     plant.now = 21 * MINUTE
     release.tick()
     assert load_published() == {}
-    plant.dispatch(release, FORCED)
     plant.backend = "openems"
+    plant.dispatch(release, FORCED)
     plant.now = 60 * MINUTE
     release.tick()
     assert load_published() == FORCED

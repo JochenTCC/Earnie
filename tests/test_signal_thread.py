@@ -512,3 +512,18 @@ def test_the_daemon_signal_thread_samples_on_its_own_clock() -> None:
     with patch.object(main_module.power_interval_sampler, "tick", return_value=True) as tick:
         assert main_module._sampler_tick() is True
     tick.assert_called_once_with(force=True)
+
+
+def test_fast_tasks_run_every_10_s_beside_sampling_and_heartbeat(started) -> None:
+    clock = {"now": 0.0}
+    runs = {"fast": 0, "slow": 0}
+    thread = SignalThread(
+        sample=lambda: True,
+        heartbeat=lambda: runs.__setitem__("slow", runs["slow"] + 1),
+        fast=(lambda: runs.__setitem__("fast", runs["fast"] + 1),),
+        sample_interval_sec=30.0,
+        clock=lambda: clock["now"],
+    )
+    thread._stop.wait = lambda _timeout: clock.__setitem__("now", clock["now"] + 1.0) or clock["now"] > 60.0
+    thread._loop()
+    assert runs == {"fast": 7, "slow": 2}

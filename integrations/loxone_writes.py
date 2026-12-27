@@ -79,7 +79,8 @@ def _publish_setpoint_traced(
     display = str(io_name or qid or "").strip()
     if not qid:
         return LoxoneWriteRecord(
-            io_name=display, value=float(value), success=False, written_at=written_at
+            io_name=display, value=float(value), success=False, written_at=written_at,
+            qualified_id=qid,
         )
 
     if block_write_if_shadow(
@@ -89,7 +90,8 @@ def _publish_setpoint_traced(
         source="loxone_writes",
     ):
         return LoxoneWriteRecord(
-            io_name=display, value=float(value), success=False, written_at=written_at
+            io_name=display, value=float(value), success=False, written_at=written_at,
+            qualified_id=qid,
         )
 
     pub = write_field(qid, float(value))
@@ -100,6 +102,7 @@ def _publish_setpoint_traced(
         value=float(value),
         success=bool(pub.published),
         written_at=written_at,
+        qualified_id=qid,
     )
 
 

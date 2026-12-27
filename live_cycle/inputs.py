@@ -74,9 +74,10 @@ def log_cycle_banner(run: CycleRun) -> None:
             "Shadow: cycle setpoints go through the write path for would-write "
             "logging only (no backend send; see shadow_writes.jsonl)."
         )
-    elif config.is_read_only_backend():
+    elif config.awaits_mqtt_confirmation():
         logger.warning(
-            "Backend MQTT: Earnie liest nur. Der Plan wird berechnet, Sollwerte werden nicht gesendet."
+            "Backend MQTT: Earnie sendet noch keine Sollwerte. Erst auf der Seite Optimierer-Dienst "
+            "bestätigen, dass das Smarthome bei einem Ausfall selbst übernimmt."
         )
     elif config.is_loxone_silent_mode():
         if ehal_live.is_ehal_network_backend():

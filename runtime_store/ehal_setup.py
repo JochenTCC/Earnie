@@ -1,7 +1,6 @@
 """Hub readiness for EHAL backends (Loxone / HA / OpenEMS / MQTT)."""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from runtime_store.dotenv_io import loxone_credentials_configured
@@ -11,9 +10,6 @@ BACKEND_LOXONE = "loxone"
 BACKEND_HA = "ha"
 BACKEND_OPENEMS = "openems"
 BACKEND_MQTT = "mqtt"
-
-# Backends that only read: Earnie runs in Silent mode with them.
-READ_ONLY_BACKENDS: frozenset[str] = frozenset({BACKEND_MQTT})
 
 HA_TRANSPORT_PULL = "pull"
 HA_TRANSPORT_PUSH = "push"
@@ -85,11 +81,11 @@ def resolve_adapter_id(stored: object, backend: str) -> str:
 
 
 def _read_config_json() -> dict[str, Any]:
-    path = resolve_config_json_path()
+    from settings.json_io import read_json_dict
+
     try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+        data = read_json_dict(resolve_config_json_path())
+    except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -99,6 +95,22 @@ def active_ehal_backend(raw_config: dict[str, Any] | None = None) -> str:
     data = raw_config if isinstance(raw_config, dict) else _read_config_json()
     ehal = data.get("ehal") if isinstance(data.get("ehal"), dict) else {}
     return normalize_backend(ehal.get("backend"))
+
+
+def saved_ehal_backend() -> str | None:
+    """Backend in ``config.json`` on disk, or None when the file cannot be read."""
+    data = _read_config_json()
+    if not data:
+        return None
+    try:
+        return active_ehal_backend(data)
+    except ValueError:
+        return None
+
+
+def mqtt_deselected() -> bool:
+    """True when ``config.json`` names another backend than MQTT, also before the service loads it."""
+    return saved_ehal_backend() not in (BACKEND_MQTT, None)
 
 
 def _ha_credentials_configured(ehal: dict[str, Any]) -> bool:

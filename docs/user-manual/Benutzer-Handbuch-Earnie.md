@@ -43,7 +43,7 @@ Im Hintergrund steuert allein der **Optimierer-Dienst** die Anlage. Die Web-Ober
 
 **Für den Live-Betrieb zusätzlich:**
 
-- ein erreichbares Smarthome-Backend: [Loxone](https://www.loxone.com/) (Standard), [Home Assistant](https://www.home-assistant.io/) + evcc, OpenEMS (Lab-/Industrie-Prototyp) oder ein MQTT-Broker (Earnie liest nur und steuert noch nicht). Welches passt, erklärt [Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md).
+- ein erreichbares Smarthome-Backend: [Loxone](https://www.loxone.com/) (Standard), [Home Assistant](https://www.home-assistant.io/) + evcc, OpenEMS (Lab-/Industrie-Prototyp) oder ein MQTT-Broker. Welches passt, erklärt [Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md).
 - Signale bzw. Entities für Ladezustand, Leistungen, Freigaben und Sollwerte (siehe [Verbindung zum Smarthome](#verbindung-zu-smarthome))
 - in der Regel PV und/oder Batteriespeicher sowie steuerbare Verbraucher
 - empfohlen: ein dynamischer Bezugs- und/oder Einspeisetarif
@@ -472,8 +472,9 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 5. **Schreiben einrichten:**
    - **Loxone / Home Assistant:** Earnie veröffentlicht Sollwerte und Freigaben (`set_*`) in `status.json`. Das Smarthome-Backend ruft sie im selben Takt ab und setzt sie auf die Geräte um (Loxone Virtual Inputs bzw. HA-Automationen). Schaltlogik und Schutzfunktionen bleiben dabei im Smarthome-Backend.
    - **OpenEMS:** Earnie schreibt die Sollwerte über denselben Adapter direkt in die OpenEMS-Kanäle (z. B. ESS-Sollleistung). Ein Abruf von `status.json` durch den Hub entfällt. Lab-Pfad: [OpenEMS-Lab](../einrichtung/openems-lab.md).
+   - **MQTT:** Earnie sendet die Sollwerte an den Broker, das Smarthome übernimmt sie. Der Rückfall auf sichere Werte bei einem Ausfall gehört ins Smarthome. Details: [MQTT-Broker](../einrichtung/mqtt-broker.md#sollwerte-übernehmen).
 6. **Lesen OK:** In **Live-Lesen** zeigen alle Pflichtwerte den Status **OK**. **Kein Mapping** bedeutet, dass das Signal nicht aktiviert ist, und nicht, dass der Wert 0 ist. Die Spalte **Match** der Signalliste zeigt, wann ein Wert zuletzt eingetroffen ist (bei Push-Backends) bzw. wann der Adapter zuletzt gelesen hat.
-7. **Schreiben OK:** Der **Schreibtest** unter **Live-Schreiben** sendet einzelne Sollwerte gezielt, die Reaktion der Anlage lässt sich so direkt kontrollieren. Er ist nur bei ausgeschaltetem Silent-Modus nutzbar und fragt vor jedem Schreiben nach. Bei Loxone und Home Assistant zeigt die Spalte **Match** für Schreibsignale, wann das Smarthome-Backend `status.json` zuletzt abgerufen hat.
+7. **Schreiben OK:** Der **Schreibtest** unter **Live-Schreiben** sendet einzelne Sollwerte gezielt, die Reaktion der Anlage lässt sich so direkt kontrollieren. Er ist nur bei ausgeschaltetem Silent-Modus nutzbar und fragt vor jedem Schreiben nach. Bei Loxone und Home Assistant zeigt die Spalte **Match** für Schreibsignale, wann das Smarthome-Backend `status.json` zuletzt abgerufen hat, bei MQTT, wann der Broker den Wert bestätigt hat.
 8. **Monitor plausibel:** Den Optimierer-Dienst zunächst im Silent-Modus laufen lassen und Plan und Ist-Werte im [Monitor](#monitor) vergleichen. Passt beides, auf **Loud** umschalten.
 
 #### Silent / Loud und Abwesenheitsmodus
@@ -486,7 +487,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 - **Loxone:** [Loxone-Anbindung](../einrichtung/loxone-anbindung.md) · [Loxone-Signale und Vorlagen](../referenz/loxone-signals.md) (auf Englisch). Optional und **nur Loxone:** Loxone-Import auf **Smarthome-Backend** (siehe Hinweis unter [Vorbereitung](#vorbereitung-der-smarthome-konfiguration)); zusätzlich `python -m scripts.verify_loxone_setup`.
 - **Home Assistant:** [Home Assistant + evcc](../einrichtung/ha-evcc.md)
 - **OpenEMS:** [OpenEMS-Lab](../einrichtung/openems-lab.md)
-- **MQTT:** [MQTT-Broker](../einrichtung/mqtt-broker.md) – Earnie sendet hier noch keine Sollwerte, der Silent-Modus ist fest eingeschaltet
+- **MQTT:** [MQTT-Broker](../einrichtung/mqtt-broker.md) – mit dem Pflichtschritt „Rückfall im Smarthome“; erst danach gibst du die Sollwerte frei
 - **Alle Backends:** Signalnamen, Feldlisten und vollständige Checkliste unter [EHAL-Com](../ui/ehal-com.md).
 
 ---

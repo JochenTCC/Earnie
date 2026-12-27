@@ -35,7 +35,7 @@
     },
     "ehal": {
       "$ref": "#/definitions/ehal",
-      "description": "Optional southbound backend. Missing/loxone/none = Loxone-EHAL (M1 plant via loxone_adapter); openems = OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker (reads only so far)."
+      "description": "Optional southbound backend. Missing/loxone/none = Loxone-EHAL (M1 plant via loxone_adapter); openems = OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker."
     },
     "appliance_recommendation": {
       "$ref": "#/definitions/appliance_recommendation",
@@ -464,7 +464,7 @@
         "backend": {
           "type": "string",
           "enum": ["openems", "ha", "mqtt", "loxone", "none"],
-          "description": "openems = Live M1 via OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker, no setpoints yet; omit/loxone/none = Loxone-EHAL (M1 telemetry; flex/Huawei extras still via loxone_client)."
+          "description": "openems = Live M1 via OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker; omit/loxone/none = Loxone-EHAL (M1 telemetry; flex/Huawei extras still via loxone_client)."
         },
         "adapter_id": {
           "type": "string",

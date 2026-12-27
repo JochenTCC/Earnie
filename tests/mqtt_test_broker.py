@@ -71,6 +71,7 @@ class TestBroker:
         self.denied = denied
         self.retained: dict[str, bytes] = {}
         self.published: list[tuple[str, bytes, bool, str]] = []
+        self.confirms = True
         self._clients: list[_Client] = []
         self._lock = threading.RLock()
         self._listener: socket.socket | None = None
@@ -111,6 +112,14 @@ class TestBroker:
 
     def topics_from(self, client_id: str) -> list[str]:
         return [topic for topic, _payload, _retain, sender in self.published if sender == client_id]
+
+    def received(self, prefix: str) -> list[tuple[str, str, bool]]:
+        """``(topic below prefix, payload, retain)`` of everything the installs published there."""
+        return [
+            (topic[len(prefix):], payload.decode(), retain)
+            for topic, payload, retain, sender in list(self.published)
+            if topic.startswith(prefix) and sender != "smarthome"
+        ]
 
     def send(self, topic: str, payload: str | bytes, *, retain: bool = False) -> None:
         """Publish as a smarthome would."""
@@ -181,7 +190,8 @@ class TestBroker:
         elif kind == PUBLISH:
             topic, at = _text(body, 0)
             if flags >> 1 & 3:
-                client.send(_packet(PUBACK, body[at : at + 2]))
+                if self.confirms:
+                    client.send(_packet(PUBACK, body[at : at + 2]))
                 at += 2
             self._route(topic, body[at:], bool(flags & 1), client.client_id)
         return True

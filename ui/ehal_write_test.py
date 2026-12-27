@@ -6,6 +6,7 @@ from typing import Any
 import streamlit as st
 
 import config
+from integrations import ehal_live
 from integrations.ehal_write_test import (
     ACTIVE_POWER_MAX_ABS_W,
     DEFAULT_ROUNDTRIP_WAIT_S,
@@ -56,7 +57,7 @@ def _render_write_test_intro() -> None:
         "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex, Wärmepumpe). "
         "**Senden** je Zeile aktivieren, Werte setzen, dann schreiben. "
         "Optional Auto-Roundtrip: Loxone = Publish + Miniserver-Callback "
-        "(kein Hub-HTTP-Echo). Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
+        "(kein Hub-HTTP-Echo), MQTT = der Broker hat den Wert bestätigt. Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
         "den Plan veröffentlicht (höchstens 15 Minuten)."
     )
     if looks_like_housesim():
@@ -158,10 +159,10 @@ def render_write_test_section() -> None:
         _render_write_test_intro()
 
         silent = not writes_allowed()
-        if config.is_read_only_backend():
+        if config.awaits_mqtt_confirmation():
             st.warning(
-                "Schreibtest nicht möglich: Mit dem Backend **MQTT** sendet Earnie noch keine "
-                "Sollwerte."
+                "Schreibtest nicht möglich: Sollwerte über **MQTT** sind noch nicht freigegeben. "
+                "Freigabe auf der Seite **Optimierer-Dienst**."
             )
         elif silent:
             st.warning(
@@ -498,7 +499,7 @@ def _run_manual_write(
     if error is None:
         from integrations.ehal_write import published_fetched_at
 
-        fetched = published_fetched_at()
+        fetched = None if ehal_live.is_mqtt_backend() else published_fetched_at()
         suffix = (
             f"; Miniserver fetched at {fetched}" if fetched else ""
         )

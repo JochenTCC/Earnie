@@ -1,8 +1,12 @@
-"""The one broker connection of the optimizer service (reading; internal doc ``mqtt-backend``)."""
+"""The one broker connection of the optimizer service (internal doc ``mqtt-backend``)."""
 from __future__ import annotations
 
 import logging
+import socket
+import struct
+import sys
 import threading
+import time
 from dataclasses import dataclass
 from json import dumps, loads
 from typing import Any, Callable
@@ -10,6 +14,7 @@ from typing import Any, Callable
 import paho.mqtt.client as paho
 
 from integrations import mqtt_contract as contract
+from integrations.mqtt_setpoints import SetpointPublisher, SetpointsNotConfirmedError
 from integrations.mqtt_status import (
     STATE_CONNECTED,
     STATE_CONNECTING,
@@ -29,6 +34,8 @@ RETAINED_WAIT_S = 1.0
 RETRY_MIN_S = 1.0
 RETRY_MAX_S = 60.0
 POLL_S = 0.5
+CONFIRM_POLL_S = 0.1
+STOP_DELIVERY_S = 5.0
 
 _REASON_TEXTS = {
     "Bad user name or password": "Benutzer oder Passwort falsch",
@@ -58,7 +65,6 @@ class LinkHandlers:
 
 def connect_error_text(exc: OSError | ValueError, settings: MqttSettings) -> str:
     """Reason of a failed connect in plain words."""
-    import socket
     import ssl
 
     if isinstance(exc, ssl.SSLCertVerificationError):
@@ -83,6 +89,9 @@ class _Session:
         self._subscribed = threading.Event()
         self._refused: str | None = None
         self._subscribe_error: str | None = None
+        self._required = 0
+        self._aborted = False
+        self.optional_refused = False
         self.lost = threading.Event()
         client = paho.Client(
             paho.CallbackAPIVersion.VERSION2,
@@ -106,7 +115,9 @@ class _Session:
         client.on_subscribe = self._on_subscribe
         self.client = client
 
-    def open(self, topics: list[str], on_message: Callable[[Any], None]) -> None:
+    def open(
+        self, topics: list[str], on_message: Callable[[Any], None], *, optional: tuple[str, ...] = ()
+    ) -> None:
         """Connect and subscribe; ``MqttLinkError`` with the reason when the broker refuses."""
         self.client.on_message = lambda _client, _userdata, message: on_message(message)
         try:
@@ -118,7 +129,8 @@ class _Session:
             raise MqttLinkError(f"{self._settings.broker} antwortet nicht auf die MQTT-Anmeldung")
         if self._refused is not None:
             raise MqttLinkError(self._refused)
-        self.client.subscribe([(topic, 1) for topic in topics])
+        self._required = len(topics)
+        self.client.subscribe([(topic, 1) for topic in (*topics, *optional)])
         if not self._subscribed.wait(CONNECT_TIMEOUT_S):
             raise MqttLinkError("Broker bestätigt das Abonnement nicht")
         if self._subscribe_error is not None:
@@ -127,8 +139,29 @@ class _Session:
     def publish_retained(self, topic: str, payload: str) -> None:
         self.client.publish(topic, payload, qos=1, retain=True)
 
+    def publish(self, topic: str, payload: str, *, qos: int) -> int:
+        """Send one message that is not retained; returns its message ID."""
+        info = self.client.publish(topic, payload, qos=qos, retain=False)
+        if info.rc != paho.MQTT_ERR_SUCCESS:
+            raise MqttLinkError("Verbindung zum Broker verloren")
+        return info.mid
+
+    def abort(self) -> None:
+        """Drop the connection at once, with everything that is not delivered yet."""
+        sock = self.client.socket()
+        if sock is None:
+            return
+        try:
+            linger = struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+            sock.close()
+        except OSError as exc:
+            logger.debug("MQTT: Verbindung schon getrennt: %s", exc)
+        self._aborted = True
+        self.lost.set()
+
     def close(self, *, status_topic: str | None = None) -> None:
-        if status_topic is not None and self.client.is_connected():
+        if status_topic is not None and not self._aborted and self.client.is_connected():
             info = self.client.publish(status_topic, contract.OFFLINE, qos=1, retain=True)
             try:
                 info.wait_for_publish(2.0)
@@ -153,7 +186,8 @@ class _Session:
         self.lost.set()
 
     def _on_subscribe(self, _client, _userdata, _mid, reasons, _properties) -> None:
-        if any(reason.is_failure for reason in reasons):
+        self.optional_refused = any(reason.is_failure for reason in reasons[self._required :])
+        if any(reason.is_failure for reason in reasons[: self._required]):
             self._subscribe_error = "Keine Leserechte am Broker"
         self._subscribed.set()
 
@@ -168,16 +202,19 @@ class MqttLink:
         version: str,
         handlers: LinkHandlers,
         report: LinkReport,
+        setpoints: SetpointPublisher,
     ) -> None:
         self._settings = settings
         self._instance = instance_id
         self._version = version
         self._handlers = handlers
         self._report = report
+        self._setpoints = setpoints
         self._stop = threading.Event()
         self._contested = threading.Event()
         self._delay = RETRY_MIN_S
         self._session: _Session | None = None
+        self._online: _Session | None = None
         self._thread: threading.Thread | None = None
 
     # -- lifecycle
@@ -190,6 +227,34 @@ class MqttLink:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout)
+
+    # -- setpoints
+
+    def setpoint_error(self) -> str | None:
+        """Why setpoints do not reach the broker now, or None."""
+        online = self._online
+        if online is not None and not online.lost.is_set():
+            return None
+        return self._report.reason() or "Verbindung wird aufgebaut"
+
+    def send_heartbeat(self) -> None:
+        """Publish the Unix time while the connection is up."""
+        online = self._online
+        if online is None or online.lost.is_set() or self._stop.is_set():
+            return
+        topic = contract.heartbeat_topic(self._settings.base_topic)
+        online.publish(topic, str(int(time.time())), qos=0)
+
+    def wait_until_delivered(self, timeout: float = STOP_DELIVERY_S) -> bool:
+        """True when the broker has every valid setpoint within ``timeout`` [s]."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.setpoint_error() is not None:
+                return False
+            if self._setpoints.all_confirmed():
+                return True
+            time.sleep(0.05)
+        return False
 
     # -- connection loop
 
@@ -229,22 +294,41 @@ class MqttLink:
                     contract.info_topic(base),
                 ],
                 self._on_message,
+                optional=(contract.ack_filter(base),),
             )
+            if self._stop.is_set():
+                return
+            if session.optional_refused:
+                self._report.acks_refused(contract.ack_filter(base))
+            self._setpoints.connected()
+            session.client.on_publish = lambda _c, _u, mid, _r, _p: self._setpoints.confirm(mid)
             self._announce(session)
+            self._online = session
             self._delay = RETRY_MIN_S
             self._report.state(STATE_CONNECTED)
             self._read_until_lost(session)
+        except SetpointsNotConfirmedError as exc:
+            self._report.state(STATE_ERROR, str(exc))
+            session.abort()
+            raise MqttLinkError(str(exc)) from exc
         finally:
+            self._online = None
             self._session = None
             foreign = self._contested.is_set()
             session.close(status_topic=None if foreign else contract.status_topic(base))
 
     def _read_until_lost(self, session: _Session) -> None:
         while not self._stop.is_set():
-            if session.lost.wait(POLL_S):
+            if session.lost.wait(CONFIRM_POLL_S if self._setpoints.is_waiting() else POLL_S):
                 raise MqttLinkError("Verbindung zum Broker verloren")
             if self._contested.is_set():
                 raise BaseTopicInUseError(self._in_use_text())
+            allowed = self._setpoints.pump(
+                lambda qid, payload: session.publish(
+                    contract.set_topic(self._settings.base_topic, qid), payload, qos=1
+                )
+            )
+            self._report.sending(allowed)
             self._report.flush()
 
     def _client_id(self) -> str:
@@ -256,7 +340,7 @@ class MqttLink:
             "instance": self._instance,
             "version": self._version,
             "contract": contract.CONTRACT_VERSION,
-            "setpoints": False,
+            "setpoints": True,
         }
         session.publish_retained(contract.info_topic(base), dumps(info))
         session.publish_retained(contract.status_topic(base), contract.ONLINE)
@@ -308,6 +392,8 @@ class MqttLink:
             self._on_info(message)
         elif topic == contract.request_optimize_topic(base):
             self._on_request(message)
+        elif topic.startswith(f"{base}/ack/"):
+            self._on_ack(topic, message)
         else:
             self._on_telemetry(topic, message)
 
@@ -329,6 +415,21 @@ class MqttLink:
             self._handlers.request_optimize()
         elif _text(message.payload) != contract.NO_REQUEST_VALUE:
             self._report.unreadable("request_optimize", repr(message.payload[:40]))
+
+    def _on_ack(self, topic: str, message: Any) -> None:
+        ehal_id = contract.ehal_id_of_topic(self._settings.base_topic, topic, "ack") or ""
+        name = f"ack/{ehal_id}"
+        text = _text(message.payload)
+        value = None if text is None else contract.parse_number(text)
+        if message.retain:
+            self._report.retained_ignored(name)
+        elif not self._setpoints.is_known(ehal_id):
+            self._report.not_activated(name)
+        elif value is None:
+            self._report.unreadable(name, repr(message.payload[:40]))
+        else:
+            self._report.readable(name)
+            self._setpoints.acknowledge(ehal_id, value)
 
     def _on_telemetry(self, topic: str, message: Any) -> None:
         from runtime_store.ehal_push_inbox import is_valid_ehal_id

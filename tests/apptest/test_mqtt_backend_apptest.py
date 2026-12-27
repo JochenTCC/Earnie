@@ -1,4 +1,4 @@
-"""MQTT in the UI: the form persists, the pages show the connection and that Earnie only reads."""
+"""MQTT in the UI: the form persists, the pages show the connection and when setpoints are sent."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,10 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import config
+from integrations.ehal_write import PUBLISH_FILENAME
 from integrations.mqtt_status import status_path
+from runtime_store.persist_paths import runtime_path
 
 _SCRIPTS = Path(__file__).parent / "scripts"
 _TIMEOUT_S = 30
@@ -126,7 +129,48 @@ def test_open_broker_shows_a_permanent_warning(running):
     assert "ohne Anmeldung" in _texts(_run("run_form_mqtt.py").warning)
 
 
-def test_pages_say_that_mqtt_only_reads(fake_daemon, local_settings):
+def _settings(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _stored_loud(path: Path) -> None:
+    path.write_text(json.dumps({**_settings(path), "silent_mode": False}), encoding="utf-8")
+
+
+def test_stored_loud_mode_does_not_control_over_mqtt_before_the_confirmation(fake_daemon, local_settings):
+    _stored_loud(local_settings)
+    _use_mqtt()
+    assert config.is_silent_mode()
+    at = _run("run_page_daemon.py")
+    assert at.button(key="daemon_mqtt_confirm").disabled
+    at.checkbox(key="daemon_mqtt_fallback_ready").check().run(timeout=_TIMEOUT_S)
+    assert config.is_silent_mode(), "the tick alone allows nothing"
+    at.button(key="daemon_mqtt_confirm").click().run(timeout=_TIMEOUT_S)
+    assert not at.exception
+    stored = _settings(local_settings)
+    assert stored["mqtt_setpoints_confirmed"] is True and stored["silent_mode"] is False
+    assert not config.is_silent_mode()
+    toggle = at.toggle(key="daemon_silent_mode")
+    assert not toggle.disabled and toggle.value is False
+    toggle.set_value(True).run(timeout=_TIMEOUT_S)
+    assert config.is_silent_mode() and not config.awaits_mqtt_confirmation()
+
+
+def test_a_change_to_mqtt_asks_again_and_saving_the_broker_does_not(fake_daemon, local_settings):
+    confirmed = {**_settings(local_settings), "mqtt_setpoints_confirmed": True, "silent_mode": False}
+    local_settings.write_text(json.dumps(confirmed), encoding="utf-8")
+    path = Path(runtime_path(PUBLISH_FILENAME))
+    old = {"value": -5000.0, "published_at": "2026-12-27T10:00:00+00:00", "backend": "mqtt"}
+    path.write_text(json.dumps({"ess.house.set_ess_active_power": old}), encoding="utf-8")
+    _use_mqtt()
+    assert config.awaits_mqtt_confirmation()
+    assert "set_ess_active_power" not in path.read_text(encoding="utf-8"), "values of the time before"
+    local_settings.write_text(json.dumps(confirmed), encoding="utf-8")
+    _use_mqtt()
+    assert not config.awaits_mqtt_confirmation()
+
+
+def test_pages_say_that_setpoints_are_not_allowed_yet(fake_daemon, local_settings):
     _use_mqtt()
     backend_page = _run("run_page_smarthome_backend.py")
     assert "gewählt: **MQTT**" in _texts(backend_page.success)

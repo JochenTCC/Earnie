@@ -53,6 +53,7 @@ class LinkReport:
     def __init__(self, settings: MqttSettings | None) -> None:
         self._lock = threading.Lock()
         self._dirty = False
+        self._acks_refused = False
         self._written_at = 0.0
         self._lists: dict[str, dict[str, str]] = {
             "not_activated": {},
@@ -72,7 +73,7 @@ class LinkReport:
         if settings is not None and not settings.username:
             logger.warning(
                 "MQTT: Anmeldung am Broker %s ohne Benutzer. Jedes Gerät im Netz kann Earnie "
-                "Messwerte vorgeben. Empfohlen: Benutzer am Broker anlegen (%s in config/.env).",
+                "Messwerte und dem Smarthome falsche Sollwerte vorgeben. Empfohlen: Benutzer am Broker anlegen (%s in config/.env).",
                 settings.broker,
                 USER_ENV,
             )
@@ -89,6 +90,13 @@ class LinkReport:
                 self._log_state(state, reason)
         self._write()
 
+    def sending(self, allowed: bool) -> None:
+        """Whether the service sends setpoints at the moment."""
+        if self._head.get("sending") != allowed:
+            with self._lock:
+                self._head["sending"] = allowed
+            self._write()
+
     def _log_state(self, state: str, reason: str) -> None:
         broker = self._head["broker"]
         if state == STATE_CONNECTED:
@@ -98,7 +106,18 @@ class LinkReport:
         elif state in (STATE_ERROR, STATE_IN_USE, STATE_CONFIG_ERROR):
             logger.error("MQTT: keine Verbindung zum Broker %s: %s", broker or "?", reason)
 
+    def reason(self) -> str:
+        with self._lock:
+            return str(self._head["reason"])
+
     # -- findings
+
+    def acks_refused(self, topic: str) -> None:
+        if not self._acks_refused:
+            self._acks_refused = True
+            logger.warning(
+                "MQTT: keine Leserechte für %s — Rückmeldungen zu Sollwerten kommen nicht an.", topic
+            )
 
     def not_activated(self, ehal_id: str) -> None:
         if self._note("not_activated", ehal_id):

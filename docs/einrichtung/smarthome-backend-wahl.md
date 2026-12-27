@@ -10,7 +10,7 @@ Wie Earnie Backends erkennt und wie die Auswahl funktioniert, beschreibt die Sei
 | ------------------------- | -------------------- | -------------------------------------------------------------- | --------------------------------------- |
 | **Loxone** (Standard)     | `loxone` (oder leer) | Bestehende Loxone-Anlage; Produktivbetrieb über Loxone-EHAL    | [Loxone-Anbindung](loxone-anbindung.md) |
 | **Home Assistant + evcc** | `ha`                 | Breites Geräteangebot im DACH-Raum; neues oder bestehendes HA  | [Home Assistant + evcc](ha-evcc.md)     |
-| **MQTT**                  | `mqtt`               | Beliebiges Smarthome mit MQTT-Broker; Earnie liest nur und sendet noch keine Sollwerte | [MQTT-Broker](mqtt-broker.md)           |
+| **MQTT**                  | `mqtt`               | Beliebiges Smarthome mit MQTT-Broker; der Rückfall bei einem Ausfall ist im Smarthome einzurichten | [MQTT-Broker](mqtt-broker.md)           |
 | **OpenEMS**               | `openems`            | Lab- bzw. Industrie-Prototyp, kein Standard für Privathaushalte | [OpenEMS-Lab](openems-lab.md)           |
 
 Für neue Setups ohne bestehende Loxone-Anlage lautet die offizielle Empfehlung für den DACH-Raum **HA + evcc**. OpenEMS bleibt ein dokumentierter Validierungspfad.
@@ -26,7 +26,7 @@ Für neue Setups ohne bestehende Loxone-Anlage lautet die offizielle Empfehlung 
 3. Bei Loxone, OpenEMS und MQTT die Zugangsdaten speichern, bei Home Assistant die Auswahl mit **Speichern** bestätigen (keine Zugangsdaten nötig). Danach folgt die Anbindung auf **EHAL-Com** über die **Signalliste**:
    - **Home Assistant:** Signale aktivieren und das **YAML-Paket** herunterladen; die echten Entities trägt man in Home Assistant ein (siehe [Home Assistant + evcc](ha-evcc.md#entity-mapping-human-in-the-loop)).
    - **Loxone:** Signale aktivieren und die Vorlagen für Virtual Inputs/Outputs exportieren.
-   - **MQTT:** Signale aktivieren und im Smarthome unter den vorgegebenen Topics senden (siehe [MQTT-Broker](mqtt-broker.md#messwerte-senden)).
+   - **MQTT:** Signale aktivieren, Messwerte im Smarthome unter den vorgegebenen Topics senden, Sollwerte übernehmen und den Rückfall einrichten (siehe [MQTT-Broker](mqtt-broker.md#einrichtung)).
 
 Die Auswahl schreibt `ehal.backend` und `adapter_id` in `config.json` und leert dabei den Adapter-Cache.
 
@@ -53,7 +53,7 @@ Neu zugeordnet werden je Backend folgende Mappings:
 | ------- | -------------------------------------------------------------------- |
 | Loxone  | Merker ↔ EHAL-Felder (`plant` / `batteries[]` / `consumers[].ehal_bindings`; Merker-Namen aus den VI/VO-Vorlagen der Signalliste auf EHAL-Com) |
 | HA      | Aktivierte Signale ↔ HA-Entities im YAML-Paket (`ehal_bindings` nur als Aktivierungsschlüssel; optional `sign` / `boolean_invert` in `ehal.ha`) |
-| MQTT    | Aktivierte Signale ↔ Topics `<Präfix>/telemetry/<EHAL-ID>` im Smarthome |
+| MQTT    | Aktivierte Signale ↔ Topics `<Präfix>/telemetry/<EHAL-ID>` (lesen) und `<Präfix>/set/<EHAL-ID>` (schreiben) im Smarthome |
 | OpenEMS | REST-Komponenten (`ess0` u. a. in `ehal.openems`; je Wallbox die EVCS-Komponente im Binding `set_evcs_max_current`, z.B. `evcs0/SetChargePowerLimit`) |
 
 ## Weiterlesen

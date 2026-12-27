@@ -1,9 +1,11 @@
-"""MQTT adapter: telemetry of the push inbox in EHAL units; setpoints are not sent yet."""
+"""MQTT adapter: telemetry of the push inbox and setpoints of the ledger, both in EHAL units."""
 from __future__ import annotations
+
+import logging
 
 from integrations.ha_adapter import HaAdapter
 
-SETPOINTS_NOT_SENT = "Mit dem Backend MQTT sendet Earnie noch keine Sollwerte."
+logger = logging.getLogger(__name__)
 
 
 class MqttAdapter(HaAdapter):
@@ -14,5 +16,19 @@ class MqttAdapter(HaAdapter):
     def _publish_setpoint_push(
         self, field_name: str, value: float | str
     ) -> tuple[bool, str | None, str]:
-        del field_name, value
-        return False, None, SETPOINTS_NOT_SENT
+        from integrations.ehal_transport import setpoint_link_error
+
+        ok, status, message = super()._publish_setpoint_push(field_name, value)
+        if not ok:
+            return ok, status, message
+        error = setpoint_link_error()
+        return error is None, None, error or ""
+
+    def _warn_if_hub_reports_unapplied(self) -> None:
+        from runtime_store.ehal_push_inbox import hub_write_failure_age_s
+
+        age = hub_write_failure_age_s()
+        if age is not None:
+            logger.warning(
+                "Das Smarthome meldet nicht angewendete Sollwerte (hub_write_failed vor %.0f s).", age
+            )

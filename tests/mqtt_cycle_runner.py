@@ -7,7 +7,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import socket
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +17,7 @@ FROZEN = "2026-06-15T10:01:00+02:00"
 LOGIN = ("earnie", "broker-test-password")
 
 
-def _use_mqtt(runtime: Path, port: int) -> None:
+def _use_mqtt(runtime: Path, port: int, confirmed: bool) -> None:
     from tests import early_start_runner
 
     early_start_runner._configure_env(runtime)
@@ -31,7 +33,22 @@ def _use_mqtt(runtime: Path, port: int) -> None:
         f"EARNIE_MQTT_USER={LOGIN[0]}\nEARNIE_MQTT_PASSWORD={LOGIN[1]}\n", encoding="utf-8"
     )
     os.environ["EARNIE_DOTENV_PATH"] = str(dotenv)
-    (runtime / "local_settings.json").write_text('{"silent_mode": false}', encoding="utf-8")
+    settings = {"silent_mode": False, **({"mqtt_setpoints_confirmed": True} if confirmed else {})}
+    (runtime / "local_settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    if confirmed:
+        _bind_battery_setpoints(config_path.parent)
+
+
+def _bind_battery_setpoints(config_dir: Path) -> None:
+    source = Path(os.environ["EARNIE_COMPONENTS_PATH"])
+    doc = json.loads(source.read_text(encoding="utf-8"))
+    for battery in doc["batteries"]:
+        if battery["id"] == "test_battery":
+            for kind in ("mode", "active_power", "charge_power_limit", "discharge_power_limit"):
+                battery["ehal_bindings"][f"ess.test_battery.set_ess_{kind}"] = ""
+    target = config_dir / "components.json"
+    target.write_text(json.dumps(doc), encoding="utf-8")
+    os.environ["EARNIE_COMPONENTS_PATH"] = str(target)
 
 
 def _only_loopback() -> None:
@@ -45,7 +62,7 @@ def _only_loopback() -> None:
     socket.socket.connect = guarded  # type: ignore[method-assign]
 
 
-def run(runtime: Path, port: int) -> dict[str, Any]:
+def run(runtime: Path, port: int, confirmed: bool) -> dict[str, Any]:
     from datetime import datetime
 
     import requests
@@ -53,13 +70,15 @@ def run(runtime: Path, port: int) -> dict[str, Any]:
 
     from tests import early_start_runner
 
-    _use_mqtt(runtime, port)
+    _use_mqtt(runtime, port, confirmed)
     _only_loopback()
     requests.get = early_start_runner._fake_requests_get
     capture: dict[str, Any] = {}
     with time_machine.travel(datetime.fromisoformat(FROZEN), tick=True):
         import main as main_module
-        from integrations.ehal_transport import stop_ehal_transport, sync_ehal_transport
+        from integrations.ehal_transport import shut_down_ehal_transport, sync_ehal_transport
+        from integrations import ehal_transport
+        from integrations.ehal_write import load_published
         from integrations.mqtt_status import load_mqtt_status
         from scripts.startup_checks import prepare_loxone_push_inbox_for_startup
 
@@ -84,7 +103,11 @@ def run(runtime: Path, port: int) -> dict[str, Any]:
         capture["live_power"] = main_module.ehal_live.read_live_power_kw_strict()
         capture["completed"] = main_module.main(run_trigger=main_module.TRIGGER_QUARTER_HOUR)
         capture["mqtt"] = load_mqtt_status()
-        stop_ehal_transport()
+        capture["cycle_ledger"] = load_published()
+        capture["delivered"] = ehal_transport._link.wait_until_delivered(10.0) if confirmed else None
+        capture["stop_handler"] = signal.getsignal(signal.SIGTERM) == main_module._end_service
+        capture["blocking_threads"] = [t.name for t in threading.enumerate() if not t.daemon]
+        shut_down_ehal_transport()
     capture["ledger_written"] = (runtime / "ehal_published.json").exists()
     return early_start_runner._jsonable(capture)
 
@@ -93,9 +116,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--confirmed", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    result = run(args.runtime, args.port)
+    result = run(args.runtime, args.port, args.confirmed)
     args.out.write_text(json.dumps(result), encoding="utf-8")
 
 

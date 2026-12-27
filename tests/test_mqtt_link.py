@@ -10,6 +10,7 @@ import pytest
 
 from integrations import mqtt_link
 from integrations.mqtt_link import LinkHandlers, MqttLink
+from integrations.mqtt_setpoints import SetpointPublisher
 from integrations.mqtt_status import LinkReport, load_mqtt_status
 from settings.mqtt_settings import MqttSettings
 from tests.mqtt_test_broker import TestBroker
@@ -43,6 +44,7 @@ class Install:
                 request_optimize=self._request,
             ),
             self.report,
+            SetpointPublisher({}),
         )
 
     def _request(self) -> None:
@@ -102,7 +104,7 @@ def test_announces_itself_and_signs_off(broker, install):
     _connected(earnie)
     _until(lambda: broker.retained.get("earnie/status") == b"online")
     info = json.loads(broker.retained["earnie/info"])
-    assert info == {"instance": "aaaa", "version": "2.9.0", "contract": 1, "setpoints": False}
+    assert info == {"instance": "aaaa", "version": "2.9.0", "contract": 1, "setpoints": True}
     earnie.link.stop()
     assert broker.retained["earnie/status"] == b"offline"
     assert set(broker.topics_from("earnie-aaaa")) == {"earnie/info", "earnie/status"}

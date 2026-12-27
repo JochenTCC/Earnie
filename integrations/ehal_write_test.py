@@ -130,9 +130,10 @@ def writes_allowed() -> bool:
 
 
 def assert_writes_allowed() -> None:
-    if config.is_read_only_backend():
+    if config.awaits_mqtt_confirmation():
         raise WriteTestSilentError(
-            "Backend MQTT: Earnie sendet noch keine Sollwerte — Schreibtest nicht möglich."
+            "Backend MQTT: Sollwerte sind noch nicht freigegeben — Schreibtest nicht möglich. "
+            "Freigabe auf der Seite Optimierer-Dienst."
         )
     if not writes_allowed():
         raise WriteTestSilentError(
@@ -357,6 +358,8 @@ def _roundtrip_read_back(field: str, written: Any) -> tuple[Any | None, Roundtri
         backend_hint = (
             "Miniserver-Callback fehlt oder Wert nicht im Publish-Ledger."
             if ehal_live.is_loxone_backend()
+            else "der Broker hat den Wert noch nicht bestätigt."
+            if ehal_live.is_mqtt_backend()
             else "kein lesbares Echo."
         )
         return echo, RoundtripResult(

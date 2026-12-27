@@ -41,7 +41,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 - [Smarthome-Backend wählen](einrichtung/smarthome-backend-wahl.md) – Loxone, HA+evcc, OpenEMS oder MQTT über `ehal.backend`
 - [Loxone-Anbindung](einrichtung/loxone-anbindung.md) – HTTP-Schnittstelle und Prüfskript
 - [Home Assistant + evcc](einrichtung/ha-evcc.md) – Anbindung über Home Assistant, optional mit evcc (neues oder bestehendes HA)
-- [MQTT-Broker](einrichtung/mqtt-broker.md) – Messwerte von einem beliebigen Smarthome über einen MQTT-Broker lesen
+- [MQTT-Broker](einrichtung/mqtt-broker.md) – beliebiges Smarthome über einen MQTT-Broker anbinden
 - [Home-Assistant-Add-on](einrichtung/homeassistant-addon.md) – Earnie als Supervisor-Add-on (Ingress, Options)
 - [Betrieb](einrichtung/betrieb.md) – `main.py` und App, Laufzeitdateien, Optimierungs-Takt, [Update und Migration](einrichtung/betrieb.md#update-und-migration)
 - [Container](einrichtung/container.md) – Docker/Synology/LoxBerry, Multi-Arch, Bootstrap, fehlende Config-Keys nach einem Upgrade

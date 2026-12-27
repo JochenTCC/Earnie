@@ -49,10 +49,14 @@ def render_ehal_signal_list_section() -> None:
         fetched_at=fetched_at,
         backend=backend,
     )
+    written = "zuletzt vom Hub abgerufen (status.json-Callback)"
+    if backend == BACKEND_MQTT:
+        rows = _with_broker_state(rows, published)
+        written = "vom Broker bestätigt, dazu die Rückmeldung des Smarthomes, falls es eine sendet"
     st.caption(
         "Earnie definiert die Signale (qualifizierte EHAL-IDs). "
         "Match-Status: Lesen = zuletzt empfangen (Push-Inbox); "
-        "Schreiben = zuletzt vom Hub abgerufen (status.json-Callback)."
+        f"Schreiben = {written}."
     )
     if not rows:
         st.info("Keine konfigurierten Komponenten — Hauskonfigurator prüfen.")
@@ -69,6 +73,14 @@ def render_ehal_signal_list_section() -> None:
         _render_export(house, components, backend=backend)
 
 
+def _with_broker_state(rows: list[SignalRow], published: dict[str, dict[str, Any]]) -> list[SignalRow]:
+    from integrations.ehal_transport import broker_connected
+    from integrations.mqtt_setpoints import load_setpoint_state
+    from ui.mqtt_setpoint_match import with_broker_state
+
+    return with_broker_state(rows, published, load_setpoint_state(), connected=broker_connected())
+
+
 def _render_mqtt_topic_note() -> None:
     from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
 
@@ -80,8 +92,9 @@ def _render_mqtt_topic_note() -> None:
     st.caption(
         f"Topic zum Lesen: `{base}/telemetry/` + EHAL-ID, Inhalt nur die Zahl in der "
         "EHAL-Einheit, ohne „retain“, mindestens alle 10 s. Lauf anfordern: `1` auf "
-        f"`{base}/cmd/request_optimize`. Schreib-Signale sendet Earnie "
-        "mit MQTT noch nicht."
+        f"`{base}/cmd/request_optimize`. Sollwerte sendet Earnie unter `{base}/set/` + EHAL-ID, "
+        "sofort bei Änderung und alle 30 s. Optional meldet das Smarthome den übernommenen Wert "
+        f"unter `{base}/ack/` + EHAL-ID zurück."
     )
 
 
