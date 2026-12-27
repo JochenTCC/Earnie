@@ -77,6 +77,7 @@ Eine `1` auf `earnie/cmd/request_optimize` stößt sofort einen Lauf an.
 | --------- | --------- |
 | Broker nicht erreichbar | Earnie versucht es laufend weiter und zeigt den Grund auf **Smarthome-Backend** und **EHAL-Com** |
 | Anmeldung oder Zertifikat falsch | Wie oben, mit dem Grund im Klartext |
+| Verbunden, aber es kommt kein einziger Wert an | Topics und Rechte am Broker prüfen. Mosquitto mit ACL-Datei meldet fehlende Leserechte nicht, die Werte bleiben einfach aus |
 | Ein Signal bleibt aus | Der letzte Wert gilt noch 5 Minuten, danach meldet Earnie einen Lesefehler. Eine Leistung setzt Earnie nie von sich aus auf 0 |
 | 5 Minuten lang kommt gar nichts | Alle Signale gelten als Lesefehler, auch Ja/Nein-Signale |
 | Ladestand der Batterie fehlt | Earnie rechnet keinen neuen Plan und versucht es nach kurzer Zeit erneut |
