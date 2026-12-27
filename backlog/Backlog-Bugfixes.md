@@ -58,9 +58,6 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 - [ ] **Bugfix — the scenario explorer refused to run around the end of a month** *(found and fixed 2026-12-25)*
   - **Acceptance:** without explicit months, the explorer runs on the last day of a month and on the 1st.
-- [ ] **Bugfix — a Cockpit exception ends at the old ready-by time** *(found 2026-12-21 in the live check, 2.9.0-dev.5; fixed 2026-12-21, live check open)*: charge limit and „Jetzt laden“ kept their old end when „Fertig um“ was changed afterwards. They now follow the ready-by time in force.
-  - **Live check:** a charge limit set with a Cockpit time earlier than the smarthome's ends at the Cockpit time the next morning.
-
 - [ ] **Bugfix — LoxBerry restarted Earnie every night** *(found and fixed 2026-12-25)*: the nightly image check restarted the container also without a new image. Now only a changed image replaces it.
   - **Acceptance:** on a LoxBerry, `docker ps` shows an uptime of more than a day without a new image.
 
