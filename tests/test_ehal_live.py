@@ -120,6 +120,21 @@ def test_read_live_power_kw_sign(config_mock, adapter_factory):
     assert power["house"] == pytest.approx(3.5)
 
 
+def test_live_power_reaches_the_cockpit_picture_with_every_watt(monkeypatch):
+    from ui import cockpit_hexfield as field
+
+    telemetry = _live_telemetry(adapter_id="loxone-home") | {"sens_grid_power_active": 847.0, "sens_ess_power": 123.0}
+    adapter = MagicMock()
+    adapter.read_telemetry.return_value = telemetry
+    monkeypatch.setattr(ehal_live, "get_adapter", lambda: adapter)
+    power = ehal_live.read_live_power_kw_strict()
+    assert power == {"pv": 2.0, "house": 2.97, "battery": 0.123, "grid": 0.847}
+    now = field.EnergyNow(
+        pv_kw=(power["pv"],), grid_kw=power["grid"], battery_kw=power["battery"], battery_socs=(50.0,), consumers=(), dark=False,
+    )
+    assert "Netz Bezug 847 W" in field.alt_text(now) and "123 W" in field.alt_text(now)
+
+
 @patch("integrations.ehal_live.persist_write_error")
 @patch("integrations.ehal_live.get_openems_adapter")
 @patch("integrations.ehal_live.config")

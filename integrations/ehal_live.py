@@ -219,10 +219,10 @@ def read_live_power_kw_strict() -> dict[str, float]:
         battery = float(ess_w) / 1000.0
     house = pv + battery + grid
     return {
-        "pv": round(pv, 2),
-        "house": round(house, 2),
-        "battery": round(battery, 2),
-        "grid": round(grid, 2),
+        "pv": round(pv, 3),
+        "house": round(house, 3),
+        "battery": round(battery, 3),
+        "grid": round(grid, 3),
     }
 
 
