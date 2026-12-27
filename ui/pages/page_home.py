@@ -176,7 +176,7 @@ def _render_flow_card(
 
             st.warning(dead_telemetry_warning_text())
             return
-        now = replace(picture, prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct)
+        now = replace(energy.with_weather(picture, facts), prices=cards.grid_prices(facts))
         show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
         if legend := hexfield.name_legend(now):
             st.caption(_plain_markdown(legend))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import datetime, timezone
 from xml.etree import ElementTree
 
 import pytest
@@ -11,6 +12,7 @@ from ui import cockpit_energy_now as energy
 from ui import cockpit_hexfield as field
 from ui.chart_colors import BRAND_GOLD, BRAND_WHITE
 from ui.cockpit_cards import PRICE_HIGH, PRICE_MID, GridPrices
+from ui.cockpit_status import StatusFacts
 
 _CAR = field.Consumer(field.KIND_EV, "Golf", 7.4, soc=42.0)
 _NOW = field.EnergyNow(
@@ -33,7 +35,8 @@ def _labels(now: field.EnergyNow) -> list[str]:
 
 
 def _label_boxes(now: field.EnergyNow) -> list[tuple[float, float, float, float]]:
-    rects = _svg(now).findall("rect")
+    svg = _svg(now)
+    rects = [*svg.findall("rect"), *svg.findall("g[@class='chx-t']/rect")]
     return [tuple(float(r.get(k)) for k in ("x", "y", "width", "height")) for r in rects]
 
 
@@ -44,15 +47,15 @@ def _flows(now: field.EnergyNow) -> dict[str, tuple[str, float]]:
 
 def test_labels_name_devices_and_figures():
     labels = _labels(_NOW)
-    assert ["Golf 42%", "7,4 kW"] == labels[-2:]
-    assert "Netz" in labels and "9,1 kW" in labels
-    assert "lädt 38%" in labels and "1,3 kW" in labels
-    assert "0,4 kW" in labels
+    assert ["Golf 42%", "7400 W"] == labels[-2:]
+    assert "Netz" in labels and "9100 W" in labels
+    assert "lädt 38%" in labels and "1300 W" in labels
+    assert "400 W" in labels
 
 
 def test_ev_without_level_has_no_percent_line():
     labels = _labels(replace(_NOW, consumers=(replace(_CAR, soc=None),)))
-    assert labels[-2:] == ["Golf", "7,4 kW"]
+    assert labels[-2:] == ["Golf", "7400 W"]
 
 
 def test_unmeasured_consumer_stays_with_the_house():
@@ -65,13 +68,13 @@ def test_unmeasured_consumer_stays_with_the_house():
 def _shown_balance(now: field.EnergyNow) -> float:
     labels = _labels(now)
     figures = [
-        float(text.removesuffix(" kW").replace(",", ".").replace("−", "-")) if text.endswith(" kW") else 0.0
+        float(text.removesuffix(" W").replace("−", "-")) if text.endswith(" W") else 0.0
         for text in labels
     ]
     signs = {"verkauft": -1, "Netz": 1, "Haus": -1}
     total, sign = 0.0, -1
     for text, figure in zip(labels, figures):
-        if text.endswith(" kW"):
+        if text.endswith(" W"):
             total += sign * figure
         else:
             sign = signs.get(text, sign if text in ("aus", "Pause", "frei", "kein Wert") else -1)
@@ -85,7 +88,9 @@ def _shown_balance(now: field.EnergyNow) -> float:
     ((0.14, 0.14, 0.14), 0.14, 0.14, (0.14, None)),
     ((3.26,), -1.75, -0.86, (0.25, 0.04)),
     ((0.0,), 9.14, -1.26, (7.36,)),
-    ((1.0,), 0.0, 0.0, (0.15,) * 7),
+    ((1.25,), 0.0, 0.0, (0.15,) * 7),
+    ((0.04, 2.346), 0.049, 0.0, (1.114, 0.03)),
+    ((0.0,), 0.084, 0.0, (0.052,)),
 ])
 def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
@@ -93,17 +98,27 @@ def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     assert _shown_balance(now) == pytest.approx(0.0, abs=1e-9)
 
 
+def test_every_power_is_in_watts_and_a_multiple_of_ten():
+    now = replace(
+        _NOW, pv_kw=(1.2345,), grid_kw=-0.4567, battery_kw=0.3333, consumers=(replace(_CAR, kw=0.0567),),
+        prices=_PRICES,
+    )
+    text = " ".join([*_labels(now), field.alt_text(now), field.money_text(now)])
+    assert not re.search(r"\d kW\b", text)
+    assert {int(w) for w in re.findall(r"(\d+) W\b", text)} == {1230, 460, 330, 60, 1040}
+
+
 def test_the_house_never_shows_a_minus():
     """Readings that balance only up to rounding never show a negative house consumption."""
     now = replace(_NOW, grid_kw=0.14, battery_kw=0.14, consumers=(replace(_CAR, kw=0.28),))
-    assert now.rest_kw == 0.0 and "Haus 0,0 kW" in field.alt_text(now)
+    assert now.rest_kw == 0.0 and "Haus 0 W" in field.alt_text(now)
 
 
 def test_an_estimated_grid_is_marked_and_an_unknown_house_has_no_figure():
     prices = GridPrices(buy_ct=30.0, buy_band=PRICE_MID, sell_ct=8.0, sell_band=PRICE_MID)
     now = replace(_NOW, grid_estimated=True, prices=prices)
-    assert "ca. 9,1 kW" in _labels(now) and "Netz Bezug ca. 9,1 kW" in field.alt_text(now)
-    assert "ca. 2,73 € pro Stunde (ca. 9,1 kW" in field.money_text(now)
+    assert "ca. 9100 W" in _labels(now) and "Netz Bezug ca. 9100 W" in field.alt_text(now)
+    assert "ca. 2,73 € pro Stunde (ca. 9100 W" in field.money_text(now)
     unknown = replace(_NOW, house_known=False)
     assert "unklar" in _labels(unknown) and "Haus unklar" in field.alt_text(unknown)
 
@@ -202,7 +217,7 @@ def test_line_direction_and_color():
 def test_labels_never_overlap_and_stay_inside(pv, batteries, consumers):
     kinds = (field.KIND_EV, field.KIND_WALLBOX, field.KIND_HEAT, field.KIND_POOL, field.KIND_DEVICE)
     now = replace(
-        _NOW, pv_kw=(10.5,) * pv, grid_kw=-15.2, battery_kw=-11.5, battery_socs=(100.0,) * batteries,
+        _NOW, prices=_PRICES, cloud_pct=50.0, outdoor_c=-12.0, pv_kw=(10.5,) * pv, grid_kw=-15.2, battery_kw=-11.5, battery_socs=(100.0,) * batteries,
         pv_names=tuple(f"Dachfläche Garage Nr. {i}" for i in range(pv)),
         consumers=tuple(
             field.Consumer(kinds[i % 5], "Wärmepumpe Keller", 11.0, soc=100.0 if i % 5 == 0 else None)
@@ -243,9 +258,9 @@ _PRICES = GridPrices(buy_ct=34.0, buy_band=PRICE_HIGH, sell_ct=8.0, sell_band=PR
 
 
 @pytest.mark.parametrize("grid_kw, line, sentence", [
-    (2.0, "−68 ct/h", "Bezug kostet gerade 68 ct pro Stunde (2,0 kW zu 34,0 ct/kWh)."),
-    (12.0, "−4,08 €/h", "Bezug kostet gerade 4,08 € pro Stunde (12,0 kW zu 34,0 ct/kWh)."),
-    (-0.5, "+4,0 ct/h", "Einspeisung bringt gerade 4,0 ct pro Stunde (0,5 kW zu 8,0 ct/kWh)."),
+    (2.0, "−68 ct/h", "Bezug kostet gerade 68 ct pro Stunde (2000 W zu 34,0 ct/kWh)."),
+    (12.0, "−4,08 €/h", "Bezug kostet gerade 4,08 € pro Stunde (12000 W zu 34,0 ct/kWh)."),
+    (-0.5, "+4,0 ct/h", "Einspeisung bringt gerade 4,0 ct pro Stunde (500 W zu 8,0 ct/kWh)."),
 ])
 def test_the_grid_shows_what_it_costs_or_earns(grid_kw, line, sentence):
     now = replace(_NOW, grid_kw=grid_kw, prices=_PRICES)
@@ -310,6 +325,28 @@ def test_the_sky_shows_the_forecast(dark, light):
     assert shapes(None) == [light] and shapes(10.0) == [light]
     assert shapes(50.0) == [light, field._CLOUD_SHAPE]
     assert shapes(95.0) == [field._CLOUD_SHAPE] * 2
+
+
+@pytest.mark.parametrize("celsius, text", [(-3.4, "−3 °C"), (-0.4, "0 °C"), (21.6, "22 °C")])
+@pytest.mark.parametrize("measured, source", [(True, "gemessen"), (False, "laut Prognose")])
+def test_the_sky_carries_the_outdoor_temperature(celsius, text, measured, source):
+    now = replace(_NOW, outdoor_c=celsius, outdoor_measured=measured)
+    assert text in _labels(now) and f"draußen {text}" in field.alt_text(now)
+    assert f"Außentemperatur {source}" in [t.text for t in _svg(now).iter("title")]
+
+
+def test_without_an_outdoor_temperature_nothing_is_shown():
+    assert "°C" not in field.field_svg(_NOW)
+
+
+@pytest.mark.parametrize("measured, shown", [(3.0, (3.0, True)), (None, (7.0, False))])
+def test_the_measured_outdoor_temperature_goes_before_the_forecast(measured, shown):
+    facts = StatusFacts(
+        now=datetime(2026, 12, 27, 12, tzinfo=timezone.utc), connected=True, absent=False, no_plan=None,
+        slots=(), cloud_pct=40.0, outdoor_c=7.0,
+    )
+    now = energy.with_weather(replace(_NOW, outdoor_c=measured, outdoor_measured=measured is not None), facts)
+    assert (now.outdoor_c, now.outdoor_measured) == shown and now.cloud_pct == 40.0
 
 
 def test_names_are_escaped():

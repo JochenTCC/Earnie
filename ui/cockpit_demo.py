@@ -149,11 +149,12 @@ class DemoDay:
     savings_since: datetime
     slots: tuple[PlanSlot, ...]
     cloud_pct: float
+    outdoor_c: float
 
     def facts(self, *, absent: bool) -> StatusFacts:
         return StatusFacts(
             now=self.now, connected=True, absent=absent, no_plan=None, slots=self.slots,
-            cloud_pct=self.cloud_pct,
+            cloud_pct=self.cloud_pct, outdoor_c=self.outdoor_c,
         )
 
 
@@ -217,6 +218,7 @@ def build_day(
             for i, slot in enumerate(slots[index:], start=index)
         ),
         cloud_pct=house.CLOUD_PCT[min(house.slot_clock(index)[0], 1)],
+        outdoor_c=house.OUTDOOR_C[min(house.slot_clock(index)[0], 1)],
     )
 
 

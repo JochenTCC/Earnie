@@ -236,9 +236,16 @@ def test_known_cloud_cover_comes_from_the_held_forecast(site_cache):
     }
 
 
-def test_known_cloud_cover_never_fetches(site_cache):
+def test_known_outdoor_temperature_does_not_need_the_cloud_cover(site_cache):
+    site_cache(_utc_payload("2026-10-24T00:00", [float(h) for h in range(24)]))
+    assert of.known_outdoor_temp_c(_NOON) == {
+        f"2026-10-24T{h}:00:00+00:00": float(h) for h in (12, 13, 14, 15)
+    }
+
+
+def test_known_weather_never_fetches(site_cache):
     with patch.object(of, "_fetch_site_weather") as fetch:
-        assert of.known_cloud_cover_pct(_NOON) == {}
+        assert of.known_cloud_cover_pct(_NOON) == of.known_outdoor_temp_c(_NOON) == {}
     fetch.assert_not_called()
 
 

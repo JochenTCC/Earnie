@@ -44,6 +44,8 @@ _LABEL_CHARS = 12
 _CHAR_W = 7.2
 _MORE_PLACES = ((0.0, 2), (-1.5, 1))
 _SCALE = 1.18
+_SKY_W = 56
+_OUTDOOR_H = 10
 
 _SUN, _BATTERY, _GRID = BRAND_GOLD, BRAND_LIME, BRAND_WHITE
 _NIGHT, _INK = BRAND_SLATE, "#132222"
@@ -94,6 +96,8 @@ class EnergyNow:
     battery_names: tuple[str, ...] = ()  # one per battery, or empty when not known
     grid_estimated: bool = False  # True: ``grid_kw`` is calculated
     house_known: bool = True  # False: the house has no figure
+    outdoor_c: float | None = None  # outdoor temperature [°C]; None: not shown
+    outdoor_measured: bool = False  # False: ``outdoor_c`` is from the forecast
 
     @property
     def battery_flow_kw(self) -> float:
@@ -113,25 +117,23 @@ class EnergyNow:
         """House power without the consumers that have a reading of their own [kW, ≥ 0]."""
         sources = [*self.pv_kw, self.grid_kw, self.battery_flow_kw]
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
-        return max(0.0, _shown(sum(map(_shown, sources)) - sum(map(_shown, loads))))
+        return max(0.0, round(sum(map(_shown, sources)) - sum(map(_shown, loads)), 2))
 
 
 def _shown(kw: float) -> float:
-    return round(kw, 1)
+    return round(kw, 2) if abs(kw) >= ACTIVE_KW else 0.0
 
 
-def _kw(value: float) -> str:
-    from ui.number_format import format_decimal
-
-    return f"{format_decimal(abs(value), 1)} kW"
+def _watts(kw: float) -> str:
+    return f"{round(abs(kw) * 100) * 10} W"
 
 
 def _house_value(now: EnergyNow) -> str:
-    return _kw(now.rest_kw) if now.house_known else "unklar"
+    return _watts(now.rest_kw) if now.house_known else "unklar"
 
 
 def _grid_value(now: EnergyNow) -> str:
-    return f"{'ca. ' if now.grid_estimated else ''}{_kw(now.grid_kw)}"
+    return f"{'ca. ' if now.grid_estimated else ''}{_watts(_shown(now.grid_kw))}"
 
 
 def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
@@ -408,6 +410,18 @@ def _sky(x: float, y: float, dark: bool, cloud_pct: float | None) -> str:
     return f"<g><title>Bewölkung {cloud_pct:.0f} %</title>{picture}</g>"
 
 
+def _degrees(celsius: float) -> str:
+    return f"{round(celsius)} °C".replace("-", "−")
+
+
+def _outdoor(x: float, y: float, now: EnergyNow) -> str:
+    if now.outdoor_c is None:
+        return ""
+    source = "gemessen" if now.outdoor_measured else "laut Prognose"
+    label = _label(x + _SKY_W / 2, y + _SKY_W, _degrees(now.outdoor_c))
+    return f'<g class="chx-t"><title>Außentemperatur {source}</title>{label}</g>'
+
+
 # --- labels and lines
 
 
@@ -508,7 +522,7 @@ def _add_pv(out: _Layers, now: EnergyNow) -> None:
     for column, kw, name, title in zip(row_columns(len(now.pv_kw)), now.pv_kw, names, titles, strict=True):
         x, y = column * _W, -_PITCH
         out.branch(x, y, _BUS_PV, -kw, _SUN)
-        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, title, _kw(kw) if kw >= ACTIVE_KW else "aus")
+        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, title, _watts(kw) if kw >= ACTIVE_KW else "aus")
 
 
 def grid_x(consumers: int) -> float:
@@ -592,12 +606,12 @@ def _add_batteries(out: _Layers, now: EnergyNow, source: str) -> None:
         out.line(count * _W, 0, -now.battery_flow_kw, color)
     for i, soc in enumerate(now.battery_socs, start=1):
         level = "?" if soc is None else f"{soc:.0f}%"
-        label = (f"{verb} {level}", _kw(now.battery_flow_kw)) if count == 1 else (level,)
+        label = (f"{verb} {level}", _watts(now.battery_flow_kw)) if count == 1 else (level,)
         drawing = _draw_battery(i * _W, _DEVICE_DY, soc, single_kw)
         name = now.battery_names[i - 1] if now.battery_names else "Batterie"
         out.device(i * _W, 0, drawing, name, *label)
     if count > 1:
-        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_flow_kw)}"))
+        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_watts(now.battery_flow_kw)}"))
 
 
 def _consumer_value(consumer: Consumer) -> str:
@@ -605,7 +619,7 @@ def _consumer_value(consumer: Consumer) -> str:
         return "frei"
     if consumer.kw is None:
         return "kein Wert"
-    return _kw(consumer.kw) if abs(consumer.kw) >= ACTIVE_KW else "aus"
+    return _watts(consumer.kw) if abs(consumer.kw) >= ACTIVE_KW else "aus"
 
 
 def _level(consumer: Consumer) -> str:
@@ -650,24 +664,26 @@ def field_svg(now: EnergyNow) -> str:
 
     left = min(x for x, _y in out.centers) - _W / 2 - 6
     width = max(x for x, _y in out.centers) + _W / 2 + 6 - left
-    top = -_PITCH - _H / 2 - 6
+    top = -_PITCH - _H / 2 - 6 - (_OUTDOOR_H if now.outdoor_c is not None else 0)
     height = max(y for _x, y in out.centers) + _H / 2 + 12 - top
     return (
         f"<style>{_CSS}</style>"
         f'<div class="chx"><svg viewBox="{left:g} {top:g} {width:g} {height:g}" role="img" '
         f'aria-label="{escape(alt_text(now))}" style="display:block;margin:0 auto;width:100%;'
         f'max-width:{1.35 * width:.0f}px;border-radius:4px;background:{_NIGHT}">'
-        f"{_sky(left + 8, top + 8, now.dark, now.cloud_pct)}{out.markup()}</svg></div>"
+        f"{_sky(left + 8, top + 8, now.dark, now.cloud_pct)}{_outdoor(left + 8, top + 8, now)}{out.markup()}</svg></div>"
     )
 
 
 def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
-    parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
+    parts = [f"PV {_watts(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
     if now.battery_socs:
-        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_kw(now.battery_flow_kw)}")
+        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_watts(now.battery_flow_kw)}")
     parts.append(f"Haus {_house_value(now)}")
     parts += [_consumer_alt(c) for c in now.consumers]
+    if now.outdoor_c is not None:
+        parts.append(f"draußen {_degrees(now.outdoor_c)}")
     return "Energie gerade: " + ", ".join(parts) + (f". {money_text(now)}" if money_text(now) else "")
 
 

@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import config
 from ui import cockpit_demo as demo
 from ui import cockpit_hexfield as field
+from ui.cockpit_status import StatusFacts
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +187,23 @@ def _sun_is_down() -> bool:
     return sun_position(lat, lon, datetime.now(timezone.utc))[0] < 0
 
 
+def _measured_outdoor_c() -> float | None:
+    from house_config.profiles_store import load_default_house_profiles_doc
+    from integrations.ehal_live import read_optional_temp_c
+    from settings.ehal_marker_resolve import marker_sens_temperature_outside
+
+    address = marker_sens_temperature_outside(house_doc=load_default_house_profiles_doc())
+    return read_optional_temp_c(address) if address else None
+
+
+def with_weather(picture: field.EnergyNow, facts: StatusFacts) -> field.EnergyNow:
+    """``picture`` with the sky and, without a measured outdoor temperature, the forecast one."""
+    picture = replace(picture, cloud_pct=facts.cloud_pct)
+    if picture.outdoor_c is not None:
+        return picture
+    return replace(picture, outdoor_c=facts.outdoor_c, outdoor_measured=False)
+
+
 def _demo_energy(power: dict[str, float], lives: dict[str, EvLive]) -> field.EnergyNow:
     day = demo.day()
     slot = day.slots[0]
@@ -206,6 +225,7 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
     from ui.sankey import _sankey_breakdown_consumers
 
     dynamic = _dynamic_ev_ids()
+    outdoor_c = _safe("Außentemperatur", _measured_outdoor_c, None)
     pv_fields = _safe("Leistung je PV-Feld", _pv_fields, None) or []
     pv_kw = pv_figures(power["pv"], [kw for _name, kw in pv_fields])
     return field.EnergyNow(
@@ -223,4 +243,6 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
             wallbox_rows=_safe("Wallbox-Zuordnung", _wallbox_rows, None) if dynamic else None,
         ),
         dark=_safe("Sonnenstand", _sun_is_down, power["pv"] < field.ACTIVE_KW),
+        outdoor_c=outdoor_c,
+        outdoor_measured=outdoor_c is not None,
     )

@@ -43,14 +43,14 @@ def _tick(at: AppTest, timers: dict[str, float], monkeypatch) -> None:
 def test_an_open_page_follows_the_house_without_a_click(page, timers, monkeypatch):  # noqa: F811
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
-    assert "2,0 kW" in _picture(at) and "Golf 50%" in _picture(at)
+    assert "2000 W" in _picture(at) and "Golf 50%" in _picture(at)
 
     page["power"] = {"pv": 0.0, "grid": 3.7, "battery": 0.0, "house": 3.7}
     page["ev"] = (False, 50.0, 40.0)
     _tick(at, timers, monkeypatch)
 
     picture = _picture(at)
-    assert "3,7 kW" in picture and "2,0 kW" not in picture
+    assert "3700 W" in picture and "2000 W" not in picture
     assert "frei" in picture and "Golf" not in picture
     assert "nicht angeschlossen · 50 %" in _texts(at)
 

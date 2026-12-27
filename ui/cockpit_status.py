@@ -55,6 +55,7 @@ class StatusFacts:
     # every EV reads „not plugged in“
     ev_unplugged: bool = False
     cloud_pct: float | None = None  # forecast cloud cover now [%]; None: not known
+    outdoor_c: float | None = None  # forecast outdoor temperature now [°C]; None: not known
     silent: bool = False  # Silent mode: the plan is not sent to the plant
     # False: the battery charges from the grid although the plan does not want it
     grid_charge_planned: bool = True
@@ -104,7 +105,7 @@ def _slot_from_row(row: dict, ev_cols: list[str], heat_cols: list[str]) -> PlanS
     )
 
 
-def cloud_pct_at(by_hour: dict[str, float], now: datetime) -> float | None:
+def value_at(by_hour: dict[str, float], now: datetime) -> float | None:
     """Value of the hour next to ``now`` (UTC ISO keys); ``None`` when none is within an hour."""
     near = {abs(datetime.fromisoformat(hour) - now): value for hour, value in by_hour.items()}
     if not near or min(near) > timedelta(hours=1):
@@ -125,11 +126,13 @@ def status_facts_from_snapshot(
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
 
-    cloud_pct = cloud_pct_at((snapshot or {}).get("cloud_cover_pct") or {}, now)
+    cloud_pct = value_at((snapshot or {}).get("cloud_cover_pct") or {}, now)
+    outdoor_c = value_at((snapshot or {}).get("outdoor_temp_c") or {}, now)
 
     def _facts(no_plan: str | None, slots: tuple[PlanSlot, ...] = ()) -> StatusFacts:
         return StatusFacts(
             now=now, connected=connected, absent=absent, no_plan=no_plan, slots=slots, cloud_pct=cloud_pct,
+            outdoor_c=outdoor_c,
         )
 
     if not snapshot or not fresh:

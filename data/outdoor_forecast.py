@@ -190,14 +190,26 @@ def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> Site
 
 def known_cloud_cover_pct(now: datetime, *, hours: int = 3) -> dict[str, float]:
     """Cloud cover [%] by UTC hour (ISO), 1 h back to ``hours`` ahead, from memory only; else empty."""
+    return _known_by_hour(now, hours, lambda weather: weather.cloud_cover_pct)
+
+
+def known_outdoor_temp_c(now: datetime, *, hours: int = 3) -> dict[str, float]:
+    """Outdoor temperature [°C], hours and source as ``known_cloud_cover_pct``."""
+    return _known_by_hour(now, hours, lambda weather: weather.series[HOURLY_TEMP_VAR])
+
+
+def _known_by_hour(
+    now: datetime, hours: int, pick: Callable[[SiteWeather], list[float | None] | None]
+) -> dict[str, float]:
     lat = round(config.get("LATITUDE", cast=float), 4)
     lon = round(config.get("LONGITUDE", cast=float), 4)
     cached = _SITE_CACHE.get((lat, lon))
-    if cached is None or cached.weather.cloud_cover_pct is None:
+    values = None if cached is None else pick(cached.weather)
+    if values is None:
         return {}
     now_utc = now.astimezone(_UTC).replace(tzinfo=None)
     first, last = now_utc - timedelta(hours=1), now_utc + timedelta(hours=hours)
-    pairs = zip(cached.weather.stamps_utc, cached.weather.cloud_cover_pct, strict=True)
+    pairs = zip(cached.weather.stamps_utc, values, strict=True)
     return {
         stamp.replace(tzinfo=_UTC).isoformat(): value
         for stamp, value in pairs

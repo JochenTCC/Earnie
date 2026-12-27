@@ -447,6 +447,18 @@ def _known_cloud_cover() -> dict[str, float]:
         return {}
 
 
+def _known_outdoor_temp() -> dict[str, float]:
+    from datetime import datetime, timezone
+
+    from data.outdoor_forecast import known_outdoor_temp_c
+
+    try:
+        return known_outdoor_temp_c(datetime.now(timezone.utc))
+    except Exception as exc:
+        logger.warning("Außentemperatur für das Cockpit nicht lesbar: %s", exc)
+        return {}
+
+
 def _save_display_snapshot(
     run_payload: dict,
     savings: SavingsForecast,
@@ -480,6 +492,7 @@ def _save_display_snapshot(
                 planning_window=serialize_planning_window(planning_window),
             )
             debug_payload["cloud_cover_pct"] = _known_cloud_cover()
+            debug_payload["outdoor_temp_c"] = _known_outdoor_temp()
             live_optimization_debug.save_debug_snapshot(debug_payload)
             logger.info(
                 "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",
