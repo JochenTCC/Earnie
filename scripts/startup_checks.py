@@ -43,6 +43,7 @@ def prepare_loxone_push_inbox_for_startup(
     """Load the push inbox, start the ways in and wait for the link (default: MQTT or a token is set)."""
     from integrations import ehal_live
     from integrations.ehal_request_http import push_token
+    from integrations.ehal_transport import wait_for_broker
     from runtime_store.ehal_push_inbox import (
         hydrate_memory_from_disk,
         wait_for_push_link,
@@ -54,6 +55,8 @@ def prepare_loxone_push_inbox_for_startup(
     if wait_for_link is None:
         wait_for_link = bool(push_token()) or ehal_live.is_mqtt_backend()
     if wait_for_link:
+        if ehal_live.is_mqtt_backend():
+            wait_for_broker()
         wait_for_push_link()
 
 

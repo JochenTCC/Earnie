@@ -5,6 +5,7 @@ import atexit
 import logging
 import secrets
 import threading
+import time
 
 import config
 from integrations.mqtt_status import (
@@ -22,6 +23,9 @@ from settings.mqtt_settings import MqttSettings, MqttSettingsError, load_mqtt_se
 logger = logging.getLogger(__name__)
 
 INSTANCE_FILENAME = "mqtt_instance_id"
+# [s]
+BROKER_WAIT_S = 10.0
+BROKER_POLL_S = 0.2
 
 _lock = threading.Lock()
 _link = None
@@ -74,6 +78,20 @@ def sync_ehal_transport() -> None:
             _stop_link()
             if not is_shadow_mode():
                 _report_no_link()
+
+
+def wait_for_broker() -> bool:
+    """Wait up to ``BROKER_WAIT_S`` for the broker connection; False when it is not up then."""
+    link = _link
+    if link is None:
+        return False
+    deadline = time.monotonic() + BROKER_WAIT_S
+    while (reason := link.setpoint_error()) is not None:
+        if time.monotonic() >= deadline:
+            logger.warning("MQTT: Start ohne Verbindung zum Broker: %s", reason)
+            return False
+        time.sleep(BROKER_POLL_S)
+    return True
 
 
 def _report_locked_ledger() -> None:

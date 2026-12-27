@@ -359,3 +359,41 @@ def test_a_service_without_a_link_ends_the_connected_state_of_a_killed_one(plant
     ehal_transport.sync_ehal_transport()
     assert not ehal_transport.broker_connected()
     assert ehal_transport.setpoint_link_error() is not None
+
+
+def _start_with_fresh_inbox(monkeypatch, errors: list[str | None]) -> list[str | None]:
+    from runtime_store.ehal_push_inbox import record_push
+    from scripts import startup_checks
+
+    seen: list[str | None] = []
+
+    def error(_link) -> str | None:
+        seen.append(errors.pop(0) if len(errors) > 1 else errors[0])
+        return seen[-1]
+
+    monkeypatch.setattr(_Link, "setpoint_error", error, raising=False)
+    monkeypatch.setattr(ehal_transport, "BROKER_POLL_S", 0.0, raising=False)
+    monkeypatch.setattr("runtime_store.ehal_push_inbox.hydrate_memory_from_disk", lambda: None)
+    record_push("heartbeat_smarthome", "1")
+    startup_checks.prepare_loxone_push_inbox_for_startup(
+        start_http_fn=ehal_transport.sync_ehal_transport
+    )
+    return seen
+
+
+def test_a_quick_restart_waits_for_the_broker_before_the_safe_setpoints(plant, monkeypatch):
+    down = "Verbindung wird aufgebaut"
+    assert _start_with_fresh_inbox(monkeypatch, [down, down, None]) == [down, down, None]
+
+
+def test_the_start_goes_on_without_a_broker(plant, monkeypatch, caplog):
+    monkeypatch.setattr(ehal_transport, "BROKER_WAIT_S", 0.05, raising=False)
+    seen = _start_with_fresh_inbox(monkeypatch, ["Broker aus"])
+    assert seen and set(seen) == {"Broker aus"}
+    assert "Broker aus" in caplog.text
+
+
+@pytest.mark.parametrize("backend", ["loxone", "ha"])
+def test_other_backends_do_not_wait_for_a_broker(plant, monkeypatch, backend):
+    plant[0]["EHAL_BACKEND"] = backend
+    assert _start_with_fresh_inbox(monkeypatch, ["Broker aus"]) == []
