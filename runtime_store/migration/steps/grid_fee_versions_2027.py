@@ -237,8 +237,9 @@ def _main_todo(after: Docs, kept: list[str]) -> str:
         text += f" Dazu kommt ein weiterer Preiswechsel mit dem leistungsabhängigen Netzentgelt: {starts}."
     if (_doc(after).get("levy_sets") or {}).get(levies_2026.LEVY_SET_ID) is None:
         text += " Deine eigenen Abgaben gelten in allen Zeiträumen, auch vor 2027."
-    elif not kept:
-        text += " Zeiträume vor 2027 rechnen nicht mehr mit den Werten für 2027, sondern mit denen von 2026."
+    else:
+        scope = " in den Netzbereichen ohne eigene Werte" if kept else ""
+        text += f" Zeiträume vor 2027 rechnen{scope} nicht mehr mit den Werten für 2027, sondern mit denen von 2026."
     return f"{text} Ältere Ergebnisse im Szenario-Explorer sind dadurch nicht direkt vergleichbar."
 
 

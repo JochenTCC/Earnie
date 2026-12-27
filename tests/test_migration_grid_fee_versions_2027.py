@@ -277,6 +277,7 @@ def test_todos_name_the_areas_with_own_values(docs):
         _versions(docs, area_id)[0]["base_cent_kwh"]["unmetered_power"] = 8.1
     after = _run(docs, {f"{Q_AREA_PREFIX}{i}": CHOICE_KEEP for i in ("AT-SBG", "AT-WIEN")})
     main, kept, capacity = (todo.text_de for todo in STEP.manual_todos(docs, after))
+    assert "in den Netzbereichen ohne eigene Werte nicht mehr mit den Werten für 2027" in main
     assert "Salzburg" not in main and "Kärnten ab 01.07.2027" in main
     assert "AT-SBG" in kept and "AT-WIEN" in kept and "AT-VBG" not in kept
     assert "AT-SBG ab 01.10.2027" in capacity and "AT-WIEN" not in capacity
