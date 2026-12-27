@@ -76,3 +76,12 @@ def test_metered_consumer_without_node_stays_in_baseload(monkeypatch):
     sinks = sum(value for (src, _tgt), value in flows.items() if src == _SYSTEM_IDX)
     assert sinks == pytest.approx(3.0)
     assert "2" in labels[_BASELOAD_IDX]
+
+
+@pytest.mark.parametrize("battery_kw", [-0.004, -0.002, 0.0, 0.002])
+def test_a_few_watts_are_an_idle_battery(battery_kw):
+    from ui import sankey_produktiv
+
+    assert sankey._battery_color(battery_kw) == sankey._battery_color(0.0)
+    assert "Entladen: 0,00 kW" in sankey._live_battery_label(50.0, battery_kw)
+    assert "live Entladen 0,00 kW" in sankey_produktiv.battery_node_label(50.0, battery_kw, {})

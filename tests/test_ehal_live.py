@@ -120,6 +120,14 @@ def test_read_live_power_kw_sign(config_mock, adapter_factory):
     assert power["house"] == pytest.approx(3.5)
 
 
+@pytest.mark.parametrize("grid_w, house_kw", [(-2503.0, 0.0), (-2495.0, 0.005), (-2506.0, -0.006)])
+def test_a_house_minus_within_the_meter_noise_is_zero(monkeypatch, grid_w, house_kw):
+    adapter = MagicMock()
+    adapter.read_telemetry.return_value = _live_telemetry(sens_grid_power_active=grid_w)
+    monkeypatch.setattr(ehal_live, "get_adapter", lambda: adapter)
+    assert ehal_live.read_live_power_kw_strict()["house"] == house_kw
+
+
 def test_live_power_reaches_the_cockpit_picture_with_every_watt(monkeypatch):
     from ui import cockpit_hexfield as field
 

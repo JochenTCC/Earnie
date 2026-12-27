@@ -187,6 +187,7 @@ def get_adapter() -> _EhalNetworkAdapter:
     return get_loxone_adapter()
 
 
+_HOUSE_NOISE_KW = 0.005
 LIVE_POWER_READ_ERRORS: tuple[type[BaseException], ...] = (
     OpenemsHttpError,
     HaHttpError,
@@ -218,6 +219,8 @@ def read_live_power_kw_strict() -> dict[str, float]:
         # + = discharge
         battery = float(ess_w) / 1000.0
     house = pv + battery + grid
+    if -_HOUSE_NOISE_KW <= house < 0.0:
+        house = 0.0
     return {
         "pv": round(pv, 3),
         "house": round(house, 3),

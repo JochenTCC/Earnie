@@ -50,17 +50,17 @@ def _grid_color(grid_kw: float) -> str:
 
 
 def _battery_color(battery_kw: float) -> str:
-    if battery_kw > 0:
+    if battery_kw >= _MIN_FLOW_KW:
         return SANKEY_BATTERY_DISCHARGE_COLOR
-    if battery_kw < 0:
+    if battery_kw <= -_MIN_FLOW_KW:
         return SANKEY_BATTERY_CHARGE_COLOR
     return SANKEY_BATTERY_IDLE_COLOR
 
 
 def _live_battery_label(current_soc: float | None, battery_kw: float) -> str:
     soc_txt = f"{format_decimal(float(current_soc), 1)} %" if current_soc is not None else "SoC —"
-    if battery_kw >= 0:
-        return f"🔋 Batterie ({soc_txt} - Entladen: {format_decimal(battery_kw)} kW)"
+    if battery_kw > -_MIN_FLOW_KW:
+        return f"🔋 Batterie ({soc_txt} - Entladen: {format_decimal(max(0.0, battery_kw))} kW)"
     return f"🔋 Batterie ({soc_txt} - Laden: {format_decimal(abs(battery_kw))} kW)"
 
 

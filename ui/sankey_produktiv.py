@@ -106,8 +106,8 @@ def _soll_flex_kw(state: dict, consumer_id: str) -> float:
 def battery_node_label(
     current_soc: float | None, battery_kw: float, state: dict
 ) -> str:
-    if battery_kw >= 0:
-        live_txt = f"live Entladen {format_decimal(battery_kw)} kW"
+    if battery_kw > -MIN_REAL_FLOW_KW:
+        live_txt = f"live Entladen {format_decimal(max(0.0, battery_kw))} kW"
     else:
         live_txt = f"live Laden {format_decimal(abs(battery_kw))} kW"
     mode = state.get("mode")
