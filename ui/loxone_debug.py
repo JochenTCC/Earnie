@@ -48,6 +48,7 @@ def mapping_column_label() -> str:
         return "Mapping auf Home Assistant"
     if ehal_live.is_openems_backend():
         return "Mapping auf OpenEMS"
+    ehal_live.require_loxone_backend()
     return "Mapping auf Loxone"
 
 
@@ -67,6 +68,7 @@ def _network_write_mapping() -> dict[str, str]:
             ess_component=str(config.get("EHAL_OPENEMS_ESS_COMPONENT") or "ess0"),
             evcs_channels=ehal_live.get_openems_adapter().cfg.evcs_channels,
         )
+    ehal_live.require_loxone_backend()
     return {}
 
 
@@ -265,7 +267,7 @@ def _render_ehal_telemetry_fragment() -> None:
 def render_live_reads_section() -> None:
     st.subheader("Live-Lesen")
     if ehal_live.is_ehal_network_backend():
-        hub = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+        hub = ehal_live.network_backend_label()
         st.caption(
             f"Backend **{hub}/EHAL** — nur `sens_*` / `get_*` Telemetrie über REST."
         )

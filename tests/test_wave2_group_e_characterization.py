@@ -489,7 +489,7 @@ def test_default_read_energy_ha_adapter_fails_warns_once(monkeypatch, caplog) ->
     assert sampler._HA_PUSH_ID_WARNED is True
 
 
-@pytest.mark.parametrize("network,name", [(True, "loxone"), (False, "openems"), (False, "HA ")])
+@pytest.mark.parametrize("network,name", [(True, "openems"), (False, "openems")])
 def test_default_read_energy_other_backends(monkeypatch, network, name) -> None:
     env = _Env(monkeypatch)
     env.backend(network=network, name=name)
@@ -497,7 +497,15 @@ def test_default_read_energy_other_backends(monkeypatch, network, name) -> None:
     assert env.wrapped == []
 
 
-@pytest.mark.parametrize("name", ["", "Loxone", " none ", None])
+def test_default_read_energy_unknown_backend_raises(monkeypatch) -> None:
+    env = _Env(monkeypatch)
+    env.backend(name="other")
+    with pytest.raises(env.ehal_live.UnknownBackendError):
+        sampler._default_read_energy()
+    assert env.wrapped == []
+
+
+@pytest.mark.parametrize("name", ["", "Loxone", None])
 def test_default_read_energy_loxone(monkeypatch, name) -> None:
     env = _Env(monkeypatch)
     env.backend(name=name)

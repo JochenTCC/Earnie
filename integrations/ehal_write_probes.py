@@ -285,6 +285,7 @@ def _write_evcs_probes(
     fields: dict[str, Any], *, plan: _EvcsPlan | None = None
 ) -> EhalWriteError | None:
     if not live.ehal_live.is_ehal_network_backend():
+        live.ehal_live.require_loxone_backend()
         return _write_loxone_mapped_probes(fields)
     from settings.ev_power import ev_nominal_power_conversion
 
@@ -314,14 +315,16 @@ def _write_entity_scoped_probes(fields: dict[str, float]) -> EhalWriteError | No
         )
     if live.ehal_live.is_openems_backend():
         return None
+    live.ehal_live.require_loxone_backend()
     return _write_loxone_mapped_probes(fields)
 
 
 def _write_flex_enable_probes(fields: dict[str, float]) -> EhalWriteError | None:
     if live.ehal_live.is_ha_backend():
         return live.ehal_live.get_ha_adapter().write_published_fields(fields)
-    if live.ehal_live.is_ehal_network_backend():
+    if live.ehal_live.is_openems_backend():
         return None
+    live.ehal_live.require_loxone_backend()
     return _write_loxone_mapped_probes(fields)
 
 

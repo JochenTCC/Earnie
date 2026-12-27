@@ -294,9 +294,10 @@ def _write_powerstation_fields(fields: dict[str, float]) -> list:
     if ehal_live.is_ha_backend():
         return _write_powerstation_ha(fields, ehal_live)
 
-    if ehal_live.is_ehal_network_backend():
+    if ehal_live.is_openems_backend():
         return []
 
+    ehal_live.require_loxone_backend()
     return _write_powerstation_loxone(fields)
 
 

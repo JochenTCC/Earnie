@@ -143,6 +143,7 @@ def mapped_write_targets() -> dict[str, str]:
         return _ha_mapped_targets()
     if ehal_live.is_openems_backend():
         return _openems_mapped_targets()
+    ehal_live.require_loxone_backend()
     return _loxone_mapped_targets()
 
 
@@ -227,6 +228,7 @@ def read_back(field: str) -> Any | None:
         return _read_back_ha(field)
     if ehal_live.is_openems_backend():
         return None
+    ehal_live.require_loxone_backend()
     return _read_back_loxone(field)
 
 
@@ -350,7 +352,7 @@ def _roundtrip_read_back(field: str, written: Any) -> tuple[Any | None, Roundtri
     if echo is None:
         backend_hint = (
             "Miniserver-Callback fehlt oder Wert nicht im Publish-Ledger."
-            if not ehal_live.is_ha_backend() and not ehal_live.is_openems_backend()
+            if ehal_live.is_loxone_backend()
             else "kein lesbares Echo."
         )
         return echo, RoundtripResult(
@@ -440,6 +442,7 @@ def restore_safe_setpoints() -> None:
     if ehal_live.is_ehal_network_backend():
         ehal_live._push_safe_setpoints_network()
     else:
+        ehal_live.require_loxone_backend()
         ehal_live._push_safe_setpoints_loxone()
 
 

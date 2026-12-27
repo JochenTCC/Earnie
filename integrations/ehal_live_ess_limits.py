@@ -91,8 +91,8 @@ def _read_limit_from_address(address: str, kind: str) -> float | None:
             return None
         if live.is_ha_backend():
             return _read_limit_ha(addr, kind)
-        if live.is_loxone_backend() or not live.is_ehal_network_backend():
-            return _read_limit_loxone(addr, kind)
+        live.require_loxone_backend()
+        return _read_limit_loxone(addr, kind)
     except (
         OpenemsHttpError,
         HaHttpError,
@@ -104,4 +104,3 @@ def _read_limit_from_address(address: str, kind: str) -> float | None:
     ) as exc:
         logger.debug("Per-ESS limit read failed for %s: %s", addr, exc)
         return None
-    return None

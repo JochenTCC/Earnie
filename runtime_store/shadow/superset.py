@@ -29,8 +29,10 @@ def run_after_cycle(*, budget_sec: float = _DEFAULT_BUDGET_SEC) -> None:
             _superset_ha(seen, deadline)
         elif backend == "openems":
             _superset_openems(seen, deadline)
-        else:
+        elif backend in ("", "loxone"):
             _superset_loxone(seen, deadline)
+        else:
+            raise ValueError(f"unknown ehal.backend {backend!r}")
     except Exception as exc:  # noqa: BLE001
         logger.warning("shadow feed superset failed: %s", exc)
 

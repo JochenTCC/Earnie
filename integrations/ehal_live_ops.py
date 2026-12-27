@@ -381,6 +381,7 @@ def read_absent_mode(house_doc: dict | None = None) -> tuple[bool | None, bool]:
         return _read_absent_ha(binding), True
     if ehal_live.is_openems_backend():
         return _read_absent_openems(binding), True
+    ehal_live.require_loxone_backend()
     return _read_absent_loxone(binding), True
 
 

@@ -121,10 +121,10 @@ def _write_one_charger(
     amps_out = round(live.kw_to_ampere(setpoint_kw, voltage_v=voltage_v, phases=phases), 3)
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     written: dict[str, Any] = {}
-    immediate = live.is_ha_backend() and bool((ctx or {}).get("skip_loxone_output"))
+    immediate = live.is_ehal_push_backend() and bool((ctx or {}).get("skip_loxone_output"))
     if not immediate:
         written["set_evcs_max_current"] = amps_out
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         written["set_evcs_mode"] = live._evcs_mode_for_cycle(pv_out, amps_out, immediate)
     setpoint = {
         "schema_version": EHAL_SCHEMA_VERSION,

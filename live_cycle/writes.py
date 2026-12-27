@@ -88,6 +88,7 @@ def dispatch_setpoints(
                 loxone_writes=None,
             )
         else:
+            ehal_live.require_loxone_backend()
             writes = SetpointWrites(
                 ehal_writes=None,
                 loxone_writes=_write_loxone_setpoints(
@@ -128,7 +129,7 @@ def _write_network_setpoints(
     min_soc_cycle = prepared.min_soc_cycle
     optimization_matrix = prepared.optimization_matrix
     milp_plan = solved.milp_plan
-    backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+    backend = ehal_live.network_backend_label()
     openems = ehal_live.get_openems_adapter() if ehal_live.is_openems_backend() else None
     cycle_mark = openems.mark_cycle_start() if openems is not None else 0
     logger.info("Sende EHAL ESS-Limits an %s...", backend)
@@ -163,7 +164,7 @@ def _write_network_setpoints(
             cycle_mark, keep_chargers=ev_assignment_live.testing_charger_ids()
         )
     flex_enable_records: list[dict] = []
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         logger.info("Sende EHAL Flex-Freigaben an %s...", backend)
         flex_enable_records = ehal_live.write_flex_enables_for_ha(
             solved.consumer_powers,
@@ -254,6 +255,7 @@ def measure_live_flex(
             c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
         }
     else:
+        ehal_live.require_loxone_backend()
         live_flex = ehal_live.resolve_flexible_consumers_live_power(
             fallbacks=_powers_before_this_cycle(),
             consumers=live_consumers,

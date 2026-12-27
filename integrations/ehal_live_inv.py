@@ -165,6 +165,7 @@ def write_inv_ac_limits_from_plan(
             unconfigured=live._last_unconfigured(adapter),
         )
 
+    live.require_loxone_backend()
     from integrations.loxone_writes import write_inv_ac_power_limits
 
     records = write_inv_ac_power_limits(fields_w)

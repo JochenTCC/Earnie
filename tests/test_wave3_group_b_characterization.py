@@ -95,12 +95,19 @@ def test_standby_merker_none_matching_is_empty(monkeypatch):
 # --- _read_limit_from_address
 
 
+def _unknown_backend():
+    from integrations.ehal_live import UnknownBackendError
+
+    raise UnknownBackendError("other")
+
+
 class _LiveLimits:
     def __init__(self, *, openems=False, ha=False, loxone=False, network=False):
         self.is_openems_backend = lambda: openems
         self.is_ha_backend = lambda: ha
         self.is_loxone_backend = lambda: loxone
         self.is_ehal_network_backend = lambda: network
+        self.require_loxone_backend = lambda: None if loxone else _unknown_backend()
         self.raw = None
         self.exc = None
         self.loxone_client = SimpleNamespace(fetch_loxone_generic_value=self._fetch)
@@ -138,20 +145,28 @@ def test_read_limit_ha_paths(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("loxone", "network", "raw", "kind", "expected"),
+    ("raw", "kind", "expected"),
     [
-        (True, False, 12.0, "get_ess_soc_min", 12.0),
-        (False, False, 12.0, "get_ess_soc_min", 12.0),
-        (True, False, None, "unknown_kind_x", None),
-        (True, False, "7", "unknown_kind_x", 7.0),
-        (False, True, 12.0, "get_ess_soc_min", None),
+        (12.0, "get_ess_soc_min", 12.0),
+        (None, "unknown_kind_x", None),
+        ("7", "unknown_kind_x", 7.0),
     ],
 )
-def test_read_limit_loxone_paths(monkeypatch, loxone, network, raw, kind, expected):
-    fake = _LiveLimits(loxone=loxone, network=network)
+def test_read_limit_loxone_paths(monkeypatch, raw, kind, expected):
+    fake = _LiveLimits(loxone=True)
     fake.raw = raw
     monkeypatch.setattr(limits, "live", fake)
     assert limits._read_limit_from_address("a", kind) == expected
+
+
+def test_read_limit_unknown_backend_raises(monkeypatch):
+    from integrations.ehal_live import UnknownBackendError
+
+    fake = _LiveLimits()
+    fake.raw = 12.0
+    monkeypatch.setattr(limits, "live", fake)
+    with pytest.raises(UnknownBackendError):
+        limits._read_limit_from_address("a", "get_ess_soc_min")
 
 
 @pytest.mark.parametrize("exc", [OSError("x"), KeyError("k"), ValueError("v"), TypeError("t")])
@@ -227,7 +242,7 @@ def _startup_live(monkeypatch, *, ha=True, telemetry=None, missing=False,
         return err_ess, ["ess-rec"]
 
     fake = SimpleNamespace(
-        is_ha_backend=lambda: ha,
+        network_backend_label=lambda: "HA" if ha else "OpenEMS",
         config=SimpleNamespace(get_battery_params=lambda: {"p": 1}),
         _startup_ess_limit_telemetry=_telemetry,
         write_ess_setpoints_from_control=_ess,

@@ -113,10 +113,14 @@ def link_alive(
 
 
 def silent_power_is_zero() -> bool:
-    """True unless the backend is ``ha``: a silent power signal is then taken as 0 W."""
-    import config
+    """True on Loxone and OpenEMS: a silent power signal is then taken as 0 W."""
+    from integrations import ehal_live
 
-    return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
+    if ehal_live.is_ehal_push_backend():
+        return False
+    if not ehal_live.is_openems_backend():
+        ehal_live.require_loxone_backend()
+    return True
 
 
 def _is_energy_kind(kind: str) -> bool:

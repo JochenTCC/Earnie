@@ -196,11 +196,12 @@ def _release_battery_limits(*, export: bool) -> None:
         logger.warning("Lade-/Entladegrenzen bleiben auf dem letzten Wert: %s", exc)
         return
     extra: dict[str, Any] = {"export_cap_kw": None} if export else {}
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         error, _records = live.write_ess_setpoints_from_control(0, 0.0, telemetry=telemetry, **extra)
         if error is not None:
             raise RuntimeError(f"ESS-Sollwerte nicht freigegeben: {error}")
         return
+    live.require_loxone_backend()
     live.write_huawei_modbus_states(
         0,
         0.0,
@@ -259,7 +260,10 @@ def _neutral_battery_value(kind: str, battery: dict | None) -> float | None:
     if max_kw is None:
         return None
     max_w = float(max_kw) * 1000.0
-    return max_w if live.is_ha_backend() else float(require_loxone_write(kind, max_w))
+    if live.is_ehal_push_backend():
+        return max_w
+    live.require_loxone_backend()
+    return float(require_loxone_write(kind, max_w))
 
 
 RELEASE = SetpointRelease()

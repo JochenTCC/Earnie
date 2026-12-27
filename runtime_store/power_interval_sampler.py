@@ -113,7 +113,6 @@ def _save_state(path: str, data: dict[str, Any], *, now: bool) -> None:
 
 def _default_read_energy() -> dict[str, dict[str, float]] | None:
     try:
-        import config
         from integrations import ehal_live
         from integrations.loxone_meter_energy import (
             load_live_plant,
@@ -126,14 +125,9 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
         return None
     if ehal_live.is_ha_backend():
         return _read_ha_energy(ehal_live)
-    if ehal_live.is_ehal_network_backend():
+    if ehal_live.is_openems_backend():
         return None
-    if str(config.get("EHAL_BACKEND") or "loxone").strip().lower() not in (
-        "",
-        "loxone",
-        "none",
-    ):
-        return None
+    ehal_live.require_loxone_backend()
     return _read_loxone_energy(
         load_live_plant,
         read_plant_energy_readings,
@@ -321,7 +315,8 @@ def _read_live_sample(
         from integrations.ha_flex_power import read_ha_flex_chart_kw_live
 
         flex_kw = dict(read_ha_flex_chart_kw_live())
-    elif not ehal_live.is_ehal_network_backend():
+    elif not ehal_live.is_openems_backend():
+        ehal_live.require_loxone_backend()
         flex_kw = dict(
             ehal_live.resolve_flexible_consumers_live_power(fallbacks={}).chart_kw
         )

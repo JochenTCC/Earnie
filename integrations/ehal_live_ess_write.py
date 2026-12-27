@@ -179,7 +179,7 @@ def write_ess_setpoints_from_control(
         max_discharge_kw,
         automatik_discharge_cap_kw,
     )
-    if active_kw is None and live.is_ha_backend() and control == BATTERY_CONTROL_FULL:
+    if active_kw is None and live.is_ehal_push_backend() and control == BATTERY_CONTROL_FULL:
         active_kw = 0.0
     adapter = live.get_network_adapter()
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")

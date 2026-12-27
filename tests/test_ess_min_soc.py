@@ -442,8 +442,7 @@ def test_live_limit_stays_a_limit_where_earnie_does_not_write(mapped_primary, mo
     monkeypatch.setattr("runtime_store.shadow.mode.is_shadow_mode", lambda: True)
     assert min_soc() == pytest.approx(12.4)
     monkeypatch.setattr("runtime_store.shadow.mode.is_shadow_mode", lambda: False)
-    monkeypatch.setattr("integrations.ehal_live.is_ehal_network_backend", lambda: True)
-    monkeypatch.setattr("integrations.ehal_live.is_ha_backend", lambda: False)
+    monkeypatch.setattr("integrations.ehal_live.is_openems_backend", lambda: True)
     assert min_soc() == pytest.approx(12.4)
 
 

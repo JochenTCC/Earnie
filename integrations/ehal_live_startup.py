@@ -25,6 +25,7 @@ def push_safe_setpoints_on_startup() -> None:
         if live.is_ehal_network_backend():
             live._push_safe_setpoints_network()
         else:
+            live.require_loxone_backend()
             live._push_safe_setpoints_loxone()
     except Exception:
         logger.exception("Startup: sichere Sollwerte fehlgeschlagen — main.py bricht ab.")
@@ -57,7 +58,7 @@ def _push_safe_ess_network(backend: str) -> Any:
 
 
 def _push_safe_setpoints_network() -> None:
-    backend = "HA" if live.is_ha_backend() else "OpenEMS"
+    backend = live.network_backend_label()
     logger.info(
         "Startup: sende sichere EHAL-Sollwerte (ESS Automatik, EVCS 0 A) an %s...",
         backend,

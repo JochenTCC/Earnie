@@ -66,22 +66,16 @@ def _openems_soc_address(bat: dict, ess_id: str) -> str:
 
 
 def _soc_address_for_battery(bat: dict) -> str:
-    from ehal.ess_fields import binding_address
     from ehal.qualified_ids import qualified_battery_id
 
     ess_id = str(bat.get("id") or "").strip()
     if not ess_id:
         return ""
-    if live.is_loxone_backend() or not live.is_ehal_network_backend():
-        return qualified_battery_id(ess_id, "sens_ess_soc")
     if live.is_openems_backend():
         return _openems_soc_address(bat, ess_id)
-    if live.is_ha_backend():
-        return qualified_battery_id(ess_id, "sens_ess_soc")
-    bindings = bat.get("ehal_bindings")
-    if not isinstance(bindings, dict):
-        return ""
-    return str(binding_address(bindings, ess_id, "sens_ess_soc") or "").strip()
+    if not live.is_ehal_push_backend():
+        live.require_loxone_backend()
+    return qualified_battery_id(ess_id, "sens_ess_soc")
 
 
 def _read_soc_openems(addr: str) -> float | None:
@@ -122,9 +116,8 @@ def _read_soc_for_backend(addr: str) -> float | None:
         return _read_soc_openems(addr)
     if live.is_ha_backend():
         return _read_push_ha(addr)
-    if live.is_loxone_backend() or not live.is_ehal_network_backend():
-        return _read_soc_loxone(addr)
-    return None
+    live.require_loxone_backend()
+    return _read_soc_loxone(addr)
 
 
 def _read_soc_from_address(address: str) -> float | None:
@@ -243,5 +236,6 @@ def read_ess_power_w(battery: dict) -> float | None:
     address = qualified_battery_id(ess_id, "sens_ess_power")
     if live.is_ha_backend():
         return _read_push_ha(address)
+    live.require_loxone_backend()
     raw = live.loxone_client.fetch_loxone_generic_value(address)
     return apply_loxone_read(raw, loxone_spec("sens_ess_power"))

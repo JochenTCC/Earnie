@@ -404,6 +404,8 @@ def fetch_heat_feedback(
     from settings.ehal_marker_resolve import marker_thermal_annual_read
 
     hub_is_loxone = not ehal_live.is_ehal_network_backend()
+    if hub_is_loxone:
+        ehal_live.require_loxone_backend()
     out: dict[str, float | None] = {}
     for kind in kinds if kinds is not None else HEAT_FEEDBACK_KINDS:
         address = marker_thermal_annual_read(consumer, kind)

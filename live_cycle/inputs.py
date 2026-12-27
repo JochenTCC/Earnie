@@ -219,6 +219,7 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
                 config.get_flexible_consumers()
             )
         else:
+            ehal_live.require_loxone_backend()
             flex_kw_for_matrix = ehal_live.fetch_flexible_consumers_live_kw()
         matrix_snapshot = live_consumption.build_consumption_snapshot(
             live_power, flex_kw_for_matrix
@@ -391,6 +392,7 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
     if ehal_live.is_ehal_network_backend():
         live_consumers = config.get_flexible_consumers()
     else:
+        ehal_live.require_loxone_backend()
         live_consumers = ehal_live.consumers_with_live_nominal_power()
     measured_consumers = list(live_consumers)
     from optimizer.absent_mode import (

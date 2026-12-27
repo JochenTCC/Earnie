@@ -169,6 +169,32 @@ def is_ehal_network_backend() -> bool:
     return is_openems_backend() or is_ha_backend()
 
 
+def is_ehal_push_backend() -> bool:
+    """True when the hub pushes and receives values in EHAL units (HA)."""
+    return is_ha_backend()
+
+
+class UnknownBackendError(RuntimeError):
+    """``ehal.backend`` names a backend this code path does not know."""
+
+
+def require_loxone_backend() -> None:
+    """Raise ``UnknownBackendError`` unless the Loxone backend is active."""
+    if not is_loxone_backend():
+        raise UnknownBackendError(
+            f"ehal.backend={config.get('EHAL_BACKEND')!r} is not handled here (expected Loxone)"
+        )
+
+
+def network_backend_label() -> str:
+    """Name of the active network backend for logs and texts; ``UnknownBackendError`` on others."""
+    if is_ha_backend():
+        return "HA"
+    if is_openems_backend():
+        return "OpenEMS"
+    raise UnknownBackendError(f"ehal.backend={config.get('EHAL_BACKEND')!r} is no network backend")
+
+
 def get_network_adapter() -> _EhalNetworkAdapter:
     """OpenEMS or HA adapter; ``ValueError`` on the Loxone backend."""
     if is_ha_backend():
@@ -184,6 +210,7 @@ def get_adapter() -> _EhalNetworkAdapter:
         return get_ha_adapter()
     if is_openems_backend():
         return get_openems_adapter()
+    require_loxone_backend()
     return get_loxone_adapter()
 
 

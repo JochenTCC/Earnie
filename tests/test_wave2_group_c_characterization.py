@@ -211,8 +211,7 @@ def test_soc_address_empty_id(monkeypatch):
 @pytest.mark.parametrize(
     "flags",
     [
-        {"loxone": True, "network": True},
-        {"loxone": False, "network": False},
+        {"loxone": True},
         {"network": True, "ha": True},
     ],
 )
@@ -240,12 +239,10 @@ def test_soc_address_openems(monkeypatch):
     assert fn({"id": "h"}) == ""
 
 
-def test_soc_address_other_network_backend(monkeypatch):
-    _backend(monkeypatch, network=True)
-    fn = ehal_live_soc._soc_address_for_battery
-    assert fn({"id": "h", "ehal_bindings": None}) == ""
-    assert fn({"id": "h", "ehal_bindings": {"ess.h.sens_ess_soc": " a "}}) == "a"
-    assert fn({"id": "h", "ehal_bindings": {}}) == ""
+def test_soc_address_unknown_backend_raises(monkeypatch):
+    _backend(monkeypatch)
+    with pytest.raises(ehal_live.UnknownBackendError):
+        ehal_live_soc._soc_address_for_battery({"id": "h", "ehal_bindings": {}})
 
 
 def test_read_soc_empty_address(monkeypatch):
@@ -326,7 +323,7 @@ def test_read_soc_ha(monkeypatch):
     assert calls[-1] == ("a", {}, "a")
 
 
-@pytest.mark.parametrize("flags", [{"loxone": True, "network": True}, {}])
+@pytest.mark.parametrize("flags", [{"loxone": True}])
 def test_read_soc_loxone(monkeypatch, flags):
     _backend(monkeypatch, **flags)
     raw = {"v": "61"}
@@ -346,9 +343,10 @@ def test_read_soc_loxone(monkeypatch, flags):
     assert ehal_live_soc._read_soc_from_address("m") is None
 
 
-def test_read_soc_unknown_network_backend(monkeypatch):
-    _backend(monkeypatch, network=True)
-    assert ehal_live_soc._read_soc_from_address("m") is None
+def test_read_soc_unknown_backend_raises(monkeypatch):
+    _backend(monkeypatch)
+    with pytest.raises(ehal_live.UnknownBackendError):
+        ehal_live_soc._read_soc_from_address("m")
 
 
 # --- ehal_request_http.wait_for_optimize_or_timeout
