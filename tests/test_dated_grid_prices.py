@@ -20,7 +20,7 @@ from house_config.tared_tariffs import (
     grid_area_overdue_since,
     grid_area_view,
 )
-from simulation.backtesting_log import MONTHLY_BY_SCENARIO_KEY, _build_summary
+from simulation.backtesting_log import MONTHLY_BY_SCENARIO_KEY, _build_summary, save_backtesting_log
 from simulation.capacity_charge import capacity_for_result
 from simulation.monthly_fees import fee_breakdown_from_params, result_months
 from simulation.se_invoice_markdown import render_scenario_invoice_markdown
@@ -191,6 +191,41 @@ def test_summary_and_invoice_have_the_same_total(params: dict) -> None:
         (FIXED_NEW - FIXED_OLD) / 12 * VAT
     )
     assert sum(fees.total_by_month.values()) == pytest.approx(2 * fees.total_monthly_eur)
+
+
+def test_stored_log_has_the_fixed_amounts_of_each_month(params: dict, tmp_path: Path) -> None:
+    df = _frame(params[TARED_PRICING_KEY])
+    fees = fee_breakdown_from_params(params, result_months({"s": df}))
+    path = save_backtesting_log(
+        {"s": df},
+        {"s": "S"},
+        {},
+        {"start": "2027-06-30T20:00:00", "end": "2027-07-01T04:00:00"},
+        log_dir=str(tmp_path / "log"),
+        monthly_fee_by_scenario={"s": fees.total_monthly_eur},
+        booked_consumption={},
+        fee_by_month_by_scenario={"s": fees.total_by_month},
+    )
+    monthly = json.loads(Path(path).read_text(encoding="utf-8"))["summary"][MONTHLY_BY_SCENARIO_KEY]
+    for month in ("2027-06", "2027-07"):
+        assert monthly[month]["s"] - df["sim_cost"][month].sum() == pytest.approx(
+            fees.total_by_month[month], abs=1e-3
+        )
+
+
+def test_invoice_without_slots_still_names_the_only_grid_price(params: dict) -> None:
+    ref = params[TARED_PRICING_KEY]
+    df = _frame(ref).iloc[0:0]
+    path = Path(ref["grid_fees_path"])
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    only = next(a for a in doc["areas"] if a["id"] == AREA)
+    only.pop("valid_to")
+    doc["areas"] = [a for a in doc["areas"] if a["id"] != AREA] + [only]
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    body = _invoice(params, df)
+    assert "| Arbeitspreis netto (Basis) | 10.52 Cent/kWh |" in body
+    assert "| Grundgebühr | 36.00 € | 0.00 € |" in body
+    assert "am Hausprofil setzen" not in body
 
 
 def test_fixed_amounts_need_the_months(params: dict) -> None:

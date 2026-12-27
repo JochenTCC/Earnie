@@ -76,7 +76,7 @@ class InvoiceGridFee:
         used = [
             UsedGridVersion(item, covered)
             for item in versions
-            if (covered := tuple(month for month in months if item.covers(month)))
+            if (covered := tuple(month for month in months if item.covers(month))) or len(versions) == 1
         ]
         if len(used) < 2:
             return tuple(used)
