@@ -82,7 +82,8 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
     - **Status (2026-12-27):** the migration step is built and tested, but not switched on; it waits for the Förderbeitrag 2027 ordinance, like the 2027 catalog (**Grid catalog upkeep**).
 - [ ] **Open-Meteo — fewer forecast requests** `[qual]` *(2026-12-21, planned for 2.9, maintainer)*: far fewer requests to the weather service at the same forecast quality.
   - [x] **P1 — one request per site** *(2026-12-21)*
-  - [ ] **P2 — fetch by model run:** request only when a new forecast can exist; a failed request falls back to the stored forecast for at most 6 h, with a warning.
+  - [ ] **P2 — fetch by model run:** request only when a new forecast can exist; a failed request falls back to the stored forecast for at most 6 h, with a warning. Implemented 2026-12-27.
+    - **Live check:** count the weather requests of a normal day on the production install (at most 35).
   - [ ] **P3 — 60 min against 3 h:** compare forecast and measured yield over 2–3 weeks; may end after the 2.9 release.
   - **Done when:** at most 35 weather requests on a normal day and an unchanged PV forecast.
 - [ ] **Smarthome templates — outage fail-safe for modes and complete Loxone export** `[feat]` *(2026-12-15; due 2027-01-31)*: the HA YAML package and the Loxone VI/VO templates can be imported without hand edits and bring the hub back to a defined state when Earnie is unreachable.

@@ -43,7 +43,8 @@ def test_feature_input_cache_refreshes_ahead_inside_valid_until():
 
     day = datetime(2026, 10, 15).date()
     pfl._cached_feature_input("forecast_weather", day, day, fetch)
-    horizon = datetime.now() + timedelta(seconds=pfl.LIVE_FEATURE_CACHE_TTL_SEC + 60)
+    max_age_s = pfl.FEATURE_INPUT_POLICIES[pfl.KIND_FORECAST_WEATHER].max_age_s
+    horizon = datetime.now() + timedelta(seconds=max_age_s + 60)
     with cache_valid_until(horizon):
         pfl._cached_feature_input("forecast_weather", day, day, fetch)
     assert len(calls) == 2

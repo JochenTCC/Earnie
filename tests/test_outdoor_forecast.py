@@ -105,12 +105,12 @@ def test_one_request_serves_surfaces_horizons_and_temperature(frozen_now, fetche
     assert fetched_days == [7]
 
 
-def test_site_is_fetched_again_after_35_minutes(frozen_now, fetched_days):
+def test_site_is_fetched_again_after_65_minutes(frozen_now, fetched_days):
     _temps(24)
-    frozen_now.now.return_value = datetime(2026, 7, 6, 14, 34)
+    frozen_now.now.return_value = datetime(2026, 7, 6, 15, 4)
     _temps(24)
     assert fetched_days == [7]
-    frozen_now.now.return_value = datetime(2026, 7, 6, 14, 35)
+    frozen_now.now.return_value = datetime(2026, 7, 6, 15, 5)
     _temps(24)
     assert fetched_days == [7, 7]
 
@@ -119,8 +119,8 @@ def test_prefetch_refreshes_an_entry_that_expires_before_the_cycle(frozen_now, f
     from runtime_store.planning_clock import cache_valid_until
 
     _temps(24)
-    frozen_now.now.return_value = datetime(2026, 7, 6, 14, 29)
-    with cache_valid_until(datetime(2026, 7, 6, 14, 36)):
+    frozen_now.now.return_value = datetime(2026, 7, 6, 14, 59)
+    with cache_valid_until(datetime(2026, 7, 6, 15, 6)):
         _temps(24)
     assert fetched_days == [7, 7]
 
@@ -130,11 +130,11 @@ def test_a_longer_horizon_extends_the_span_while_it_is_needed(frozen_now, fetche
     _temps(24 * 9)
     _temps(24)
     assert fetched_days == [7, 10]
-    frozen_now.now.return_value = datetime(2026, 7, 6, 14, 45)
+    frozen_now.now.return_value = datetime(2026, 7, 6, 15, 10)
     _temps(24)
     _temps(24 * 9)
     assert fetched_days == [7, 10, 10]
-    for moment in (datetime(2026, 7, 6, 15, 30), datetime(2026, 7, 6, 16, 15)):
+    for moment in (datetime(2026, 7, 6, 16, 20), datetime(2026, 7, 6, 17, 30)):
         frozen_now.now.return_value = moment
         _temps(24)
     assert fetched_days == [7, 10, 10, 10, 7]

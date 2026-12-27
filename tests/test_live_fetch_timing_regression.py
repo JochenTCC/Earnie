@@ -10,6 +10,7 @@ import pytest
 from data import outdoor_forecast as of
 from data import price_forecast_live as pfl
 from data.live_prefetch import READ_MARGIN_SEC
+from opendata import open_meteo
 from optimizer.start_scheduler import LEAD_MAX_SEC, LEAD_MIN_SEC
 from runtime_store.planning_clock import cache_valid_until
 from tests.fixtures.site_weather import fixed_surface_weather
@@ -72,7 +73,7 @@ def test_prefetch_retries_a_failed_load_whose_pause_ends_before_the_next_cycle(f
 
 
 @pytest.mark.parametrize("lead", [LEAD_MIN_SEC, 33.0, LEAD_MAX_SEC])
-def test_site_weather_is_requested_every_second_cycle_and_never_inside_one(monkeypatch, lead):
+def test_site_weather_is_requested_every_fourth_cycle_and_never_inside_one(monkeypatch, lead):
     now = [TICK]
     requests: list[float] = []
 
@@ -93,12 +94,15 @@ def test_site_weather_is_requested_every_second_cycle_and_never_inside_one(monke
     monkeypatch.setattr(of, "datetime", _Clock)
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch)
     monkeypatch.setattr(of, "_SITE_CACHE", {})
+    monkeypatch.setattr(of, "_model_run_watch", of._ModelRunWatch())
+    old_run = open_meteo.ModelRun(available_at=TICK - 3600.0, interval_s=86400.0)
+    monkeypatch.setattr(of.open_meteo, "model_run", lambda _session, _model: old_run)
     monkeypatch.setattr(time, "time", lambda: now[0])
 
     def _read():
         of._site_weather(47.4, 9.7, _Clock.now(), 24)
 
-    for quarter in range(8):
+    for quarter in range(16):
         tick = TICK + quarter * QUARTER
         if quarter:
             now[0] = tick - lead
@@ -109,4 +113,4 @@ def test_site_weather_is_requested_every_second_cycle_and_never_inside_one(monke
         with cache_valid_until(_valid_until(tick, lead)):
             _read()
     gaps = [round((b - a) / MINUTE) for a, b in zip(requests, requests[1:])]
-    assert gaps == [30, 30, 30]
+    assert gaps == [60, 60, 60]

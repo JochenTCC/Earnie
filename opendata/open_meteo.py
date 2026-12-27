@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -10,9 +11,28 @@ from opendata.http import Session
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+MODEL_META_URL = "https://api.open-meteo.com/data/{model}/static/meta.json"
+MODEL_ICON_D2 = "dwd_icon_d2"
+MODEL_RUN_SETTLE_S = 600.0
 MAX_FORECAST_DAYS = 16
 # Archive: recent days are filled from forecast models, later replaced by ERA5 reanalysis.
 ARCHIVE_SETTLE_DAYS = 7
+
+
+@dataclass(frozen=True)
+class ModelRun:
+    """Latest run of a weather model; epoch seconds, interval in seconds."""
+
+    available_at: float
+    interval_s: float
+
+    @property
+    def usable_at(self) -> float:
+        return self.available_at + MODEL_RUN_SETTLE_S
+
+    @property
+    def next_expected_at(self) -> float:
+        return self.usable_at + self.interval_s
 
 
 def _hourly(variables: str | Sequence[str]) -> str:
@@ -26,6 +46,19 @@ def utc_forecast_params(forecast_days: int) -> dict[str, Any]:
         "past_days": 1,
         "forecast_days": min(MAX_FORECAST_DAYS, forecast_days + 1),
     }
+
+
+def model_run(session: Session, model: str) -> ModelRun:
+    """Latest published run of ``model``; an incomplete answer raises ``ValueError``."""
+    url = MODEL_META_URL.format(model=model)
+    payload = session.get_json(url, {})
+    try:
+        return ModelRun(
+            available_at=float(payload["last_run_availability_time"]),
+            interval_s=float(payload["update_interval_seconds"]),
+        )
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Open-Meteo: Laufzeiten von {model} unvollständig") from exc
 
 
 def archive(

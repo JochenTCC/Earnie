@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -20,12 +21,13 @@ from data.price_sources import (  # noqa: F401  (partly re-exported)
     PRICE_SOURCE_PREDICTED,
     is_extrapolated_source,
 )
+from opendata.refresh import RefreshPolicy, refresh_due
 from runtime_store.cycle_duration_stats import (
     EVENT_PRICE_FEATURE_REFRESH,
     record_event as record_cycle_event,
 )
 from runtime_store.persist_paths import resolve_runtime_prefixed_path
-from runtime_store.planning_clock import cache_lookahead_sec, planning_now
+from runtime_store.planning_clock import cache_lookahead_sec, cache_needed_until, planning_now
 
 MISSING_PRICE_STRATEGY_MIRROR = "mirror"
 MISSING_PRICE_STRATEGY_FORECAST = "forecast"
@@ -36,14 +38,33 @@ DEFAULT_LIVE_BIAS_SEAM_HOURS = 2
 DEFAULT_LIVE_BIAS_SEAM_DECAY_HOURS = 8.0
 DEFAULT_MODEL_PATH = Path("share/data/price_model_coefficients.json")
 LEGACY_MODEL_PATH = Path("data/cache/price_model_coefficients.json")
-LIVE_FEATURE_CACHE_TTL_SEC = 45 * 60
+KIND_FORECAST_WEATHER = "forecast_weather"
+KIND_ARCHIVE_WEATHER = "archive_weather"
+KIND_ARCHIVE_POWER = "archive_power"
+_ARCHIVE_POLICY = RefreshPolicy(max_age_s=45 * 60.0, max_fallback_age_s=0.0, retry_after_s=0.0)
+FEATURE_INPUT_POLICIES = {
+    KIND_FORECAST_WEATHER: RefreshPolicy(
+        max_age_s=3 * 3600.0, max_fallback_age_s=6 * 3600.0, retry_after_s=600.0
+    ),
+    KIND_ARCHIVE_WEATHER: _ARCHIVE_POLICY,
+    KIND_ARCHIVE_POWER: _ARCHIVE_POLICY,
+}
 LIVE_FEATURE_FAILURE_BACKOFF_SEC = 60 * 60
 
 logger = logging.getLogger(__name__)
 
 _model_fallback_warned = False
-# (kind, start date, end date) -> (fetch time, frame)
-_feature_input_cache: dict[tuple[str, date, date], tuple[float, pd.DataFrame]] = {}
+
+
+@dataclass
+class _StoredInput:
+    fetched_at: float
+    frame: pd.DataFrame
+    failed_at: float | None = None
+
+
+# (kind, start date, end date) -> stored input
+_feature_input_cache: dict[tuple[str, date, date], _StoredInput] = {}
 # reference day -> (EU power, stood-in countries, epoch fetch time)
 _power_day_cache: dict[date, tuple[pd.DataFrame, tuple[str, ...], float]] = {}
 # frame attribute: stood-in countries
@@ -296,22 +317,46 @@ def _cached_eu_power_day(ref_day: date) -> tuple[pd.DataFrame, tuple[str, ...]]:
     return frame, stand_in
 
 
+def _drop_outdated_inputs(now: float) -> None:
+    for key, stored in list(_feature_input_cache.items()):
+        policy = FEATURE_INPUT_POLICIES[key[0]]
+        if now - stored.fetched_at >= max(policy.max_age_s, policy.max_fallback_age_s):
+            _feature_input_cache.pop(key, None)
+
+
 def _cached_feature_input(kind: str, start: date, end: date, fetch) -> pd.DataFrame:
-    import time
-
-    from runtime_store.planning_clock import cache_entry_fresh
-
+    policy = FEATURE_INPUT_POLICIES[kind]
     key = (kind, start, end)
-    entry = _feature_input_cache.get(key)
-    if entry is not None and cache_entry_fresh(entry[0], LIVE_FEATURE_CACHE_TTL_SEC):
-        return entry[1]
-    record_cycle_event(EVENT_PRICE_FEATURE_REFRESH)
-    value = fetch()
     now = time.time()
-    for stale in [k for k, (at, _v) in _feature_input_cache.items() if now - at >= LIVE_FEATURE_CACHE_TTL_SEC]:
-        _feature_input_cache.pop(stale, None)
-    _feature_input_cache[key] = (now, value)
-    return value
+    stored = _feature_input_cache.get(key)
+    fallback = (
+        stored
+        if stored is not None and policy.usable_after_failure(stored.fetched_at, now)
+        else None
+    )
+    if stored is not None and (
+        refresh_due(stored.fetched_at, now, policy, needed_until=cache_needed_until()) is None
+        or (fallback is not None and policy.retry_pending(stored.failed_at, now))
+    ):
+        return stored.frame
+    record_cycle_event(EVENT_PRICE_FEATURE_REFRESH)
+    try:
+        frame = fetch()
+    except (OSError, ValueError, RuntimeError) as exc:
+        if fallback is None:
+            raise
+        fallback.failed_at = now
+        logger.warning(
+            "Preisprognose: EU-Wetter nicht ladbar (%s), gespeicherte Prognose von vor "
+            "%.0f min wird verwendet.",
+            _feature_load_error_summary(exc),
+            (now - fallback.fetched_at) / 60,
+        )
+        return fallback.frame
+    now = time.time()
+    _drop_outdated_inputs(now)
+    _feature_input_cache[key] = _StoredInput(now, frame)
+    return frame
 
 
 def _build_archive_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
@@ -320,10 +365,10 @@ def _build_archive_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
     start = min(slot.date() for slot in slots)
     end = max(slot.date() for slot in slots) + timedelta(days=1)
     weather = _cached_feature_input(
-        "archive_weather", start, end, lambda: fetch_eu_weather_hourly(start, end)
+        KIND_ARCHIVE_WEATHER, start, end, lambda: fetch_eu_weather_hourly(start, end)
     )
     power = _cached_feature_input(
-        "archive_power", start, end, lambda: fetch_eu_power_hourly(start, end)
+        KIND_ARCHIVE_POWER, start, end, lambda: fetch_eu_power_hourly(start, end)
     )
     return _enrich_merged_features(power.join(weather, how="inner"))
 
@@ -346,7 +391,7 @@ def _build_forecast_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
         len(slots),
     )
     weather = _cached_feature_input(
-        "forecast_weather", start, end, lambda: fetch_eu_weather_forecast_hourly(start, end)
+        KIND_FORECAST_WEATHER, start, end, lambda: fetch_eu_weather_forecast_hourly(start, end)
     )
     t_weather = time.perf_counter() - t0
     ref_day = _power_reference_day()
