@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — EHAL-Com shows no written values with OpenEMS** *(found 2026-12-26 in a lab test; fixed 2026-12-26, live check open)*: the page failed to load its tables and showed live values only, with or without written setpoints.
+  - **Live check:** with OpenEMS and at least one written setpoint, open EHAL-Com: the table of written values appears.
 - [ ] **Bugfix — the heat pump starts on its own because the plan expects the store to cool too slowly** *(found by the maintainer 2026-12-26 on the production install, 2.9.0-dev.14; fixed 2026-12-26, live check open)*: the control started the heat pump although Earnie had not planned a run. Earnie now expects a realistic cooling at the lowest sensor (new field, default as before) and recharges before the control does.
   - **Live check:** set „Wärmespeicher Anteil am untersten Fühler“ on the install (reference plant: 0.4), comfort band off. Over three days: planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead, and fewer than a third of the starts are the controller's own.
 - [ ] **Bugfix — Chart 1 showed the planned SoC far below the reserve floor it marks** *(found by the maintainer 2026-12-26 on the production install, 2.9.0-dev.13; fixed 2026-12-26, live check open)*: the plan held the battery at the reserve, but the SoC line fell below it and was then force-charged. Display and expected costs of the plan only; the control was not affected.
