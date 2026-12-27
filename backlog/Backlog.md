@@ -42,7 +42,7 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
 
 - [ ] **MQTT — Earnie talks to the smarthome backend over MQTT only** `[feat]` *(epic **MQTT**; planned for 2.9 on 2026-12-11, maintainer)*: a variant of Earnie that needs nothing but an MQTT broker, whatever smarthome sits on the other side: signals in, setpoints out, and Earnie's own state, plan and prices. No discovery formats or dashboards of one smarthome product. **Done when:** a plant with `ehal.backend=mqtt` runs Live against a plain Mosquitto broker only, and the user docs describe the topic contract.
   - **Note:** the contract stays Earnie's (epic **Binding**): topics carry the qualified EHAL IDs in canonical EHAL units (`docs/referenz/ehal.md` § Transport).
-  - [ ] **MQTT P0 — Decisions:** variant, broker connection, topic layout, payload, retained flags, availability.
+  - [x] **MQTT P0 — Decisions** *(2026-12-27)*: MQTT becomes a fourth `ehal.backend` in the same build; plain numbers in EHAL units, one topic per qualified EHAL ID; state, plan and prices only with this backend.
   - [ ] **MQTT P1 — Southbound read:** Earnie reads every activated signal from the broker. **Done when:** a Live cycle runs with all required signals over MQTT only.
   - [ ] **MQTT P2 — Southbound write:** setpoints, enables and the heartbeat go to the broker. **Done when:** every `set_*` of the Schreibtest arrives in EHAL units.
   - [ ] **MQTT P3 — Signal list and export:** EHAL-Com shows MQTT as backend and exports the topic contract as a file.
