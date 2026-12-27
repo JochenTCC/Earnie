@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import pandas as pd
 
-# Local hours in which tilted irradiance is zero all year at Earnie latitudes.
+# Local hours.
 NIGHT_HOURS = frozenset({23, 0, 1, 2})
 NIGHT_PV_TOLERANCE_KW = 1e-6
 
 
 class ImplausiblePvInputError(ValueError):
-    """PV input of an L2 run cannot be real irradiance (e.g. poisoned Open-Meteo cache)."""
+    """PV input of an L2 run cannot be real irradiance."""
 
 
 def assert_pv_day_shape(result_df: pd.DataFrame, *, case_id: str) -> None:

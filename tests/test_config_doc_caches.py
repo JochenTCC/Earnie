@@ -46,7 +46,6 @@ def test_house_profiles_doc_cache_skips_reread(tmp_path, monkeypatch):
     original_open = open
 
     def _counting_open(*args, **kwargs):
-        # Only count the house_profiles path (encoding retries may open multiple times).
         if args and str(args[0]) == str(path):
             open_count["n"] += 1
         return original_open(*args, **kwargs)
@@ -70,7 +69,6 @@ def test_house_profiles_doc_cache_invalidates_on_mtime(tmp_path, monkeypatch):
     updated = _minimal_house_profiles()
     updated["profiles"][0]["label"] = "Renamed"
     path.write_text(json.dumps(updated), encoding="utf-8")
-    # Ensure mtime advances even on coarse FS clocks.
     new_mtime = path.stat().st_mtime + 2.0
     os.utime(path, (new_mtime, new_mtime))
 
@@ -88,7 +86,6 @@ def test_house_profiles_save_clears_cache(tmp_path, monkeypatch):
         lambda: False,
     )
     _ = profiles_store.load_house_profiles_document(str(path))
-    # save expects wire shape (profiles as array), not the normalized id→profile map.
     to_save = _minimal_house_profiles()
     to_save["profiles"][0]["label"] = "ViaSave"
     profiles_store.save_house_profiles_document(str(path), to_save)

@@ -1,11 +1,4 @@
-"""Characterization tests for the wave-2 complexity split (group B2).
-
-Inputs -> today's output for the branches of the split functions that the module
-tests do not reach: ``house_config.known_chart_display``, ``house_config.migrate_inverters``,
-``house_config.required_signal_activation``, ``house_config.scenario_resolution`` and
-``house_config.tared_tariffs.collect_tared_load_errors``. Expected values were recorded
-from the code before the split.
-"""
+"""Characterization tests of ``house_config`` charts, migration, signals, scenarios and tariff errors."""
 from __future__ import annotations
 
 import math
@@ -29,7 +22,7 @@ def _outcome(fn, *args, **kwargs):
         return ("raise", type(exc).__name__, str(exc))
 
 
-# --- known_chart_display.apply_known_generic_to_chart_rows ------------------
+# --- known_chart_display.apply_known_generic_to_chart_rows
 
 _KNOWN_FIXED = [
     {"id": "wm", "label": "Waschen", "kw": 0.8},
@@ -77,7 +70,6 @@ def _run_known_chart(monkeypatch) -> dict:
     _patch_known(monkeypatch, _KNOWN_FIXED)
     rows = _chart_rows()
     kcd.apply_known_generic_to_chart_rows(rows, house_profile={})
-    # NaN never equals itself: replace it for the comparison.
     out["all"] = [
         {k: ("nan" if isinstance(v, float) and math.isnan(v) else v) for k, v in row.items()}
         for row in rows
@@ -100,7 +92,7 @@ def test_apply_known_generic_to_chart_rows(monkeypatch):
     assert _run_known_chart(monkeypatch) == _EXPECTED["known_chart"]
 
 
-# --- migrate_inverters.migrate_components_inverters --------------------------
+# --- migrate_inverters.migrate_components_inverters
 
 _INVERTER_DOCS = {
     "already": {
@@ -159,7 +151,7 @@ def test_migrate_components_inverters():
     assert _run_migrate_inverters() == _EXPECTED["migrate_inverters"]
 
 
-# --- required_signal_activation ---------------------------------------------
+# --- required_signal_activation
 
 _CONSUMERS = [
     {"id": "wp", "type": "heat_pump"},
@@ -259,7 +251,7 @@ def test_pack_missing_required_branches():
     assert _run_pack_missing() == _EXPECTED["pack_missing"]
 
 
-# --- scenario_resolution ---------------------------------------------------
+# --- scenario_resolution
 
 _PROFILES_DOC = {
     "profiles": {
@@ -393,7 +385,7 @@ def test_prepare_live_scenario_settings(monkeypatch):
     assert _run_prepare_live(monkeypatch) == _EXPECTED["prepare_live"]
 
 
-# --- tared_tariffs.collect_tared_load_errors -------------------------------
+# --- tared_tariffs.collect_tared_load_errors
 
 
 def _err(message: str) -> tt.TaredLoadError:

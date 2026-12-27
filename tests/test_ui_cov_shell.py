@@ -1,9 +1,4 @@
-"""Unit tests for app-shell helpers that no other test executed (coverage gap, 2026-11-22).
-
-Pure functions and thin session-state helpers: truth banner origin/attribution text,
-star formatting, setup readiness checks, runtime-config cache, navigation page map,
-usage-ping consent persistence. Streamlit calls are replaced by recorders.
-"""
+"""App-shell helpers: truth banner, stars, setup readiness, config cache, navigation, ping consent."""
 from __future__ import annotations
 
 import subprocess
@@ -20,7 +15,7 @@ from ui import navigation, runtime_config, setup_readiness, star_review_dialog, 
 from ui import usage_ping_consent
 
 
-# --- truth_banner -------------------------------------------------------------------------
+# --- truth_banner
 
 
 def test_resolve_build_origin_prefers_env(monkeypatch):
@@ -112,7 +107,7 @@ def test_registry_status_line_html_has_only_the_suffix(status, color, text):
     assert html == f'<p style="color:{color};font-size:0.875rem;margin:0;">{text}</p>'
 
 
-# --- star_review_dialog -------------------------------------------------------------------
+# --- star_review_dialog
 
 
 @pytest.mark.parametrize(
@@ -169,10 +164,10 @@ def test_maybe_prompt_opens_se_review_with_three_questions(monkeypatch):
     assert review_id == star_review_dialog.REVIEW_ID_SCENARIO_EXPLORER
     assert overall.startswith("Wie war die Simulation?")
     assert len(questions) == 3
-    assert session[key] is True  # stays armed until the dialog is answered
+    assert session[key] is True
 
 
-# --- setup_readiness ----------------------------------------------------------------------
+# --- setup_readiness
 
 
 def test_missing_planning_setup_items_reads_active_config(monkeypatch, tmp_path):
@@ -233,7 +228,7 @@ def test_inv_pv_activations_complete_for_inverter_with_pv():
     components = {
         "inverters": [
             {"id": "wr1", "ehal_bindings": {k: "" for k in keys}},
-            {"id": "wr2", "ehal_bindings": {}},  # no PV attached: not required
+            {"id": "wr2", "ehal_bindings": {}},
         ],
         "pv_systems": [{"id": "pv1", "inverter_id": "wr1"}],
     }
@@ -251,7 +246,7 @@ def test_standby_backup_messages_empty_without_battery_list():
 def test_standby_backup_messages_flag_virtual_and_unmapped():
     components = {
         "batteries": [
-            {"id": "house", "type": "house"},  # not a powerstation
+            {"id": "house", "type": "house"},
             {"id": "ps0", "type": "powerstation", "role": "single_use", "backing": BACKING_PHYSICAL},
             "junk",
             _powerstation("ps_virt", backing=BACKING_VIRTUAL),
@@ -285,7 +280,7 @@ def test_standby_backup_messages_read_components_file_when_not_given(monkeypatch
     assert "„ps_file“" in messages[0]
 
 
-# --- runtime_config -----------------------------------------------------------------------
+# --- runtime_config
 
 
 def test_invalidate_live_optimization_cache_drops_only_live_keys(monkeypatch):
@@ -307,7 +302,7 @@ def test_invalidate_live_optimization_cache_drops_only_live_keys(monkeypatch):
     assert session == {"unrelated": "keep"}
 
 
-# --- navigation ---------------------------------------------------------------------------
+# --- navigation
 
 
 def test_nav_pages_by_url_creates_and_reuses_session_map(monkeypatch):
@@ -350,7 +345,7 @@ def test_switch_to_page_without_navigation_says_none(monkeypatch):
         navigation.switch_to_page("cockpit")
 
 
-# --- usage_ping_consent -------------------------------------------------------------------
+# --- usage_ping_consent
 
 
 def test_apply_consent_success(monkeypatch):

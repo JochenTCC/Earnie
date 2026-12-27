@@ -39,7 +39,7 @@ def _battery_params() -> dict:
 
 
 def test_sunrise_without_hard_eq_keeps_soc_above_min():
-    """Live no longer forces e_batt[SA] == SOC_min; residual SoC may remain."""
+    """Without a hard sunrise constraint residual SoC above the minimum may remain."""
     start_soc = 70.0
     battery_params = _battery_params()
     matrix = _price_matrix(hours=30)
@@ -57,7 +57,6 @@ def test_sunrise_without_hard_eq_keeps_soc_above_min():
     e_min = (battery_params["min_soc"] / 100.0) * battery_params["battery_capacity_kwh"]
     assert sunrise_energy is not None
     assert sunrise_energy + 1e-4 >= e_min
-    # Without hard equality, overnight residual need not be dumped to e_min.
     assert sunrise_energy > e_min + 0.05
 
 
@@ -162,12 +161,11 @@ def test_hourly_mpc_no_soc_spike_before_sunrise_with_ev():
     )
     socs = [float(row["Simulierter SoC (%)"]) for row in rows]
     assert max(socs) < 35.0
-    # Residual SoC must not be forced to min_soc solely by the SA₁ anchor.
     assert socs[3] >= 15.0
 
 
 def test_milp_recovers_when_soc_below_min_before_sunrise():
-    """SoC < min_soc + PV-only would be Infeasible; skip PV-only to recover."""
+    """A start SoC below the minimum before sunrise solves, without any discharge."""
     from optimizer.milp import _solve_milp_to_model
 
     tz = ZoneInfo("Europe/Vienna")
@@ -215,19 +213,13 @@ def test_milp_recovers_when_soc_below_min_before_sunrise():
     )
     assert solved is not None
     model = solved[0]
-    # The model solves and leads the SoC back when the prices suit (milp_soc_recovery): at a
-    # flat price nothing forces a grid charge in slot 0, and below SOC_min nothing discharges.
     assert all(float(v.varValue or 0.0) <= 1e-6 for v in model.p_discharge)
     start_kwh = 5.0 / 100.0 * battery_params["battery_capacity_kwh"]
     assert all(float(v.varValue) >= start_kwh - 1e-6 for v in model.e_batt)
 
 
 def test_milp_feasible_with_virtual_asap_and_sunrise_pv_only():
-    """Prod 2026-10-06: ASAP carve-out + PV-only → Infeasible → empty EV setpoints.
-
-    The virtual reserve needs grid ``p_charge`` before sunrise; PV-only must yield. Since
-    Reserve P2 the reserve is due where it pays: a cheap first slot makes it pay from slot 1.
-    """
+    """A virtual ASAP reserve with PV-only sunrise rule still yields EV setpoints."""
     from optimizer.milp import milp_optimizer
     from optimizer.powerstation_reserve import prepare_battery_params_for_reserves
 
@@ -320,7 +312,6 @@ def test_milp_feasible_with_virtual_asap_and_sunrise_pv_only():
         sunrise_soc_min_index=sunrise_idx,
         current_soc_by_id={"house": 5.0},
     )
-    # Not Automatik fallback (empty powers + tsoc 99 with no flex).
     assert powers != {}
     assert float(powers.get("e_auto") or 0.0) > 1.0
     assert "e_auto" in obs

@@ -1,4 +1,4 @@
-"""Unit tests for scripts.migration_release_notes (ConfigMigration P4)."""
+"""Unit tests for scripts.migration_release_notes."""
 from __future__ import annotations
 
 from unittest.mock import patch

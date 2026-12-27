@@ -1,10 +1,4 @@
-"""AppTest-Smoketest für das Monitor-Cockpit (echtes Rendering, headless).
-
-Läuft offline (EARNIE_OFFLINE=1, kein LOXONE_IP) — Loxone-Live-Abfragen
-schlagen daher schnell fehl statt zu blockieren; die Seite fängt das ab und
-zeigt den Cockpit-Rahmen (Titel, Savings-Chart, Sankey, Countdown) ohne
-Live-Werte.
-"""
+"""AppTest-Smoketest für das Monitor-Cockpit, offline ohne Live-Werte."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,10 +1,4 @@
-"""Input fingerprints for regression goldens (raw input files + effective input series).
-
-Layer ``files``: digests of the input files a case reads (fixtures, recorder cycle).
-Layer ``series``: digests of the per-slot inputs the optimizer actually saw, after
-code-side preparation (PV, base load, prices). A diff in ``series`` means the
-inputs changed; identical ``series`` with different metrics points at the code.
-"""
+"""Input fingerprints for regression goldens (raw input files + effective input series)."""
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +11,7 @@ DIGEST_LEN = 16
 SERIES_DECIMALS = 6
 SLOT_HOURS = 0.25
 
-# Result-frame columns that are optimizer inputs (not decisions).
+# Result-frame columns that are optimizer inputs.
 L2_INPUT_SERIES = ("pv_kw", "baseload_kw", "k_act", "k_push_act")
 _FIXTURE_SKIP = frozenset({"README.md"})
 
@@ -32,7 +26,7 @@ def canonical_json_digest(payload: Any) -> str:
 
 
 def file_digest(path: Path) -> str:
-    """JSON files are canonicalized (key order / whitespace); others hash raw with LF."""
+    """Digest of a file, independent of line endings; for JSON also of key order and whitespace."""
     raw = path.read_bytes()
     if path.suffix.lower() == ".json":
         return canonical_json_digest(json.loads(raw.decode("utf-8")))
@@ -62,7 +56,6 @@ def l2_input_fingerprint(
     case_inputs: dict[str, Any],
     result_df: Any,
 ) -> dict[str, Any]:
-    # Recursive: the frozen Open-Meteo climate (fixtures/open_meteo/) is an input too.
     files = {
         f"fixtures/{path.relative_to(fixtures_root).as_posix()}": file_digest(path)
         for path in sorted(fixtures_root.rglob("*"))
@@ -88,11 +81,7 @@ def l1_input_fingerprint(
     recorder_root: Path,
     climate_files: Iterable[Path] = (),
 ) -> dict[str, Any]:
-    """L1 replays recorded inputs; the matrix preparation runs inside the replay.
-
-    ``climate_files`` are the frozen Open-Meteo files the replay read (thermal flex
-    context); they are inputs the recorded cycle does not carry.
-    """
+    """L1 fingerprint dict: recorder cycle, config snapshot and climate files; ``series``/``sums`` empty."""
     files = {"recorder_cycle": canonical_json_digest(entry)}
     config_hash = str(entry.get("config_hash") or "")
     if not config_hash:

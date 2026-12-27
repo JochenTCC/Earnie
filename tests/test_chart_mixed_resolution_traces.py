@@ -81,7 +81,6 @@ def test_hourly_price_hv_breaks_at_slot_without_price():
     axis = ChartSlotAxis.from_dataframe(df)
     line_x, line_y = _hourly_price_hv_xy(axis, df)
     by_time = list(zip(line_x, line_y))
-    # No point inside the missing slot carries 16 ct.
     assert not any(
         _dt(6, 15) < x < _dt(6, 30) for x, _ in by_time
     )

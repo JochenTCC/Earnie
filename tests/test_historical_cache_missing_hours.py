@@ -66,7 +66,7 @@ def test_day_with_missing_hours_names_them():
 
 
 def test_window_over_two_days_names_only_the_missing_part():
-    """A ready_by window (07:00 to 07:00) needs the evening of the day before."""
+    """A window over two days names only the day without data."""
     cache = _cache(_frame("2024-06-02", 24))
     slots = [datetime(2024, 6, 1, 7) + timedelta(minutes=15 * i) for i in range(96)]
 
@@ -128,7 +128,7 @@ def test_anchor_list_raises_for_a_day_without_data(monkeypatch):
 
 
 def test_season_mirror_covers_two_days_around_the_period(monkeypatch):
-    """The first sunrise MILP window starts at SA₀, two days before the period."""
+    """The season mirror also covers two days before and after the period."""
     monkeypatch.setattr("data.cons_data_season_mirror.is_season_mirror_enabled", lambda: True)
     source = _frame("2025-01-01", 24 * 365)
     cache = HistoricalDataCache(

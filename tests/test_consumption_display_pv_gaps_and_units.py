@@ -1,9 +1,4 @@
-"""Bug group G5 (consumption display): imported PV gaps and PV unit in the cost chart.
-
-- "PV importiert" showed 0 kW for hours outside the CSV span instead of a gap, and the
-  monthly sums did not say which months the CSV covers only partly.
-- The consumer cost chart drew PV in kW next to bars in kWh per quarter hour on one axis.
-"""
+"""Consumption display: gaps of imported PV and the PV unit in the cost chart."""
 from __future__ import annotations
 
 import math
@@ -73,7 +68,6 @@ def test_monthly_imported_pv_marks_partial_months_and_gaps_uncovered_ones(tmp_pa
     from ui.consumption_display.adapters import with_imported_pv_overlay
     from ui.consumption_display.charts import stacked_monthly_chart
 
-    # Bundle: all of January and February 2026 (59 days); CSV: 10 days from 2026-01-22.
     csv_path = tmp_path / "pv.csv"
     _write_pv_csv(csv_path, datetime(2026, 1, 22, 0), hours=10 * 24, kw=1.0)
     bundle = with_imported_pv_overlay(
@@ -83,9 +77,7 @@ def test_monthly_imported_pv_marks_partial_months_and_gaps_uncovered_ones(tmp_pa
     fig = stacked_monthly_chart(bundle)
     trace = next(t for t in fig.data if t.name == "PV importiert")
     by_month = dict(zip(trace.x, trace.y))
-    # January: 22.–31. covered = 240 h of 744 h → partial, sum of covered hours only.
     assert by_month["2026-01"] == pytest.approx(240.0)
-    # February: not covered at all → gap, not 0 kWh.
     assert by_month["2026-02"] is None
     symbols = dict(zip(trace.x, trace.marker.symbol))
     assert symbols["2026-01"] == "circle-open"
@@ -131,7 +123,6 @@ def test_cost_chart_draws_pv_in_kwh_per_slot_like_the_bars() -> None:
     fig = window_usage_vs_price_pv_chart((slot,), labels={BASELOAD_ID: "Grundlast"}, window=window)
     bars = next(t for t in fig.data if t.name == "Grundlast")
     pv = next(t for t in fig.data if t.name.startswith("PV"))
-    # 4 kW PV covering 4 kW load for a quarter hour: both are 1 kWh on the shared axis.
     assert list(bars.y) == [pytest.approx(1.0)]
     assert list(pv.y) == [pytest.approx(1.0)]
     assert pv.name == "PV (kWh)"

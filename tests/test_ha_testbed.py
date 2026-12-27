@@ -1,4 +1,4 @@
-"""HA Testbed P3: compose file and ``scripts.ha_testbed`` (no Docker needed)."""
+"""HA testbed: compose file and ``scripts.ha_testbed`` (no Docker needed)."""
 from __future__ import annotations
 
 import re
@@ -29,7 +29,6 @@ class Recorder:
 
 @pytest.fixture(autouse=True)
 def _fake_integration(tmp_path_factory, monkeypatch):
-    """Small stand-in tree: the packaging test rewrites the real one in parallel workers."""
     src = tmp_path_factory.mktemp("integration_src") / "earnie_house_sim"
     (src / "_core").mkdir(parents=True)
     (src / "__pycache__").mkdir()
@@ -46,7 +45,7 @@ class _Loader(yaml.SafeLoader):
 _Loader.add_constructor("!include_dir_named", lambda loader, node: loader.construct_scalar(node))
 
 
-# --- compose -----------------------------------------------------------------
+# --- compose
 
 
 def test_compose_has_ha_and_optional_earnie_without_evcc_or_hacs():
@@ -75,7 +74,7 @@ def test_compose_container_names_do_not_clash_with_the_lab():
     assert not lab_names & {s.get("container_name") for s in bench.values()}
 
 
-# --- configuration.yaml patch ------------------------------------------------
+# --- configuration.yaml patch
 
 
 def test_patch_creates_block_in_plain_config():
@@ -111,7 +110,7 @@ def test_patch_ignores_packages_in_a_later_block():
     assert changed and text.splitlines()[1] == "  packages: !include_dir_named packages"
 
 
-# --- commands ----------------------------------------------------------------
+# --- commands
 
 
 def test_up_creates_dirs_and_runs_compose(tmp_path):

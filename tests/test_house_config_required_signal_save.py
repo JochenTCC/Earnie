@@ -1,4 +1,4 @@
-"""Hauskonfigurator save activates ``ess.<id>.sens_ess_power`` for grid-tied house batteries (F14)."""
+"""Hauskonfigurator save activates ``ess.<id>.sens_ess_power`` for grid-tied house batteries."""
 from __future__ import annotations
 
 import json
@@ -122,8 +122,6 @@ def _set_backend(components, backend: str) -> None:
 def test_saving_a_full_battery_activates_ess_mode_on_loxone_only(
     components_path, backend, expected
 ):
-    # G6: the Loxone Steuerbefehl is required with control: full, so the
-    # Hauskonfigurator pre-activates it (the VI template then carries it).
     _set_backend(components_path, backend)
     battery_id = upsert_battery({**_battery_spec(), "control": "full"}, stable_id="")
     key = ess_field(battery_id, "set_ess_mode")

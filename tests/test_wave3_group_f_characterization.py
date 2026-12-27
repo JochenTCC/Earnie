@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits of group F (``data/``).
-
-They pin today's behaviour of branches the module tests leave uncovered
-(internal doc complexity-gate-15 § 3.4): written and run green before the splits.
-"""
+"""Characterization tests of ``data`` functions; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -22,9 +18,7 @@ from data.modeled_climate import TiltedSurface
 from data.tared_slot_prices import pricing_reference
 from house_config import tared_tariffs as eb
 
-# ---------------------------------------------------------------------------
-# cons_data_season_mirror.season_mirror_cons_dataframe
-# ---------------------------------------------------------------------------
+# --- cons_data_season_mirror.season_mirror_cons_dataframe
 
 
 def _hourly(start: str, end: str, value: float = 1.0) -> pd.DataFrame:
@@ -81,7 +75,6 @@ def test_season_mirror_duplicate_rows_keep_last_and_name_index():
 
 
 def test_season_mirror_leap_day_into_non_leap_source_raises():
-    # Source 2023 lacks Feb 29, so no source year covers the target day: month error.
     df = _hourly("2023-02-01", "2023-02-28 23:00")
     with pytest.raises(ValueError, match="Kalendermonat 02"):
         season_mirror_cons_dataframe(
@@ -106,7 +99,6 @@ def test_season_mirror_leap_day_target_from_leap_source_maps():
 
 
 def test_season_mirror_leap_day_replace_failure_collects_missing(monkeypatch):
-    # The source-year choice is forced to a non-leap year: Feb 29 cannot map.
     import data.cons_data_season_mirror as sm
 
     monkeypatch.setattr(sm, "_source_year_for_month", lambda *a, **k: 2023)
@@ -143,9 +135,7 @@ def test_season_mirror_few_missing_hours_message_without_more(monkeypatch):
     )
 
 
-# ---------------------------------------------------------------------------
-# feed_in_prices.validate_fixed_monthly_feed_in_rates
-# ---------------------------------------------------------------------------
+# --- feed_in_prices.validate_fixed_monthly_feed_in_rates
 
 
 @pytest.mark.parametrize(
@@ -192,9 +182,7 @@ def test_validate_monthly_rates_ok_converts_and_keeps_order():
     assert isinstance(out[1][2], float)
 
 
-# ---------------------------------------------------------------------------
-# tared_slot_prices.pricing_reference
-# ---------------------------------------------------------------------------
+# --- tared_slot_prices.pricing_reference
 
 
 def test_pricing_reference_full_shape_and_user_fixed():
@@ -262,9 +250,7 @@ def test_pricing_reference_non_dict_profile():
     assert ref["user_fixed"] == {}
 
 
-# ---------------------------------------------------------------------------
-# consumer_targets.resolve_consumer_daily_targets
-# ---------------------------------------------------------------------------
+# --- consumer_targets.resolve_consumer_daily_targets
 
 
 @pytest.fixture
@@ -333,9 +319,7 @@ def test_targets_no_matrix(target_stubs):
     assert target_stubs[-1] == ("b", D1, True)
 
 
-# ---------------------------------------------------------------------------
-# consumption_profiles.modeled_consumer_kw_at_datetime (dispatch)
-# ---------------------------------------------------------------------------
+# --- consumption_profiles.modeled_consumer_kw_at_datetime (dispatch)
 
 
 class _FakeClimate:
@@ -416,9 +400,7 @@ def test_dispatch_flat_fallback(dispatch_stubs):
     assert cp.modeled_consumer_kw_at_datetime({}, SLOT, climate=_FakeClimate()) == 2.0
 
 
-# ---------------------------------------------------------------------------
-# modeled_climate._surfaces_for_profile / _planning_systems_from_scenario
-# ---------------------------------------------------------------------------
+# --- modeled_climate._surfaces_for_profile / _planning_systems_from_scenario
 
 
 def test_surfaces_without_profile_copies_pv_surfaces():
@@ -514,9 +496,7 @@ def test_planning_systems_legacy_fallback(monkeypatch):
     assert seen == [(None, 25.0, None), (prof, None, 7.0)]
 
 
-# ---------------------------------------------------------------------------
-# cons_data_house_profile.build_synthetic_dataframe_from_house_profile
-# ---------------------------------------------------------------------------
+# --- cons_data_house_profile.build_synthetic_dataframe_from_house_profile
 
 
 def _synth_profile() -> dict:
@@ -605,18 +585,14 @@ def test_synth_with_cooling_and_progress(monkeypatch, synth_stubs):
     assert row["pv_kw"] == 1.25
     assert row["source"] == "src"
     assert len(flex) == 3
-    # total uses unrounded parts
     exp_total = round(0.4 + (0.12345 * 6 + 1.0) + 0.12345 * 6 + 0.05, 3)
     assert row["total_kw"] == exp_total
     assert progress[0] == (0.0, datetime(2026, 1, 1, 0))
     assert progress[-1] == (1.0, datetime(2026, 1, 2, 23))
-    # 48 hours: a call whenever the whole percent changes, plus the final call
     assert len(progress) == len({h * 100 // 48 for h in range(48)}) + 1
 
 
-# ---------------------------------------------------------------------------
-# pv_forecast._check_and_fetch_api_data (shadow branches, generic error)
-# ---------------------------------------------------------------------------
+# --- pv_forecast._check_and_fetch_api_data (shadow branches, generic error)
 
 
 @pytest.fixture

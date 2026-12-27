@@ -1,10 +1,4 @@
-"""Characterization tests (complexity wave 1, group B): pin today's migration behaviour.
-
-Covers the branches of the config-migration functions that are split for the cognitive
-complexity gate (internal doc ``complexity-gate-15`` § 3.4) and that the existing tests
-leave uncovered. Inputs → current output; no behaviour is asserted beyond what the code
-did before the split.
-"""
+"""Characterization tests of the config-migration functions; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import pytest
@@ -16,7 +10,7 @@ from house_config import migrate_pool_filter as mpf
 from house_config.planning_flex_bridge import POOL_FILTER_ID
 
 
-# --- ehal_bindings._strip_consumer_marker_nests ---------------------------------
+# --- ehal_bindings._strip_consumer_marker_nests
 
 
 def test_strip_marker_nests_thermal_loxone_only_drops_whole_thermal():
@@ -103,7 +97,6 @@ def test_strip_marker_nests_swimspa_legacy_keys_mapped():
     consumer = {"swimspa_filter_bindings": {"junk": "x"}}
     assert eb._strip_consumer_marker_nests(consumer) is True
     assert consumer == {"swimspa_filter_bindings": {}}
-    # empty ehal + legacy key → mapped branch
     consumer = {"swimspa_filter_bindings": {"ehal_bindings": {}, "junk": 1}}
     assert eb._strip_consumer_marker_nests(consumer) is True
     assert consumer == {"swimspa_filter_bindings": {}}
@@ -122,7 +115,7 @@ def test_strip_legacy_marker_nests_walks_profiles():
     assert eb.strip_legacy_marker_nests(None) == {}
 
 
-# --- ehal_bindings._promote_ambient_to_plant ------------------------------------
+# --- ehal_bindings._promote_ambient_to_plant
 
 
 def test_promote_ambient_plant_already_set():
@@ -178,7 +171,7 @@ def test_promote_ambient_none_found():
     assert plant == {}
 
 
-# --- ehal_bindings._migrate_consumer_io -----------------------------------------
+# --- ehal_bindings._migrate_consumer_io
 
 
 def test_migrate_consumer_io_without_id():
@@ -382,7 +375,7 @@ def test_needs_ehal_bindings_migration(house, config, expected):
     assert eb.needs_ehal_bindings_migration(house, config) is expected
 
 
-# --- inverter -------------------------------------------------------------------
+# --- inverter
 
 
 @pytest.mark.parametrize(
@@ -505,7 +498,7 @@ def test_normalize_inverter_errors(raw, message):
         inv.normalize_inverter(raw, 2)
 
 
-# --- migrate_consumer_flex_bindings.rekey_consumer_flex_bindings ---------------
+# --- migrate_consumer_flex_bindings.rekey_consumer_flex_bindings
 
 
 def test_rekey_no_bindings():
@@ -528,19 +521,14 @@ def test_rekey_moves_and_conflicts():
     parsed = parse_qualified_id(key)
     assert parsed is not None and parsed.is_legacy_flex
     target = qualified_consumer_id("dw", "generic", parsed.kind)
-    # plain move, key order: non-flex first, then moved targets
     consumer = {"id": "dw", "type": "generic", "ehal_bindings": {key: " A ", "z": 1}}
     assert mcf.rekey_consumer_flex_bindings(consumer) == ({"z": "1", target: "A"}, [])
-    # target exists empty → filled
     consumer = {"id": "dw", "type": "generic", "ehal_bindings": {target: "", key: "A"}}
     assert mcf.rekey_consumer_flex_bindings(consumer) == ({target: "A"}, [])
-    # target exists equal → kept
     consumer = {"id": "dw", "type": "generic", "ehal_bindings": {target: "A", key: "A"}}
     assert mcf.rekey_consumer_flex_bindings(consumer) == ({target: "A"}, [])
-    # target set, flex empty → kept
     consumer = {"id": "dw", "type": "generic", "ehal_bindings": {target: "B", key: ""}}
     assert mcf.rekey_consumer_flex_bindings(consumer) == ({target: "B"}, [])
-    # conflict with label fallback
     consumer = {"id": "dw", "type": "generic", "ehal_bindings": {target: "B", key: "A"}}
     out, conflicts = mcf.rekey_consumer_flex_bindings(consumer)
     assert out == {target: "B", key: "A"}
@@ -550,7 +538,7 @@ def test_rekey_moves_and_conflicts():
     ]
 
 
-# --- migrate_pool_filter --------------------------------------------------------
+# --- migrate_pool_filter
 
 
 def test_needs_pool_filter_migration_cases():
@@ -670,7 +658,6 @@ def test_promote_pool_filter_in_profile_merges_into_existing():
     assert (changed, warnings) == (True, [])
     assert pool["ehal_bindings"] == {"get_filter_remaining_hours": "H", "keep": "k"}
     assert thermal == {"type": "thermal_rc"}
-    # second run: nothing left
     assert mpf.promote_pool_filter_in_profile(profile) == (False, [])
 
 

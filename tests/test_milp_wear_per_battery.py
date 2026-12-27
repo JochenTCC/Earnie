@@ -35,7 +35,6 @@ def _battery(ess_id: str, wear: dict | None) -> dict:
 
 
 def _cheap_then_expensive(slots: int = 24) -> list[dict]:
-    """Cheap grid first, expensive later: worth cycling unless wear eats the spread."""
     return [
         {
             "hour": t // 4,
@@ -65,7 +64,6 @@ def _max_soc(schedule: list[dict], ess_id: str) -> float:
 
 
 def test_each_battery_is_priced_with_its_own_wear():
-    # The first battery's wear (200 ct/kWh) must not price the second, which has none.
     schedule = _schedule([_battery("a", COSTLY_WEAR), _battery("b", NO_WEAR)])
     assert _max_soc(schedule, "a") == pytest.approx(10.0, abs=1e-3)
     assert _max_soc(schedule, "b") > 50.0

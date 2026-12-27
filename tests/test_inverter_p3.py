@@ -1,4 +1,4 @@
-"""Inverter P3: MILP AC clipping, DC cap, island PV outside house balance."""
+"""MILP inverter AC clipping, DC cap and island PV outside the house balance."""
 from __future__ import annotations
 
 import pulp
@@ -30,7 +30,6 @@ def _battery(*, bat_id: str = "bat", inv_id: str = "wr_main", max_kw: float = 5.
 
 
 def _hybrid_inv(*, inv_id: str = "wr_main", max_ac: float | None = None, **extra) -> dict:
-    # efficiency=1.0 so clip/topology tests isolate AC caps from η_inv.
     inv = {
         "id": inv_id,
         "label": inv_id,
@@ -77,7 +76,6 @@ def _solve_discharge(
     p_act: float = 8.0,
     soc: float = 90.0,
 ) -> float:
-    """Deficit hour: PV + discharge covers load; clipping binds on shared AC."""
     inv = _hybrid_inv(max_ac=max_ac)
     matrix = _matrix(p_pv=p_pv, p_act=p_act)
     model = _build_milp_model(
@@ -103,13 +101,11 @@ def _solve_discharge(
 
 
 def test_ac_clipping_binds_when_max_ac_power_kw_set():
-    # PV 4 + discharge; max_ac 5 → discharge ≤ 1 (cannot cover full 4 kW deficit).
     discharge = _solve_discharge(max_ac=5.0)
     assert discharge <= 1.0 + 1e-5
 
 
 def test_no_ac_clip_when_max_ac_power_kw_absent():
-    # Same deficit; without cap discharge covers residual (~4 kW).
     discharge = _solve_discharge(max_ac=None)
     assert discharge >= 3.5
 
@@ -189,7 +185,6 @@ def test_island_battery_excluded_from_milp_ess():
 
 def test_max_ac_charge_kw_caps_grid_charge():
     inv = _hybrid_inv(max_ac_charge_kw=0.5)
-    # Night: no PV, high buy price later — force cheap slot charge.
     matrix = [
         {
             "hour": 0,

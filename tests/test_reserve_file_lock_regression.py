@@ -1,7 +1,4 @@
-"""Regression (backlog 2026-12-25): UI and daemon wrote the reserve file without a common lock.
-
-"Gerät läuft jetzt", pressed while the daemon was between reading and saving, was lost.
-"""
+"""Regression: a reserve trigger from the UI survives a concurrent save of the daemon."""
 from __future__ import annotations
 
 import os
@@ -31,7 +28,6 @@ def _filled_reserve() -> None:
 
 
 def _advance_with_pause(monkeypatch, in_between) -> None:
-    """The daemon's slot booking; ``in_between`` runs after its load, before its save."""
     real = powerstation_reserve.get_or_init_state
 
     def paused(*args, **kwargs):
@@ -63,7 +59,7 @@ def test_trigger_from_the_ui_process_survives_the_daemons_save(monkeypatch):
         children.append(child)
         assert child.stdout.readline().strip() == "ready"
         try:
-            child.wait(timeout=1.0)  # without the lock it writes now, and is overwritten
+            child.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
             pass
 

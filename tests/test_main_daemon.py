@@ -83,7 +83,7 @@ def test_start_raises_when_already_running(
 def test_start_captures_stdio_not_devnull(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """UI/auto-start must not discard child stderr (earnie.log diagnose path)."""
+    """A started daemon writes its stdout to ``main_stdio.log``."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     root = Path(__file__).resolve().parents[1]
     stub = tmp_path / "main.py"
@@ -139,7 +139,7 @@ def _stub_main(tmp_path: Path, body: list[str]) -> Path:
 def test_start_reports_a_daemon_that_dies_after_taking_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """B3: the lock is taken early, a startup crash comes after it (F2) - no OK then."""
+    """A daemon that crashes after taking the lock is reported as start error."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     _stub_main(
         tmp_path,
@@ -242,8 +242,6 @@ def test_start_stop_with_stub_script(
             if proc.poll() is not None:
                 pytest.fail(f"stub exited early: {proc.returncode}")
             st = main_daemon.status()
-            # The lock is taken before the PID is written into it; under load
-            # status() briefly reports "running" with pid=None.
             if st.state == "running" and st.pid is not None:
                 break
             time.sleep(0.1)
@@ -256,8 +254,6 @@ def test_start_stop_with_stub_script(
 
         stopped = main_daemon.stop(timeout_sec=5.0)
         assert stopped.state == "stopped"
-        # stub is our direct child: reap it so a SIGKILL-but-still-zombie PID
-        # (os.kill(pid, 0) succeeds for zombies) doesn't read as "alive".
         proc.wait(timeout=5.0)
         assert not is_pid_alive(st.pid)
     finally:
@@ -294,9 +290,8 @@ def test_is_pid_alive_self() -> None:
 
 
 def test_is_pid_alive_other_alive_process() -> None:
-    """Regression: Windows/Py3.14 os.kill(pid, 0) raises WinError 87 for others."""
+    """``is_pid_alive`` is True for the own process and False for an unused PID."""
     assert is_pid_alive(os.getpid()) is True
-    # Current process must be detected; a very high unused PID must not.
     assert is_pid_alive(2_147_000_000) is False
 
 
@@ -357,7 +352,6 @@ def test_stdio_rotate_on_spawn_when_prior_month(
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     path = tmp_path / "main_stdio.log"
     path.write_text("old-month\n", encoding="utf-8")
-    # Force mtime into previous calendar month.
     now = time.time()
     lt = time.localtime(now)
     year, month = lt.tm_year, lt.tm_mon

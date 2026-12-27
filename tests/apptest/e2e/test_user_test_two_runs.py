@@ -1,13 +1,9 @@
 """User test environment in a real browser: the reset, and a dry run with two persons.
 
-The dry run is by hand only (full-year simulations and live weather data, about 10 minutes)::
+The dry run is by hand only (full-year simulations, live weather data)::
 
     $env:EARNIE_E2E_USER_TEST='1'
-    .venv\\Scripts\\python.exe -m scripts.run_pytest tests/apptest/e2e/test_user_test_two_runs.py -m e2e -n 0 -q -s
-
-``scripts/run_user_test.py`` runs as in the real test. No step touches a file: consent,
-assistant, storing and reset go through the pages; afterwards ``scripts/user_test_calculate.py``
-calculates both houses. The houses are invented.
+    .venv/Scripts/python.exe -m scripts.run_pytest tests/apptest/e2e/test_user_test_two_runs.py -m e2e -n 0 -q -s
 """
 from __future__ import annotations
 
@@ -52,7 +48,6 @@ def launcher(tmp_path):
         start_new_session=sys.platform != "win32",
     )
     yield root, f"http://localhost:{port}"
-    # The launcher ends its app only when it can clean up; on Windows end the whole tree.
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
     else:
@@ -100,7 +95,7 @@ def _interview(page: Page, *, place: str, persons: str, kwp: str, battery: bool)
     _next(page)
     _type(page, "sa_haushalt_persons", persons)
     _next(page)
-    _next(page)  # no appliances
+    _next(page)
     _radio(page, "sa_ev_has", "nein")
     _next(page)
     _choose(page, "sa_heat_source", "nicht betrachten")
@@ -150,13 +145,13 @@ def _next_person(page: Page, *, stored: bool) -> None:
 
 
 def test_open_tab_comes_back_empty_after_the_reset(page: Page, launcher):
-    """Regression 2026-12-21: the open tab stayed on „Die Umgebung wird geleert“."""
+    """After a reset the open tab returns by itself to the welcome page without consent or answers."""
     root, url = launcher
     _open(page, url)
     _consent(page)
     _radio(page, "sa_haus_land", "Österreich")
     _next(page)
-    page.goto(f"{url}/house-config")  # not the start page
+    page.goto(f"{url}/house-config")
     _wait_until_idle(page)
     _next_person(page, stored=False)
     expect(page.get_by_text("Willkommen zum Test von Earnie")).to_be_visible(
@@ -180,11 +175,10 @@ def test_two_persons_in_a_row(page: Page, launcher, tmp_path):
     first_files = {p: p.read_bytes() for p in (root / "results").rglob("*") if p.is_file()}
     _next_person(page, stored=True)
 
-    _consent(page)  # the open tab comes back by itself after the restart
+    _consent(page)
     page.screenshot(path=shots / "person-2-start.png")
     assert "Dornbirn" not in page.locator("body").inner_text()
     assert _widget(page, "sa_haus_land").get_by_role("radio", checked=True).count() == 0
-    # Nothing of the first person in any file of the workspace.
     for path in (root / "workspace").rglob("*"):
         if path.is_file():
             assert b"ornbirn" not in path.read_bytes(), path

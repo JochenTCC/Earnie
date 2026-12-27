@@ -1,9 +1,4 @@
-"""SUSI P7 review fix: the SE plausibility check counts a heat pump store in heat.
-
-The MILP books the pump's heat with the slot's COP and rod heat as heat (day floor in heat);
-the book is the year model's electricity. The check converts the delivered heat back with the
-year model's COP over the window (``simulation.plausibility.plausibility_flex_kwh``).
-"""
+"""The SE plausibility check counts a heat pump store in heat."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -24,7 +19,6 @@ _ROD = {
 }
 _T0 = datetime(2026, 1, 14, 10, 0)
 _T1 = datetime(2026, 1, 14, 10, 15)
-# Year model: 1 kWh in each slot at COP 2 and 4 → 6 kWh heat for 2 kWh, window COP 3.
 _COP = {"wp": {_T0.isoformat(): [2.0, 1.0], _T1.isoformat(): [4.0, 1.0]}}
 
 
@@ -39,7 +33,6 @@ def _rows(pump_kw: tuple[float, float], rod_kw: tuple[float, float] = (0.0, 0.0)
 
 
 def test_heat_made_in_the_better_slot_counts_as_the_books_electricity():
-    # 1.5 kWh in the COP-4 slot = 6 kWh heat, the year model's whole window.
     rows = _rows((0.0, 6.0))
     delivered = {"wp": 1.5}
 
@@ -49,7 +42,6 @@ def test_heat_made_in_the_better_slot_counts_as_the_books_electricity():
 
 
 def test_rod_heat_counts_inside_the_pump_at_the_windows_cop():
-    # 0.5 kWh pump at COP 4 (2 kWh heat) plus 1 kWh rod heat → 3 kWh heat / COP 3.
     rows = _rows((0.0, 2.0), rod_kw=(4.0, 0.0))
     delivered = {"wp": 0.5, "wp_heating_rod": 1.0}
 
@@ -84,7 +76,6 @@ def test_window_without_model_electricity_uses_the_mean_cop():
 def test_window_check_accepts_a_pump_that_saves_electricity_with_the_cop(monkeypatch):
     from simulation import plausibility
 
-    # Year model 10 kWh per slot; the plan makes all 60 kWh heat at COP 4 with 15 kWh.
     rows = _rows((0.0, 60.0))
     cop = {"wp": {_T0.isoformat(): [2.0, 10.0], _T1.isoformat(): [4.0, 10.0]}}
     meta = {
@@ -101,7 +92,6 @@ def test_window_check_accepts_a_pump_that_saves_electricity_with_the_cop(monkeyp
 
     result = plausibility.validate_window_consumption(rows, meta)
 
-    # Counted as electricity the window would read 15 of 20 kWh and fail.
     assert result.optimized_flex_kwh == pytest.approx(20.0)
     assert result.ok
 
@@ -131,14 +121,13 @@ def test_anchor_step_stashes_cop_and_model_electricity(monkeypatch):
 
 
 def test_sunrise_window_cop_covers_only_the_book(monkeypatch):
-    """Review 2026-12-11: the full-horizon rows include slots before the book (SA0 to SA1)."""
+    """The window COP of a sunrise step covers only the book slots."""
     from optimizer.targets import consumer_column_name
     from simulation import anchor_step
 
     before = datetime(2026, 1, 14, 9, 45)
     pump = consumer_column_name(_PUMP)
     rows = [{"slot_datetime": before, pump: 0.0}, *_rows((0.0, 6.0))]
-    # The pre-book slot has a poor COP and model electricity; it must not dilute the book's COP 3.
     cop = {"wp": {before.isoformat(): [1.0, 10.0], **_COP["wp"]}}
     meta = {"step_slot_datetimes": [_T0, _T1], PLAUSIBILITY_HP_COP_KEY: cop}
     monkeypatch.setattr(anchor_step, "_delivered_flex_kwh_from_rows", lambda *_a, **_k: {"wp": 1.5})

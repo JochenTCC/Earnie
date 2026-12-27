@@ -1,8 +1,4 @@
-"""Live heat pump: cooling at the bottom sensor and margin above the controller's start (2026-12-26).
-
-The plan expected the bottom sensor to fall by 0.2 K/h where it fell by 2 K/h, and the
-controller started the heat pump before the plan did.
-"""
+"""Live heat pump: cooling at the bottom sensor and margin above the controller's start."""
 from __future__ import annotations
 
 from dataclasses import replace

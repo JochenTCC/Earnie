@@ -1,4 +1,4 @@
-"""2.7.h — physical standby_backup, source_select, rolling MILP."""
+"""Physical standby_backup, source_select, rolling MILP."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -260,17 +260,14 @@ def test_advance_physical_standby_soc_islands_then_charges():
     advance_physical_standby_soc_after_slot(
         soc, plans=plans, packs_by_id=packs, slot_index=0, dt_h=0.25
     )
-    # 0.2 kW × 0.25 h / 1 kWh → −5 %-points
     assert soc["delta3"] == pytest.approx(75.0)
     advance_physical_standby_soc_after_slot(
         soc, plans=plans, packs_by_id=packs, slot_index=1, dt_h=0.25
     )
-    # +0.4 kW × 0.25 h → +10 %-points
     assert soc["delta3"] == pytest.approx(85.0)
 
 
 def test_plan_standby_islands_expensive_slots():
-    # Cheap then expensive: expect charge in cheap, island in expensive when SoC allows.
     matrix = [
         {"k_act": 0.05, "expected_p_act": 1.0, "expected_p_pv": 0.0},
         {"k_act": 0.40, "expected_p_act": 1.0, "expected_p_pv": 0.0},
@@ -294,7 +291,6 @@ def test_plan_standby_islands_expensive_slots():
     assert "delta3" in plans
     selects = plans["delta3"]["source_select"]
     assert len(selects) == 4
-    # At least one expensive slot should island when starting at 80% SoC.
     assert SOURCE_BATTERY in selects
     sources, charges = live_source_and_charge(plans, slot=0)
     assert sources["delta3"] in (SOURCE_GRID, SOURCE_BATTERY)
@@ -316,7 +312,7 @@ def test_apply_standby_load_relief():
     out = apply_standby_load_relief(matrix, plans)
     assert out[0]["expected_p_act"] == pytest.approx(0.8)
     assert out[1]["expected_p_act"] == pytest.approx(1.0)
-    assert matrix[0]["expected_p_act"] == pytest.approx(1.0)  # original untouched
+    assert matrix[0]["expected_p_act"] == pytest.approx(1.0)
 
 
 def test_apply_standby_load_relief_adds_grid_charge_to_house_load():
@@ -339,7 +335,7 @@ def test_apply_standby_load_relief_adds_grid_charge_to_house_load():
 
 
 def test_ha_source_select_publishes_with_invert():
-    """Binding P5e: Quellenwahl publishes to status.json (YAML owns the switch)."""
+    """HA source select publishes the inverted value."""
     from integrations.ehal_write import clear_published_for_tests, load_published
 
     clear_published_for_tests()
@@ -364,7 +360,6 @@ def test_ha_source_select_publishes_with_invert():
         }
     )
     assert error is None
-    # invert: EHAL 1 → published 0
     assert load_published()["ess.house.set_ess_source_select"] == pytest.approx(0.0)
 
 
@@ -473,7 +468,7 @@ def test_loxone_charge_does_not_use_plant_merker():
 
 
 def test_loxone_charge_only_when_discharge_unmapped():
-    """EcoFlow-style: charge Merker present, no discharge → write charge, no Schreibfehler."""
+    """With only a charge Merker mapped, charge is written without a write error."""
     from ehal.ess_fields import ess_field
     from optimizer import powerstation_live as psl
 
@@ -512,7 +507,6 @@ def test_loxone_charge_only_when_discharge_unmapped():
     assert send.call_args.kwargs.get("io_name") == "PS_Charge_Limit"
     assert persisted == []
     sent = psl.last_powerstation_sent()
-    # Pattern-B key per powerstation; the flat key belongs to the house battery.
     assert sent.get(ess_field(slug, "set_ess_charge_power_limit")) == 1.5
     assert "set_ess_charge_power_limit" not in sent
 
@@ -573,7 +567,7 @@ def test_ha_source_select_no_plant_flat_fallback():
 
 
 def test_cycle_powerstation_charge_kw_defaults_idle_mapped_pack():
-    """Idle physical PS with charge binding gets 0 every cycle (sticky refresh)."""
+    """An idle physical powerstation with a charge binding gets 0 in the cycle."""
     from optimizer import powerstation_live as psl
 
     slug = "ecoflow_delta_3"

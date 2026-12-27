@@ -1,4 +1,4 @@
-"""AppTest: SE headline and ladder expander render from a log (RuleRef P4)."""
+"""AppTest: SE headline and ladder expander render from a log."""
 from __future__ import annotations
 
 from pathlib import Path

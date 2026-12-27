@@ -1,4 +1,4 @@
-"""HeatControl P2: fixed boost, SG-Ready state write and HA watchdog."""
+"""Fixed boost, SG-Ready state write and HA watchdog."""
 from __future__ import annotations
 
 import pytest
@@ -27,7 +27,7 @@ def _hp(bindings: dict) -> dict:
     }
 
 
-# --- boost ---------------------------------------------------------------------------
+# --- boost
 
 
 def test_boost_defaults_to_zero_and_rejects_negative():
@@ -51,13 +51,12 @@ def _plan(boost_k: float):
 
 
 def test_live_opportunistic_headroom_reaches_setpoint_plus_boost():
-    """Backend band 31–35 °C, boost 22 K: Earnie may charge to 55 °C, not only 33 °C."""
+    """With a boost the Live plan may charge up to setpoint plus boost."""
     without = _plan(0.0)
     with_boost = _plan(22.0)
     assert without.opp_cap_electric_kwh == pytest.approx(0.0)
     assert with_boost.opp_cap_electric_kwh > 0.0
     assert with_boost.charge_max_c == pytest.approx(55.0)
-    # Normal operation (forced hours) does not depend on the boost.
     assert with_boost.forced_hour_flags == without.forced_hour_flags
 
 
@@ -70,7 +69,7 @@ def test_scenario_explorer_store_band_includes_boost():
     assert boosted.store_kwh == pytest.approx(capacity * 24)
 
 
-# --- state -----------------------------------------------------------------------------
+# --- state
 
 
 def test_state_follows_the_plan():
@@ -136,7 +135,7 @@ def test_signal_catalog_offers_the_state_as_optional_write():
     assert entry.binding_key == STATE_KEY
 
 
-# --- HA watchdog -----------------------------------------------------------------------
+# --- HA watchdog
 
 
 def test_ha_watchdog_sets_state_2_when_earnie_is_unreachable():

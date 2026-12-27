@@ -24,7 +24,6 @@ def _bindings(result) -> dict:
 
 
 def test_a_migrated_wallbox_ends_with_one_qualified_key_per_kind():
-    # The state dm6.wallboxes + dm4.required_signal_activation left behind.
     docs = _docs(
         {
             "set_evcs_max_current": "Lox_Strom",

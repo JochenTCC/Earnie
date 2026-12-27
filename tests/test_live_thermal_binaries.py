@@ -1,9 +1,4 @@
-"""Live thermal on/off decisions are binary only in the first hours of the plan.
-
-Regression (REG-76, 2026-11-27): with the pool store and the heat pump planned over the whole
-Live horizon, the strict solve of a 181-slot cycle did not end in ten minutes; binaries only in
-the near horizon bring it back to about a second.
-"""
+"""Regression REG-76: live thermal on/off decisions are binary only in the first hours of the plan."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -74,7 +69,7 @@ def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
 def test_live_relaxes_far_pv_follow_of_a_relaxed_consumer_and_logs_it(
     monkeypatch, thermal_kinds, caplog
 ):
-    """``pv_follow <= on`` with a binary PV-follow allowed it only at a full share."""
+    """Far pv_follow binaries of a relaxed consumer become continuous and this is logged."""
     _live(monkeypatch, True)
     model = _model([_HP, _EV])
     for cid in ("wp", "ev"):

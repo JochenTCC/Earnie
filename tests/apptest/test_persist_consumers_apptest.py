@@ -1,10 +1,4 @@
-"""Ebene 1 (T1, T2, T5): Verbraucher-Gruppen im Hausprofil.
-
-Das Fixture-Profil enthält nur "Haus Wärme" (``wp``). Das Fixture hier ergänzt je
-einen allgemeinen (``wasch``), einen E-Auto- (``ev1``) und einen RC-Verbraucher
-(``pool``) und hebt den Jahresverbrauch an, damit die Grundlast-Prüfung nicht
-das Speichern blockiert. Autosave wie beim Hausprofil.
-"""
+"""Verbraucher-Gruppen im Hausprofil: Speichern und abgelehnte Eingaben."""
 from __future__ import annotations
 
 import json
@@ -49,7 +43,6 @@ _EXTRA_CONSUMERS = [
 
 @pytest.fixture(autouse=True)
 def _profile_with_all_consumer_types(_isolated_backtesting_config):
-    # Explicit dependency: writes only after the conftest bound the env to the tmp_path copy.
     path = os.environ["EARNIE_HOUSE_PROFILES_PATH"]
     with open(path, encoding="utf-8") as handle:
         doc = json.load(handle)
@@ -84,13 +77,11 @@ def _dig(obj, dotted: str):
 
 
 def _stored(spec: Field):
-    # Rohdatei statt normalisiertem Loader: der Loader legt thermal_annual-Felder anders ab.
     with open(os.environ["EARNIE_HOUSE_PROFILES_PATH"], encoding="utf-8") as handle:
         doc = json.load(handle)
     profile = next(p for p in doc["profiles"] if p["id"] == _PROFILE_ID)
     consumer = next(c for c in profile["consumers"] if c["id"] == spec.entity)
     if spec.profile_key.split(".")[0] in SYSTEM_FIELDS and "heating_system_id" in consumer:
-        # Heat generation is written into the reference entry of the heating-system catalog.
         with open(os.environ["EARNIE_COMPONENTS_PATH"], encoding="utf-8") as handle:
             catalog = json.load(handle)["heating_systems"]
         consumer = next(e for e in catalog if e["id"] == consumer["heating_system_id"])
@@ -153,7 +144,7 @@ def test_t5_changes_across_consumer_types_are_all_persisted() -> None:
         assert _stored(by_id[pick]) == by_id[pick].valid, pick
 
 
-# --- T3: abgelehnte Eingaben -----------------------------------------------------------
+# --- abgelehnte Eingaben
 
 def _consumer_field(entity: str, suffix: str) -> Field:
     return next(s for s in CONSUMER_FIELDS if s.entity == entity and s.suffix == suffix)
@@ -170,7 +161,6 @@ def test_t3_rejected_value_shows_error_and_keeps_file(entity: str, suffix: str, 
     spec = _consumer_field(entity, suffix)
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     at = _new_session()
-    # Der erste Render normalisiert die Datei per Autosave; erst danach vergleichen.
     before = path.read_bytes()
 
     at = _set(at, spec, value)
@@ -182,7 +172,7 @@ def test_t3_rejected_value_shows_error_and_keeps_file(entity: str, suffix: str, 
 
 
 def test_ev_without_milp_block_shows_and_saves_the_suggested_values() -> None:
-    """Fixture EV has no charging_schedule.milp: the form prefills 2 × P_min and the epsilons."""
+    """An EV without a milp block shows the suggested values, and they are saved."""
     from optimizer.eauto_milp import (
         SUGGESTED_TIE_BREAK_ON_EPSILON,
         SUGGESTED_TIE_BREAK_TIME_EPSILON,
@@ -200,7 +190,6 @@ def test_ev_without_milp_block_shows_and_saves_the_suggested_values() -> None:
     }
     with open(os.environ["EARNIE_COMPONENTS_PATH"], encoding="utf-8") as handle:
         wallbox = wallboxes_by_id(json.load(handle))["ev1"]
-    # The suggestion uses the pair minimum (car and wallbox, D2).
     suggested = suggested_min_remaining_kwh(
         pair_limits(car, wallbox, label="ev1")["min_power_kw"]
     )

@@ -78,13 +78,13 @@ def test_wait_until_next_run_times_out() -> None:
 
 
 def test_wait_on_poll_cost_does_not_extend_total_wait() -> None:
-    """Regression: on_poll runtime must count towards the wait (daemon drift ~1 min/15 min)."""
+    """The run time of ``on_poll`` counts towards the total wait."""
     clock = _FakeClock()
     polls: list[float] = []
 
     def on_poll() -> None:
         polls.append(clock.now)
-        clock.now += 0.1  # e.g. sampler tick loading state JSON
+        clock.now += 0.1
 
     fired = http_mod.wait_for_optimize_or_timeout(
         900.0,
@@ -95,9 +95,8 @@ def test_wait_on_poll_cost_does_not_extend_total_wait() -> None:
         clock_fn=clock,
     )
     assert fired is False
-    # Deadline is 1900.0; the final on_poll may overrun by at most one poll cost.
     assert clock.now == pytest.approx(1900.0, abs=0.11)
-    assert len(polls) > 800  # still polls roughly every second
+    assert len(polls) > 800
 
 
 def test_wait_early_wake_with_fake_clock() -> None:
@@ -126,7 +125,7 @@ def test_http_post_request_optimize_sets_event(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     inbox.reset_memory_for_tests()
-    server = http_mod.start_loxone_request_http(0)  # OS-assigned port
+    server = http_mod.start_loxone_request_http(0)
     port = server.server_address[1]
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/ehal/loxone/request_optimize",

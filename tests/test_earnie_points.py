@@ -89,9 +89,9 @@ def test_storage_does_not_depend_on_pv(kwp):
 
 
 def test_sums_are_added_before_rounding_and_float_noise_ignored():
-    assert _points(_components(kwp=[1.75, 1.75]))["pv"] == 1  # 3.5 kWp, exactly 0.5
-    assert _points(_components(kwp=[1.1, 1.2, 1.2]))["pv"] == 1  # 3.5000000000000004
-    assert _points(_components(kwh=[1.0, 1.0]))["storage"] == 1  # 2 kWh, exactly 0.5
+    assert _points(_components(kwp=[1.75, 1.75]))["pv"] == 1
+    assert _points(_components(kwp=[1.1, 1.2, 1.2]))["pv"] == 1
+    assert _points(_components(kwh=[1.0, 1.0]))["storage"] == 1
 
 
 def test_no_pv_no_storage_no_consumers_is_zero():
@@ -114,7 +114,6 @@ def test_wallbox_two_points_each_regardless_of_phases():
 def test_storage_counts_at_least_3_with_a_wallbox(kwh, expected):
     one = _points(_components(kwh=kwh), [_ev()])
     assert (one["storage"], one["wallbox"]) == (expected, 2)
-    # The floor applies once per plant, not per wallbox.
     two = _points(_components(kwh=kwh), [_ev(), _ev("ev2")])
     assert (two["storage"], two["wallbox"]) == (expected, 4)
 
@@ -125,7 +124,7 @@ def test_no_wallbox_no_storage_floor():
 
 
 def test_first_battery_at_a_wallbox_does_not_lower_the_total():
-    """Version 2 lost 4 points here: the battery removed the "without storage" extra."""
+    """Adding a battery to a plant with a wallbox does not lower the total points."""
     without = _points(_components(kwp=[10.0]), [_ev()])["total"]
     for kwh in (1.0, 5.0, 10.0, 20.0):
         assert _points(_components(kwp=[10.0], kwh=[kwh]), [_ev()])["total"] >= without
@@ -133,7 +132,6 @@ def test_first_battery_at_a_wallbox_does_not_lower_the_total():
 
 def test_bidirectional_car_battery_counts_a_quarter_in_wallbox():
     plant = _components(kwp=[10.0], kwh=[10.0])
-    # Car 60 kWh at a quarter = 15 kWh: 15/4 = 3.75 → 4 points on top of the wallbox.
     result = _points(plant, [_ev(bidirectional=True)])
     assert result["storage"] == 3
     assert result["wallbox"] == 2 + 4
@@ -141,7 +139,6 @@ def test_bidirectional_car_battery_counts_a_quarter_in_wallbox():
 
 def test_bidirectional_gives_at_least_one_point():
     plant = _components(kwp=[10.0], kwh=[2.0])
-    # Car 1 kWh at a quarter: 0.25/4 → 0, minimum 1 per bidirectional wallbox.
     small = _ev(bidirectional=True, battery_capacity_kwh=1.0)
     assert _points(plant, [small])["wallbox"] == 2 + 1
     two = [small, _ev("ev2", bidirectional=True, battery_capacity_kwh=1.0)]
@@ -158,7 +155,7 @@ def test_bidirectional_car_battery_does_not_count_towards_the_storage_floor():
 
 
 def test_bidirectional_points_do_not_depend_on_the_stationary_storage():
-    """A difference of rounded storage values dropped by a point at 2 kWh (17 kWh → 4, 2 kWh → 1)."""
+    """Wallbox points of a bidirectional car do not depend on the stationary storage."""
     for kwh in (0.0, 2.0, 5.0, 14.0):
         assert _points(_components(kwh=[kwh]), [_ev(bidirectional=True)])["wallbox"] == 2 + 4
 
@@ -182,7 +179,7 @@ def test_heat_pump_one_point_boiler_none():
         ("gas", 0.0, 6),
         ("oil", 0.0, 6),
         ("district_heat", 0.0, 6),
-        ("gas", 12.5, 6),  # PV does not reduce the rod points any more
+        ("gas", 12.5, 6),
         ("pellets", 0.0, 3),
         ("wood", 0.0, 3),
         ("pellets", 25.0, 3),
@@ -215,7 +212,6 @@ def _cooled(cooling_type: str, *, heating_on: bool) -> dict:
 def test_heat_pump_and_air_conditioner():
     split = compute_earnie_points(_components(), _cooled("split", heating_on=True))
     assert split["heat"] == 2
-    # The reversible heat pump is one device: counted once, with or without heating.
     reversible = compute_earnie_points(_components(), _cooled("heat_pump", heating_on=True))
     assert reversible["heat"] == 1
     cooling_only = compute_earnie_points(_components(), _cooled("heat_pump", heating_on=False))
@@ -269,8 +265,7 @@ def _grid_plant(kwp, kwh, wallboxes, bidirectional, heating) -> dict:
 
 
 def test_no_upgrade_lowers_the_points():
-    """Guarantee of rule version 3: more PV, more storage or another wallbox (plain or
-    bidirectional) never lowers the total, nor any single part."""
+    """More PV, storage or another wallbox never lowers the total or any part."""
     plants = {}
     for kwp, kwh, wallboxes, heating in itertools.product(
         _GRID_KWP, _GRID_KWH, _GRID_WALLBOXES, _GRID_HEATING
@@ -301,7 +296,7 @@ def test_no_upgrade_lowers_the_points():
 
 
 def test_heating_rod_and_storage_parts_ignore_pv_on_the_grid():
-    """Version 2 lowered both parts with more PV (rod deduction, storage kink)."""
+    """Storage, heating rod and wallbox points do not depend on the PV size (gas heating)."""
     for kwh, wallboxes in itertools.product(_GRID_KWH, (0, 1)):
         parts = {
             (p["storage"], p["heating_rod"], p["wallbox"])
@@ -331,7 +326,7 @@ def test_invalid_profile_raises():
 
 
 def test_two_cars_at_one_wallbox_count_one_wallbox():
-    """Data model 6: the points count wallboxes, not cars."""
+    """Two cars at one wallbox count as one wallbox."""
     shared = {"wallbox_assignment": {"mode": "fixed", "wallbox_id": "box"}}
     one = compute_earnie_points(_components(kwh=(10.0,)), {"consumers": [_ev("a", **shared)]})
     two = compute_earnie_points(

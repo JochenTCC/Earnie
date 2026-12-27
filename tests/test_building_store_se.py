@@ -1,4 +1,4 @@
-"""HeatControl P6 in the Szenarien-Explorer: comfort band, house level, L2 rule and carry."""
+"""Building store in the Szenarien-Explorer: comfort band, house level, rule and carry."""
 from __future__ import annotations
 
 import pytest
@@ -55,12 +55,10 @@ def test_the_house_beside_a_store_is_its_own_level() -> None:
     assert house.capacity_kwh == pytest.approx(per_k * 1.5)
     assert house.target_kwh == pytest.approx(per_k * 0.5)
     assert house.start_kwh == pytest.approx(house.target_kwh)
-    # The time constant does not depend on the share: H and C scale alike.
     assert house.leak_per_slot == pytest.approx(DEFAULT_DT_H * _H / (per_k / 0.5))
     assert house.charge_max_kwh == [pytest.approx(1.6 * 4.0 * 0.5 * DEFAULT_DT_H)] * 4
     need = house.need_kwh(balance.drain_kwh)
     assert need[0] == pytest.approx(0.5 * (2.0 - house.hot_water_kwh))
-    # The store itself is the one of P4.
     plain = hp_store_balance(
         "wp_heating", _pump(heat_storage=_STORE), [0.5] * 4, [4.0] * 4, start_levels_kwh=None
     )
@@ -81,7 +79,6 @@ def test_without_a_store_the_level_is_the_comfort_band() -> None:
     assert balance.leak_ref_kwh == pytest.approx(per_k * 0.5)
     assert balance.start_kwh == pytest.approx(balance.leak_ref_kwh)
     assert balance.leak_above_ref_only
-    # Below the target nothing leaks back in; above it the excess leaks.
     below = balance.leak_ref_kwh - 1.0
     assert next_hp_level_kwh(balance, below, 0.0, 0) == pytest.approx(below - 2.0)
     above = balance.leak_ref_kwh + 1.0
@@ -120,7 +117,6 @@ def test_the_house_block_validates_the_comfort_band() -> None:
         normalize_house_thermal({**base, "comfort_below_k": -0.5}, label="t")
     with pytest.raises(ValueError, match="comfort_area_share"):
         normalize_house_thermal({**base, **_band(comfort_area_share=1.5)}, label="t")
-    # Below the UI's minimum: a stored value the number input could not show.
     with pytest.raises(ValueError, match="comfort_area_share"):
         normalize_house_thermal({**base, **_band(comfort_area_share=0.01)}, label="t")
     with pytest.raises(ValueError, match="Wohnfläche"):
@@ -178,7 +174,7 @@ def test_the_se_context_builds_the_house_level_from_the_house(fixed_heat_loss) -
     assert len(house.charge_max_kwh) == 24
 
 
-# --- L2 rule and carry
+# --- rule and carry
 
 
 def _rule_balance() -> HpStoreBalance:
@@ -195,7 +191,6 @@ def _rule_balance() -> HpStoreBalance:
 def test_the_rule_puts_the_store_excess_into_the_house() -> None:
     balance = _rule_balance()
     store, house = next_hp_levels_kwh(balance, 2.0, 4.0, 3.0, 0)
-    # Store free = 2 + 3 − 1 = 4, two above its reference; the house takes them (rate 3 − need 1).
     assert (store, house) == (pytest.approx(2.0), pytest.approx(6.0))
 
 
@@ -233,7 +228,7 @@ def test_levels_after_window_carry_the_house(monkeypatch) -> None:
         lambda *_a: {"wp_heating": {HP_STORE_CONTEXT_KEY: balance}},
     )
     column = consumer_column_name(consumer)
-    rows = [{column: 3.0 / (4.0 * DEFAULT_DT_H)}]  # 3 kWh of heat
+    rows = [{column: 3.0 / (4.0 * DEFAULT_DT_H)}]
     after = anchor_step.hp_store_levels_after_window(
         [SimpleNamespace()], rows, [consumer], {}, {"wp_heating": 2.0}
     )

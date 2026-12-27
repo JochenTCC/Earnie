@@ -11,8 +11,6 @@ from runtime_store.recorder_replay import recorded_time_limit_hit, solve_hit_tim
 
 
 class _FakeSolver:
-    """Stands in for HiGHS: returns a fixed status pair without solving."""
-
     def __init__(self, status: int, sol_status: int, x: float = 1.0) -> None:
         self.status = status
         self.sol_status = sol_status
@@ -71,8 +69,6 @@ def test_optimal_strict_solve_is_logged(solver_stages):
 
 
 class _FakeHighsModel:
-    """Stands in for ``prob.solverModel``: objective and best bound of a stopped HiGHS solve."""
-
     def __init__(self, objective: float, bound: float) -> None:
         self._objective = objective
         self._bound = bound
@@ -86,8 +82,6 @@ class _FakeHighsModel:
 
 
 class _FakeSolverAtLimit(_FakeSolver):
-    """HiGHS stopped at its time limit with a solution ``x`` and a best bound."""
-
     def __init__(self, x: float, bound: float) -> None:
         super().__init__(*AT_LIMIT, x=x)
         self.bound = bound
@@ -98,7 +92,7 @@ class _FakeSolverAtLimit(_FakeSolver):
 
 
 def test_strict_solution_at_the_limit_inside_the_gap_is_kept(solver_stages):
-    """Gap 5 % at the limit, ``gapRel`` 10 %: the gap stage could only return a worse plan."""
+    """A time-limited strict solution inside the accepted gap is kept."""
     queue, stages = solver_stages
     queue.append(_FakeSolverAtLimit(x=1.0, bound=1.9))
     cbc_events.begin_cbc_event_collection()
@@ -116,7 +110,6 @@ def test_strict_solution_at_the_limit_inside_the_gap_is_kept(solver_stages):
     assert record["final_status"] == "Optimal"
     assert record["objective"] == pytest.approx(2.0)
     assert "gap_elapsed_sec" not in record
-    # The plan depends on CPU speed: a replay may not reproduce it.
     assert solve_hit_time_limit(record) is True
     (event,) = cbc_events.take_cbc_events()
     assert event["event"] == "strict_slow"
@@ -125,7 +118,7 @@ def test_strict_solution_at_the_limit_inside_the_gap_is_kept(solver_stages):
 
 
 def test_strict_solution_at_the_limit_outside_the_gap_goes_to_the_gap_stage(solver_stages):
-    """Gap 35 % at the limit: the gap stage decides, as without a solution."""
+    """A time-limited strict solution outside the accepted gap goes to the gap stage."""
     queue, stages = solver_stages
     queue.extend([_FakeSolverAtLimit(x=3.0, bound=3.9), _FakeSolver(*OPTIMAL, x=1.0)])
     cbc_events.begin_cbc_event_collection()
@@ -144,7 +137,7 @@ def test_strict_solution_at_the_limit_outside_the_gap_goes_to_the_gap_stage(solv
 
 
 def test_solution_at_the_limit_with_cbc_goes_to_the_gap_stage(solver_stages, monkeypatch):
-    """PuLP hands no bound back from CBC: the gap is unknown, so the gap stage decides."""
+    """With CBC the gap is None and the gap stage runs."""
     queue, stages = solver_stages
     monkeypatch.setattr(cs, "resolve_milp_solver", lambda: "cbc")
     queue.extend([_FakeSolverAtLimit(x=1.0, bound=1.9), _FakeSolver(*OPTIMAL, x=1.0)])
@@ -161,11 +154,11 @@ def test_solution_at_the_limit_with_cbc_goes_to_the_gap_stage(solver_stages, mon
     ("objective", "bound", "expected"),
     [
         (100.0, 98.0, 0.02),
-        (-100.0, -98.0, 0.02),  # maximised: the bound lies on the other side
+        (-100.0, -98.0, 0.02),
         (5.0, 5.0, 0.0),
         (0.0, 0.0, 0.0),
-        (0.0, -1.0, None),  # no relative gap to an objective of 0
-        (100.0, float("-inf"), None),  # no bound yet
+        (0.0, -1.0, None),
+        (100.0, float("-inf"), None),
     ],
 )
 def test_incumbent_gap_of_a_highs_model(objective, bound, expected):

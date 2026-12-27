@@ -91,13 +91,12 @@ def test_nav_url_paths_have_doc_entries(monkeypatch):
     assert not missing, f"Nav pages without doc_links entry: {sorted(missing)}"
 
 
-# --- Fragments must exist in the linked document ------------------------------------------
+# --- Fragments must exist in the linked document
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _github_slug(heading: str) -> str:
-    """GitHub heading anchor: lowercase, drop punctuation, each space becomes a hyphen."""
     text = re.sub(r"[`*_]", "", heading).strip().lower()
     text = re.sub(r"[^\w\- ]", "", text, flags=re.UNICODE)
     return text.replace(" ", "-")

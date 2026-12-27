@@ -1,4 +1,4 @@
-"""Tests for greenfield Loxone Merker + EFM import (2.4.n P2)."""
+"""Greenfield import of Loxone Merker and EFM meters."""
 from __future__ import annotations
 
 from tests.fixtures.heating_catalog import normalize_inline_house
@@ -31,7 +31,7 @@ def _empty_house() -> dict:
 
 
 _AREA = "AT-VBG"
-_HEATING_KW = 8.0  # required for a new heat pump, no default
+_HEATING_KW = 8.0
 
 
 def test_load_device_map_has_markers():
@@ -108,7 +108,6 @@ def test_alarm_clock_tna_merges_onto_ev_with_power():
     assert len(evs) >= 1
     assert evs[0]["ehal_bindings"]["get_evcs_ready_by_time"] == ""
     assert f"{evs[0]['id']}:Ladewecker" in result["report"]["alarm_clock_bound"]
-    # Idempotent: existing activation key kept
     house2 = merge_alarm_clock_ready_by(house, _doc(), profile_id=pid)
     ev2 = next(c for c in house2["profiles"][pid]["consumers"] if c.get("type") == "ev")
     assert ev2["ehal_bindings"]["get_evcs_ready_by_time"] == ""
@@ -151,7 +150,7 @@ def test_ensure_live_profile_bootstraps_empty():
 
 
 def test_ensure_live_profile_requires_grid_area_for_a_new_profile():
-    """Data model 5: no implicit "no grid fee" for the profile the import creates."""
+    """Creating the live profile without a grid area raises ValueError."""
     import pytest
 
     with pytest.raises(ValueError, match="Netzbereich"):
@@ -326,7 +325,6 @@ def test_run_import_creates_typed_and_efm_consumers():
     assert by_id["e_auto"]["id_locked"] is False
     assert by_id["kochen"]["id_locked"] is False
     assert by_id["e_auto"]["battery_capacity_kwh"] == 50.0
-    # Data model 6: limits as current; the save gives the car its own wallbox (230 V).
     assert by_id["e_auto"]["phases"] == 1
     assert by_id["e_auto"]["min_current_a"] == 6.0
     assert by_id["e_auto"]["max_current_a"] == 16.0
@@ -335,7 +333,6 @@ def test_run_import_creates_typed_and_efm_consumers():
     assert "pool_swimspa" in by_id or "pool_swim_spa" in by_id or any(
         c["type"] == "thermal_rc" for c in consumers
     )
-    # EFM loads that do not collide with Earnie_* power names are created
     from ehal.flex_fields import is_flex_sens_power_act_field
 
     assert any(
@@ -344,7 +341,6 @@ def test_run_import_creates_typed_and_efm_consumers():
         for k, v in (c.get("ehal_bindings") or {}).items()
     )
     assert report["efm_created"]
-    # Zähler labels stripped on create
     assert by_id["kochen"]["label"] == "Kochen"
     assert "zaehler_kochen" not in by_id
 
@@ -406,7 +402,6 @@ def test_efm_duplicate_power_skips_create():
     house = apply_typed_matches(
         house, matches, profile_id=pid, report=report, heating_power_kw=_HEATING_KW
     )
-    # Force typed power name to equal an EFM load Bezeichnung
     consumers = house["profiles"][pid]["consumers"]
     wp = next(c for c in consumers if c["type"] == "thermal_annual")
     wp["ehal_bindings"][
@@ -470,8 +465,6 @@ def test_normalize_and_save_round_trip(tmp_path, monkeypatch):
     )
     house = result["house_doc"]
     path = tmp_path / "house_profiles.json"
-    # Same routing as the UI save (ui.house_config_io.route_ev_wallboxes_for_save): the
-    # imported EV carries its currents, the save creates its wallbox from them.
     from house_config.wallboxes import WALLBOXES_KEY, route_evs_to_wallboxes
 
     from house_config.profiles_store import save_house_profiles_document
@@ -491,7 +484,6 @@ def test_normalize_and_save_round_trip(tmp_path, monkeypatch):
     assert any(
         c.get("type") == "ev" for p in reloaded["profiles"] for c in p.get("consumers", [])
     )
-    # In-memory normalize also accepts the list form (routed EVs, their wallbox catalog)
     from house_config.profiles_store import normalize_house_profiles_document
     from house_config.wallboxes import wallboxes_by_id
     from tests.fixtures.heating_catalog import inline_heating_catalog

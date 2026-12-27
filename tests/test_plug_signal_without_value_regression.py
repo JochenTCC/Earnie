@@ -1,10 +1,4 @@
-"""Regression: a plug signal without a value was reported as „nicht angeschlossen“.
-
-Found in the review of 2026-12-25. The push inbox holds the last plug state without a time
-limit, so a dropout never ends a charge; the first tests guard that. A signal that really has
-no value (never received without a link, unreadable for over 5 minutes, not readable on the
-backend) is a setup problem: the car is planned as absent, and the plan and the log say why.
-"""
+"""Regression: a plug signal without a value is not reported as „nicht angeschlossen“."""
 from __future__ import annotations
 
 import logging
@@ -17,7 +11,7 @@ from optimizer import charging_context as cc
 from optimizer.charging_session import normalize_consumer_state
 from runtime_store import ehal_push_inbox as inbox
 
-NOW = datetime(2026, 12, 21, 20, 0)  # Monday evening, after the arrival hour
+NOW = datetime(2026, 12, 21, 20, 0)
 PLUG = "evcs.wb.sens_evcs_connected"
 T0 = datetime(2026, 12, 21, 19, 0, tzinfo=timezone.utc)
 DAY = {"car_available_from_hour": 18, "ready_by_hour": 7, "daily_rest_soc": 40.0}
@@ -120,13 +114,13 @@ def test_unreadable_signal_is_held_five_minutes_then_named(source, forecast, rea
     ctx = _context(consumer)
     assert ctx["plugged_in"] is False
     assert ctx["plug_unknown"] is True
-    assert ctx["active"] is forecast  # planned like an absent car
+    assert ctx["active"] is forecast
     assert MISSING in ctx["source_label"]
     assert "nicht angeschlossen" not in ctx["source_label"]
     assert "abwesend" not in ctx["source_label"]
     assert f"EV: Steckersignal '{PLUG}' ohne Wert" in caplog.text
     if forecast:
-        assert cc.suppresses_live_charging_output(ctx)  # no setpoint for a forecast car
+        assert cc.suppresses_live_charging_output(ctx)
 
 
 @both_paths
@@ -139,7 +133,7 @@ def test_never_received_signal_without_link_is_named(source, read_plug):
 
 @both_paths
 def test_never_sent_signal_with_a_link_is_named(source, read_plug, caplog):
-    """The inbox assumes 0 then; the plan must not take that for a reported „not plugged in“."""
+    """A never sent plug signal is named as without value; a sent 0 means not plugged in."""
     inbox.record_push("heartbeat_smarthome", "1", now=T0)
     read_plug(T0)
     assert inbox.read_push_value(PLUG)[0] == 0.0

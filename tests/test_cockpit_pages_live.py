@@ -1,4 +1,4 @@
-"""Cockpit pages: EV plug state and battery source (review risks)."""
+"""Cockpit pages: battery card and battery SoC source."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -25,8 +25,7 @@ def test_one_plugged_or_unknown_ev_does_not_mark_the_facts():
 
 
 def test_battery_card_follows_the_live_scenario(monkeypatch):
-    """Review risk: the battery card followed the component list; a battery there that the
-    live scenario does not use showed „Ladestand nicht lesbar“ and a battery row."""
+    """The battery card shows only when the live scenario plans with a house battery."""
     import config
 
     monkeypatch.delenv("EARNIE_COCKPIT_DEMO", raising=False)
@@ -40,8 +39,7 @@ def test_battery_card_follows_the_live_scenario(monkeypatch):
 
 
 def test_battery_soc_is_the_planning_battery(monkeypatch):
-    """Fix review: with two house batteries the card read the first of the component list,
-    not the one the live scenario plans with."""
+    """The battery SoC is that of the battery the live scenario plans with."""
     import config
     from integrations import ehal_live
 

@@ -1,8 +1,4 @@
-"""SetupAssistant P1: the page „Einrichtung“ from an empty configuration to the Ist-Szenario.
-
-The place search is replaced by a fake (no network); everything else runs for real against an
-empty config folder: steps, proposal cards, „Übernehmen“ and the readiness of the Explorer.
-"""
+"""SetupAssistant: page „Einrichtung“ from an empty configuration to the Ist-Szenario."""
 from __future__ import annotations
 
 import json
@@ -34,7 +30,6 @@ def _page_app() -> AppTest:
 
 @pytest.fixture
 def config_dir(tmp_path, monkeypatch):
-    # The autouse fixture of tests/apptest already uses tmp_path/config.
     path = empty_config_dir(tmp_path / "assistant", monkeypatch)
     from tests.conftest import _reinit_config_offline
 
@@ -55,7 +50,6 @@ def searches(monkeypatch):
 
 
 def _run(target) -> AppTest:
-    """Run the app (``target`` is the AppTest or a widget changed on it)."""
     at = target.run(timeout=_TIMEOUT_S)
     assert not at.exception, [e.value for e in at.exception]
     return at
@@ -111,10 +105,10 @@ def _walk_to_proposal(at: AppTest, *, pv: str = "yes") -> AppTest:
     _next(at)
     _run(at.radio(key="sa_pv_has").set_value(pv))
     if pv == "yes":
-        at.number_input(key="sa_pv_1_kwp").set_value(8.2)  # „planen“: empty → rule of thumb
+        at.number_input(key="sa_pv_1_kwp").set_value(8.2)
     at.radio(key="sa_pv_1_direction").set_value("SW")
     _run(at.radio(key="sa_pv_1_pitch").set_value("normal"))
-    _run(at.radio(key="sa_bat_has").set_value("plan"))  # capacity empty → rule of thumb
+    _run(at.radio(key="sa_bat_has").set_value("plan"))
     _next(at)
     _run(at.selectbox(key="sa_strom_import").set_value(_option(at, "sa_strom_import", "HOURLY")))
     _run(at.selectbox(key="sa_strom_export").set_value(_option(at, "sa_strom_export", "SUNNY SPOT")))
@@ -150,7 +144,7 @@ def test_empty_config_reaches_a_ready_reference_scenario(config_dir, searches):
     assert [c["id"] for c in profile["consumers"]] == ["waschmaschine", "e_auto", "heizung"]
     scenarios = json.loads((config_dir / "backtesting_scenarios.json").read_text(encoding="utf-8"))
     labels = [s["label"] for s in scenarios["scenarios"]]
-    assert labels[1].startswith("Mit Batterie ")  # planned battery, compared next to Live
+    assert labels[1].startswith("Mit Batterie ")
     components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
     assert [w["id"] for w in components["wallboxes"]] == ["wallbox"]
     from ui import setup_readiness
@@ -159,7 +153,7 @@ def test_empty_config_reaches_a_ready_reference_scenario(config_dir, searches):
 
 
 def test_planned_pv_asks_for_the_export_tariff_and_reaches_the_proposal(config_dir, searches):
-    """„PV: planen“ needs an export tariff for its comparison scenario, so step Strom asks for it."""
+    """„PV: planen“ reaches the proposal with PV, without a missing export tariff or gap."""
     at = _walk_to_proposal(_run(_page_app()), pv="plan")
     text = _text(at)
     assert "Einspeisetarif" not in " ".join(e.value for e in at.error)
@@ -234,7 +228,7 @@ def test_times_are_shown_as_clock_times(config_dir, searches):
 
 
 def test_click_on_the_map_sets_the_coordinates(config_dir, searches, monkeypatch):
-    """The browser part is replaced: the click arrives as component state + callback."""
+    """A click on the map (component state + callback) sets the coordinates."""
     from ui import position_map_component
 
     mounted: list[dict] = []
@@ -243,7 +237,7 @@ def test_click_on_the_map_sets_the_coordinates(config_dir, searches, monkeypatch
     )
     at = _run(_page_app())
     _run(at.radio(key="sa_haus_land").set_value("AT"))
-    assert mounted[-1]["data"]["position"] is None  # overview of the country, no mark
+    assert mounted[-1]["data"]["position"] is None
     _fill_haus(at)
     assert mounted[-1]["data"]["position"] == {"lat": 47.41427, "lon": 9.74195}
 
@@ -286,7 +280,7 @@ def test_unreachable_place_search_shows_the_error_and_takes_coordinates(config_d
     _run(at.button(key="sa_haus_search").click())
 
     assert "nicht erreichbar" in _text(at)
-    assert at.number_input(key="sa_haus_lat").value is None  # no default position
+    assert at.number_input(key="sa_haus_lat").value is None
     at.number_input(key="sa_haus_lat").set_value(47.4)
     _run(at.number_input(key="sa_haus_lon").set_value(9.7))
     _run(at.selectbox(key="sa_haus_area").set_value("Vorarlberg"))
@@ -304,7 +298,7 @@ def test_appliance_with_unknown_class_asks_for_the_age(config_dir, searches):
     _fill_haus(at)
     _next(at)
     _next(at)
-    assert "**[3 Geräte ✓]**" in _text(at)  # optional step: complete without ticks
+    assert "**[3 Geräte ✓]**" in _text(at)
     _run(at.checkbox(key="sa_geraete_dishwasher").check())
     _run(at.radio(key="sa_geraete_dishwasher_class").set_value("unknown"))
     _run(at.radio(key="sa_geraete_dishwasher_age").set_value("older"))
@@ -323,7 +317,7 @@ def test_appliance_with_unknown_class_asks_for_the_age(config_dir, searches):
 def test_proposal_with_gaps_names_the_missing_steps(config_dir, searches):
     at = _run(_page_app())
     _fill_haus(at)
-    for _ in range(7):  # → Haushalt, Geräte, E-Auto, Heizung, PV und Batterie, Strom, Vorschlag
+    for _ in range(7):
         _next(at)
 
     text = _text(at)
@@ -350,7 +344,7 @@ def test_reopened_assistant_lists_the_changes_before_a_reapply(config_dir, searc
     _walk_to_proposal(at)
     _run(at.button(key="sa_apply").click())
     components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
-    components["pv_systems"][0]["kwp"] = 5.0  # edited in the forms since
+    components["pv_systems"][0]["kwp"] = 5.0
     (config_dir / "components.json").write_text(json.dumps(components), encoding="utf-8")
 
     again = _run(_page_app())
@@ -362,11 +356,11 @@ def test_reopened_assistant_lists_the_changes_before_a_reapply(config_dir, searc
 
 
 def test_second_apply_in_the_same_session_lists_the_changes_first(config_dir, searches):
-    """Review December 2026, UICFG-4: it overwrote form edits without a word."""
+    """A second apply in the same session lists the changes to form edits first."""
     at = _run(_page_app())
     _walk_to_proposal(at)
     _run(at.button(key="sa_apply").click())
-    assert at.button(key="sa_apply").disabled  # nothing to apply again
+    assert at.button(key="sa_apply").disabled
     assert "Was sich beim erneuten" not in _text(at)
     path = config_dir / "components.json"
     components = json.loads(path.read_text(encoding="utf-8"))
@@ -398,7 +392,7 @@ def test_first_result_request_starts_the_explorer_run_once(ready):
     at = AppTest.from_function(_first_result_controls, args=(ready,))
     at = _run(at)
     errors = [e.value for e in at.error]
-    at = _run(at)  # a rerun must not start it again
+    at = _run(at)
 
     from ui.setup_assistant_run import FIRST_RESULT_KEY, FIRST_RESULT_STATUS
 
@@ -431,7 +425,7 @@ def test_first_result_request_during_a_running_calculation_is_dropped_with_a_not
     """No second run starting on its own once the running one has finished."""
     at = _run(AppTest.from_function(_first_result_while_running))
     notice = " ".join(i.value for i in at.info)
-    at.session_state["active"] = False  # the running calculation has finished
+    at.session_state["active"] = False
     at = _run(at)
 
     from ui.setup_assistant_run import FIRST_RESULT_KEY

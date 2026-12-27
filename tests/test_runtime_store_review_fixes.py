@@ -1,4 +1,4 @@
-"""Regression tests for the runtime_store review of 2026-11-21 (persistence fixes)."""
+"""Persistence of the runtime_store files."""
 from __future__ import annotations
 
 import json
@@ -31,7 +31,7 @@ def test_downgrade_compares_pre_release_numbers_as_numbers(current, previous, ex
 
 
 def test_load_state_raises_on_read_error_and_keeps_the_file(tmp_path, monkeypatch):
-    """A read error says nothing about the content: the chain must not restart."""
+    """A read error of the state file raises; the file is kept and not marked broken."""
     path = tmp_path / "savings_ledger_state.json"
     path.write_text("{}", encoding="utf-8")
     real_open = open
@@ -94,11 +94,11 @@ def test_finalize_drops_samples_and_anchors_of_older_slots_and_writes_atomically
         str(path),
         {
             "samples": [
-                _sample("2026-11-02T09:31:00"),  # slot no cycle closed
+                _sample("2026-11-02T09:31:00"),
                 _sample("2026-11-02T10:00:10"),
                 _sample("2026-11-02T10:05:10"),
                 _sample("2026-11-02T10:10:10"),
-                _sample("2026-11-02T10:15:05"),  # open slot
+                _sample("2026-11-02T10:15:05"),
             ],
             "energy_anchors": {
                 "2026-11-02T09:30:00": {"open": {}, "open_ts": "2026-11-02T09:30:05"},

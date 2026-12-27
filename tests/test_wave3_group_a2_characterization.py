@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits of group A2 (ui helpers).
-
-Written against the code before the split: they pin today's outputs, session-state writes
-and Streamlit calls of the split functions (internal doc complexity-gate-15 § 3.4).
-"""
+"""Characterization tests of ``ui`` forms and pages; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -14,18 +10,16 @@ from runtime_store.migration.types import Question
 
 
 class _Rerun(Exception):
-    """Stands in for Streamlit's rerun exception (stops the script run)."""
+    """Stands in for Streamlit's rerun exception."""
 
 
 def _cm() -> MagicMock:
-    """Context manager mock that does not swallow exceptions."""
     mock = MagicMock()
     mock.__exit__.return_value = False
     return mock
 
 
 def _fake_st(*, pressed: tuple[str, ...] = (), session: dict | None = None) -> MagicMock:
-    """MagicMock ``st``: ``button`` is True for keys in ``pressed``; ``rerun`` raises."""
     fake = MagicMock()
     fake.session_state = {} if session is None else session
     fake.button.side_effect = lambda *args, **kwargs: kwargs.get("key") in pressed
@@ -38,7 +32,6 @@ def _fake_st(*, pressed: tuple[str, ...] = (), session: dict | None = None) -> M
 
 
 def _top_calls(fake: MagicMock) -> list[tuple]:
-    """(name, args) of direct ``st.<name>(...)`` calls in order."""
     return [
         (name, args)
         for name, args, _kwargs in fake.mock_calls
@@ -47,7 +40,6 @@ def _top_calls(fake: MagicMock) -> list[tuple]:
 
 
 def _hc_key(scope: str, base: str) -> str:
-    """Scoped consumer widget key (``hc_*`` keys carry the widget generation)."""
     from ui.house_config_profile_session import _scoped_key
 
     return _scoped_key(scope, base)
@@ -57,7 +49,7 @@ def _names(fake: MagicMock) -> list[str]:
     return [name for name, _ in _top_calls(fake)]
 
 
-# --- ui.planning_battery_state -------------------------------------------------------
+# --- ui.planning_battery_state
 
 
 def test_battery_seed_invalid_control_and_regulates_fall_back_singular_attached_id():
@@ -184,7 +176,7 @@ def test_new_battery_template_clones_source_and_pairs_charge_only_power(monkeypa
     assert mod.new_battery_template(["x", {"id": " "}], source_id="") == {}
 
 
-# --- ui.planning_inverter_form._seed_inv_widget_state --------------------------------
+# --- ui.planning_inverter_form._seed_inv_widget_state
 
 
 def _seed_inv(monkeypatch, scope: str, existing: dict) -> dict:
@@ -279,7 +271,7 @@ def test_seed_inv_unlocked_existing_without_provisional_uses_label(monkeypatch):
     assert session[mod._SESSION_PROVISIONAL_LABEL_KEY] == "L"
 
 
-# --- ui.planning_pv_form._seed_pv_widget_state ---------------------------------------
+# --- ui.planning_pv_form._seed_pv_widget_state
 
 
 def _seed_pv(monkeypatch, scope, existing, profiles, default_profile) -> dict:
@@ -357,7 +349,7 @@ def test_seed_pv_existing_unlocked_and_locked(monkeypatch):
     ]
 
 
-# --- ui.scenario_form_refs.drop_missing_refs -----------------------------------------
+# --- ui.scenario_form_refs.drop_missing_refs
 
 
 def test_drop_missing_refs_characterization():
@@ -396,7 +388,7 @@ def test_drop_missing_refs_characterization():
     }
 
 
-# --- ui.setup_readiness.standby_backup_readiness_messages ----------------------------
+# --- ui.setup_readiness.standby_backup_readiness_messages
 
 
 def test_standby_backup_messages_characterization():
@@ -424,7 +416,7 @@ def test_standby_backup_messages_characterization():
     ]
 
 
-# --- ui.house_config_profile_save ----------------------------------------------------
+# --- ui.house_config_profile_save
 
 
 def test_merge_passthrough_consumer_fields_characterization():
@@ -562,7 +554,7 @@ def test_render_house_profile_save_unknown_state_seeds_or_reformats(monkeypatch)
     )
 
 
-# --- ui.house_config_profile_consumers._render_consumer_form_body ---------------------
+# --- ui.house_config_profile_consumers._render_consumer_form_body
 
 
 def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, gain_shown: bool = True):
@@ -630,7 +622,6 @@ def test_consumer_form_body_new_consumer_seeds_provisional_label(monkeypatch):
     assert seen["location"]["latitude"] == 47.0
     assert "default_pv_tilt" not in seen["location"]
 
-    # Without heating and cooling the gain is not an input: the type's default passes.
     item, fake, _ = _consumer_body(
         monkeypatch, {"label": "Pumpe"}, c_type="generic", gain_shown=False
     )
@@ -672,7 +663,7 @@ def test_consumer_form_body_locked_thermal_annual_and_ev(monkeypatch):
     assert item[ID_PROVISIONAL_LABEL_KEY] == "P"
 
 
-# --- ui.house_config_profile_csv._render_digital_csv_scale_prompt ---------------------
+# --- ui.house_config_profile_csv._render_digital_csv_scale_prompt
 
 
 def _csv_prompt(monkeypatch, *, decision=None, looks=True, detect_error=False,
@@ -774,7 +765,7 @@ def test_digital_csv_prompt_no_click(monkeypatch):
     assert (decision, raised) == (None, False)
 
 
-# --- ui.house_config_profile_ev._render_wallbox_choice --------------------------------
+# --- ui.house_config_profile_ev._render_wallbox_choice
 
 
 def _wallbox_choice(monkeypatch, *, wallboxes, consumer, session=None, picked="w1", pressed=False):
@@ -820,7 +811,6 @@ def test_wallbox_choice_pending_and_stale_values(monkeypatch):
     import ui.house_config_profile_ev as mod
 
     wallboxes = {"w1": {"label": "Garage"}, "w2": {"label": "Hof"}}
-    # Pending applied first, then the unknown id is dropped again.
 
     key = mod._wallbox_select_key(0, "sc")
     result, fake, seen, _ = _wallbox_choice(
@@ -875,7 +865,7 @@ def test_wallbox_choice_warns_without_valid_choice(monkeypatch):
     )
 
 
-# --- ui.house_config_profile_generic._render_manual_powerstation_id -------------------
+# --- ui.house_config_profile_generic._render_manual_powerstation_id
 
 
 def _powerstation_id(monkeypatch, *, batteries, consumer, selected):
@@ -938,7 +928,7 @@ def test_manual_powerstation_id_characterization(monkeypatch):
     assert _names(fake) == ["warning"]
 
 
-# --- ui.house_config_profile_thermal_annual._render_heat_source_fields ----------------
+# --- ui.house_config_profile_thermal_annual._render_heat_source_fields
 
 
 def _heat_source(monkeypatch, thermal: dict, *, selects: list, checks: dict, numbers: dict):
@@ -1007,7 +997,6 @@ def test_heat_source_fuel_switch_with_own_price(monkeypatch):
         numbers={_hc_key("sc", "hc_heat_eff_0_gas"): 0.9, _hc_key("sc", "hc_fuel_price_0_gas"): 12.5},
     )
     assert list(result.items()) == [("type", "gas"), ("efficiency", 0.9), ("fuel_price", 12.5)]
-    # A source switch starts from the defaults, not from the old type's values.
     assert seen[1][2] is False
     assert seen[3][0] == "check" and seen[3][2] is False
     assert seen[4] == (
@@ -1042,7 +1031,7 @@ def test_heat_source_fuel_kept_values_without_own_price(monkeypatch):
     assert result == {"type": "gas", "fuel_price": 9.0}
 
 
-# --- ui.pages.page_config_migration --------------------------------------------------
+# --- ui.pages.page_config_migration
 
 
 def test_render_questions_characterization(monkeypatch):
@@ -1175,7 +1164,7 @@ def test_report_view_empty_payload_continue_click(monkeypatch):
     assert raised is True
 
 
-# --- ui.pages.page_smarthome_backend._render_discovery_flow ---------------------------
+# --- ui.pages.page_smarthome_backend._render_discovery_flow
 
 
 def _discovery(monkeypatch, *, session=None, pressed=(), auto_scan=True, scan=(),
@@ -1280,7 +1269,7 @@ def test_discovery_flow_empty_results_offers_active_scan(monkeypatch):
     assert _names(fake) == ["button"]
 
 
-# --- ui.pages.scenario_editor_overview._render_row ------------------------------------
+# --- ui.pages.scenario_editor_overview._render_row
 
 
 def _row(monkeypatch, scenario, positions, *, active="", live_id="live", profiles=None):

@@ -1,15 +1,4 @@
-"""Reserve-refill ping-pong: SoC reading tolerance at the virtual floor, Automatik discharge cap.
-
-Live pattern (2026-11-03, maintainer's plant): floor 12.3 % (min_soc 5 % + 1.1 kWh virtual
-reserves). In Automatik the plant covered a 2.3 kW SwimSpa from the battery, fell to 9 %,
-and the next cycle refilled from the grid; at a reading of 12 % the MILP forced a 0.21 kW
-charge every slot to restore 12.3 %.
-
-Since Reserve P2 the floor applies only where the reserve pays; these tests hold it with a
-persisted fill basis (stored reserve bought at 25 ct, prices 45 ct). Since Reserve P3 the
-reading tolerance is a band around the floor (``tests/test_reserve_floor_band.py``); the
-one-step relaxation of the floor key (``relax_reserve_floor_for_soc_reading``) is gone.
-"""
+"""Reserve refill: SoC reading tolerance at the virtual floor, Automatik discharge cap."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -24,7 +13,7 @@ from optimizer.powerstation_reserve import (
 
 _CAP_KWH = 15.0
 _ETA = 0.94
-_FLOOR = 5.0 + 1.1 / _CAP_KWH * 100.0  # 12.333 %
+_FLOOR = 5.0 + 1.1 / _CAP_KWH * 100.0  # [%]
 
 
 def _battery() -> dict:
@@ -75,7 +64,6 @@ def test_list_params_carry_the_floor_on_the_primary_only() -> None:
 
 def test_discharge_cap_is_the_energy_above_the_floor_per_slot() -> None:
     battery = prepare_battery_params_for_reserves(_battery(), _reserves())
-    # 14 %: more than one reading step above the floor (13 % releases nothing, Reserve P3)
     cap = reserve_floor_discharge_cap_kw(battery, 14.0, dt_h=0.25, matrix=_flat_matrix())
     expected = (14.0 - _FLOOR) / 100.0 * _CAP_KWH * _ETA / 0.25
     assert cap == pytest.approx(expected)
@@ -152,7 +140,7 @@ def _milp_mode(battery: dict, soc: float) -> tuple[int, float]:
 
 
 def test_milp_reading_one_step_below_the_floor_forces_no_charge() -> None:
-    """At a reading of 12 % under a 12.3 % floor the plan holds instead of force-charging."""
+    """A reading just below the floor forces no charge."""
     battery = prepare_battery_params_for_reserves(_battery(), _reserves())
     mode, _power = _milp_mode(battery, 12.0)
     assert mode != 1

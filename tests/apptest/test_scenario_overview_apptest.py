@@ -1,7 +1,4 @@
-"""Szenarienkonfigurator: overview table (internal doc scenario-editor-usability § 4).
-
-The rows open a scenario, carry its position and are the only writer of ``enabled``.
-"""
+"""Szenarienkonfigurator: overview table (internal doc scenario-editor-usability)."""
 from __future__ import annotations
 
 import json
@@ -53,7 +50,6 @@ def test_rows_in_file_order_with_live_first_and_locked() -> None:
     live_box = at.checkbox(key="scenario_active__live")
     assert live_box.value is True and live_box.disabled is True
     assert not [w for w in at.selectbox if w.key == "scenario_pos__live"]
-    # The form has no activation box any more: the row is the only writer.
     assert not [w for w in at.checkbox if str(w.key).endswith("__scenario_enabled")]
 
 
@@ -79,7 +75,6 @@ def test_toggle_other_scenario_changes_only_its_enabled() -> None:
     assert _without_enabled(after[_FIXED]) == _without_enabled(before[_FIXED])
     assert after[SCENARIO_ID] == before[SCENARIO_ID]
     assert after["live"] == before["live"]
-    # The open form stays open, without an unsaved-edit prompt, and does not write back.
     assert open_scenario_label(at) == SCENARIO_RADIO_LABEL
     assert not [w for w in at.warning if "ungespeicherte" in w.value]
     at.run(timeout=_TIMEOUT_S)
@@ -129,7 +124,6 @@ def test_new_empty_starts_without_settings() -> None:
     at.button(key="scenario_new_empty").click().run(timeout=_TIMEOUT_S)
     assert not at.exception
     created = _doc()["scenarios"][-1]
-    # No settings taken from the open scenario (nor from Live).
     assert created == {"id": "mein_szenario", "label": "Mein Szenario", "enabled": True, "settings": {}}
     assert open_scenario_label(at) == "Mein Szenario"
     assert at.selectbox(key="mein_szenario__scenario_profile").value == "— keine —"
@@ -137,7 +131,7 @@ def test_new_empty_starts_without_settings() -> None:
 
 def test_delete_asks_first_and_live_has_no_delete() -> None:
     at = _session()
-    assert not [b for b in at.button if b.key == "scenario_delete"]  # Live is open
+    assert not [b for b in at.button if b.key == "scenario_delete"]
     open_scenario(at, _FIXED_LABEL)
     at.button(key="scenario_delete").click().run(timeout=_TIMEOUT_S)
     assert _FIXED in _by_id()

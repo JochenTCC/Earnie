@@ -1,4 +1,4 @@
-"""Tests für optimizer.appliance_recommendation (Schritt 3a)."""
+"""Tests für optimizer.appliance_recommendation."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -57,21 +57,18 @@ def test_cheapest_hour_is_identified():
     slots = make_slots([30.0, 10.0, 20.0, 40.0, 25.0, 35.0])
     result = recommend_start_times(slots, power_kw=2.0, runtime_h=1.0)
     assert result.cheapest.start_datetime == BASE + timedelta(hours=1)
-    # 2 kW * 1 h * 10 ct/kWh = 20 ct = 0,20 €
     assert result.cheapest.cost_eur == pytest.approx(0.20)
 
 
 def test_cost_over_multiple_full_hours():
     slots = make_slots([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
     weights = [1.0, 1.0]
-    # 1 kW * (10 + 20) ct = 30 ct = 0,30 €
     assert run_cost_eur(slots, 0, 1.0, weights, 1.0) == pytest.approx(0.30)
 
 
 def test_fractional_runtime_weights_last_hour():
     slots = make_slots([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
     result = recommend_start_times(slots, power_kw=1.0, runtime_h=1.5)
-    # Start 0: 1 kW * (1*10 + 0.5*20) ct = 20 ct = 0,20 €
     assert result.immediate.cost_eur == pytest.approx(0.20)
 
 
@@ -102,7 +99,6 @@ def test_stars_interpolate_between_pct_thresholds():
     result = recommend_start_times(
         slots, power_kw=1.0, runtime_h=1.0, star_settings=settings
     )
-    # Start 1: cost 0.115 vs min 0.10 → 15 % mehr → zwischen 4 und 1 Sternen
     assert 1 < result.options[1].stars < 4
 
 
@@ -115,7 +111,6 @@ def test_stars_neutral_when_all_equal():
 def test_savings_vs_now():
     slots = make_slots([30.0, 10.0, 20.0, 40.0, 25.0, 35.0])
     result = recommend_start_times(slots, power_kw=1.0, runtime_h=1.0)
-    # sofort (Slot 0) = 0,30 €, günstigster (Slot 1) = 0,10 € → Ersparnis 0,20 €
     assert result.cheapest.savings_vs_now_eur == pytest.approx(0.20)
     assert result.immediate.savings_vs_now_eur == pytest.approx(0.0)
 
@@ -123,7 +118,6 @@ def test_savings_vs_now():
 def test_run_may_extend_beyond_horizon():
     slots = make_slots([10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0])
     result = recommend_start_times(slots, power_kw=1.0, runtime_h=3.0, horizon_h=6)
-    # Alle 6 Startstunden bleiben gültig (Slots 6..8 decken den Überhang)
     assert len(result.options) == 6
     assert result.skipped_start_slots == 0
 
@@ -131,7 +125,6 @@ def test_run_may_extend_beyond_horizon():
 def test_skips_start_slots_without_enough_data():
     slots = make_slots([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
     result = recommend_start_times(slots, power_kw=1.0, runtime_h=3.0, horizon_h=6)
-    # Nur Starts 0..3 lassen 3 volle Slots zu (6 Slots insgesamt)
     assert len(result.options) == 4
     assert result.skipped_start_slots == 2
 
@@ -215,7 +208,6 @@ def test_no_surplus_equals_import_only():
         expected_p_act=1.0,
     )
     weights = [1.0]
-    # surplus 0 → 2 kW * 30 ct = 60 ct = 0,60 €
     assert run_cost_eur(slots, 0, 2.0, weights, 1.0) == pytest.approx(0.60)
 
 
@@ -227,7 +219,6 @@ def test_full_surplus_uses_export_tariff():
         expected_p_act=1.0,
     )
     weights = [1.0]
-    # surplus 4 kW ≥ power 2 → 2 * 8 ct = 16 ct = 0,16 €
     assert run_cost_eur(slots, 0, 2.0, weights, 1.0) == pytest.approx(0.16)
 
 
@@ -239,13 +230,10 @@ def test_partial_surplus_splits_import_and_export():
         expected_p_act=1.0,
     )
     weights = [1.0]
-    # surplus 2, power 3 → 2*10 + 1*40 = 60 ct = 0,60 €
     assert run_cost_eur(slots, 0, 3.0, weights, 1.0) == pytest.approx(0.60)
 
 
 def test_ranking_prefers_pv_surplus_over_low_import():
-    # Slot 0: low import, no surplus → full k_act
-    # Slot 1: high import, full surplus at low export → cheaper opportunity cost
     slots = make_slots_detailed(
         [
             (10.0, 5.0, 0.0, 0.0),
@@ -258,12 +246,10 @@ def test_ranking_prefers_pv_surplus_over_low_import():
     )
     result = recommend_start_times(slots, power_kw=2.0, runtime_h=1.0)
     assert result.cheapest.start_datetime == BASE + timedelta(hours=1)
-    # 2 kW * 5 ct = 10 ct = 0,10 € (vs slot 0: 2*10 = 0,20 €)
     assert result.cheapest.cost_eur == pytest.approx(0.10)
 
 
 def test_stars_abs_margin_on_fictitious_series():
-    # Effective prices ~5.00 / 5.04 / 5.03 (full surplus) → within 0.05 margin
     slots = make_slots_detailed(
         [
             (40.0, 5.0, 5.0, 0.0),

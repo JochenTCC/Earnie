@@ -1,7 +1,4 @@
-"""Regression (backlog 2026-12-25): climate files of the running year were never deleted.
-
-The last archive day is part of the file name, so every day added a file of about 0.4 MB.
-"""
+"""Cleanup of outdated climate cache files of the running year."""
 from __future__ import annotations
 
 from datetime import date
@@ -88,7 +85,7 @@ def test_files_with_a_horizon_are_cleaned_up_too(fetch_year, monkeypatch):
 
 @pytest.mark.parametrize("cached_before", [False, True])
 def test_the_file_of_a_pinned_run_stays(fetch_year, monkeypatch, cached_before):
-    """EARNIE_OPEN_METEO_AS_OF promises a stable file, also when a normal run shares the cache."""
+    """The cache file of a run pinned with ``EARNIE_OPEN_METEO_AS_OF`` is not deleted."""
     fetch, folder = fetch_year
     if cached_before:
         fetch(date(2026, 3, 1))
@@ -115,7 +112,7 @@ def test_settled_year_replaces_its_provisional_file(tmp_path):
 def test_recording_a_regression_fixture_deletes_no_committed_file(
     monkeypatch, tmp_path, with_horizon
 ):
-    """The fixture recorder wraps the save functions and keeps files of older days."""
+    """Recording a regression fixture deletes no committed climate file."""
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
     from tests.regression.climate_fixture import RECORD_ENV, frozen_climate_fixture
 

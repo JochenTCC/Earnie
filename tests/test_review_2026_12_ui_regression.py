@@ -1,4 +1,4 @@
-"""Hauskonfigurator, CSV import, Monitor and health check (review December 2026)."""
+"""Hauskonfigurator, CSV import, Monitor and health check."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import config
-from tests.test_entity_id_lock import components_env as components_env  # fixture
+from tests.test_entity_id_lock import components_env as components_env
 
 TZ = "Europe/Vienna"
 
@@ -170,7 +170,7 @@ def test_uicfg7_a_stored_zero_stays_zero():
     assert (result["tolerance_c"], result["heat_loss_kw_per_k"]) == (0.0, 0.0)
 
 
-# --- CSV with energy counter ---------------------------------------------------------------
+# --- CSV with energy counter
 
 
 def _loxone_file(tmp_path, header: str, columns) -> str:
@@ -227,7 +227,7 @@ def test_hcdata2_a_counter_with_one_reset_is_still_read(tmp_path):
     assert float(detect_and_load_raw_series(path, timezone_name=TZ).mean()) == pytest.approx(0.6, abs=0.01)
 
 
-# --- Climate cache, health check -----------------------------------------------------------
+# --- Climate cache, health check
 
 
 def test_hcdata4_an_interrupted_write_keeps_the_climate_file(tmp_path, monkeypatch):
@@ -272,7 +272,7 @@ def test_hcdata7_the_health_check_asks_the_port_in_use(tmp_path, monkeypatch):
     assert ":8502/" in streamlit_health_url()
 
 
-# --- Monitor -------------------------------------------------------------------------------
+# --- Monitor
 
 
 @pytest.mark.parametrize("now_hour", [3, 8, 14])

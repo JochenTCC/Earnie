@@ -1,4 +1,4 @@
-"""HA Testbed P2: external archetype roots (S4 core) and ``scripts.ha_testbed_build``."""
+"""HA testbed: external archetype roots and ``scripts.ha_testbed_build``."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ def _args(cfg, out, **extra):
     return argv
 
 
-# --- core: external archetype root ------------------------------------------
+# --- core: external archetype root
 
 
 def test_list_archetypes_merges_shipped_and_external(tmp_path):
@@ -65,7 +65,7 @@ def test_load_from_roots_finds_both_and_rejects_unknown(tmp_path):
         load_archetype_from_roots("nope", fixtures_dir=FIXTURES_DIR, external_dir=external)
 
 
-# --- build ------------------------------------------------------------------
+# --- build
 
 
 @pytest.mark.parametrize("pack", [_minimal_pack, _full_pack], ids=["minimal", "full"])

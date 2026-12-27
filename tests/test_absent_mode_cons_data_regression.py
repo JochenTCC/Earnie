@@ -1,11 +1,4 @@
-"""Regression: absent mode must not drop consumers from the live measurement.
-
-Absent mode takes opted-in consumers out of the live optimization. The same
-filtered list was used to measure the flexible loads for ``cons_data``, so the
-skipped consumers (SwimSpa, EV, appliances) were booked as 0 kW and their real
-load ended up in ``baseload_kw``. The baseload profile then planned those loads
-as unnamed Grundlast on the same weekday/hour (prod 2026-12-04..06).
-"""
+"""Absent mode does not drop consumers from the live measurement."""
 from __future__ import annotations
 
 from types import SimpleNamespace

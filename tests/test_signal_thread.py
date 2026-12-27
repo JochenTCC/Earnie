@@ -85,11 +85,11 @@ def started():
         thread.stop(timeout=WAIT_SEC)
 
 
-# -- the sampler beside a cycle -----------------------------------------------------------
+# --- the sampler beside a cycle
 
 
 def test_samples_go_on_while_the_main_thread_is_busy(tmp_path: Path, started) -> None:
-    """The gap is gone: the main thread runs no wait poll, the samples still come."""
+    """Samples keep coming while the main thread is busy."""
     state = tmp_path / "sampler.json"
     thread = started(
         SignalThread(
@@ -99,7 +99,6 @@ def test_samples_go_on_while_the_main_thread_is_busy(tmp_path: Path, started) ->
         )
     )
     thread.resume_sampling()
-    # Stands for a cycle: the main thread never returns to the wait loop here.
     assert _wait_until(lambda: _sample_count(state) >= 5)
 
 
@@ -180,8 +179,7 @@ def test_a_slot_closed_during_the_live_read_stays_closed(tmp_path: Path) -> None
 
 
 def test_a_tick_stored_after_the_decision_sample_keeps_the_time_order(tmp_path: Path) -> None:
-    """Review 2026-12-10: the tick reads at T, the cycle adds its decision sample at T+2 s, the
-    tick stores after it. Start SoC and the newest sample must still follow the time."""
+    """A tick read before but stored after the decision sample keeps the samples in time order."""
     state = tmp_path / "sampler.json"
     slot = datetime(2026, 12, 10, 12, 0)
     read_at = slot + timedelta(minutes=1)
@@ -210,7 +208,7 @@ def test_a_tick_stored_after_the_decision_sample_keeps_the_time_order(tmp_path: 
     assert closed["soc_end_percent"] == 60.0
 
 
-# -- recorder and planning context ---------------------------------------------------------
+# --- recorder and planning context
 
 
 def test_signal_thread_reads_stay_out_of_the_cycle_capture(started) -> None:
@@ -240,11 +238,10 @@ def test_signal_thread_reads_stay_out_of_the_cycle_capture(started) -> None:
         push_read_replay.close_push_read_capture()
     assert seen["value"] == pytest.approx(1500.0)
     assert eid not in bucket[push_read_replay.KIND_VALUE]
-    # The thread does not run on the cycle's planning anchor either.
     assert seen["anchor"] is None
 
 
-# -- concurrent reads ----------------------------------------------------------------------
+# --- concurrent reads
 
 
 def test_push_reads_beside_pushes_and_other_reads_are_safe() -> None:
@@ -261,7 +258,6 @@ def test_push_reads_beside_pushes_and_other_reads_are_safe() -> None:
     reads_done = threading.Semaphore(0)
 
     def push() -> None:
-        # Pushes until every reader finished its rounds, so reads and pushes overlap.
         try:
             i = 0
             while not stop.is_set():
@@ -305,8 +301,7 @@ def test_push_reads_beside_pushes_and_other_reads_are_safe() -> None:
 
 
 def test_a_min_soc_save_waits_for_a_read_of_the_other_thread(monkeypatch) -> None:
-    """Review 2026-12-10: the signal thread reads ess_min_soc_state.json (held min SoC) while
-    the cycle saves it; on Windows the replace fails while the file is open for reading."""
+    """A min SoC save waits while another thread is reading the state file."""
     from runtime_store import ess_min_soc_state
 
     ess_min_soc_state.save_min_soc_entry("bat", {"last_written_pct": 10.0})
@@ -341,7 +336,7 @@ def test_a_min_soc_save_waits_for_a_read_of_the_other_thread(monkeypatch) -> Non
 
 
 def test_both_threads_get_the_same_cached_adapter() -> None:
-    """Without the factory lock both threads build an adapter and the cycle may lose its own."""
+    """Two threads get the same cached adapter, built once."""
     from integrations import ehal_live
     from integrations import ehal_live_adapters as adapters
 
@@ -377,7 +372,7 @@ def test_both_threads_get_the_same_cached_adapter() -> None:
     assert got[0] is got[1]
 
 
-# -- the thread itself ---------------------------------------------------------------------
+# --- the thread itself
 
 
 def test_heartbeat_runs_while_sampling_is_paused(started) -> None:
@@ -467,14 +462,13 @@ def test_a_failing_task_is_logged_once_and_the_thread_goes_on(
     assert "sampler failed" in errors[0].getMessage()
 
 
-# The thread ends on purpose here; pytest reports the uncaught SystemExit of that thread.
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_ensure_running_starts_a_thread_that_ended(started) -> None:
     ended = threading.Event()
 
     def sample() -> bool:
         ended.set()
-        raise SystemExit  # not an Exception: ends the thread
+        raise SystemExit
 
     thread = started(SignalThread(sample=sample, heartbeat=lambda: None, sample_interval_sec=0.01))
     thread.resume_sampling()
@@ -493,7 +487,7 @@ def test_a_stopped_thread_is_not_started_again(started) -> None:
     assert thread.ensure_running() is False
 
 
-# -- main.py wiring ------------------------------------------------------------------------
+# --- main.py wiring
 
 
 def test_the_wait_poll_no_longer_samples_or_beats() -> None:

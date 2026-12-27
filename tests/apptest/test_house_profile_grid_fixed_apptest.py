@@ -46,7 +46,6 @@ def test_own_area_shows_and_keeps_its_fixed_amount() -> None:
         "bleibt erhalten" in text and "36,00 €/Jahr" in text for text in messages(at)["caption"]
     )
 
-    # Changing the region saves the profile, and with it the own area
     at.selectbox(key=f"{_PROFILE}__house_profile_region_AT").set_value("9").run(timeout=_TIMEOUT_S)
 
     assert_clean(at)

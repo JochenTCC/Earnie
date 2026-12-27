@@ -1,4 +1,4 @@
-"""Tests für Hauskonfigurator-Entitäten, Tarife und Szenario-Auflösung (Version 1.24)."""
+"""Tests für Hauskonfigurator-Entitäten, Tarife und Szenario-Auflösung."""
 from __future__ import annotations
 
 from tests.fixtures.heating_catalog import (
@@ -200,7 +200,7 @@ def test_house_profile_without_consumers():
     profile = doc["profiles"]["minimal"]
     assert profile["consumers"] == []
     assert profile["land"] == "AT"
-    assert "baseload_kwh" not in profile  # derived lazily, see resolve_profile_baseload
+    assert "baseload_kwh" not in profile
     assert profile_baseload_kwh(profile) == pytest.approx(3000.0, rel=1e-3)
 
 
@@ -250,7 +250,7 @@ def test_ev_min_current_must_not_exceed_max_current():
 
 
 def test_ev_and_wallbox_without_common_current_fail_loud():
-    """D2: a pair whose minimum exceeds its maximum is an error, never clamped."""
+    """An EV and wallbox pair without a common charge current raises ``ValueError``."""
     from house_config.profiles_store import normalize_house_profiles_document
     from tests.fixtures.ev_wallbox import ev_fields, wallbox_catalog, wallbox_entry
 
@@ -289,7 +289,6 @@ def test_baseload_minimum_fraction():
     result = compute_baseload_kwh(4000, [{"annual_kwh": 3900, "type": "generic"}])
     assert result["baseload_min_kwh"] == pytest.approx(80.0)
     assert result["baseload_kwh"] == pytest.approx(100.0)
-    # Floor applies when raw residual is below 2 %.
     floored = compute_baseload_kwh(4000, [{"annual_kwh": 3950, "type": "generic"}])
     assert floored["raw_baseload_kwh"] == pytest.approx(50.0)
     assert floored["baseload_kwh"] == pytest.approx(80.0)
@@ -299,11 +298,9 @@ def test_trim_baseload_floor_to_match_ist():
     from house_config.baseload import trim_baseload_floor_to_match_ist
 
     consumers = [{"annual_kwh": 9000, "type": "generic"}]
-    # Ist leaves 800 kWh for baseload; 2% of 10000=200 would be lower — use ideal 800.
     matched = trim_baseload_floor_to_match_ist(10000, consumers, ist_annual_kwh=9800)
     assert matched["baseload_kwh"] == pytest.approx(800.0)
     assert matched["floor_fraction"] == pytest.approx(0.08)
-    # Ist leaves only 50 kWh → clamp to 1 % floor (100 kWh).
     floored = trim_baseload_floor_to_match_ist(10000, consumers, ist_annual_kwh=9050)
     assert floored["ideal_baseload_kwh"] == pytest.approx(50.0)
     assert floored["baseload_kwh"] == pytest.approx(100.0)
@@ -317,7 +314,6 @@ def test_trim_baseload_floor_to_match_ist():
 def test_monthly_aligned_baseload_kw_fits_each_month():
     from house_config.baseload import monthly_aligned_baseload_kw
 
-    # 2 h in Jan, 2 h in Feb. Ist high in Jan, low in Feb; consumers mid.
     timestamps = [
         "2025-01-01 00:00:00",
         "2025-01-01 01:00:00",
@@ -327,12 +323,9 @@ def test_monthly_aligned_baseload_kw_fits_each_month():
     ist_kw = [3.0, 3.0, 0.5, 0.5]
     consumer_kw = [1.0, 1.0, 1.0, 1.0]
     series = monthly_aligned_baseload_kw(timestamps, ist_kw, consumer_kw)
-    # Jan: max(0, 6−2)/2 = 2.0 kW; Feb: max(0, 1−2)/2 = 0
     assert series == pytest.approx([2.0, 2.0, 0.0, 0.0])
     assert sum(consumer_kw[:2]) + sum(series[:2]) == pytest.approx(sum(ist_kw[:2]))
-    # Overshoot month: baseload 0 → stack stays at consumer sum
     assert sum(consumer_kw[2:]) + sum(series[2:]) == pytest.approx(sum(consumer_kw[2:]))
-    # Flat annual residual would differ from monthly shape
     annual_residual = max(0.0, sum(ist_kw) - sum(consumer_kw))
     flat_kw = annual_residual / len(timestamps)
     assert series != pytest.approx([flat_kw] * len(timestamps))
@@ -392,7 +385,6 @@ def test_tariffs_document_fixture():
 def test_dach_tariffs_catalog():
     root = Path(__file__).resolve().parents[1]
     doc = load_tariffs_document(str(root / "share" / "config" / "tariffs.json"))
-    # Monatlicher Tarif-Scan setzt das ISO-Datum des Laufs.
     assert re.fullmatch(r"\d{4}(-\d{2}-\d{2})?", doc.get("catalog_as_of", ""))
     assert len(doc["import_tariffs"]) == 37
     assert len(doc["export_tariffs"]) == 13
@@ -663,7 +655,6 @@ def test_profile_netznutzung_arbeitspreis_resolution(tmp_path):
         ),
         encoding="utf-8",
     )
-    # Own work price = user grid area next to grid_fees.json (data model 5)
     from house_config.tared_tariffs import flat_user_grid_area, save_user_grid_area
 
     import shutil
@@ -689,7 +680,6 @@ def test_profile_netznutzung_arbeitspreis_resolution(tmp_path):
 
     assert grid_fee(resolved["_tared_pricing"]).base_cent_kwh == pytest.approx(5.353)
     kwargs = pricing_kwargs_from_resolved(resolved)
-    # Gross tariff: the net own work price gets the tariff's VAT on top.
     assert import_brutto_cent_for_slots([0.0], [datetime(2026, 1, 15, 12)], **kwargs) == [
         pytest.approx(20.0 + 5.353 * 1.2)
     ]
@@ -1002,7 +992,6 @@ def test_start_window_caption_runs_past_midnight():
     from house_config.generic_schedule import format_start_window_caption
 
     assert format_start_window_caption(18, 2.0) == "Erlaubter Start: 16:00–20:00 Uhr."
-    # 18 ± 6 h reaches midnight: the caption shows 12:00 to 00:00, not the sorted hours 00 to 23.
     assert format_start_window_caption(18, 6.0) == "Erlaubter Start: 12:00–00:00 Uhr."
     assert format_start_window_caption(2, 4.0) == "Erlaubter Start: 22:00–06:00 Uhr."
     assert format_start_window_caption(18, 0.5) == "Erlaubter Start: 18:00 Uhr."
@@ -1065,7 +1054,7 @@ def test_generic_hourly_profile_fixed_start():
 
 
 def test_generic_hourly_profile_fractional_duration_uses_duty_cycle():
-    """Swimspa Jets: 2.65 kW × 0.25 h → hour average 0.6625 kW, not full nominal."""
+    """A run shorter than an hour gives the hour's average power, not the nominal power [kW]."""
     from datetime import date
 
     from house_config.generic_schedule import (
@@ -1164,12 +1153,11 @@ def test_merge_flexible_consumers_assigns_chart_color_index():
     planning = [{"id": "herd_kochen", "name": "Herd (Kochen)"}]
     merged = merge_flexible_consumers(base, planning)
     herd = next(item for item in merged if item["id"] == "herd_kochen")
-    # First free in non-green-preferring order after 0: index 1
     assert herd["chart_color_index"] == 1
 
 
 def test_merge_empty_base_uses_historical_chart_color_indices():
-    """Planning-only merge (no config.json flex) must keep P1 SwimSpa/EV/WP colors."""
+    """A merge with an empty base keeps the fixed chart colours of SwimSpa, EV and heat pump."""
     from house_config.planning_flex_bridge import (
         collect_planning_flex_consumers,
         merge_flexible_consumers,
@@ -1397,7 +1385,6 @@ def test_planning_thermal_rc_with_pool_filter():
 
 
 def test_consumer_annual_kwh_thermal_rc_with_geo(monkeypatch):
-    # Open-Meteo RC path needs config.CONFIG (xdist workers may not have imported it yet).
     import config  # noqa: F401
 
     install_open_meteo_climate_mock(monkeypatch)
@@ -1987,11 +1974,7 @@ def test_save_main_config_roundtrip_strips_triggers_and_blocks(tmp_path, monkeyp
 
 
 def test_fixed_pair_keeps_its_wallbox_as_charger_on_the_live_path(monkeypatch):
-    """Multi-EV M4: the MILP shape of a fixed pair names its wallbox (evcs.<Wallbox>.*).
-
-    Regression: the live consumers (``config.get_flexible_consumers``) lost ``charger_id``,
-    so every Loxone adapter build failed with "keine Wallbox zugeordnet".
-    """
+    """A fixed EV and wallbox pair names its wallbox as charger on the live path."""
     from ehal.qualified_ids import charger_id_of_ev
     from house_config.planning_flex_converters import planning_ev_to_milp
     from house_config.profiles_store import normalize_house_profiles_document
@@ -2014,7 +1997,7 @@ def test_fixed_pair_keeps_its_wallbox_as_charger_on_the_live_path(monkeypatch):
 
 
 def test_dynamic_ev_loads_with_a_view_and_keeps_its_wallboxes_for_the_live_overlay():
-    """Multi-EV M3: a dynamic EV loads; the MILP shape carries what the overlay needs."""
+    """A dynamic EV loads and keeps its wallboxes in the MILP shape."""
     from house_config.planning_flex_converters import planning_ev_to_milp
     from house_config.profiles_store import normalize_house_profiles_document
     from house_config.wallboxes import VIEW_DYNAMIC_KEY
@@ -2042,7 +2025,6 @@ def test_dynamic_ev_loads_with_a_view_and_keeps_its_wallboxes_for_the_live_overl
     assert [w["id"] for w in milp[VIEW_DYNAMIC_KEY]] == ["wb_1", "wb_2"]
     assert milp["phases"] == ev["phases"]
 
-    # Planning ahead against the free wallboxes (M4, D8).
     consumer["charging_schedule"]["forecast_when_absent"] = True
     loaded = normalize_house_profiles_document(doc, wallboxes=wallbox_catalog(*boxes))
     ev = loaded["profiles"]["ev_profile"]["consumers"][0]

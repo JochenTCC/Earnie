@@ -1,13 +1,4 @@
-"""House configurator: plant auto-save must not reset the house-profile form.
-
-The plant section (export limit, grid-meter assertions) writes ``house_profiles.json``.
-``_sync_profile_session`` re-seeds the profile form whenever the file stamp differs from
-the session's, so a plant write of this session whose stamp the session does not record
-drops the user's next unsaved edit (bugfix „Plant auto-save resets the house-profile
-form“). The profile auto-save records the stamp after its own write; these tests cover
-the runs where it does not save (no grid area chosen, run stopped after the plant
-section) and the plant write that happens on its own.
-"""
+"""House configurator: plant auto-save must not reset the house-profile form."""
 from __future__ import annotations
 
 import json
@@ -46,7 +37,6 @@ def _isolated(_isolated_backtesting_config):
     from house_config.components_store import clear_components_doc_cache
     from tests.conftest import _reinit_config_offline
 
-    # Room for the baseload check, as in test_heating_reference_change_apptest.
     _write_house(annual_kwh=200000.0)
     clear_components_doc_cache()
     _reinit_config_offline()
@@ -77,22 +67,22 @@ def _toggle_export_limit(at: AppTest) -> AppTest:
 
 
 def test_heat_source_change_survives_plant_edit() -> None:
-    """The profile is saved already, so only the plant section writes the file."""
+    """A heat-source change is kept after a plant edit."""
     at = _toggle_export_limit(_run(AppTest.from_file(str(_SCRIPT))))
     at = _to_gas(at)
     _assert_gas_kept(at)
 
 
 def test_held_heat_source_change_survives_plant_edit() -> None:
-    """A held heating-system change does not save the profile; a plant edit must keep it."""
+    """A held heating-system change is kept through a plant edit."""
     at = _to_gas(_run(AppTest.from_file(str(_SCRIPT))))
     _assert_gas_kept(at)
-    at = _run(_toggle_export_limit(at))  # the run after the plant write
+    at = _run(_toggle_export_limit(at))
     _assert_gas_kept(at)
 
 
 def test_heat_source_change_survives_run_stopped_after_plant_write(monkeypatch) -> None:
-    """A rerun request stops the slow first run after the form, before the profile save."""
+    """A heat-source change is kept when the first run stops after the plant write."""
     import ui.house_config_profile_form as form
 
     original = form._render_baseload_preview
@@ -113,7 +103,7 @@ def test_heat_source_change_survives_run_stopped_after_plant_write(monkeypatch) 
 def test_plant_section_does_not_rewrite_an_unchanged_house_file(monkeypatch) -> None:
     import ui.house_config_plant as plant
 
-    _run(AppTest.from_file(str(_SCRIPT)))  # first session saves the plant once
+    _run(AppTest.from_file(str(_SCRIPT)))
     writes: list[dict] = []
     original = plant.save_house_profiles
     monkeypatch.setattr(

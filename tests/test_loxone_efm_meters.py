@@ -1,4 +1,4 @@
-"""Tests for Loxone EFM / Zähler → Hausprofil proposals (2.4.l)."""
+"""Loxone EFM / Zähler to Hausprofil proposals."""
 from __future__ import annotations
 
 import json

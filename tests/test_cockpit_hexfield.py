@@ -33,12 +33,11 @@ def _labels(now: field.EnergyNow) -> list[str]:
 
 
 def _label_boxes(now: field.EnergyNow) -> list[tuple[float, float, float, float]]:
-    rects = _svg(now).findall("rect")  # labels sit directly in the svg
+    rects = _svg(now).findall("rect")
     return [tuple(float(r.get(k)) for k in ("x", "y", "width", "height")) for r in rects]
 
 
 def _flows(now: field.EnergyNow) -> dict[str, tuple[str, float]]:
-    """points → (colour, width) of the moving lines."""
     lines = [p for p in _svg(now).iter("polyline") if p.get("class")]
     return {p.get("points"): (p.get("stroke"), float(p.get("stroke-width"))) for p in lines}
 
@@ -48,7 +47,7 @@ def test_labels_name_devices_and_figures():
     assert ["Golf 42%", "7,4 kW"] == labels[-2:]
     assert "Netz" in labels and "9,1 kW" in labels
     assert "lädt 38%" in labels and "1,3 kW" in labels
-    assert "0,4 kW" in labels  # the house without the car
+    assert "0,4 kW" in labels
 
 
 def test_ev_without_level_has_no_percent_line():
@@ -64,7 +63,6 @@ def test_unmeasured_consumer_stays_with_the_house():
 
 
 def _shown_balance(now: field.EnergyNow) -> float:
-    """Sources minus loads, from the figures written on the tiles."""
     labels = _labels(now)
     figures = [
         float(text.removesuffix(" kW").replace(",", ".").replace("−", "-")) if text.endswith(" kW") else 0.0
@@ -83,11 +81,11 @@ def _shown_balance(now: field.EnergyNow) -> float:
 
 
 @pytest.mark.parametrize("pv, grid, battery, loads", [
-    ((0.24, 0.24), 0.19, 0.0, (0.24,)),  # like the live site: 0,2 + 0,2 + 0,2 against 0,4 + 0,2
+    ((0.24, 0.24), 0.19, 0.0, (0.24,)),
     ((0.14, 0.14, 0.14), 0.14, 0.14, (0.14, None)),
     ((3.26,), -1.75, -0.86, (0.25, 0.04)),
     ((0.0,), 9.14, -1.26, (7.36,)),
-    ((1.0,), 0.0, 0.0, (0.15,) * 7),  # the last ones are summed up
+    ((1.0,), 0.0, 0.0, (0.15,) * 7),
 ])
 def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
@@ -96,7 +94,7 @@ def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
 
 
 def test_the_house_never_shows_a_minus():
-    """0,1 + 0,1 against 0,3: balanced readings, below 0 only by rounding."""
+    """Readings that balance only up to rounding never show a negative house consumption."""
     now = replace(_NOW, grid_kw=0.14, battery_kw=0.14, consumers=(replace(_CAR, kw=0.28),))
     assert now.rest_kw == 0.0 and "Haus 0,0 kW" in field.alt_text(now)
 
@@ -122,7 +120,6 @@ def test_the_ground_grows_with_the_equipment():
 
 
 def _centers(pv: int, batteries: int, consumers: int) -> list[tuple[float, float]]:
-    """Tiles of the house in units of half a tile width and rows."""
     house = [(2.0 * i, 0) for i in range(batteries + 1)]
     above = [(2 * c, -1) for c in field.row_columns(pv)]
     return house + above + [(2 * c, row) for c, row in field.consumer_places(consumers)]
@@ -146,7 +143,6 @@ def test_the_tiles_of_the_house_touch_without_gaps(pv, batteries, consumers):
 def test_a_bus_piece_carries_the_sum_behind_it():
     five = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", 1.0) for i in range(5))
     flows = _flows(replace(_NOW, consumers=five))
-    # places: -1/2, 1/2, 3/2, below the house, -3/2
     assert flows["0,-12 0,43"][1] == 3.5 + 5 * 0.5
     assert flows["0,43 -52,43"][1] == flows["0,43 52,43"][1] == 3.5 + 2 * 0.5
     assert flows["-52,43 -104,43"][1] == flows["-104,43 -156,43"][1] == 4.0
@@ -169,7 +165,7 @@ def test_the_grid_tile_stands_apart(consumers):
     x = field.grid_x(consumers)
     for column, row in [(0.0, 0), *((c, -1) for c in field.row_columns(3)), *field.consumer_places(consumers)]:
         dx, dy = column * field._W - x, row * field._PITCH
-        touching = field._W if row == 0 else field._W / 2  # shift at which two tiles meet
+        touching = field._W if row == 0 else field._W / 2
         assert dx >= touching + 15 or dy > field._H
 
 
@@ -197,7 +193,7 @@ def test_line_direction_and_color():
     assert _flows(_NOW)["-124,-12 0,-12"][0] == BRAND_WHITE
     selling = replace(_NOW, pv_kw=(5.0,), grid_kw=-2.0, dark=False)
     assert _flows(selling)["0,-12 -124,-12"][0] == BRAND_GOLD
-    assert _flows(selling)["0,-62 0,-12"][0] == BRAND_GOLD  # from the PV to the house
+    assert _flows(selling)["0,-62 0,-12"][0] == BRAND_GOLD
 
 
 @pytest.mark.parametrize("pv", [1, 2, 3])
@@ -231,7 +227,7 @@ def test_battery_bars(soc, bars):
 
 @pytest.mark.parametrize("soc, kw, css", [
     (64.0, -2.0, "chx-in"), (64.0, 2.0, "chx-out"), (64.0, 0.0, None), (None, -2.0, None),
-    (100.0, -2.0, "chx-out"),  # full and still charging: the top bar
+    (100.0, -2.0, "chx-out"),
 ])
 def test_one_bar_flashes_while_power_flows(soc, kw, css):
     groups = _svg(replace(_NOW, battery_socs=(soc,), battery_kw=kw)).iter("g")
@@ -265,7 +261,7 @@ def test_negative_prices_turn_cost_and_earning_around():
 
 
 def test_a_price_of_zero_keeps_the_usual_word():
-    """Review finding: selling for 0 ct read „Einspeisung kostet gerade 0,0 ct“."""
+    """A price of 0 ct keeps the usual wording for feed-in and draw."""
     prices = replace(_PRICES, buy_ct=0.0, sell_ct=0.0)
     selling, buying = (replace(_NOW, grid_kw=kw, prices=prices) for kw in (-2.0, 2.0))
     assert field.money_text(selling).startswith("Einspeisung bringt gerade 0,0 ct")
@@ -322,7 +318,7 @@ def test_names_are_escaped():
     assert not re.search(r"&(?!\w+;|#)", html)
 
 
-# --- figures ---------------------------------------------------------------------------------
+# --- figures
 
 
 @pytest.mark.parametrize("plugged, kind", [
@@ -360,7 +356,7 @@ def test_a_consumer_without_reading_has_no_figure():
 
 
 def test_a_heated_pool_is_no_second_heating():
-    """Found with a real house profile: the SwimSpa stood on the field as „Heizung“."""
+    """A heated pool is shown as pool, not as a second heating."""
     spa = {"id": "pool_swimspa", "name": "SwimSpa", "daily_target_source": "thermal_annual"}
     heating = {"id": "wp", "name": "Wärmepumpe", "daily_target_source": "thermal_annual"}
     tiles = energy.consumer_tiles([spa, heating], {}, {}, dynamic_ids=set(), wallbox_rows=None)
@@ -370,10 +366,10 @@ def test_a_heated_pool_is_no_second_heating():
 @pytest.mark.parametrize("total, fields, expected", [
     (5.0, [3.0, 2.0], (3.0, 2.0)),
     (5.0, None, (5.0,)),
-    (5.0, [3.0, 1.0], (5.0,)),  # a field is missing in the sum: no split
+    (5.0, [3.0, 1.0], (5.0,)),
     (4.0, [1.0, 1.0, 1.0, 1.0], (4.0,)),
     (5.0, [5.0], (5.0,)),
-    (4.8, [3.0, 2.0], (2.88, 1.92)),  # a small gap: the fields share out the total
+    (4.8, [3.0, 2.0], (2.88, 1.92)),
     (0.0, [0.0, 0.0], (0.0, 0.0)),
 ])
 def test_pv_fields_only_when_they_add_up(total, fields, expected):

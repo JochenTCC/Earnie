@@ -63,7 +63,6 @@ def _docs(*rules: dict, model: int = 4) -> dict:
 
 
 def _beta2_docs(message: str = _BETA2_WARNING_MESSAGE) -> dict:
-    """Pack after the 2.7.0-beta.2 step: movement predicate, kW wording."""
     return _docs(
         _error_rule(),
         _warning_rule(
@@ -166,7 +165,7 @@ def test_step_id_stable():
 
 
 def test_disabled_warning_rule_stays_disabled():
-    """Turning the rule off (``enabled: false``) is the way to drop it: the step keeps it."""
+    """A rule with ``enabled: false`` is left unchanged by the step."""
     warning = _warning_rule(
         when=_ENERGY_WHEN,
         message="x",

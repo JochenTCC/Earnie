@@ -77,7 +77,7 @@ def test_derived_values_of_a_hand_calculated_house(params):
     assert house.heat_pump_kwh == pytest.approx((6750 + 1460) / 3.5)
     assert house.heating_power_kw == pytest.approx(6750 * 32 / (3044 * 24) + 1.2, abs=0.01)
     assert house.building_class == 2
-    assert house.storage_liters == 416  # 4.16 kW * 100 l/kW
+    assert house.storage_liters == 416
     assert house.pv_wanted_kwp == pytest.approx(1.25 * (3400 + 8210 / 3.5) / 1000)
     assert house.pv_limit == "verbrauch"
     assert house.battery_kwh == pytest.approx(house.pv_kwp, abs=0.05)
@@ -97,7 +97,7 @@ def test_collector_takes_roof_and_keeps_the_store_of_its_heating_power(params):
     plain = derive_house(_house(personen=5), params)
     collector = derive_house(_house(personen=5, heizsystem="H2"), params)
     assert collector.collector_m2 == 7.5
-    assert collector.storage_liters == plain.storage_liters == 714  # 525 l for the collector stay below
+    assert collector.storage_liters == plain.storage_liters == 714
     assert collector.roof_cap_kwp == pytest.approx(plain.roof_cap_kwp - 7.5 / 5.5)
 
 
@@ -106,14 +106,14 @@ def test_store_volume_stays_within_its_limits_and_a_collector_can_raise_it(param
     assert storage_liters(3.0, 0.0, rules) == 400
     assert storage_liters(6.46, 0.0, rules) == 646
     assert storage_liters(10.36, 0.0, rules) == 1000
-    assert storage_liters(6.46, 12.0, rules) == 840  # 70 l/m2 above the power rule
+    assert storage_liters(6.46, 12.0, rules) == 840
     big_collector = derive_house(_house(personen=5, heizsystem="H2", huelle="bestand"), params)
     assert big_collector.storage_liters == 1000
 
 
 def test_store_band_follows_the_heat_source(params):
     pump = derive_house(_house(), params)
-    assert (pump.storage_setpoint_c, pump.storage_tolerance_c) == (60, 20)  # usable from 40 to 60 degrees
+    assert (pump.storage_setpoint_c, pump.storage_tolerance_c) == (60, 20)
     for system in ("H6", "H7"):
         fuel = derive_house(_house(huelle="bestand", heizsystem=system), params)
         assert (fuel.storage_setpoint_c, fuel.storage_tolerance_c) == (70, 30)
@@ -121,7 +121,7 @@ def test_store_band_follows_the_heat_source(params):
 
 def test_store_loss_grows_with_the_volume(params):
     rules = params["regeln"]
-    assert storage_loss_kw_per_k(500, rules) == pytest.approx(0.0026, abs=0.00005)  # 117 W at 45 K
+    assert storage_loss_kw_per_k(500, rules) == pytest.approx(0.0026, abs=0.00005)
     assert storage_loss_kw_per_k(1000, rules) == pytest.approx((16.66 + 8.33 * 1000**0.4) / 45 / 1000)
 
 
@@ -202,7 +202,7 @@ def test_parameter_file_with_heat_pump_and_rod_fails_loud():
 
 
 def test_generator_rejects_heat_pump_with_rod_without_the_loader(params):
-    """``derive_house`` and ``all_houses`` also refuse parameters that skipped ``validate``."""
+    """``derive_house`` and ``all_houses`` refuse a heat pump with rod, also without ``validate``."""
     other = copy.deepcopy(params)
     other["heizsysteme"]["HX"] = dict(_HEAT_PUMP_WITH_ROD)
     other["achsen"]["heizsystem"].append("HX")
@@ -266,7 +266,7 @@ def test_price_year_must_be_a_full_archive_year():
 
     latest = last_full_archive_year(reference=date.today())
     check_thermal_year(latest)
-    check_thermal_year(latest - 1)  # an earlier price year is fine: the pack's environment pins the climate year
+    check_thermal_year(latest - 1)
     with pytest.raises(SystemExit, match="Archivjahr"):
         check_thermal_year(latest + 1)
 
@@ -306,21 +306,20 @@ def test_list_may_fix_roof_and_battery_per_house(params):
     assert roof.pv_limit == "verbrauch"
     assert roof.roof_cap_kwp == 24.0
     assert roof.pv_kwp == round(roof.pv_wanted_kwp, 2) > capped.pv_kwp
-    assert roof.battery_kwh == round(roof.pv_kwp, 1)  # the storage axis still applies
+    assert roof.battery_kwh == round(roof.pv_kwp, 1)
     fixed = derive_house(params_mod.validate_house(_house(pv_kwp_je_mwh=0.75, speicher_kwh=10), params, "t"), params)
     assert fixed.battery_kwh == 10.0
     assert fixed.pv_kwp < 10.0
     plant = derive_house(params_mod.validate_house(_house(personen=2, pv_kwp=9.97, speicher_kwh=10), params, "t"), params)
     assert (plant.pv_kwp, plant.pv_limit, plant.battery_kwh) == (9.97, "fest", 10.0)
-    assert plant.pv_wanted_kwp < 9.97  # the demand rule would have given less; the fixed plant wins
+    assert plant.pv_wanted_kwp < 9.97
     for bad in ({"dach_kwp": 0}, {"speicher_kwh": -1}, {"dach_kwp": "gross"}, {"speicher_kwh": True}, {"pv_kwp": 0}):
         with pytest.raises(ValueError):
             params_mod.validate_house(_house(**bad), params, "t")
 
 
 def test_study_environment_pack_is_on_the_current_data_model():
-    """Found 2026-12-13: make_houses builds with ``studies/poc_cloud/pack`` as Earnie environment, and that pack had
-    fallen six migration steps behind (wallbox charger keys among them), so every build failed on loading config."""
+    """The study environment pack has no pending or blocked migration step."""
     from runtime_store.migration import plan_migration
 
     plan = plan_migration(REPO_ROOT / "studies" / "poc_cloud" / "pack" / "config")
@@ -336,7 +335,7 @@ def test_heat_pump_systems_name_their_type_and_a_list_may_set_ground_source(para
     assert (air.axes["_wp_typ"], air.jaz) == ("luft", 3.5)
     assert (ground.axes["_wp_typ"], ground.jaz) == ("erde", 4.3)
     assert ground.heat_pump_kwh == pytest.approx(air.heat_pump_kwh * 3.5 / 4.3)
-    assert (ground.pv_kwp, ground.battery_kwh) == (air.pv_kwp, air.battery_kwh)  # same plant, only the pump differs
+    assert (ground.pv_kwp, ground.battery_kwh) == (air.pv_kwp, air.battery_kwh)
     old_house = derive_house(_house(huelle="bestand", wp_typ="erde"), params)
     assert old_house.jaz == 3.8
     pack_source = heating_system(ground, params)["heat_source"]
@@ -352,13 +351,13 @@ def test_heat_pump_type_fails_loud_when_unknown_misplaced_or_without_its_jaz(par
     with pytest.raises(params_mod.ParameterError, match="H5 hat keine Waermepumpe"):
         params_mod.validate_house(_house(huelle="bestand", heizsystem="H5", wp_typ="erde"), params, "t")
     with pytest.raises(params_mod.ParameterError, match="H5 hat keine Waermepumpe"):
-        derive_house(_house(huelle="bestand", heizsystem="H5", wp_typ="erde"), params)  # also without the loader
+        derive_house(_house(huelle="bestand", heizsystem="H5", wp_typ="erde"), params)
     no_ground_jaz = copy.deepcopy(params)
     del no_ground_jaz["regeln"]["huellen"]["neubau"]["jaz_erde"]
     with pytest.raises(params_mod.ParameterError, match="neubau.jaz_erde"):
         params_mod.validate_house(_house(wp_typ="erde"), no_ground_jaz, "t")
     with pytest.raises(params_mod.ParameterError, match="neubau.jaz_erde"):
-        derive_house(_house(wp_typ="erde"), no_ground_jaz)  # also without the loader
+        derive_house(_house(wp_typ="erde"), no_ground_jaz)
     doc = _raw_doc()
     del doc["heizsysteme"]["H1"]["wp_typ"]
     with pytest.raises(params_mod.ParameterError, match="H1.*wp_typ"):
@@ -373,7 +372,6 @@ def test_house_list_does_not_overwrite_a_pack_with_results(params, tmp_path):
     (tmp_path / "packs" / "T" / "results").mkdir(parents=True)
     with pytest.raises(SystemExit, match="Ergebnisse"):
         load_house_list(_list_file(tmp_path, _house()), params, tmp_path / "packs")
-    # a list that grew after its first build: the built houses are left out, the new ones stay
     kept = load_house_list(_list_file(tmp_path, _house(), _house(id="N")), params, tmp_path / "packs", skip_done=True)
     assert list(kept) == ["N"]
 
@@ -382,12 +380,11 @@ def test_runner_cons_data_reaches_past_the_year_on_both_sides(tmp_path):
     from datetime import date
 
     first, last = cons_data_range(2025)
-    # L1's first sunrise step reads two days before the year, the last chain the day after.
     assert first <= date(2024, 12, 30) and last >= date(2026, 1, 1)
     path = tmp_path / "cons_data.csv"
     assert needs_cons_data(path, 2025)
     path.write_text("timestamp;total_kw\n2025-01-01 00:00:00;0.4\n", encoding="utf-8")
-    assert needs_cons_data(path, 2025)  # a pack built before the margin
+    assert needs_cons_data(path, 2025)
     path.write_text(f"timestamp;total_kw\n{first.isoformat()} 00:00:00;0.4\n", encoding="utf-8")
     assert not needs_cons_data(path, 2025)
 
@@ -395,7 +392,6 @@ def test_runner_cons_data_reaches_past_the_year_on_both_sides(tmp_path):
 def test_runner_passes_months_with_the_price_year(tmp_path):
     args = argparse.Namespace(workers=2, start_month=1, end_month=12, sensitivity=False, forecast_price_strategy=None)
     command = ladder_command(args, 2025, tmp_path)
-    # A bare month number would land in 2026, the latest year of the cons_data with its margin.
     assert command[command.index("--start-month") + 1] == "2025-01"
     assert command[command.index("--end-month") + 1] == "2025-12"
 
@@ -416,7 +412,7 @@ def test_runner_finds_all_built_packs_and_what_is_done(tmp_path):
 
 
 def test_grid_size_and_sample_is_reproducible_and_covers_every_level(params):
-    assert len(all_houses(params)) == 3584  # 4 storage levels since stage 2 (F17)
+    assert len(all_houses(params)) == 3584
     first = stratified_sample(params, 60, seed=7)
     assert first == stratified_sample(params, 60, seed=7)
     assert first != stratified_sample(params, 60, seed=8)
@@ -425,7 +421,7 @@ def test_grid_size_and_sample_is_reproducible_and_covers_every_level(params):
             assert sum(h[axis] == level for h in first) >= 10, (axis, level)
 
 
-CLIMATE_FIXTURE_YEAR = 2025  # thermal reference year of the committed climate (tests/fixtures/viability_open_meteo)
+CLIMATE_FIXTURE_YEAR = 2025  # thermal reference year of the climate fixture
 
 
 def _load_pack(pack_dir: Path) -> dict:
@@ -447,7 +443,6 @@ def _load_pack(pack_dir: Path) -> dict:
         "EARNIE_OPEN_METEO_CACHE_PATH",
     ):
         env.pop(key, None)
-    # Climate comes from the committed fixture only; CI has no cache and the archive times out there.
     result = subprocess.run(
         [sys.executable, "-m", "tests.fixtures.viability_inspect_offline"],
         cwd=REPO_ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
@@ -468,8 +463,7 @@ def test_fuel_pack_passes_the_loader_with_more_than_two_scenarios(params, tmp_pa
     root = write_pack(house, params, tmp_path / "T")
     report = _load_pack(root / "pack")
     assert report["scenarios"] == ["duo", "duo_pvdyn", "dynamisch"]
-    assert report["points"]["wallbox"] == 4  # two wallboxes, with storage
-    # Rule version 2, nominal (not effective) kWp: 1 point per 7 kWp, rounded half up.
+    assert report["points"]["wallbox"] == 4
     assert report["points"]["pv"] == math.floor(house.pv_kwp / 7 + 0.5)
     assert report["consumers"]["wp_heating"] == 0
 
@@ -478,7 +472,6 @@ def test_fuel_pack_passes_the_loader_with_more_than_two_scenarios(params, tmp_pa
     assert schedules["ev1"]["weekday"]["car_available_from_hour"] == 18
     assert schedules["ev2"]["weekday"]["car_available_from_hour"] == 9
     components = json.loads((root / "pack/config/components.json").read_text(encoding="utf-8"))
-    # Nominal kWp; the losses are the PV model's (SUSI P3b), no performance ratio on kWp.
     assert sum(s["kwp"] for s in components["pv_systems"]) == pytest.approx(house.pv_kwp, abs=0.01)
     assert {s["dc_loss_fraction"] for s in components["pv_systems"]} == {0.1}
     assert [s["pv_azimuth"] for s in components["pv_systems"]] == [-90, 90]
@@ -488,7 +481,7 @@ def test_pack_grid_fee_takes_levies_from_the_catalog_and_snap_in_the_price_year(
     root = write_pack(derive_house(_house(), params), params, tmp_path / "T")
     doc = json.loads((root / "pack/config/grid_fees.json").read_text(encoding="utf-8"))
     area = next(a for a in doc["areas"] if a["id"] == "AT-VBG")
-    assert area["base_cent_kwh"]["unmetered_power"] == 4.96  # no surcharge on top of the catalog's
+    assert area["base_cent_kwh"]["unmetered_power"] == 4.96
     fee = profile_grid_fee(
         "T",
         {"netznutzung": {**default_netznutzung_config(), "area_id": "AT-VBG"}},
@@ -497,13 +490,13 @@ def test_pack_grid_fee_takes_levies_from_the_catalog_and_snap_in_the_price_year(
     assert sum(part.value for part in fee.components) == pytest.approx(0.393 + 0.1 + 0.62)
     snap = next(r for r in doc["rule_sets"]["AT_NE7"] if r["id"] == "SNAP")
     assert snap["valid_from"] == "2025-01-01"
-    assert snap["effect"] == {"mode": "percent_off", "value": 20.0}  # work price only, not the levies
+    assert snap["effect"] == {"mode": "percent_off", "value": 20.0}
     profile = json.loads((root / "pack/config/house_profiles.json").read_text(encoding="utf-8"))["profiles"][0]
     assert profile["netznutzung"]["power_metering"] == "unmetered_power"
 
 
 def test_only_a_heat_pump_house_gets_the_comfort_band(params, tmp_path):
-    """Building as a store (HeatControl P6) is a study assumption for heat-pump houses only."""
+    """Only a heat-pump house gets the comfort band."""
     def thermal(heizsystem: str) -> dict:
         root = write_pack(derive_house(_house(heizsystem=heizsystem), params), params, tmp_path / heizsystem)
         doc = json.loads((root / "pack/config/house_profiles.json").read_text(encoding="utf-8"))
@@ -557,7 +550,6 @@ def test_german_parameters_differ_from_the_austrian_only_in_the_tariff_frame():
     assert {k: v for k, v in de["annahmen"].items() if k != "netzbereich"} == {
         k: v for k, v in at["annahmen"].items() if k != "netzbereich"
     }
-    # Same sample houses, only the scenario names change.
     strip = [{k: v for k, v in h.items() if k != "szenarien"} for h in at["stichproben"]]
     assert [{k: v for k, v in h.items() if k != "szenarien"} for h in de["stichproben"]] == strip
 
@@ -574,7 +566,6 @@ def test_german_pack_carries_the_study_tariffs_and_prices_in_de_lu(params_de, tm
     assert profile["netznutzung"]["area_id"] == "user_de_netze_bw_2026"
     settings = json.loads((config / "config.json").read_text(encoding="utf-8"))
     assert settings["scenario_explorer_conf"]["path_price"].endswith("prices_DE-LU_2025.csv")
-    # The catalog grid fees stay untouched (no SNAP shift for a study area).
     catalog = json.loads((REPO_ROOT / "share/config/grid_fees.json").read_text(encoding="utf-8"))
     assert json.loads((config / "grid_fees.json").read_text(encoding="utf-8")) == catalog
 
@@ -629,7 +620,6 @@ def test_german_pack_passes_the_tariff_check(params_de, tmp_path):
 
     root = write_pack(derive_house(_house(szenarien=["de_fix", "de_dynamisch"]), params_de), params_de, tmp_path / "T")
     config = root / "pack/config"
-    # Catalog, study tariffs, grid areas and the house profile's price context, all through Earnie-TarEd.
     assert validate_tariffs([
         "--tariffs", str(config / "tariffs.json"),
         "--scenarios", str(config / "backtesting_scenarios.json"),
@@ -648,7 +638,6 @@ def test_swiss_study_tariffs_load_and_carry_the_published_prices():
     for tariff in raw.values():
         parse_tariff(tariff, "import")
         assert (tariff["currency"], tariff["vat_percent"], tariff["prices_include_vat"]) == ("CHF", 8.1, False)
-    # EKZ publishes gross prices: 14.05 Rp. in winter, 9.51 Rp. in summer.
     ekz = raw["user_ch_ekz_energie_erneuerbar"]
     assert round(ekz["fix_cent_kwh"] * 1.081, 2) == 14.05
     assert round(ekz["rules"][0]["effect"]["value"] * 1.081, 2) == 9.51
@@ -670,11 +659,9 @@ def test_duo_scenario_uses_flex_with_all_months_of_the_price_year(params):
     flex = next(t for t in study["export_tariffs"] if t["id"] == "user_at_vkw_pv_flex")
     rates = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in flex["monthly_rates"]}
     assert {(2024, 12)} | {(2025, m) for m in range(1, 13)} <= set(rates)
-    # The published reference market value of the catalog minus VKW's deduction of 0.62 ct.
     catalog = json.loads((REPO_ROOT / "share/config/tariffs.json").read_text(encoding="utf-8"))
     reference = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in catalog["econtrol_referenzmarktwert_pv_monthly"]}
     assert all(rate == pytest.approx(reference[month] - 0.62) for month, rate in rates.items())
-    # VERBUND pays 85 % of the reference market value minus 0.54 ct, for the same months.
     float_rates = next(t for t in study["export_tariffs"] if t["id"] == "user_at_verbund_abnahme_float")["monthly_rates"]
     verbund = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in float_rates}
     assert set(verbund) == set(rates)
@@ -694,7 +681,6 @@ def test_study_runs_skip_the_reference_without_pv_and_battery():
     )
     argv = _backtesting_argv(ladder_args, "out")
     assert argv[argv.index("--references") + 1] == "l0"
-    # The ladder study needs L1 / L2, which run_backtesting computes only on request.
     assert parser.parse_args([]).rule_reference is False
     assert "--rule-reference" in argv
     assert '"--references", "l0"' in (REPO_ROOT / "studies/viability/run_houses.py").read_text(encoding="utf-8")
@@ -724,7 +710,7 @@ def test_start_hours_peak_in_the_evening_at_six(params):
     assert sorted(weights) == list(range(14, 23))
     assert max(weights, key=weights.get) == 18
     evening = sum(weights[hour] for hour in (17, 18, 19)) / sum(weights.values())
-    assert evening == pytest.approx(0.56, abs=0.01)  # the share haeuser.json states
+    assert evening == pytest.approx(0.56, abs=0.01)
 
 
 def test_pack_with_appliances_reads_back_their_energy_as_fixed_load(params, tmp_path):
@@ -741,7 +727,6 @@ def test_pack_with_appliances_reads_back_their_energy_as_fixed_load(params, tmp_
     assert dryer["nominal_power_kw"] == pytest.approx(1.25)
     assert "appliance_recommendation" not in dryer
     assert "schedule" not in dryer
-    # The profile must parse with Earnie's own slot key, a different timestamp text reads as 0 kW.
     lines = (config / "appliances/trockner.csv").read_text(encoding="utf-8").splitlines()[1:]
     power = {line.split(";")[0]: float(line.split(";")[1]) for line in lines}
     in_year = sum(kw for ts, kw in power.items() if ts.startswith("2025"))
@@ -751,23 +736,20 @@ def test_pack_with_appliances_reads_back_their_energy_as_fixed_load(params, tmp_
 
 
 def test_flex_appliances_keep_the_profile_and_get_the_start_window_as_schedule(params, tmp_path):
-    assert params["geraete"]["rolle"] == "flex"  # the default since stage 2 (plan 5.2)
+    assert params["geraete"]["rolle"] == "flex"
     root = write_pack(derive_house(_house(), params), params, tmp_path / "T")
     profile = json.loads((root / "pack/config/house_profiles.json").read_text(encoding="utf-8"))["profiles"][0]
     rows = {c["id"]: c for c in profile["consumers"] if c["type"] == "generic"}
     dish = rows["geschirrspueler"]
     assert dish["earnie_role"] == "flex" and dish["use_profile_csv"] is True
     weekly = params["geraete"]["laeufe_je_woche"][str(_house()["personen"])]["geschirrspueler"]
-    # Earnie's window is fenster_earnie [12, 24], not the window of the random starts.
     assert dish["schedule"] == {
-        "runs_per_week": math.ceil(weekly),  # a whole number for Earnie's schedule check
+        "runs_per_week": math.ceil(weekly),
         "duration_h": 2.5,
         "start_hour": 18,
         "start_shift_h": 6.0,
     }
-    # Earnie reads start hours modulo 24: the window runs from noon to midnight.
     assert eligible_start_hours(18, 6.0) == frozenset(range(12, 24)) | {0}
-    # The slot mask MILP and L2 use: a late run may still lie in the hours after midnight.
     assert generic_allowed_slot_hours(18, 6.0, 2.5) == frozenset(range(12, 24)) | {0, 1, 2}
     assert "appliance_recommendation" not in dish
 
@@ -782,17 +764,17 @@ def test_appliance_role_and_odd_flex_window_fail_loud():
     with pytest.raises(params_mod.ParameterError, match="gerade"):
         params_mod.validate(doc)
     doc["geraete"]["rolle"] = "known"
-    params_mod.validate(doc)  # an odd window is fine for fixed load
+    params_mod.validate(doc)
 
 
 @pytest.mark.parametrize(
     "window, message",
     [
-        ([16, 24], "enthaelt"),  # misses the starts at 14 and 15
-        ([14, 20], "enthaelt"),  # misses the starts up to 22
-        ([12, 26], "ungueltig"),  # beyond midnight after the run day
-        ([18, 18], "mindestens 2"),  # Earnie needs a shift above 0
-        ([8, 24], "Mitternacht"),  # L2 knows no price after midnight before noon
+        ([16, 24], "enthaelt"),
+        ([14, 20], "enthaelt"),
+        ([12, 26], "ungueltig"),
+        ([18, 18], "mindestens 2"),
+        ([8, 24], "Mitternacht"),
     ],
 )
 def test_earnie_window_must_hold_every_random_start(window, message):
@@ -813,7 +795,6 @@ def test_a_late_run_carries_into_the_next_day(params, tmp_path):
     from datetime import date
 
     path = tmp_path / "geschirrspueler.csv"
-    # 2.5 h from 22:00 on New Year's Eve: two hours that day, half an hour after midnight.
     annual = write_profile(path, {date(2025, 3, 1): 22, date(2024, 12, 31): 22}, 0.4, 2.5, params)
     lines = path.read_text(encoding="utf-8").splitlines()[1:]
     power = {line.split(";")[0]: float(line.split(";")[1]) for line in lines}
@@ -822,7 +803,6 @@ def test_a_late_run_carries_into_the_next_day(params, tmp_path):
     assert power["2025-03-02 00:00:00"] == pytest.approx(0.2)
     assert power["2025-03-02 01:00:00"] == 0.0
     assert power["2025-01-01 00:00:00"] == pytest.approx(0.2)
-    # Only the price year counts: the March run in full, the half hour after New Year's Eve.
     assert annual == pytest.approx(1.0 + 0.2)
 
 
@@ -830,7 +810,6 @@ def test_parameter_module_loads_without_earnie_config_and_knows_the_publication_
     from data.backtesting_prices import EPEX_DAY_AHEAD_PUBLISH_HOUR
 
     assert params_mod.EPEX_DAY_AHEAD_PUBLISH_HOUR == EPEX_DAY_AHEAD_PUBLISH_HOUR
-    # Earnie-Projekt's evaluation imports the module without EARNIE_ENV_PATH or a config.json.
     probe = "import sys; import studies.viability.params; sys.exit('config' in sys.modules)"
     env = {k: v for k, v in os.environ.items() if k != "EARNIE_ENV_PATH"}
     assert subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, env=env).returncode == 0
@@ -839,7 +818,6 @@ def test_parameter_module_loads_without_earnie_config_and_knows_the_publication_
 def test_overlapping_runs_fail_loud(params, tmp_path):
     from datetime import date
 
-    # 3 h from 23:00 reaches 01:00, where the next day's run starts.
     runs = {date(2025, 3, 1): 23, date(2025, 3, 2): 1}
     with pytest.raises(SystemExit, match="ueberlappen"):
         write_profile(tmp_path / "trockner.csv", runs, 1.0, 3.0, params)

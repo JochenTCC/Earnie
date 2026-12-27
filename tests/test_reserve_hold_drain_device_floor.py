@@ -1,10 +1,4 @@
-"""Hold cost and refill band without idle drain where the device minimum SoC holds the reserve.
-
-Reserve P4 review nit (2026-11-29): when Earnie writes ``set_ess_min_soc`` and the device
-minimum covers the reserve floor, the inverter holds the charge and takes its standby power
-from outside. The plan already drains nothing there; the hold cost (P2) and the band (P3)
-still counted the full drain, so a reserve that pays could be dropped.
-"""
+"""Hold cost and refill band without idle drain where the device minimum SoC holds the reserve."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -54,13 +48,10 @@ def test_hold_drain_is_zero_at_or_below_the_device_minimum_soc() -> None:
     assert bat_mod.idle_drain_hold_kwh(bat, 2.0, held_soc=_FLOOR) == pytest.approx(0.8)
     held = apply_device_min_soc(bat, _FLOOR)
     assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR) == 0.0
-    # Above the device floor the battery still drains.
     assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR + 10.0) == pytest.approx(0.8)
 
 
 def test_a_reserve_the_device_holds_pays_without_the_drain_cost() -> None:
-    # Fill at 10 ct, use one slot later at 30 ct. With 10 kW drain the hold costs
-    # 10 ct · 2.5 kWh / 1 kWh = 25 ct: 35 > 30, the reserve does not pay.
     bat = _reserve_battery(10.0)
     plain = reserve_price_floor(bat, _matrix([10.0, 30.0]), horizon=2, dt_h=_DT_H)
     assert plain.pays == [False, False]
@@ -81,8 +72,7 @@ def test_band_is_the_minimum_when_the_device_holds_the_floor() -> None:
 
 
 def test_hold_drain_is_only_the_gap_when_the_device_holds_just_below_the_floor() -> None:
-    """Review 2026-11-30: a device value 0.1 % below the reserve floor counted the full
-    drain of the hold time again; only the 0.1 % above the device value can drain."""
+    """Just below the floor only the gap above the device minimum counts as hold drain."""
     bat = _reserve_battery(0.4)
     held = apply_device_min_soc(bat, _FLOOR - 0.1)
 

@@ -1,7 +1,4 @@
-"""Regression: a user tariff that Earnie cannot load is refused before it is written.
-
-A monthly rate of 0 or below was saved; afterwards the whole tariff document failed to load.
-"""
+"""A user tariff that Earnie cannot load is refused before it is written."""
 from __future__ import annotations
 
 import pytest

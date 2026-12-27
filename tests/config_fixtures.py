@@ -1,4 +1,4 @@
-"""Gemeinsame Test-Config-Hilfen (2.0 P2: Ist-Szenario statt runtime_settings)."""
+"""Gemeinsame Test-Config-Hilfen."""
 from __future__ import annotations
 
 import json
@@ -12,10 +12,7 @@ GRID_FEE_FILES = ("grid_fees.json", "user_grid_fees.json")
 
 
 def copy_fixture_grid_fees(config_dir: Path) -> None:
-    """Grid catalog + user areas (``user_test_home``, ``user_no_grid_fee``) next to config.json.
-
-    Data model 5: every house profile resolves its ``netznutzung.area_id`` against these files.
-    """
+    """Copy the fixtures' grid fee catalog and user area files into ``config_dir``."""
     for name in GRID_FEE_FILES:
         shutil.copy(_BACKTESTING_FIXTURE_DIR / name, config_dir / name)
 
@@ -85,7 +82,7 @@ def main_hybrid_inverter(**overrides) -> dict:
 
 
 def house_battery_stub(**overrides) -> dict:
-    """Minimal house battery for components.json (Topology P1: regulates_on)."""
+    """Minimal house battery for components.json."""
     base = {
         "id": "home",
         "label": "Haus",
@@ -127,13 +124,10 @@ def write_minimal_config_tree(
     config_dir.mkdir(parents=True, exist_ok=True)
     payload = config_payload or minimal_config_payload()
     config_path = config_dir / "config.json"
-    # Tagged like real pack files: recorder replay migrates archived snapshots and rejects
-    # untagged Earnie-track files (data model 5).
     config_path.write_text(
         json.dumps({DATA_MODEL_KEY: CURRENT_DATA_MODEL, **payload}), encoding="utf-8"
     )
     copy_fixture_grid_fees(config_dir)
-    # Own deviation rules next to config.json: the default path would be the developer's site.
     shutil.copy(
         _BACKTESTING_FIXTURE_DIR.parents[2] / "share" / "config" / "deviation_rules.example.json",
         config_dir / "deviation_rules.json",

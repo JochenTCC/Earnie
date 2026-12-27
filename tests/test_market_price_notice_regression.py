@@ -1,8 +1,4 @@
-"""The cockpit warns when the exchange prices are hourly only, incomplete or missing.
-
-Symptom (2026-12-24 to 2026-12-26): both quarter-hour sources were down, Earnie planned a
-quarter-hourly tariff with aWATTar's hourly prices, and nothing in the cockpit said so.
-"""
+"""Regression: the cockpit warns when exchange prices are hourly only, incomplete or missing."""
 from __future__ import annotations
 
 import json
@@ -74,9 +70,9 @@ def test_hourly_fallback_is_shown_until_quarter_hours_arrive(live, monkeypatch, 
     shown = notices(AFTERNOON)
     assert [kind for kind, _ in shown] == ["warning"]
     assert "Nur Stundenpreise bis 17.12. 00:00 Uhr" in shown[0][1]
-    assert notices(AFTERNOON, HOURLY) == []  # settled per hour: nothing is wrong
+    assert notices(AFTERNOON, HOURLY) == []
 
-    later = AFTERNOON + timedelta(hours=1)  # Earnie-TarEd asks again once an hour
+    later = AFTERNOON + timedelta(hours=1)
     answer = _Response(json.dumps(_energy_charts(DAY_START - LEAD, 9 * 24)))
     rows = _fetch(live, monkeypatch, later, **{"api.energy-charts.info": answer})
     assert len({row["price_buy"] for row in rows[-4:]}) == 4

@@ -1,4 +1,4 @@
-"""Fail-fast data-model checks (no soft v1/v2 upgrades)."""
+"""Fail-fast data-model checks."""
 from __future__ import annotations
 
 import pytest

@@ -1,8 +1,4 @@
-"""Ebene 1 (T1, T2, T5, T8): Komponenten-Formulare (Wechselrichter, PV, Batterie, Wallbox).
-
-Alle vier speichern per ``auto_persist`` (Autosave) in ``components.json``.
-Widget-Keys: ``<entity-id>__<suffix>``.
-"""
+"""Komponenten-Formulare (Wechselrichter, PV, Batterie, Wallbox): Speichern per Autosave."""
 from __future__ import annotations
 
 import json
@@ -25,7 +21,6 @@ _TIMEOUT_S = 15.0
 
 @pytest.fixture(autouse=True)
 def _components_with_wallbox(_isolated_backtesting_config):
-    # Explicit dependency: writes only after the conftest bound the env to the tmp_path copy.
     path = os.environ["EARNIE_COMPONENTS_PATH"]
     with open(path, encoding="utf-8") as handle:
         doc = json.load(handle)
@@ -103,7 +98,7 @@ def test_t8_second_session_sees_value_saved_by_first() -> None:
     assert _widget(_new_session(spec.tab), spec).value == 7.7
 
 
-# --- T3: abgelehnte Eingaben -----------------------------------------------------------
+# --- abgelehnte Eingaben
 
 _COMPONENTS_PATH_ENV = "EARNIE_COMPONENTS_PATH"
 _SECOND_ENTITIES = (("inverters", "wr_zweit"), ("pv_systems", "pv_zweit"), ("batteries", "bat_zweit"))

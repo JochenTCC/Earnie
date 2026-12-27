@@ -32,7 +32,7 @@ def _credits(url_path: str) -> list[str]:
 
 
 def test_every_page_states_its_data_sources():
-    """A new page without an entry in ``PAGE_CREDITS`` fails here, not in front of the user."""
+    """Every registered page has an entry in ``PAGE_CREDITS``."""
     pages = set(all_page_specs())
     assert pages == set(data_credit.PAGE_CREDITS) == {*_WEATHER_AND_MARKET, *_WEATHER_ONLY, *_NONE}
     assert set(NAV_SECTIONS) <= pages
@@ -43,7 +43,6 @@ def test_page_credits_weather_and_market_data(url_path, monkeypatch):
     from ui.pages import page_price_forecast
 
     monkeypatch.delenv(cockpit_demo.ENV, raising=False)
-    # Without the local training data (CI) this page stops with a hint; its own smoke test covers it.
     monkeypatch.setattr(page_price_forecast, "render_price_forecast_block", lambda: None)
     (line,) = _credits(url_path)
     assert _WEATHER in line and _ENERGY_CHARTS in line
@@ -73,7 +72,7 @@ def test_demo_house_has_invented_data_and_no_credit(monkeypatch):
 def test_credit_shows_when_a_page_returns_early(monkeypatch):
     import config
 
-    monkeypatch.setattr(config, "get_appliances", lambda: [])  # „Keine manuellen Geräte konfiguriert“
+    monkeypatch.setattr(config, "get_appliances", lambda: [])
     (line,) = _credits("devices")
     assert _WEATHER in line
 

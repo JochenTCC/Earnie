@@ -1,4 +1,4 @@
-"""Planning form fixes from the ui slice 2 review, package 2d (save paths, session state)."""
+"""Planning forms: save paths and session state."""
 from __future__ import annotations
 
 import pytest
@@ -43,12 +43,11 @@ def _by_id(rows: list[dict], entity_id: str) -> dict:
     return next(row for row in rows if row["id"] == entity_id)
 
 
-# --- 2d-2: house battery → Powerstation ------------------------------------------------
+# --- house battery → Powerstation
 
 
 def test_stored_house_battery_switches_to_powerstation(components_env):
     bat_id = upsert_battery(dict(_HOUSE))
-    # The form sends no regulates_on for a Powerstation; the stored one must not come back.
     switched = {key: value for key, value in _PHYSICAL_PS.items() if key != "label"}
     upsert_battery({"label": "Haus 5 kWh", **switched}, stable_id=bat_id)
     battery = _by_id(_doc(components_env)["batteries"], bat_id)
@@ -57,7 +56,7 @@ def test_stored_house_battery_switches_to_powerstation(components_env):
 
 
 def test_virtual_powerstation_without_house_battery_is_refused_before_writing(components_env):
-    """Reachable once 2d-2 lets the only house battery switch: reinit failed after the write."""
+    """Turning the only house battery into a virtual Powerstation raises and writes nothing."""
     bat_id = upsert_battery(dict(_HOUSE))
     before = components_env["components"].read_bytes()
     with pytest.raises(ValueError, match="Hausbatterie als Carve-out-Basis"):
@@ -67,7 +66,7 @@ def test_virtual_powerstation_without_house_battery_is_refused_before_writing(co
     assert components_env["components"].read_bytes() == before
 
 
-# --- 2d-4 / 2d-5: built-in inverter of a physical Powerstation ------------------------
+# --- built-in inverter of a physical Powerstation
 
 
 def _physical_ps_with_limits(env) -> tuple[str, str]:
@@ -79,7 +78,6 @@ def _physical_ps_with_limits(env) -> tuple[str, str]:
 
 
 def _form_payload(inv_id: str, bat_id: str) -> dict:
-    """What render_builtin_inverter_section returns (no max_ac_charge_kw field)."""
     return {
         "id": inv_id,
         "label": "WR Eco",
@@ -93,7 +91,7 @@ def _form_payload(inv_id: str, bat_id: str) -> dict:
 
 
 def test_builtin_inverter_save_keeps_the_charge_limit(components_env):
-    """2d-5: the section's payload replaced the entry and dropped max_ac_charge_kw."""
+    """Saving the built-in inverter keeps max_ac_charge_kw."""
     from ui.planning_battery_inverter import persist_builtin_inverter
 
     bat_id, inv_id = _physical_ps_with_limits(components_env)
@@ -104,11 +102,10 @@ def test_builtin_inverter_save_keeps_the_charge_limit(components_env):
 
 
 def test_renamed_powerstation_keeps_its_builtin_inverter(components_env, monkeypatch):
-    """2d-4: the rename replaced wr_<old> by a default and the form save then failed."""
+    """A renamed Powerstation keeps its built-in inverter, its limits and the PV link."""
     import ui.house_config_battery_io as battery_io
     from ui.planning_battery_inverter import persist_builtin_inverter
 
-    # No house profiles in this env; the consumer push on rename is not under test.
     monkeypatch.setattr(
         battery_io, "sync_consumers_from_powerstation_attached", lambda *a, **k: None
     )
@@ -139,7 +136,6 @@ def test_renamed_powerstation_keeps_its_builtin_inverter(components_env, monkeyp
     assert inverter["max_ac_charge_kw"] == pytest.approx(0.8)
     assert inverter["max_ac_power_kw"] == pytest.approx(1.8)
     assert doc["pv_systems"][0]["inverter_id"] == new_inv
-    # The form still holds the old inverter id; the save goes to the moved entry.
     persist_builtin_inverter(_form_payload(old_inv, new_bat), battery_id=new_bat)
     doc = _doc(components_env)
     assert _by_id(doc["inverters"], new_inv)["efficiency"] == pytest.approx(0.95)
@@ -164,7 +160,7 @@ def test_rename_moves_inverter_bindings():
     assert moved[0]["ehal_bindings"] == {"inv.wr_delta.get_inv_ac_power": "sensor.eco_ac"}
 
 
-# --- 2d-1 / 2d-3: session state of hidden widgets --------------------------------------
+# --- session state of hidden widgets
 
 
 @pytest.fixture
@@ -185,7 +181,7 @@ def test_hidden_battery_widget_comes_back_with_its_last_value(session):
     key = "bat__planning_battery_wear_replacement_cost"
     session[key] = 2345.0
     remember_battery_widgets("bat")
-    del session[key]  # Streamlit drops the key of a widget not rendered in a run
+    del session[key]
     restore_hidden_battery_widgets("bat")
     assert session[key] == 2345.0
 
@@ -203,7 +199,7 @@ def test_builtin_inverter_widgets_fill_only_missing_keys(session):
     assert session["bat__planning_bat_inv_efficiency"] == pytest.approx(0.97)
 
 
-# --- 2d-7: the editors watch the file their data is in ---------------------------------
+# --- the editors watch the file their data is in
 
 
 @pytest.mark.parametrize(
@@ -221,7 +217,7 @@ def test_editor_stamp_follows_components_json(components_env, module, func):
     assert "components.json" in stamp
 
 
-# --- 2d-8: fractional PV angles --------------------------------------------------------
+# --- fractional PV angles
 
 
 def test_fractional_pv_angles_are_kept(session):

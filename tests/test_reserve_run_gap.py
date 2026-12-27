@@ -1,11 +1,4 @@
-"""A released reserve stays released through the pauses of one appliance run (2026-11-30).
-
-Washing machines, dryers and dishwashers run in intervals. Production 2026-11-30: the
-dishwasher reported "läuft" at 14:03, drew no power until 15:38, and the reserve was booked
-empty after one hour, held again (device minimum SoC 5.7 → 12.4 %) and released again at
-15:38: one program counted as two runs, two extra flash writes. A run now ends only after
-``RESERVE_RUN_GAP_MIN`` (90 min) without a run signal.
-"""
+"""A released reserve stays released through the pauses of one appliance run."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -60,7 +53,7 @@ def test_run_gap_default_is_90_minutes(store) -> None:
 
 def test_a_drained_reserve_stays_released_while_the_run_pauses(store) -> None:
     store.set_trigger("virtual_gs", active=True, now=_T0)
-    entry = _slot(store, 15, discharge_kw=8.0)  # 2 kWh discharge drains the 1 kWh reserve
+    entry = _slot(store, 15, discharge_kw=8.0)
     assert entry["state"] == store.STATE_DISCHARGING
     assert entry["stored_kwh"] == pytest.approx(0.0)
     assert entry.get("refill_opened_at") is None
@@ -85,7 +78,7 @@ def test_the_run_ends_90_minutes_after_the_last_signal(store) -> None:
 
 
 def test_a_dishwasher_with_an_80_minute_pause_is_one_run(store) -> None:
-    """Signals at 0 and 80 min (production: a pause of 95 min), one slot advance per quarter hour."""
+    """Two run signals 80 minutes apart count as one run, which then ends empty."""
     states_seen = []
     for minutes in range(15, 15 * 13, 15):
         if minutes == 90:
@@ -93,7 +86,6 @@ def test_a_dishwasher_with_an_80_minute_pause_is_one_run(store) -> None:
         if minutes == 15:
             store.set_trigger("virtual_gs", active=True, now=_T0)
         states_seen.append(_slot(store, minutes)["state"])
-    # released from the first signal until 90 min after the last one (80 + 90 = 170 min)
     assert states_seen[: (165 // 15)] == [store.STATE_DISCHARGING] * (165 // 15)
     assert states_seen[-1] == store.STATE_EMPTY
 
@@ -111,7 +103,7 @@ def test_a_new_signal_during_the_run_keeps_it_released(store) -> None:
 
 
 def test_the_wait_loop_refreshes_the_signal_of_a_running_reserve(store, monkeypatch) -> None:
-    """Between cycles only the wait loop reads live signals (production: the 14:03 start)."""
+    """The wait loop refreshes the run signal of a running reserve."""
     from optimizer import powerstation_live as live
 
     store.set_trigger("virtual_gs", active=True, now=_T0)
@@ -127,7 +119,7 @@ def test_the_wait_loop_refreshes_the_signal_of_a_running_reserve(store, monkeypa
 
 
 def test_a_reserve_released_before_the_update_keeps_its_run(store) -> None:
-    """Deploy during a run: the stored entry has no run stamp yet; the run counts from now."""
+    """A released entry without a run stamp keeps its run, counted from now."""
     states = store.load_reserve_states()
     entry = states["virtual_gs"]
     entry["state"] = store.STATE_DISCHARGING
@@ -153,7 +145,7 @@ def _wait_loop(store, monkeypatch, minutes: float) -> list[str]:
 
 
 def test_the_wait_loop_does_not_revive_a_run_past_its_gap(store, monkeypatch) -> None:
-    """A late cycle has not booked the run empty yet; a signal after the gap is a new program."""
+    """A signal after the run gap does not revive the old run."""
     store.set_trigger("virtual_gs", active=True, now=_T0)
     assert _wait_loop(store, monkeypatch, 95) == []
     assert store.load_reserve_states()["virtual_gs"]["run_signal_at"] == _T0.isoformat()

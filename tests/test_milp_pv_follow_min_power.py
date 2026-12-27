@@ -9,7 +9,6 @@ _EV = {"id": "ev"}
 
 
 def _solve(monkeypatch, surplus_kw: float) -> tuple[float, float]:
-    """Force the EV on and reward low power: the cheapest allowed power and its pv_follow."""
     monkeypatch.setattr(vars_mod, "power_limits_kw", lambda consumer: (4.1, 11.0))
     monkeypatch.setattr(vars_mod, "uses_pv_follow", lambda consumer: True)
     prob = pulp.LpProblem("pv_follow", pulp.LpMinimize)

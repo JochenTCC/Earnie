@@ -149,7 +149,7 @@ class TestScenarioCatalog:
         assert events[0].rule_id == "battery_forced_discharge_missing"
 
     def test_forced_discharge_partial_delivery_not_missing(self, rules_doc):
-        """Mean Ist short of Soll is still 'executed' — not S6 'entlädt nicht'."""
+        """A partly delivered forced discharge raises no event."""
         entry = _entry(
             mode=bat.MODE_ZWANGS_ENTLADEN,
             target_power_kw=3.317,
@@ -177,7 +177,6 @@ class TestScenarioCatalog:
         )
 
     def test_forced_charge_energy_below_80_percent_is_yellow_warning(self, rules_doc):
-        # Loxone: negative = charge; 1.4 of 2.0 kW over the slot = 70 % energy.
         events = self._forced_charge_events(rules_doc, -1.4)
         assert len(events) == 1
         assert events[0].category == "warning"
@@ -205,12 +204,10 @@ class TestScenarioCatalog:
         assert [e.rule_id for e in events] == ["battery_forced_charge_missing"]
 
     def test_forced_charge_small_shortfall_is_ok(self, rules_doc):
-        """Dump 30.10. 01:15: 0.213 kW Soll, slot mean discharging — 0 % but only
-        0.053 kWh short, below min_shortfall_kwh (0.1)."""
+        """A forced charge short by less than the minimum energy raises no event."""
         assert self._forced_charge_events(rules_doc, 0.266, soll_kw=0.213) == []
 
     def test_forced_charge_shortfall_just_above_limit_fires(self, rules_doc):
-        # Soll 0.5 kW, Ist 0.0: 0 %, 0.125 kWh short.
         events = self._forced_charge_events(rules_doc, 0.0, soll_kw=0.5)
         assert [e.rule_id for e in events] == ["battery_forced_charge_missing"]
 
@@ -219,12 +216,11 @@ class TestScenarioCatalog:
         for rule in doc["rules"]:
             if rule["id"] == "battery_forced_charge_missing":
                 rule["params"]["min_shortfall_kwh"] = 0.2
-        # 0.125 kWh short: red rule needs 0.2 now, yellow rule (0.1) catches it.
         events = self._forced_charge_events(doc, 0.0, soll_kw=0.5)
         assert [e.rule_id for e in events] == ["battery_forced_charge_target_missed"]
 
     def test_forced_charge_without_slot_mean_has_no_energy_verdict(self, rules_doc):
-        """A decision-time sample is not slot energy — no forced-charge marker."""
+        """Without a slot mean there is no forced-charge event."""
         entry = _entry(
             mode=bat.MODE_ZWANGS_LADEN,
             target_power_kw=2.5,
@@ -315,11 +311,9 @@ class TestScenarioCatalog:
         assert "Ist 0.00 kWh" in events[0].message
 
     def test_wp_running_below_soll_but_above_ratio_is_ok(self, rules_doc):
-        # 1.0 of 1.5 kW = 67 % >= 50 %: the heat pump started.
         assert self._wp_events(rules_doc, 1.0) == []
 
     def test_wp_below_ratio_but_small_shortfall_is_ok(self, rules_doc):
-        # Soll 0.3 kW, Ist 0.0: 0 %, but only 0.075 kWh short.
         assert self._wp_events(rules_doc, 0.0, soll_kw=0.3) == []
 
     def test_wp_thresholds_are_per_rule(self, rules_doc):
@@ -327,7 +321,6 @@ class TestScenarioCatalog:
         for rule in doc["rules"]:
             if rule["id"] == "wp_heating_enable_no_start":
                 rule["params"] = {"max_ratio": 0.8, "min_shortfall_kwh": 0.05}
-        # 1.0 of 1.5 kW = 67 % < 80 %, 0.125 kWh short > 0.05.
         assert [e.rule_id for e in self._wp_events(doc, 1.0)] == [
             "wp_heating_enable_no_start"
         ]
@@ -340,7 +333,7 @@ class TestScenarioCatalog:
         assert evaluate_entry_deviations(entry, rules_doc=rules_doc) == []
 
     def test_wp_missing_from_slot_mean_has_no_verdict(self, rules_doc):
-        """Slot mean without this consumer would fall back to a live sample."""
+        """A slot mean without the heat pump gives no heat pump event."""
         assert self._wp_events(rules_doc, 0.0, mean_flex={"swimspa": 0.0}) == []
 
     def test_wp_predicate_requires_params(self, rules_doc):
@@ -352,7 +345,6 @@ class TestScenarioCatalog:
             self._wp_events(doc, 0.0)
 
     def test_wp_runs_without_enable_is_yellow_warning(self, rules_doc):
-        # No enable (Soll 0), slot mean 1.2 kW = 0.30 kWh > 0.1 kWh.
         events = self._wp_events(rules_doc, 1.2, soll_kw=0.0)
         assert [e.rule_id for e in events] == ["wp_heating_runs_without_enable"]
         assert events[0].category == "warning"
@@ -362,16 +354,12 @@ class TestScenarioCatalog:
         )
 
     def test_wp_without_enable_small_energy_is_ok(self, rules_doc):
-        # 0.3 kW mean = 0.075 kWh: standby / short blip, no warning.
         assert self._wp_events(rules_doc, 0.3, soll_kw=0.0) == []
 
     def test_wp_without_enable_at_threshold_is_ok(self, rules_doc):
-        # 0.4 kW mean = exactly 0.1 kWh: not above min_energy_kwh.
         assert self._wp_events(rules_doc, 0.4, soll_kw=0.0) == []
 
     def test_wp_soll_above_tolerance_is_not_without_enable(self, rules_doc):
-        # Soll 0.06 kW > tolerance 0.05: an enable was planned, so the
-        # without-enable warning must not fire even though Ist is high.
         events = self._wp_events(rules_doc, 1.2, soll_kw=0.06)
         assert "wp_heating_runs_without_enable" not in [e.rule_id for e in events]
 
@@ -420,11 +408,11 @@ class TestScenarioCatalog:
 
 
 class TestSwimspaFilterRules:
-    """Szenarien S8–S10 für den ergänzenden SwimSpa-Filter (Backlog Z.17)."""
+    """Szenarien S8–S10 für den ergänzenden SwimSpa-Filter."""
 
     @pytest.fixture
     def with_filter_consumer(self, monkeypatch):
-        """swimspa_filter mit Nennleistung 0,18 kW für den Facts-Lookup bereitstellen."""
+        """Consumer pool_filter mit 0,18 kW Nennleistung für den Facts-Lookup bereitstellen."""
         consumer = {"id": "pool_filter", "name": "SwimSpa Filter", "nominal_power_kw": 0.18}
 
         def _fake_consumer_config(consumer_id: str):

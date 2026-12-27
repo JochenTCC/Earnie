@@ -1,9 +1,4 @@
-"""Regression: the house profile's ready-by time changed at midnight (found 2026-12-21).
-
-With 07:00 on working days and 10:00 at the weekend the planner took the time of the current
-day, so on Sunday evening the car was to be ready on Monday at 10:00 and from midnight on at
-07:00. The ready-by time belongs to the day of the departure.
-"""
+"""Regression: the house profile's ready-by time belongs to the day of the departure."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -71,11 +66,11 @@ def test_slots_are_open_up_to_the_ready_by_time_and_not_after(now, ready):
 def test_departure_day_without_a_plan_keeps_the_time_of_the_current_day():
     ev = _ev(weekday=WEEKDAY)
     assert cc.charging_deadline_after(datetime(2026, 12, 18, 22, 0), ev) == datetime(2026, 12, 19, 7, 0)
-    assert cc.charging_deadline_after(datetime(2026, 12, 19, 12, 0), ev) is None  # no plan today
+    assert cc.charging_deadline_after(datetime(2026, 12, 19, 12, 0), ev) is None
 
 
 def test_departure_day_with_arrival_but_no_ready_by_keeps_the_night_open():
-    """The window of that day closes at the deadline taken from the current day (review)."""
+    """Without a ready-by on the departure day the window closes at the current day's deadline."""
     ev = _ev(weekday=WEEKDAY, weekend={"car_available_from_hour": 20})
     matrix = _matrix(datetime(2026, 12, 18, 22, 0))
     ctx = cc.resolve_charging_context(ev, matrix, None, False)

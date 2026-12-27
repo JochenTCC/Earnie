@@ -1,4 +1,4 @@
-"""Regression R-Rec: cycle recorder unit + capture-point acceptance."""
+"""Cycle recorder: unit tests and capture-point acceptance."""
 from __future__ import annotations
 
 import json
@@ -21,8 +21,6 @@ def _cfg(tmp_path, monkeypatch, *, local: dict | None = None):
         config_payload=minimal_config_payload(),
     )
     local_path = tmp_path / "local_settings.json"
-    # Long retention by default: tests record cycles on fixed dates, and
-    # finish_cycle prunes segments older than retention relative to today.
     local_path.write_text(
         json.dumps(local or {"silent_mode": False, "recorder_retention_days": 36500}),
         encoding="utf-8",
@@ -259,7 +257,6 @@ def test_debug_dump_includes_recorder_window(tmp_path, monkeypatch):
             "silent_mode": False,
         },
     )
-    # Re-apply dump-friendly ui via config tree already written; ensure history exists.
     runtime = tmp_path / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
     (runtime / "optimization_history.jsonl").write_text(
@@ -302,7 +299,7 @@ def test_debug_dump_includes_recorder_window(tmp_path, monkeypatch):
 
 
 def test_capture_point_record_replay_prepare_equal(tmp_path, monkeypatch):
-    """Acceptance: recorded pre-prepare matrix → prepare equals live prepare."""
+    """Preparing the recorded matrix gives the same targets and charging-context ids as live."""
     _cfg(tmp_path, monkeypatch)
     from optimizer.charge_immediate import prepare_optimization_matrix
 
@@ -349,8 +346,6 @@ def test_capture_point_record_replay_prepare_equal(tmp_path, monkeypatch):
     segment = cycle_recorder.segment_path_for_day(now.date())
     recorded = cycle_recorder.read_segment_cycles(segment)[0]
     restored_matrix = cycle_recorder.columnar_to_matrix(recorded["optimization_matrix"])
-    # slot_datetime comes back as ISO string; prepare tolerates via charging resolve —
-    # normalize to datetime for a fair compare of prepare outputs.
     for row in restored_matrix:
         raw = row.get("slot_datetime")
         if isinstance(raw, str):

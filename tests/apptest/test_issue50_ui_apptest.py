@@ -1,9 +1,4 @@
-"""UI-Verifikation Issue #50: "Jetzt neu berechnen" (Optimierer-Dienst) und Warnung bei
-``settlement_fee_cent_kwh`` an Fix-/Monatstarifen (Szenarienkonfigurator lädt den Katalog).
-
-Die Daemon-Seite läuft gegen ``fake_daemon``. Der Button-Test am Ende spricht über echtes
-HTTP mit einem Wegwerf-Listener, nicht mit ``main.py``.
-"""
+"""UI-Verifikation Issue #50: „Jetzt neu berechnen“ und Warnung bei settlement_fee_cent_kwh."""
 from __future__ import annotations
 
 import json
@@ -37,7 +32,7 @@ def _run_daemon_page() -> AppTest:
     return at
 
 
-# --- #50/3: Button "Jetzt neu berechnen" ------------------------------------------------
+# --- #50/3: Button „Jetzt neu berechnen“
 
 
 def test_recompute_disabled_when_daemon_stopped(fake_daemon, monkeypatch) -> None:
@@ -91,7 +86,6 @@ def test_recompute_unreachable_daemon_shows_error_not_exception(fake_daemon, mon
 
 
 def _plan_input_state(tmp_path: Path, *, file_newer_than_run: bool) -> tuple[dict, tuple]:
-    """Echte mtime-Logik: Run-State plus eine Konfigurationsdatei vor/nach dem Lauf."""
     from datetime import datetime, timezone
 
     config_file = tmp_path / "tariffs_probe.json"
@@ -151,7 +145,7 @@ def test_recompute_click_posts_to_the_daemon_listener(fake_daemon, monkeypatch) 
     assert _CONFIRMATION in messages(at)["success"]
 
 
-# --- #50/1: settlement_fee_cent_kwh an Fixtarif -----------------------------------------
+# --- #50/1: settlement_fee_cent_kwh an Fixtarif
 
 
 @pytest.fixture
@@ -188,7 +182,7 @@ def test_scenario_editor_loads_fixed_tariff_with_fee_and_warns_once(
     with caplog.at_level(logging.WARNING, logger=tariffs_store.logger.name):
         at = AppTest.from_file(str(_EDITOR_SCRIPT)).run(timeout=_TIMEOUT_S)
         assert_clean(at)
-        at.run(timeout=_TIMEOUT_S)  # zweiter Lauf: pro Tarif nur eine Warnung
+        at.run(timeout=_TIMEOUT_S)
         assert_clean(at)
 
     records = _fee_warnings(caplog)

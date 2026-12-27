@@ -1,4 +1,4 @@
-"""Inverter P2: UI save path, owned island lifecycle, EcoFlow preset."""
+"""Inverter UI save path, owned island lifecycle and EcoFlow preset."""
 from __future__ import annotations
 
 import json

@@ -1,8 +1,4 @@
-"""Savings ledger v4/v5: the shadow plant runs the plan battery's limits of each slot's cycle.
-
-Live charge/discharge limits bind the shadow battery as they bind the cycle's baselines; the
-virtual reserve floor does not (internal doc ``savings-ledger`` § 3, § 9 items 16 and 17).
-"""
+"""Savings ledger: limits of the shadow battery per slot (internal doc ``savings-ledger``)."""
 
 from __future__ import annotations
 
@@ -72,7 +68,7 @@ def test_live_charge_limit_binds_the_shadow_battery():
 
 
 def test_virtual_reserve_floor_never_binds_the_shadow_battery():
-    """Regression (v5): a plant without Earnie has no virtual reserve; v4 log entries carry one."""
+    """The virtual reserve floor does not limit the shadow battery."""
     deficit = _closed(pv=0.0, house=2.0, grid=2.0)
     slot = _step(deficit, 30.5, {FLOOR: 30.0})
 
@@ -81,7 +77,7 @@ def test_virtual_reserve_floor_never_binds_the_shadow_battery():
 
 
 def test_day_replay_steps_each_slot_under_its_own_limits():
-    """The day close replays the rows; with the logged timing it equals the causal slots."""
+    """The day replay applies each slot's limits and matches the causal slots."""
     closed = [_closed(0.0, 1.0, 1.0), _closed(0.0, 1.0, 1.0), _closed(3.0, 1.0, -2.0)]
     limits = [{"max_discharge_power_kw": 0.0}, None, {"max_charge_power_kw": 0.5, FLOOR: 20.0}]
     soc = 50.0
@@ -145,7 +141,7 @@ def test_plan_battery_limits_of_several_batteries_are_the_plant_battery():
 
 
 def test_baseline_plant_battery_holds_no_reserve():
-    """A 10 kWh floor 50 % + B 10 kWh: the plant discharges to its 10 % min_soc."""
+    """The baseline plant battery holds no reserve and discharges to its min_soc."""
     reserve = {**BATTERY, "id": "a", FLOOR: 50.0}
     other = {**BATTERY, "id": "b"}
     plant = _baseline_battery_params([reserve, other])

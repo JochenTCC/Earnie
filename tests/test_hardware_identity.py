@@ -1,4 +1,4 @@
-"""Tests for hardware identity fingerprint (2.4.i)."""
+"""Tests for the hardware identity fingerprint."""
 from __future__ import annotations
 
 import hashlib

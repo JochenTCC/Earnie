@@ -1,4 +1,4 @@
-"""Tests for consumer cost attribution (2.3.e option I)."""
+"""Tests for consumer cost attribution."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -35,7 +35,6 @@ def test_attribute_pro_rata_equal_loads() -> None:
     assert by_id["ev"].pv_kwh == pytest.approx(0.25)
     assert by_id[BASELOAD_ID].grid_kwh == pytest.approx(0.125)
     assert by_id["ev"].battery_kwh == pytest.approx(0.125)
-    # Option I: only grid costs money
     assert by_id[BASELOAD_ID].cost_euro == pytest.approx(0.05)
     assert by_id["ev"].cost_euro == pytest.approx(0.05)
 
@@ -284,7 +283,7 @@ def test_battery_period_metrics_helpers() -> None:
 
 def test_aggregate_and_week_filter() -> None:
     s1 = build_slot_from_powers(
-        slot_start=datetime(2026, 7, 20, 10, 0),  # ISO week 30
+        slot_start=datetime(2026, 7, 20, 10, 0),
         price_cent=20.0,
         pv_kw=0.0,
         load_by_id={"a": 4.0},
@@ -294,7 +293,7 @@ def test_aggregate_and_week_filter() -> None:
         grid_export_kw=0.0,
     )
     s2 = build_slot_from_powers(
-        slot_start=datetime(2026, 7, 27, 10, 0),  # ISO week 31
+        slot_start=datetime(2026, 7, 27, 10, 0),
         price_cent=20.0,
         pv_kw=0.0,
         load_by_id={"a": 4.0},
@@ -368,7 +367,7 @@ def test_filter_slots_window_and_trailing_days() -> None:
 
 
 def test_metered_consumer_not_on_the_page_stays_in_baseload() -> None:
-    """baseload_kw already lacks every flex_kw entry; unlisted meters go back into it."""
+    """A metered consumer not listed on the page counts into the baseload."""
     from ui.consumer_cost_analysis_data import _load_by_id_from_entry
 
     entry = {
@@ -390,7 +389,7 @@ def test_metered_consumer_not_on_the_page_stays_in_baseload() -> None:
 
 
 def test_grid_fallback_counts_battery_discharge() -> None:
-    """Without a measured grid the balance includes the battery, else discharge counts twice."""
+    """Without a measured grid, the grid import accounts for battery discharge."""
     from ui.consumer_cost_analysis_data import _grid_import_export_kw
 
     grid_import, grid_export = _grid_import_export_kw(
@@ -440,7 +439,6 @@ def test_cost_analysis_consumers_includes_manuals(monkeypatch) -> None:
 
 
 def _discharge_slot_pv_reads_inverter_output(start: datetime):
-    """NAS pattern: a hybrid inverter's input power reports battery discharge as PV."""
     return build_slot_from_powers(
         slot_start=start,
         price_cent=30.0,
@@ -469,12 +467,12 @@ def _grid_charge_slot(start: datetime, *, soc_start=None, soc_end=None):
 
 
 def test_battery_metrics_use_measured_discharge_not_the_clipped_flow() -> None:
-    """Flow allocation drops discharge the load does not need; η must not lose it."""
+    """Battery metrics use the measured discharge, not the clipped chart flow."""
     from ui.consumer_cost_battery_metrics import build_battery_period_metrics
 
     charge = _grid_charge_slot(datetime(2026, 11, 24, 2, 0))
     disc = _discharge_slot_pv_reads_inverter_output(datetime(2026, 11, 24, 17, 45))
-    assert disc.battery_discharge_kwh < 0.1  # chart flow is clipped
+    assert disc.battery_discharge_kwh < 0.1
     totals = aggregate_slots((charge, disc))
     assert totals.battery_power_charge_kwh == pytest.approx(1.0)
     assert totals.battery_power_discharge_kwh == pytest.approx(0.59 * 0.25)
@@ -491,7 +489,7 @@ def test_battery_metrics_use_measured_discharge_not_the_clipped_flow() -> None:
 
 
 def test_battery_metrics_remove_the_stored_energy_change() -> None:
-    """Energy left in the battery at the window end is no roundtrip loss."""
+    """Battery metrics take out the change of stored energy over the window."""
     from ui.consumer_cost_battery_metrics import build_battery_period_metrics
 
     charge = _grid_charge_slot(datetime(2026, 11, 24, 2, 0), soc_start=20.0, soc_end=25.0)
@@ -514,7 +512,7 @@ def test_battery_metrics_remove_the_stored_energy_change() -> None:
     metrics = build_battery_period_metrics(
         totals, eta_nominal=0.9, standby_power_kw=0.0, capacity_kwh=10.0
     )
-    stored = 0.4  # (24 % − 20 %) × 10 kWh
+    stored = 0.4
     assert metrics.stored_delta_kwh == pytest.approx(stored)
     cycled_charge = 1.0 - stored / 0.9
     assert metrics.eta_measured == pytest.approx((0.25 / cycled_charge) ** 0.5)

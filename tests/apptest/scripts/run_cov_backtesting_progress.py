@@ -1,14 +1,7 @@
-"""SE page with a fake run of this session that reports progress (coverage tests).
-
-Session key ``_fake_progress_cfg``:
-- ``snapshot``: progress snapshot handed to the page's ``on_progress`` callback
-- ``running``: True stops the script while the run is "still going" (cancel button stays)
-- ``workers``: worker count in the run context
-Cancel calls are recorded in ``_fake_cancel_calls``.
-"""
+"""SE page with a fake run that reports progress; configured by session key ``_fake_progress_cfg``."""
 import streamlit as st
 
-from ui.pages import page_backtesting  # first: ui.backtesting imports ui.backtesting_run
+from ui.pages import page_backtesting
 from ui import backtesting_run as br
 from simulation.backtesting_progress import ProgressEtaTracker
 

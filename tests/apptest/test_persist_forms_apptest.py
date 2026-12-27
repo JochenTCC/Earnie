@@ -1,12 +1,4 @@
-"""Ebene 1, Muster C (``st.form`` + Submit) und D (Schreiben beim Umschalten).
-
-C: OpenEMS-Verbindung, Home-Assistant-Auswahl, Loxone-Zugangsdaten (.env),
-Gerätestern-Schwellen. Hier ist T4 echt relevant: Änderungen ohne Submit dürfen
-nichts schreiben. D: Silent-Schalter im Optimierer-Dienst.
-
-Es werden ausschließlich Testwerte verwendet. ``.env`` und ``config.json`` liegen
-dank der autouse-Fixture in ``conftest.py`` unter ``tmp_path``.
-"""
+"""Formulare mit Submit (OpenEMS, Home Assistant, Loxone, Schwellen) und der Silent-Schalter."""
 from __future__ import annotations
 
 import json
@@ -32,9 +24,7 @@ def _config() -> dict:
     return json.loads(_config_path().read_text(encoding="utf-8"))
 
 
-# --------------------------------------------------------------------------
-# OpenEMS-Verbindung (config.json -> ehal.openems)
-# --------------------------------------------------------------------------
+# --- OpenEMS-Verbindung (config.json -> ehal.openems)
 
 _OPENEMS_VALUES = {
     "base_url": "http://openems-test:8085",
@@ -82,16 +72,14 @@ def test_openems_t4_changes_without_submit_are_not_persisted() -> None:
     before = _config_path().read_bytes()
     at = _run("run_form_openems.py")
     _fill_openems(at, _OPENEMS_VALUES)
-    at.run(timeout=_TIMEOUT_S)  # Rerun ohne Submit
+    at.run(timeout=_TIMEOUT_S)
     assert _config_path().read_bytes() == before
 
     fresh = _run("run_form_openems.py")
     assert fresh.text_input(key="t_openems_base_url").value == "http://openems-edge:8084"
 
 
-# --------------------------------------------------------------------------
-# Home-Assistant-Auswahl (config.json -> ehal.backend / adapter_id)
-# --------------------------------------------------------------------------
+# --- Home-Assistant-Auswahl (config.json -> ehal.backend / adapter_id)
 
 def test_ha_t1_submit_persists_backend_and_adapter_id() -> None:
     at = _run("run_form_ha.py")
@@ -112,9 +100,7 @@ def test_ha_t4_adapter_id_without_submit_is_not_persisted() -> None:
     assert _config_path().read_bytes() == before
 
 
-# --------------------------------------------------------------------------
-# Loxone-Zugangsdaten (.env)
-# --------------------------------------------------------------------------
+# --- Loxone-Zugangsdaten (.env)
 
 def _dotenv_path() -> Path:
     return Path(os.environ["EARNIE_DOTENV_PATH"])
@@ -157,9 +143,7 @@ def test_loxone_t4_values_without_submit_are_not_written() -> None:
     assert not _dotenv_path().exists()
 
 
-# --------------------------------------------------------------------------
-# Gerätestern-Schwellen (config.json -> appliance_recommendation)
-# --------------------------------------------------------------------------
+# --- Gerätestern-Schwellen (config.json -> appliance_recommendation)
 
 _DEVICES_SCRIPT = "run_form_star_thresholds.py"
 
@@ -191,9 +175,7 @@ def test_devices_stars_t4_changes_without_submit_are_not_persisted() -> None:
     assert _config_path().read_bytes() == before
 
 
-# --------------------------------------------------------------------------
-# Muster D: Silent-Schalter (local_settings.json)
-# --------------------------------------------------------------------------
+# --- Silent-Schalter (local_settings.json)
 
 @pytest.mark.parametrize("target", [False, True])
 def test_silent_toggle_writes_local_settings_and_new_session_shows_it(
@@ -201,7 +183,7 @@ def test_silent_toggle_writes_local_settings_and_new_session_shows_it(
 ) -> None:
     at = _run("run_page_daemon.py")
     toggle = at.toggle(key="daemon_silent_mode")
-    if toggle.value is target:  # Ausgangszustand umgehen: erst auf das Gegenteil
+    if toggle.value is target:
         toggle.set_value(not target).run(timeout=_TIMEOUT_S)
         toggle = at.toggle(key="daemon_silent_mode")
     toggle.set_value(target).run(timeout=_TIMEOUT_S)
@@ -220,9 +202,7 @@ def test_silent_toggle_is_locked_in_shadow_mode_and_writes_nothing(
     assert not local_settings.exists()
 
 
-# --------------------------------------------------------------------------
-# L3: Erfolgsmeldung direkt vor st.rerun() bleibt über ui/flash.py sichtbar
-# --------------------------------------------------------------------------
+# --- Erfolgsmeldung direkt vor st.rerun() bleibt über ui/flash.py sichtbar
 def _texts(elements) -> str:
     return " | ".join(e.value for e in elements)
 

@@ -75,8 +75,7 @@ def test_house_hit_equals_fresh_simulation():
 
 
 def test_house_explicit_defaults_share_the_cache_entry():
-    """Callers that spell out signature defaults (``cooling=None``, ``heating_booked=True``)
-    hit the entry of a caller that omits them — the HK page simulates once, not twice."""
+    """Calls spelling out the defaults hit the cache entry of calls that omit them."""
     house_year_result(**_house_kwargs())
     again = house_year_result(**_house_kwargs(), cooling=None, heating_booked=True)
     assert HOUSE_YEAR_CACHE.stats() == {"hits": 1, "misses": 1, "size": 1}

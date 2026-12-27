@@ -46,7 +46,7 @@ def history_files(tmp_path, monkeypatch):
 def test_entry_to_chart_row_strompreis_uses_logged_market_price_cent():
     """History Strompreis must be retail k_act (logged as market_price_cent), not EPEX."""
     epex = 20.9
-    k_act = (epex + 1.2) * 1.2  # spot + settlement fee, net + 20 % VAT
+    k_act = (epex + 1.2) * 1.2
     k_push = epex - 0.6
     entry = _entry(
         datetime(2026, 8, 6, 18, 0, 0),
@@ -61,7 +61,7 @@ def test_entry_to_chart_row_strompreis_uses_logged_market_price_cent():
 
 
 def test_entry_to_chart_row_converts_legacy_epex_market_price(monkeypatch):
-    """Legacy logs stored EPEX in market_price_cent — chart must show retail k_act (Earnie-TarEd)."""
+    """A logged EPEX price in market_price_cent is charted as the retail price k_act."""
     from pathlib import Path
 
     from data.tared_slot_prices import TARED_PRICING_KEY, price_points, pricing_reference
@@ -136,7 +136,7 @@ def test_entry_to_chart_row_line_and_bar_pv_sources_differ():
 
 
 def test_entry_to_chart_row_ignores_dead_telemetry_snapshot():
-    """Regression: debug_dump_20260820_191521 — all-zero EHAL read must not empty Chart 1."""
+    """An all-zero telemetry snapshot does not replace the load and PV forecasts."""
     entry = _entry(
         datetime(2026, 8, 20, 16, 45, 0),
         forecast_pv_kw=0.895,
@@ -165,7 +165,7 @@ def test_entry_to_chart_row_ignores_dead_telemetry_snapshot():
 
 
 def test_build_chart_history_hold_forwards_load_after_dead_telemetry(history_files, monkeypatch):
-    """Regression: debug_dump_20260820_191521 — poisoned forecast after all-zero EHAL read."""
+    """After an all-zero telemetry read the load forecast keeps the last value."""
     from datetime import timezone
 
     tz = timezone.utc

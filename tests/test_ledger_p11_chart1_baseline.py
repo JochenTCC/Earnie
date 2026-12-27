@@ -1,4 +1,4 @@
-"""Ledger P11: Chart 1's baseline and the plan's baselines run on the shadow chain."""
+"""Chart 1 baseline and plan baselines on the ledger shadow chain."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -131,7 +131,6 @@ def test_no_ledger_has_no_shadow_soc():
 
 def test_line_runs_from_the_chain_into_the_plan_without_a_jump():
     starts = _slots(5)
-    # Slots 0 and 1 are booked; the plan's first row starts where slot 1 ended.
     fig = go.Figure()
     add_ledger_baseline_soc_trace(
         fig,
@@ -322,10 +321,8 @@ def test_correction_uses_the_ledger_formula_on_the_gap_change():
     optimized = [_row(60.0, grid_kw=4.0), _row(60.0, grid_kw=4.0)]
     baseline = [_row(40.0), _row(40.0)]
 
-    # The gap stays at 20 %, so nothing changes and nothing is credited.
     assert sum(soc_correction_increments_euro(optimized, baseline, _BATTERY)) == pytest.approx(0.0)
 
-    # The gap closes from 20 % to 10 %: 10 % × 10 kWh × 0.9 × 20 ct = 0.18 € less.
     optimized = [_row(60.0, grid_kw=4.0), _row(50.0, grid_kw=4.0)]
     assert sum(soc_correction_increments_euro(optimized, baseline, _BATTERY)) == pytest.approx(-0.18)
 
@@ -333,18 +330,15 @@ def test_correction_uses_the_ledger_formula_on_the_gap_change():
 def test_correction_takes_p_ref_from_the_plans_import_or_the_time_mean():
     baseline = [_row(40.0), _row(40.0)]
     weighted = [_row(50.0, grid_kw=3.0, price=10.0), _row(40.0, grid_kw=1.0, price=30.0)]
-    # (3 × 10 + 1 × 30) / 4 = 15 ct on the import; gap −10 % × 10 kWh × 0.9.
     assert sum(soc_correction_increments_euro(weighted, baseline, _BATTERY)) == pytest.approx(-0.135)
 
     no_import = [_row(50.0, price=10.0), _row(40.0, price=30.0)]
-    # Time mean 20 ct.
     assert sum(soc_correction_increments_euro(no_import, baseline, _BATTERY)) == pytest.approx(-0.18)
 
 
 def test_end_soc_includes_the_last_rows_battery_action():
     optimized = [_row(50.0, action_kw=4.0, grid_kw=1.0)]
     baseline = [_row(50.0)]
-    # 4 kW × 0.25 h × 0.9 = 0.9 kWh = 9 % on 10 kWh, valued at 0.9 × 20 ct.
     charged = soc_correction_increments_euro(optimized, baseline, _BATTERY)
 
     assert len(charged) == 1
@@ -352,7 +346,6 @@ def test_end_soc_includes_the_last_rows_battery_action():
 
 
 def _run_savings(monkeypatch, *, initial_soc: float, baseline_soc: float | None) -> dict:
-    """The real savings path; the "plan" is the vendor-mode run too, so only the start differs."""
     from optimizer.simulation import calculate_optimization_savings, simulate_baseline_horizon
 
     monkeypatch.setattr(config, "get_battery_params", lambda: dict(_BATTERY))
@@ -384,7 +377,7 @@ def test_baselines_start_on_the_chain_and_the_plan_at_the_live_soc(monkeypatch):
 
 
 def test_plan_that_only_uses_its_start_energy_saves_about_nothing(monkeypatch):
-    """Same behaviour, more energy at the start: the cost gap is the start energy, not a saving."""
+    """A plan that differs from the baseline only in start energy reports about zero savings."""
     info = _run_savings(monkeypatch, initial_soc=60.0, baseline_soc=30.0)
 
     cost_gap = info["matched_baseline_cost_euro"] - info["optimized_cost_euro"]
@@ -427,7 +420,7 @@ def test_chart2_label_sums_the_correction_from_now_to_the_window_end():
     assert plan_soc_correction_eur({}, anchor=2) is None
 
 
-# --- Daemon: where the chain stands once the closed slot is booked
+# --- Daemon: the chain after the closed slot is booked
 
 
 @pytest.fixture

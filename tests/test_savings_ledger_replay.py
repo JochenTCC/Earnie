@@ -1,4 +1,4 @@
-"""Savings ledger v2, Ledger P9c: day replay with re-timed flex (plan savings-ledger-v2-plan.md § 4.1)."""
+"""Savings ledger: day replay with re-timed flex consumers."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -23,8 +23,8 @@ BATTERY = {
     "standby_power_kw": 0.0,
 }
 HP = {"id": "wp", "nominal_power_kw": 3.0, "daily_target_source": "thermal_annual"}
-CHEAP = range(20, 24)  # 12:00–13:00, where Earnie ran the heat pump
-EVENING = range(44, 48)  # 18:00–19:00, the heat pump's profile
+CHEAP = range(20, 24)  # 12:00–13:00
+EVENING = range(44, 48)  # 18:00–19:00
 
 
 def day_bounds(moment: datetime) -> tuple[datetime, datetime]:
@@ -59,7 +59,6 @@ def _price(index: int) -> float:
 
 
 def _shifted_day(start: datetime, *, pv=None) -> list[sl.LedgerInput]:
-    """96 slots: base 0.5 kW, heat pump 2 kW in the cheap hour (2 kWh), metered all day."""
     inputs = []
     for i in range(96):
         flex = {"wp": 2.0 if i in CHEAP else 0.0}
@@ -73,7 +72,6 @@ def _closing_slot(start: datetime) -> sl.LedgerInput:
 
 
 def _evening_flex(state: sl.LedgerState) -> slf.FlexDayInputs:
-    """Profile 1 kW 18:00–19:00 local, no window; aligned with the state's slot rows."""
     profile = []
     for slot in state.slots:
         index = int((datetime.fromisoformat(slot["slot_start"]) - state.day_start) / STEP)
@@ -103,7 +101,7 @@ def _run(inputs, battery, day_flex, *, savings_v, with_battery=True):
     return state, closes
 
 
-# --- hand-computed saving --------------------------------------------------------
+# --- hand-computed saving
 
 
 def test_moved_consumer_without_battery_gives_the_hand_computed_saving():
@@ -112,7 +110,6 @@ def test_moved_consumer_without_battery_gives_the_hand_computed_saving():
 
     (closed,) = closes
     row = closed.row
-    # Without Earnie the 2 kWh run at 40 ct instead of 10 ct: 2 · (0.40 − 0.10) = 0.60 EUR.
     assert row["saving_eur"] == pytest.approx(0.60, abs=1e-9)
     assert row["saving_adjusted_eur"] == pytest.approx(0.60, abs=1e-9)
     assert row["saving_logged_timing_eur"] == 0.0
@@ -120,7 +117,6 @@ def test_moved_consumer_without_battery_gives_the_hand_computed_saving():
     assert row["flex_retimed_kwh"] == {"wp": 2.0} == row["flex_delivered_kwh"]
     assert row["flex_logged_reasons"] == {}
     assert row["savings_v"] == 2
-    # no battery: no SoC correction
     assert row["p_ref_basis"] == sl.P_REF_NO_BATTERY
     assert row["soc_correction_eur"] == 0.0 and row["soc_correction_prev_eur"] == 0.0
     assert row["soc_shadow_end_pct"] is None and row["p_ref_cent"] is None
@@ -139,15 +135,13 @@ def test_replayed_slots_add_up_to_the_row_with_battery():
         record = sl.day_slots_record(closed.closing)
         sl.check_day_slots(closed.row, record)
         assert closed.row["soc_shadow_end_pct"] == round(closed.chain_soc, 2)
-    # the chain continues from the replay's end SoC, causal and day-start SoC alike
     assert closes[1].closing.shadow_soc_day_start == closes[0].chain_soc
     assert state.shadow_soc_day_start == closes[1].chain_soc
-    # moving the heat pump out of the cheap PV hour into the evening costs the shadow plant more
     assert closes[0].row["saving_eur"] > closes[0].row["saving_logged_timing_eur"]
 
 
 def test_logged_timing_saving_equals_the_causal_day():
-    """D4: the replay on the logged timing from the day's start SoC is the causal day, to the bit."""
+    """The replay on the logged timing gives the saving of the causal day."""
     pv = lambda i: 3.0 if 16 <= i < 40 else 0.0  # noqa: E731
     inputs = _shifted_day(DAY1, pv=pv) + [_closing_slot(DAY1 + timedelta(days=1))]
     _, v1_rows = _run_v1(inputs)
@@ -165,7 +159,7 @@ def _run_v1(inputs):
     return state, rows
 
 
-# --- no flex: v2 equals v1 to the cent --------------------------------------------
+# --- no flex
 
 _V2_ONLY = {
     "savings_v",
@@ -181,7 +175,7 @@ _V2_ONLY = {
 
 @pytest.mark.parametrize("day_flex", [_no_flex, lambda s: replace(_evening_flex(s), profiles_kw={})])
 def test_day_without_retimed_flex_equals_the_v1_row(day_flex):
-    """No consumer, or a consumer without shape and window (logged timing): the v1 row, two days."""
+    """A day without re-timed flex gives the same row with savings_v 1 and 2."""
     pv = lambda i: 3.0 if 16 <= i < 40 else 0.0  # noqa: E731
     inputs = _shifted_day(DAY1, pv=pv) + _shifted_day(DAY1 + timedelta(days=1), pv=pv)
     inputs.append(_closing_slot(DAY1 + timedelta(days=2)))
@@ -203,7 +197,7 @@ def test_day_without_retimed_flex_equals_the_v1_row(day_flex):
 @pytest.mark.parametrize(
     "house_consumers",
     [
-        None,  # no active house profile
+        None,
         [{"id": "wp", "type": "generic", "nominal_power_kw": 1.0, "schedule": {"start_hour": "x", "duration_h": 1}}],
     ],
 )
@@ -219,11 +213,10 @@ def test_missing_house_profile_or_broken_model_keeps_the_logged_timing(house_con
     assert row["saving_eur"] == 0.0
 
 
-# --- inputs and state --------------------------------------------------------------
+# --- inputs and state
 
 
 def _house_generic(cid: str, start_hour: int, nominal_kw: float) -> dict:
-    """A house-profile consumer whose model runs once a week at ``start_hour`` (1 h)."""
     return {
         "id": cid,
         "type": "generic",
@@ -233,11 +226,7 @@ def _house_generic(cid: str, start_hour: int, nominal_kw: float) -> dict:
 
 
 def test_flex_day_inputs_take_the_house_model_in_local_time():
-    """D8: the shape is the house profile's model, at the configured start on every day.
-
-    2026-11-01 is a Sunday; with one run a week the model has no run that day, but the
-    reference only needs the timing. 18:00 Vienna = 17:00 UTC.
-    """
+    """The flex shape comes from the house profile's model at the configured local start hour."""
     utc = timezone.utc
     slots = (
         {"slot_start": datetime(2026, 11, 1, 16, 45, tzinfo=utc).isoformat(), "counted": True},
@@ -310,7 +299,7 @@ def test_state_round_trip_keeps_the_day_start_soc():
 
 
 def test_open_day_figures_stay_causal_in_v2():
-    """D2: ``close_day`` on the open day uses the causal slots, not the replay."""
+    """``close_day`` on the open day gives the causal figures with savings_v 2."""
     inputs = _shifted_day(DAY1)[:40]
     v2, _ = _run(inputs, BATTERY, _evening_flex, savings_v=2)
     v1, _ = _run_v1(inputs)
@@ -322,9 +311,7 @@ def test_open_day_figures_stay_causal_in_v2():
 @pytest.mark.parametrize(
     ("utc_day", "start_hour", "expected"),
     [
-        # 2026-10-25, end of summer time: 00:00–01:45 UTC are 02:00 CEST and 02:00 CET again
         (datetime(2026, 10, 25, tzinfo=timezone.utc), 2, [2.0] * 8),
-        # 2027-03-28, start of summer time: 00:00–00:45 UTC = 01:00 CET, 01:00–01:45 UTC = 03:00 CEST
         (datetime(2027, 3, 28, tzinfo=timezone.utc), 3, [0.0] * 4 + [2.0] * 4),
     ],
 )
@@ -348,7 +335,7 @@ def test_flex_day_inputs_follow_the_wall_clock_across_dst(utc_day, start_hour, e
     assert inputs.profiles_kw == {"wp": expected}
 
 
-# --- native filter window from the log -------------------------------------------
+# --- native filter window from the log
 
 POOL = {
     "id": "pool",
@@ -369,7 +356,6 @@ def test_logged_filter_window_flows_from_the_entry_into_the_row(tmp_path):
     pending = store.pending_slot_from_entry(DAY1, entry)
     assert pending["filter_native"] == {"pool": {"native_start_hour": 14.0, "native_duration_hours": 1.0}}
 
-    # pool ran 10:00–11:00 (Earnie); the logged native window is 14:00–15:00 = slots 28–31
     inputs = []
     for i in range(96):
         closed = _closed(flex={"pool": 0.2 if 12 <= i < 16 else 0.0})

@@ -1,4 +1,4 @@
-"""Live Day-Ahead prices through Earnie-TarEd (Earnie-TarEd P4a): zone, shadow transport, chain."""
+"""Live Day-Ahead prices through Earnie-TarEd: zone, shadow transport, chain."""
 from __future__ import annotations
 
 import json
@@ -14,7 +14,7 @@ from house_config.tared_tariffs import TaredLoadError
 
 TZ = ZoneInfo("Europe/Vienna")
 DAY_START = datetime(2026, 12, 14, 23, 0, tzinfo=UTC)  # 2026-12-15 00:00 Vienna
-MORNING = datetime(2026, 12, 15, 10, 0, tzinfo=TZ)  # tomorrow not published yet
+MORNING = datetime(2026, 12, 15, 10, 0, tzinfo=TZ)
 EC_URL = "https://api.energy-charts.info/price"
 ENTSOE_URL = "https://web-api.tp.entsoe.eu/api"
 
@@ -31,8 +31,6 @@ class _Response:
 
 
 class _Web:
-    """Fake ``requests.get`` per host; a value that is an exception is raised."""
-
     def __init__(self, **answers) -> None:
         self.answers = answers
         self.hosts: list[str] = []

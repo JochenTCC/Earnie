@@ -1,14 +1,4 @@
-"""Test-suite guard for the sparse exclusivity binaries (decided 2026-11-24).
-
-``optimizer.milp_horizon._exclusivity_slots`` keeps the buy/sell and charge/discharge
-binaries only where prices need them; ``optimizer.milp_model`` logs a warning when a solved
-plan still runs opposite flows in one slot. In the test suite such a plan fails the test
-(autouse fixture in ``tests/conftest.py``), so a case the exclusivity rule missed shows up.
-
-Limit: the guard swaps the function in the test process only. Solves in worker processes
-(``ProcessPoolExecutor``, e.g. backtesting with more than one worker) run the original check
-and are not covered.
-"""
+"""Test guard: a solved plan with opposite flows in one slot fails the test (not in worker processes)."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -20,13 +10,7 @@ MARKER = "allow_simultaneous_flows"
 
 
 def install() -> tuple[list[dict[str, list[int]]], Callable[[], None]]:
-    """Record every solved plan with opposite flows.
-
-    Returns the (growing) list of hits and the function that restores the original check.
-    Plain attribute swap, no ``monkeypatch``: an autouse fixture that requests
-    ``monkeypatch`` changes the teardown order the config restore in ``tests/conftest.py``
-    relies on.
-    """
+    """Record plans with opposite flows; returns (growing list of hits, restore function)."""
     from optimizer import milp_model
 
     original = milp_model.simultaneous_flow_slots

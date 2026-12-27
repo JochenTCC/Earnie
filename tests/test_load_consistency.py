@@ -46,8 +46,6 @@ def test_deliverable_schedule_is_consistent():
 
 
 def test_run_that_does_not_fit_into_the_day_is_named():
-    # 24 h run on 5 of 7 days starting at 12:00 (+6 h shift) cannot finish on the same
-    # day and is no continuous load (not every weekday) → named as deviation.
     profile = _profile(
         [_manual("server", 0.12, 24.0, 12, 6.0, runs_per_week=5), _manual("trockner", 1.0, 2.0, 16, 4.0)]
     )
@@ -60,7 +58,6 @@ def test_run_that_does_not_fit_into_the_day_is_named():
 
 
 def test_continuous_load_is_consistent_with_the_reference():
-    # 24 h on every weekday = continuous load: booked as fixed load, same as the reference.
     profile = _profile([_manual("dev-pc", 0.12, 24.0, 12, 6.0), _manual("trockner", 1.0, 2.0, 16, 4.0)])
     report = profile_spec_vs_reference(profile, _ANCHORS, tolerance=0.001)
     assert report["status"] == "ok", report["message"]
@@ -84,4 +81,4 @@ def test_cli_gate_aborts_on_stale_cons_data_and_can_be_overridden(monkeypatch, c
     monkeypatch.setattr(
         cons_data_store, "cons_data_consumer_match_reason", lambda path=None: None
     )
-    cons_data_store.ensure_cons_data_current(allow_stale=False)  # no raise
+    cons_data_store.ensure_cons_data_current(allow_stale=False)

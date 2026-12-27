@@ -231,11 +231,7 @@ def test_soc_intra_hour_ramp_replaces_flat_milp_tail():
 
 
 def test_soc_intra_hour_ramp_before_now_replaces_flat_milp_head():
-    """Keine horizontale SoC-Treppe zwischen erstem MILP-Viertel und Jetzt (letztes Viertel).
-
-    In früheren Vierteln der Stunde folgt die Kurve der MILP-Linie
-    (``test_ramp_between_half_and_three_quarter_keeps_the_next_quarter``).
-    """
+    """Keine horizontale SoC-Treppe zwischen erstem MILP-Viertel und Jetzt (letztes Viertel)."""
     import plotly.graph_objects as go
 
     now = datetime(2026, 6, 15, 14, 52, tzinfo=_TZ)
@@ -484,7 +480,7 @@ def test_horizon_soc_tail_kept_when_current_hour_ramp_active():
 
 
 def test_current_hour_ramp_preserves_later_milp_quarters_with_underlay():
-    """Dump 20260812_191122: SoC must not wipe 19:15–19:45 discharge vs underlay."""
+    """The ramp of the running hour keeps the later MILP quarter-hours, also in the ESS underlay."""
     import plotly.graph_objects as go
 
     from optimizer import battery as bat
@@ -565,7 +561,7 @@ def test_current_hour_ramp_preserves_later_milp_quarters_with_underlay():
 
 
 def test_bl_ziel_anchor_matches_optimized_soc_when_later_milp_quarters():
-    """BL must not anchor on stale Ist-extrapolation (dump: 82.5 vs ~93)."""
+    """BL Ziel anchors at the optimized SoC at Jetzt, not at a stale extrapolation."""
     import plotly.graph_objects as go
 
     now = datetime(2026, 8, 12, 19, 9, tzinfo=_TZ)

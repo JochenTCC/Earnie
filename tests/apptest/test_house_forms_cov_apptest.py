@@ -1,10 +1,4 @@
-"""Hauskonfigurator setup forms: manual appliances, dynamic EV wallboxes, PV/battery/inverter
-defaults and the monthly feed-in rate save path.
-
-Covers helpers no other test executed (full-suite coverage run 2026-11-22). Render helpers
-run in AppTest (``from_function``); the isolated config copy comes from
-``tests/apptest/conftest.py``.
-"""
+"""Hauskonfigurator setup forms: appliances, EV wallboxes, PV/battery defaults, monthly feed-in rate."""
 from __future__ import annotations
 
 import json
@@ -19,7 +13,7 @@ from tests.conftest import _reinit_config_offline
 _TIMEOUT_S = 30.0
 
 
-# --- Manual appliance (Earnie role „Manuelles Gerät“) -----------------------------------
+# --- Manual appliance (Earnie role „Manuelles Gerät“)
 
 
 def _manual_app(consumer: dict, nominal: float):
@@ -63,7 +57,6 @@ def test_manual_advice_mode_defaults_without_power_binding():
 
 def test_manual_horizon_and_power_edits_reach_the_result():
     at = _manual({"id": "wm", "label": "Waschmaschine", "schedule": {"start_shift_h": 0.5}})
-    # A stored shift below 1 h starts at the default manual horizon.
     assert _number_input(at, "Empfehlungshorizont (h)").value == 6.0
     _number_input(at, "Empfehlungshorizont (h)").set_value(8.5).run()
     _number_input(at, "Standard-Leistung (kW)").set_value(0.0).run()
@@ -164,7 +157,7 @@ def test_manual_switch_advice_to_reserve(monkeypatch):
     assert at.session_state["cov_result"]["rec"]["mode"] == "reserve"
 
 
-# --- Dynamic EV: allowed wallboxes --------------------------------------------------------
+# --- Dynamic EV: allowed wallboxes
 
 
 def _wallboxes_app(consumer: dict):
@@ -233,7 +226,7 @@ def test_dynamic_wallboxes_drop_a_deleted_wallbox_from_the_session(monkeypatch):
     assert at.session_state["cov_result"] == ["lp1"]
 
 
-# --- PV-Felder: defaults from the house profile for a new PV field ----------------------
+# --- PV-Felder: defaults from the house profile for a new PV field
 
 
 def _pv_tab_app():
@@ -257,12 +250,6 @@ def _add_profile(doc: dict) -> None:
 
 
 def _new_pv_field(monkeypatch) -> AppTest:
-    """Open „— neu —“ with no field to clone (no template source, no Live PV field).
-
-    ``auto_persist`` is stubbed: picking a profile default is a real edit, so the draft
-    would be saved and the page would jump to the saved field before the defaults block
-    can be checked.
-    """
     monkeypatch.setattr("ui.planning_pv_form.get_live_scenario_refs", lambda: {"house_profile_id": "test_home"})
     monkeypatch.setattr("ui.planning_pv_form.auto_persist", lambda **kwargs: False)
     at = AppTest.from_function(_pv_tab_app, default_timeout=_TIMEOUT_S).run()
@@ -283,21 +270,21 @@ def _pv_ids() -> list[str]:
 
 
 def test_opening_pv_tab_without_live_pv_field_writes_nothing(monkeypatch):
-    """Regression: the seeded "— neu —" draft was saved on the first render."""
+    """Opening the PV tab without a live PV field saves no „— neu —“ draft."""
     _no_live_pv(monkeypatch)
     path = Path(os.environ["EARNIE_COMPONENTS_PATH"])
     before = path.read_bytes()
     at = AppTest.from_function(_pv_tab_app, default_timeout=_TIMEOUT_S).run()
     assert not at.exception
     assert at.selectbox(key="planning_pv_select").value == "— neu —"
-    at.run()  # a second rerun (e.g. any other widget) must not save either
+    at.run()
     assert not at.exception
     assert path.read_bytes() == before
     assert at.selectbox(key="planning_pv_select").value == "— neu —"
 
 
 def test_choosing_new_pv_field_by_hand_writes_nothing(monkeypatch):
-    """Regression: picking "— neu —" next to an existing field created a copy at once."""
+    """Picking „— neu —“ next to an existing PV field writes nothing."""
     path = Path(os.environ["EARNIE_COMPONENTS_PATH"])
     at = AppTest.from_function(_pv_tab_app, default_timeout=_TIMEOUT_S).run()
     assert not at.exception
@@ -358,12 +345,11 @@ def _pv_defaults_app(seed: str):
 def test_pv_profile_defaults_map_a_legacy_profile_id_in_session():
     at = AppTest.from_function(_pv_defaults_app, default_timeout=_TIMEOUT_S, kwargs={"seed": "test_home"}).run()
     assert not at.exception, [e.value for e in at.exception]
-    # Older sessions held the profile id; the select shows the Bezeichnung.
     assert at.selectbox(key="cov__planning_pv_defaults_profile").value == "Test-Haushalt 4000 kWh/a"
     assert any("(25° / 0°)" in c.value for c in at.caption)
 
 
-# --- Battery / inverter templates ---------------------------------------------------------
+# --- Battery / inverter templates
 
 
 def test_battery_seed_defaults_for_a_new_battery():
@@ -374,7 +360,7 @@ def test_battery_seed_defaults_for_a_new_battery():
     assert (seed["capacity"], seed["max_charge"], seed["max_discharge"]) == (5.0, 2.5, 2.5)
     assert (seed["min_soc"], seed["max_soc"], seed["threshold_percent"]) == (10.0, 100.0, 5.0)
     assert (seed["bat_type"], seed["backing"], seed["role"]) == ("house", "virtual", "single_use")
-    assert seed["inverter_id"] == "wr_main"  # the only inverter of the fixture
+    assert seed["inverter_id"] == "wr_main"
     assert seed["wear_enabled"] is False
 
 
@@ -427,7 +413,7 @@ def test_new_inverter_template_clones_source_without_bindings():
     }
 
 
-# --- Monthly feed-in rate -----------------------------------------------------------------
+# --- Monthly feed-in rate
 
 
 def test_append_tariff_monthly_rate_writes_row_and_reloads_config(monkeypatch):
@@ -443,7 +429,7 @@ def test_append_tariff_monthly_rate_writes_row_and_reloads_config(monkeypatch):
     rates = next(t for t in doc["export_tariffs"] if t["id"] == "monthly_test")["monthly_rates"]
     assert {"year": 2027, "month": 2, "tariff_cent_kwh": 6.5} in rates
     jan = [r for r in rates if (r["year"], r["month"]) == (2025, 1)]
-    assert jan == [{"year": 2025, "month": 1, "tariff_cent_kwh": 9.5}]  # replaced, not duplicated
+    assert jan == [{"year": 2025, "month": 1, "tariff_cent_kwh": 9.5}]
     assert reloads == [1, 1]
 
 

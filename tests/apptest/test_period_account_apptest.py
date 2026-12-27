@@ -1,4 +1,4 @@
-"""AppTest: account view on the analysis page (Account view P3)."""
+"""AppTest: account view on the analysis page."""
 from __future__ import annotations
 
 import json

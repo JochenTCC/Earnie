@@ -1,10 +1,4 @@
-"""Live heat pump: charge above setpoint + boost only when it pays (HeatControl P5, § 8.2).
-
-Finding of 2026-12-26: the COP segments let the plan keep heat in the hot part of the store
-while the efficient part is recharged. The real store cools from the top, so the hot plan
-booked a saving that the physical order does not give. A plan with such a charge now competes
-with one that ends at setpoint + boost.
-"""
+"""Live heat pump: charge above setpoint plus boost only when it pays."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -122,7 +116,7 @@ def test_a_hot_charge_that_does_not_pay_is_not_planned_live(monkeypatch):
 
 
 def test_the_cheaper_of_a_hot_and_a_capped_plan_is_executed(monkeypatch, switching_everywhere):
-    """Both plans cost the same within the solver's gap here, so either may win."""
+    """The cheaper of the hot and the capped plan is executed."""
     prices = [28, 27, 27, 28, 30, 32, 32, 31]
     level = _level(_optimize(monkeypatch, prices, _store_plan(draw_kw_by_hour=[2.5] * HOURS)))
     assert level["band_slack_kwh"] == pytest.approx(0.0, abs=1e-3)
@@ -140,17 +134,16 @@ def test_a_hot_charge_that_pays_stays_in_the_plan(monkeypatch):
 
 
 def test_a_capped_plan_that_leaves_the_band_loses(monkeypatch, switching_everywhere):
-    """One start a day: only a hot charge holds the band until the end."""
+    """A capped plan that leaves the band loses against the hot plan."""
     level = _level(_optimize(monkeypatch, [30] * HOURS, starts=1))
     assert max(level["planned_temp_c"]) > CAP_C + 1.0
     assert level["band_slack_kwh"] == pytest.approx(0.0, abs=1e-3)
     check = level["hot_charge_check"]
     assert check["chosen"] == CHOSEN_FREE
-    assert check["capped_cost_ct"] > check["free_cost_ct"] + 100.0  # slack penalty
+    assert check["capped_cost_ct"] > check["free_cost_ct"] + 100.0
 
 
 def _both_models(monkeypatch, prices: list[float], plan) -> list:
-    """The models of the free and the capped solve of one cycle."""
     from optimizer import milp
 
     solve, models = milp._solve_milp_to_model, []
@@ -177,9 +170,7 @@ def _both_models(monkeypatch, prices: list[float], plan) -> list:
 def test_the_capped_plan_only_restricts_the_free_one(
     monkeypatch, switching_everywhere, start_c, draw_kw, prices
 ):
-    """REG-O-reserve-floor-peak (2026-12-26): the capped plan had a lower raw objective. It
-    used other segments (COP, minimum electricity per start), and with a store that starts
-    above the cap it still charged above it."""
+    """REG-O-reserve-floor-peak: the capped plan only restricts the free one."""
     monkeypatch.setattr(thermal_live_level, "START_MARGIN_MAX_K", 0.0)
     _assert_capped_only_restricts(monkeypatch, start_c, draw_kw, prices)
 
@@ -206,7 +197,7 @@ def _assert_capped_only_restricts(monkeypatch, start_c, draw_kw, prices) -> None
     assert capped_store.start_kwh == free_store.start_kwh
     assert capped_store.terminal_min_kwh == free_store.terminal_min_kwh
     raw_free, raw_capped = (float(m.prob.objective.value()) for m in (free, capped))
-    assert raw_capped >= raw_free * (1.0 - 0.01)  # the solver's gap
+    assert raw_capped >= raw_free * (1.0 - 0.01)
     ends = [_end_c(capped, _CID, slot) for slot, _e, _q in _charges(capped, _CID)]
     assert ends and max(ends) <= CAP_C + 0.05
     bound = capped.prob.solverModel.getInfo().mip_dual_bound
@@ -214,7 +205,7 @@ def _assert_capped_only_restricts(monkeypatch, start_c, draw_kw, prices) -> None
 
 
 def test_a_held_hot_run_is_not_cut_at_the_cap(monkeypatch):
-    """§ 8.7: a started charge goes on to the target it was sent; no comparison for it."""
+    """A held hot run goes on to its sent target; no hot charge check is made."""
     held = PlanRunInputs(starts_today=1, running_now=True, held_target_c=42.0, held_minutes=15.0)
     milp_plan = _optimize(
         monkeypatch, [28, 27, 27, 28, 30, 32, 32, 31], _store_plan(41.0), held=held
@@ -253,11 +244,11 @@ def test_a_charge_costs_the_cop_of_the_temperatures_it_passes():
 @pytest.mark.parametrize(
     ("extra_kwh", "expected_ct"),
     [
-        (0.5, 0.0),  # curtailed PV first
-        (1.5, 0.5 * 8.0),  # then PV that would be fed in
-        (3.0, 1.0 * 8.0 + 1.0 * 30.0),  # then the grid
-        (-1.0, -1.0 * 30.0),  # less grid import
-        (-3.0, -(2.0 * 30.0 + 1.0 * 8.0)),  # the rest is fed in
+        (0.5, 0.0),
+        (1.5, 0.5 * 8.0),
+        (3.0, 1.0 * 8.0 + 1.0 * 30.0),
+        (-1.0, -1.0 * 30.0),
+        (-3.0, -(2.0 * 30.0 + 1.0 * 8.0)),
     ],
 )
 def test_extra_energy_takes_surplus_before_the_grid(extra_kwh, expected_ct):

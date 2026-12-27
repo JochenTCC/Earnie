@@ -1,6 +1,6 @@
-"""SUSI P7 stage 3 — the SE heat pump store prices each slot with the year model's COP.
+"""The SE heat pump store prices each slot with the year model's COP.
 
-Design: internal doc susi-p7-cop § 6.3.
+Design: internal doc susi-p7-cop.
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def _matrix(prices: list[float] | None = None) -> list[dict]:
     ]
 
 
-# --- COP per hour of the year model ---------------------------------------------------------
+# --- COP per hour of the year model
 
 
 def _year(heat_pump_cop):
@@ -97,7 +97,6 @@ def test_year_model_carries_a_cop_for_every_hour_of_a_heat_pump():
     cold = sum(result.hourly_cop[: 60 * 24]) / (60 * 24)
     mild = sum(result.hourly_cop[60 * 24 : 120 * 24]) / (60 * 24)
     assert cold < mild
-    # Above the heating limit the pump only makes hot water: one COP for every such hour.
     summer = result.hourly_cop[200 * 24 : 201 * 24]
     assert max(summer) == pytest.approx(min(summer))
 
@@ -115,7 +114,6 @@ def test_hour_cop_mixes_space_heat_and_hot_water_by_their_heat():
 
     assert profile[0] == pytest.approx(cop.hot_water(5.0))
     assert profile[1] == pytest.approx(2.0 / (1.0 / cop.space(5.0) + 1.0 / cop.hot_water(5.0)))
-    # More space heat: the mix moves toward the (better) space-heat COP.
     assert cop.hot_water(5.0) < profile[1] < profile[2] < cop.space(5.0)
 
 
@@ -135,7 +133,7 @@ def test_space_heat_weights_follow_the_degree_hours_below_the_heating_limit():
     ) == [0.0]
 
 
-# --- SE context -----------------------------------------------------------------------------
+# --- SE context
 
 
 def test_se_context_prices_each_slot_with_the_year_models_cop():
@@ -188,7 +186,6 @@ def test_day_target_becomes_heat_with_the_days_cop():
     from optimizer.thermal_flex_store import _hp_drain_scaled_to_days, hp_day_cops
 
     matrix = _matrix()[:2]
-    # Model: 1 kWh electricity in each slot, at COP 2 and 4 → 6 kWh heat, day COP 3.
     balance = HpStoreBalance(capacity_kwh=10.0, start_kwh=5.0, cop=[2.0, 4.0], drain_kwh=[2.0, 4.0])
 
     assert hp_day_cops(matrix, range(2), balance) == {_DAY: pytest.approx(3.0)}
@@ -196,7 +193,7 @@ def test_day_target_becomes_heat_with_the_days_cop():
     assert drain == {0: pytest.approx(1.0), 1: pytest.approx(2.0)}
 
 
-# --- MILP -----------------------------------------------------------------------------------
+# --- MILP
 
 
 def _solve(cop: list[float]):
@@ -247,7 +244,6 @@ def test_at_equal_prices_the_pump_heats_in_the_warm_slots_with_less_electricity(
 
     cold, warm = sum(energy[:12]), sum(energy[12:])
     assert warm > cold
-    # Same heat as the year model's day, made at the better COP: less electricity than the target.
     heat = sum(kwh * c for kwh, c in zip(energy, cop))
     assert heat >= sum(balance.drain_kwh) - 1e-6
     assert sum(energy) < target_kwh - 1e-6
@@ -259,7 +255,7 @@ def test_at_one_cop_the_day_still_needs_its_whole_electricity():
     assert sum(energy) == pytest.approx(target_kwh, abs=1e-6)
 
 
-# --- carried level --------------------------------------------------------------------------
+# --- carried level
 
 
 def test_levels_after_window_book_the_pump_heat_with_the_slots_cop(monkeypatch) -> None:
@@ -274,7 +270,7 @@ def test_levels_after_window_book_the_pump_heat_with_the_slots_cop(monkeypatch) 
         lambda *_args: {"wp_heating": {HP_STORE_CONTEXT_KEY: balance}},
     )
     column = consumer_column_name(consumer)
-    rows = [{column: 2.0}, {column: 2.0}]  # 0.5 kWh per slot: 1.0 and 2.5 kWh heat
+    rows = [{column: 2.0}, {column: 2.0}]
 
     after = anchor_step.hp_store_levels_after_window(
         [SimpleNamespace()] * 2, rows, [consumer], {}, {"wp_heating": 5.0}

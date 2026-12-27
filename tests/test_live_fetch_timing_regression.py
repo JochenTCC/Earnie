@@ -1,11 +1,4 @@
-"""Regression: Live downloads that ran in the wrong place or too often (backlog, found 2026-12-22).
-
-- After a failed EU feature load the retry fell into a regular cycle: the prefetch an hour later
-  started seconds before the back-off ended and skipped the load, so the next cycle did it and
-  wrote its setpoints up to 162 s late.
-- The site weather was requested after every cycle: an entry valid for 30 min always counted as
-  expired two cycles later, because the prefetch adds the start and read margin.
-"""
+"""Regression: Live downloads run at the right time and not more often than needed."""
 from __future__ import annotations
 
 import time
@@ -24,12 +17,10 @@ from tests.fixtures.site_weather import fixed_surface_weather
 MINUTE = 60.0
 TICK = 1_800_000_000.0
 QUARTER = 15 * MINUTE
-# The prefetch runs right after the commit at the tick.
 PREFETCH_DELAY = 27.0
 
 
 def _valid_until(tick: float, lead: float) -> datetime:
-    """What ``prefetch_live_inputs`` asks for after the cycle of ``tick``."""
     return datetime.fromtimestamp(tick + QUARTER - lead + READ_MARGIN_SEC, timezone.utc)
 
 
@@ -46,7 +37,7 @@ def feature_loads(monkeypatch):
     def _build(slots):
         loads.append(now[0])
         if len(loads) == 1:
-            now[0] += 30.0  # read timeout
+            now[0] += 30.0
             raise OSError("ReadTimeout")
         return pd.DataFrame({"eu_wind_mw": [1.0]}, index=slots[:1])
 
@@ -76,7 +67,6 @@ def test_prefetch_retries_a_failed_load_whose_pause_ends_before_the_next_cycle(f
             frame = _load()
         if frame is not None:
             break
-    # The pause of an hour holds for two more prefetches; the one before its end retries.
     assert quarter == 3
     assert loads[1:] == [tick + PREFETCH_DELAY]
 

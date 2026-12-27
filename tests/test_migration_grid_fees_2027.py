@@ -1,8 +1,4 @@
-"""tf1.grid_fees_2027: grid fees and levies of 2027 for a site's catalog copy.
-
-The step is complete but not registered until the renewables contribution for 2027 is published;
-the tests set a contribution of their own.
-"""
+"""tf1.grid_fees_2027: grid fees and levies of 2027; the tests set their own renewables contribution."""
 from __future__ import annotations
 
 import copy
@@ -147,7 +143,7 @@ def test_own_grid_loss_or_flat_amount_is_asked_for_too(contribution, docs, part)
 
 
 def test_own_levies_can_stay(contribution, docs):
-    """For example a household that is exempt from the renewables contribution."""
+    """Own levies can be kept or updated by the wizard answer."""
     levies = docs["grid_fees.json"]["levy_sets"][OLD_LEVY_SET_ID]
     levies["fixed_eur_year"] = []
     assert [q.id for q in STEP.questions_for(docs)] == [Q_LEVIES]
@@ -195,7 +191,7 @@ def test_todo_names_own_grid_areas(contribution, docs):
 
 @pytest.fixture
 def old_pack(tmp_path) -> Path:
-    """A site from before the levies whose work price in Vorarlberg is its own."""
+    """A pack without levy sets and with its own work price in Vorarlberg."""
     dest = tmp_path / "pack"
     shutil.copytree(CATALOG_2026.parents[2] / "v5_pre_grid_levies", dest)
     path = dest / "grid_fees.json"
@@ -214,7 +210,7 @@ def old_pack(tmp_path) -> Path:
     ],
 )
 def test_the_plan_asks_everything_the_run_needs(contribution, old_pack, levies, answers_2027, work_price, levy_set):
-    """The wizard shows the questions of the plan only (review 2026-12-26)."""
+    """The plan lists all questions the migration run needs."""
     steps = tuple(step for step in STEPS if step is not STEP) + (STEP,)
     first, second = f"{grid_area_levies.Q_PREFIX}AT-VBG", f"{Q_AREA_PREFIX}AT-VBG"
     assert [q.id for q in plan_migration(old_pack, steps=steps).questions] == [first, second]

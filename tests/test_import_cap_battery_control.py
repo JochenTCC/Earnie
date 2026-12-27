@@ -1,9 +1,4 @@
-"""Import cap: the battery follows the plan's partial discharge and charge (Bugfix, 2.8).
-
-Under an import limit the plan spreads the battery over the expensive slots. Executed as plain
-Automatik the battery covered the whole deficit, was empty after a few slots, and the later slots
-went over the limit without a cause. A forced charge chasing the plan's SoC went over it too.
-"""
+"""Import cap: the battery follows the plan's partial discharge and charge."""
 from __future__ import annotations
 
 import pytest
@@ -26,7 +21,6 @@ def _row(load_kw: float, pv_kw: float = 0.0) -> dict:
 
 
 def _discharge_plan(**extra) -> dict:
-    # 13.01. 08:00 of the winter smoke: 3.08 kW load, 2.2 kW from the grid, 0.88 kW battery.
     return {"p_charge": 0.0, "p_discharge": 0.88, "p_grid_buy": 2.2, "p_grid_sell": 0.0, **extra}
 
 
@@ -59,7 +53,6 @@ def test_without_a_limit_there_is_no_cap() -> None:
 
 
 def test_forced_charge_stays_within_the_limit() -> None:
-    # 14.01. 05:45: the plan charges 2.119 kW with 2.2 kW import; the SoC chase asked for 2.4 kW.
     plan = {
         "p_charge": 2.119,
         "p_discharge": 0.0,

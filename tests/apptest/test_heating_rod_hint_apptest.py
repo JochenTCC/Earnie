@@ -1,4 +1,4 @@
-"""Hauskonfigurator: hint under the heating rod fields (the rod has no fixed consumption)."""
+"""Hauskonfigurator: hint under the heating rod fields."""
 from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest

@@ -33,8 +33,6 @@ _RUNTIME_ENV_KEYS = (
     "EARNIE_RUNTIME_PATH",
 )
 
-# conftest pins these to tests/fixtures/backtesting/ — clear for pack tests so
-# export/import never read/write the shared fixture tree (xdist races on Windows).
 _SIDECAR_ENV_KEYS = (
     "EARNIE_TARIFFS_PATH",
     "EARNIE_GRID_FEES_PATH",
@@ -46,7 +44,6 @@ _SIDECAR_ENV_KEYS = (
 
 
 def _clear_runtime_overrides(monkeypatch) -> None:
-    """Drop PATH overrides so runtime_dir() uses env_root()."""
     for key in _RUNTIME_ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
 
@@ -101,7 +98,7 @@ def test_config_path_env_is_directory(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_config_path_outside_env_root_ignored(monkeypatch, tmp_path: Path) -> None:
-    """Stale CONFIG_PATH outside ENV_PATH must not win (NAS leftover .env case)."""
+    """A CONFIG_PATH outside ENV_PATH is ignored."""
     monkeypatch.chdir(tmp_path)
     stack = tmp_path / "earnie_env"
     (stack / "config").mkdir(parents=True)
@@ -250,15 +247,11 @@ def test_config_pack_round_trip(monkeypatch, tmp_path: Path) -> None:
         assert DATA_MODEL_KEY not in grid_fees
         assert grid_fees["areas"] == []
 
-    # Import into a second stack via ENV (directory semantics)
     other = tmp_path / "other" / "config"
     other.mkdir(parents=True)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(other))
     for name, doc in docs.items():
-        # empty targets so import has somewhere to write
         (other / name).write_text("{}", encoding="utf-8")
-    # This test covers pack mechanics only; the minimal docs are not a loadable
-    # config. Load validation: tests/test_config_pack_load_validation.py.
     from runtime_store import config_pack
 
     monkeypatch.setattr(config_pack, "_reload_live_config", lambda: None)
@@ -339,7 +332,7 @@ def test_config_pack_rejects_upload_member_that_leaves_uploads(
 def test_config_pack_rejects_v2_member_with_v4_manifest(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """Regression: incompatible members must fail; never stamp-before-ensure."""
+    """A pack member with an older data model than its manifest is rejected."""
     import io
 
     monkeypatch.chdir(tmp_path)
@@ -365,7 +358,7 @@ def test_config_pack_rejects_v2_member_with_v4_manifest(
 
 
 def test_migrate_and_validate_ensures_before_stamp(monkeypatch) -> None:
-    """Defense: ensure_compatible must see the original member version, then stamp."""
+    """The compatibility check sees a member's original data model before it is stamped."""
     from runtime_store import config_pack as cp
     from runtime_store.data_model import ensure_compatible as real_ensure
     from runtime_store.data_model import stamp_data_model as real_stamp

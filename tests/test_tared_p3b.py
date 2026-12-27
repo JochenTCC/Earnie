@@ -1,4 +1,4 @@
-"""Earnie-TarEd P3b: engine switch — partial hours (D1), required tariffs (D2), invoice, fingerprint."""
+"""Tariff engine: partial hours, required tariffs, invoice, fingerprint."""
 from __future__ import annotations
 
 import json
@@ -58,15 +58,15 @@ def _quarter_epex(slot: datetime) -> float:
     return round(10.0 + slot.hour + slot.minute / 15 * 0.8, 4)
 
 
-# --- D1: hourly settled tariffs, horizon starting / ending mid-hour ---------------------
+# --- hourly settled tariffs, horizon starting / ending mid-hour
 
 
 @pytest.mark.parametrize(("import_id", "export_id"), [("awattar_at", "dynamic_epex")])
 def test_partial_hours_priced_with_full_hour_mean(profiles_path, import_id, export_id):
-    """Horizon 10:30–12:15: the 10:00 and 12:00 hours get their full-hour mean via market_for."""
+    """A horizon 10:30–12:15 prices the cut hours with their full-hour mean via ``market_for``."""
     resolved = _resolve({"import_tariff_id": import_id, "export_tariff_id": export_id}, profiles_path)
     full = [datetime(2026, 7, 1, 10) + timedelta(minutes=15 * i) for i in range(12)]
-    horizon = full[2:9]  # 10:30 … 12:00
+    horizon = full[2:9]
     requested: list[datetime] = []
 
     def market_for(slots: list[datetime]) -> list[float]:
@@ -79,7 +79,6 @@ def test_partial_hours_priced_with_full_hour_mean(profiles_path, import_id, expo
     )
     reference = import_brutto_cent_for_slots([_quarter_epex(s) for s in full], full, **kwargs)
     assert k_act == reference[2:9]
-    # Only the missing quarter-hours of the partial hours are asked for, as local time.
     assert [slot.replace(tzinfo=None) for slot in requested] == [
         full[0], full[1], full[9], full[10], full[11]
     ]
@@ -108,7 +107,7 @@ def test_quarter_hour_tariff_asks_for_no_extra_market(profiles_path):
 
 
 def test_live_matrix_passes_market_source(monkeypatch):
-    """Live: the matrix asks resolve_market_slots for the quarter-hours outside the horizon."""
+    """The Live matrix asks ``resolve_market_slots`` for quarter hours outside the horizon."""
     from data import profile_manager
 
     calls: list[list] = []
@@ -141,7 +140,7 @@ def test_live_matrix_passes_market_source(monkeypatch):
     assert calls[-1] == extra
 
 
-# --- D2: tariffs are required for pricing --------------------------------------------
+# --- tariffs are required for pricing
 
 
 def test_scenario_without_import_tariff_cannot_be_priced(profiles_path):
@@ -181,7 +180,7 @@ def test_tariff_info_carries_catalog_parameters(profiles_path):
     assert resolved["k_push_cent"] == pytest.approx(exp["k_push_cent"])
 
 
-# --- SE invoice: grid-fee line from Earnie-TarEd -------------------------------------------
+# --- SE invoice: grid-fee line from Earnie-TarEd
 
 
 def test_invoice_splits_arbeitspreis_by_time_window(profiles_path):
@@ -216,18 +215,14 @@ def test_invoice_splits_arbeitspreis_by_time_window(profiles_path):
         grid_fee=_grid_fee_from_params(resolved),
     )
     assert "SNAP (Sommer-Nieder-Arbeitspreis)" in body
-    # (100 kWh * 3.968 ct + 100 kWh * 4.96 ct) * 1.2 (awattar_at is net: VAT on top) = 10.71 EUR
     assert "| Arbeitspreis (Jahr) | 10.71 € |" in body
     assert "WiNAP (status=entwurf)" in body
-    # 200 kWh * 0.393 ct * 1.2 = 0.94 EUR, out of the supplier line
     assert "| Netzverlustentgelt | 200.0 kWh |" in body
-    assert "| Netzverlust und Abgaben je kWh | 2.67 € |" in body  # 200 kWh * 1.113 ct * 1.2
-    # 76.816 EUR/year net: one twelfth for the one month, with awattar_at's 20 % VAT
+    assert "| Netzverlust und Abgaben je kWh | 2.67 € |" in body
     assert "| Feste Netzbeträge | 7.68 € |" in body
-    assert "| Lieferant-Grundpreis | 5.75 € |" in body  # awattar_at: 4.79 EUR net, 20 % VAT
-    assert "| **Gesamt** | **33.43 €** |" in body  # 20 EUR energy + 5.75 EUR + 7.68 EUR
-    assert "| 54.00 € | 5.40 € |" in body  # grid base fee: 54 / 12 * 1.2
-    # The reference without assets bills the same fixed amounts
+    assert "| Lieferant-Grundpreis | 5.75 € |" in body
+    assert "| **Gesamt** | **33.43 €** |" in body
+    assert "| 54.00 € | 5.40 € |" in body
     assert fee_breakdown_from_params(strip_assets_for_reference(resolved)).grid_monthly_eur == (
         pytest.approx(76.816 / 12 * 1.2)
     )
@@ -240,7 +235,7 @@ def test_invoice_has_no_grid_line_without_reference():
     assert _grid_fee_from_params(None) is None
 
 
-# --- Fingerprint: catalog content, not only IDs (D4) ----------------------------------
+# --- Fingerprint: catalog content, not only IDs
 
 
 def test_pricing_digest_follows_catalog_content(tmp_path, profiles_path):
@@ -259,7 +254,6 @@ def test_pricing_digest_follows_catalog_content(tmp_path, profiles_path):
     tariffs.write_text(json.dumps(doc), encoding="utf-8")
     assert pricing_digest(ref) != before
 
-    # Same content in another directory: same digest (paths are not part of it).
     other = tmp_path / "other"
     other.mkdir()
     shutil.copy(tariffs, other / "tariffs.json")
@@ -284,7 +278,7 @@ def test_pricing_digest_follows_grid_rule_set(tmp_path, profiles_path):
     assert pricing_digest(ref) != before
 
 
-# --- Profile field ``netznutzung`` (moved from data/grid_fees.py) ---------------------
+# --- Profile field ``netznutzung``
 
 
 def test_netznutzung_config_validation():
@@ -310,12 +304,12 @@ def test_metered_power_and_missing_meter_flag_are_normalized_away():
     assert cfg["quarter_hour_meter"] is True
 
 
-# --- Catalog: Duo covers the day before a run from 2025-01-01 -------------------------
+# --- Catalog: Duo covers the day before a run from 2025-01-01
 
 
 @pytest.mark.parametrize("tariff_id", ["at_vkw_strom_duo", "at_vkw_strom_duo_normalpreis"])
 def test_catalog_duo_covers_day_before_2025_run_start(profiles_path, tariff_id):
-    """The sunrise window of a run from 2025-01-01 books 2024-12-31 (exact month, no fallback)."""
+    """The catalog Duo tariffs price 2024-12-31 without a month-rate fallback."""
     resolved = _resolve({"import_tariff_id": tariff_id, "export_tariff_id": "dynamic_epex"},
                         profiles_path)
     warnings: list[str] = []
@@ -327,7 +321,7 @@ def test_catalog_duo_covers_day_before_2025_run_start(profiles_path, tariff_id):
     assert points[0].supplier_cent == pytest.approx(resolved["_import_tariff_spec"]["monthly_rates"][1][2])
 
 
-# --- Migration dm5.scenario_feed_in (D2) ----------------------------------------------
+# --- Migration dm5.scenario_feed_in
 
 MIGRATION_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "migration" / "v5_pre_scenario_feed_in"
 Q_EXPORT_FIXED = "dm5.scenario_feed_in.export_tariff_id:flat_fixed"
@@ -372,13 +366,13 @@ def test_feed_in_migration_asks_per_flat_scenario(tmp_path):
         "tf1.grid_area_levies",
     )
     by_id = {q.id: q for q in plan.questions}
-    assert set(by_id) == set(FEED_IN_ANSWERS)  # tariff_with_leftover needs no answer
+    assert set(by_id) == set(FEED_IN_ANSWERS)
     assert all(q.required and q.kind == "choice" for q in by_id.values())
     assert by_id[Q_EXPORT_FIXED].default == "__user_fixed__"
-    assert by_id[Q_EXPORT_DYNAMIC].default is None  # dynamic feed-in: no lossless suggestion
+    assert by_id[Q_EXPORT_DYNAMIC].default is None
     assert by_id[Q_EXPORT_FIXED].choices[0] == "__user_fixed__"
-    assert by_id[Q_IMPORT_FIXED].default == "at_tiwag_flex_privat"  # the live import tariff
-    assert "user_my_fixed" in by_id[Q_IMPORT_FIXED].choices  # user tariffs count too
+    assert by_id[Q_IMPORT_FIXED].default == "at_tiwag_flex_privat"
+    assert "user_my_fixed" in by_id[Q_IMPORT_FIXED].choices
 
 
 def test_feed_in_migration_writes_tariffs_and_drops_flat_keys(tmp_path):

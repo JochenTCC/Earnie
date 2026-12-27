@@ -9,8 +9,6 @@ from data import pv_tuner
 
 
 class _FrozenDateTime(datetime):
-    """datetime subclass with fixed now() for integral Δt tests."""
-
     _frozen: datetime | None = None
 
     @classmethod
@@ -46,7 +44,7 @@ def test_get_pv_delta_peek_does_not_write_state(tmp_path, monkeypatch):
     ):
         delta = pv_tuner.get_pv_delta_peek()
 
-    assert delta == 0.5  # avg 2000 W × 0.25 h → 0.5 kWh
+    assert delta == 0.5
     saved = json.loads(state_file.read_text(encoding="utf-8"))
     assert saved["last_power_w"] == 2000.0
     assert saved["last_ts"] == past.isoformat(timespec="seconds")
@@ -66,7 +64,6 @@ def test_get_pv_delta_and_update_writes_state(tmp_path, monkeypatch):
     ):
         delta = pv_tuner.get_pv_delta_and_update()
 
-    # avg (1000+3000)/2 W × 0.25 h = 0.5 kWh
     assert delta == 0.5
     saved = json.loads(state_file.read_text(encoding="utf-8"))
     assert saved["last_power_w"] == 3000.0

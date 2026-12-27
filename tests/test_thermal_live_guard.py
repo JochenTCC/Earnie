@@ -1,4 +1,4 @@
-"""ThermalHorizon P5 — a Live cycle runs no thermal year simulation except parameter derivation."""
+"""A Live cycle runs no thermal year simulation except parameter derivation."""
 from __future__ import annotations
 
 import contextvars
@@ -85,7 +85,6 @@ def _matrix(mode: str, hours: int = 6) -> list[dict]:
                 "consumption_mode": mode,
             }
         )
-    # Live snapshot marker only on the current slot, like apply_live_snapshot_to_matrix.
     rows[0]["consumption_mode"] = mode
     return rows
 
@@ -134,7 +133,6 @@ def year_sim_spy(monkeypatch):
         "_derive_thermal_rc_parameters",
         _allowed(thermal_parameters._derive_thermal_rc_parameters),
     )
-    # Live inputs: measured store, forecasts.
     monkeypatch.setattr(
         tls,
         "resolve_heat_storage_readings",
@@ -163,7 +161,7 @@ def _run_live_thermal_cycle(profile: dict, matrix: list[dict]) -> None:
 
     with live_cycle_scope():
         for consumer in profile["consumers"]:
-            consumer_annual_kwh(consumer)  # baseload split (profile load)
+            consumer_annual_kwh(consumer)
         thermal = [c for c in profile["consumers"] if c["type"] == "thermal_annual"]
         milp_consumers = [planning_thermal_to_milp(c) for c in thermal]
         contexts = resolve_thermal_flex_contexts(matrix, milp_consumers, profile)
@@ -182,8 +180,6 @@ def test_live_cycle_runs_no_year_simulation(year_sim_spy, first_row_mode):
     _run_live_thermal_cycle(profile, _matrix(first_row_mode))
 
     assert counts["outside"] == []
-    # Exactly one parameter derivation per thermal consumer (baseload and Live share
-    # it), none in the next cycle (memo).
     assert first_cycle_derivations == len(profile["consumers"])
     assert counts["derivations"] == first_cycle_derivations
 

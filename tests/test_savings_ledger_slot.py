@@ -1,4 +1,4 @@
-"""Ledger P3: shadow plant slot engine (spec internal doc savings-ledger § 3)."""
+"""Savings ledger: shadow plant slot engine (internal doc ``savings-ledger``)."""
 
 from __future__ import annotations
 
@@ -48,7 +48,6 @@ def _step(closed, soc, battery=BATTERY, **kw):
 
 
 def test_pv_surplus_charges_the_shadow_battery():
-    # Earnie held the battery and exported the surplus; vendor mode charges it.
     slot = _step(_closed(pv=3.0, house=1.0, grid=-2.0), 50.0)
 
     assert slot.counted
@@ -62,7 +61,6 @@ def test_pv_surplus_charges_the_shadow_battery():
 
 
 def test_deficit_discharges_the_shadow_battery():
-    # Earnie blocked discharge and imported; vendor mode covers the load.
     slot = _step(_closed(pv=0.0, house=1.0, grid=1.0), 50.0)
 
     assert slot.shadow_battery_kw == pytest.approx(-1.0)
@@ -76,7 +74,6 @@ def test_deficit_discharges_the_shadow_battery():
 def test_min_soc_limits_the_discharge():
     slot = _step(_closed(pv=0.0, house=2.0, grid=2.0), 10.5)
 
-    # 0.5 % of 10 kWh = 0.05 kWh stored, 0.045 kWh delivered → 0.18 kW over 0.25 h
     assert slot.shadow_soc_next == pytest.approx(10.0)
     assert slot.shadow_battery_kw == pytest.approx(-0.18)
     assert slot.import_kwh_without == pytest.approx((2.0 - 0.18) * 0.25)
@@ -102,7 +99,6 @@ def test_max_power_limits_the_charge():
 def test_standby_loss_drains_the_shadow_battery_and_is_imported_at_min_soc():
     battery = {**BATTERY, "standby_power_kw": 0.04}
 
-    # PV covers the house exactly; only the standby is left
     draining = _step(_closed(pv=0.5, house=0.5, grid=0.0), 50.0, battery=battery)
     assert draining.shadow_battery_kw == pytest.approx(-0.04)
     assert draining.shadow_soc_next < 50.0
@@ -123,9 +119,7 @@ def test_import_and_export_use_their_own_prices():
         k_push_cent=5.0,
     )
 
-    # with: Earnie discharged 2 kW into the grid at the sell price
     assert slot.cost_with_eur == pytest.approx(-0.25 * 5.0 / 100)
-    # without: battery at min_soc, the load is imported at the buy price
     assert slot.cost_without_eur == pytest.approx(0.25 * 40.0 / 100)
 
 
@@ -196,7 +190,6 @@ def test_valid_slot_has_no_skip_reason():
 
 
 def test_mean_slot_keeps_the_logged_house_load():
-    # house differs from the balance on purpose: a mean slot must not be recomputed.
     closed = _closed(pv=1.0, house=1.8, grid=1.0)
 
     assert ledger_house_kw(closed) == 1.8
@@ -219,8 +212,6 @@ def test_counter_slot_counts_with_the_house_load_from_the_balance():
     ],
 )
 def test_counter_slot_has_no_phantom_saving(sources):
-    # Real battery idle, shadow battery at min_soc: both plants draw the same from the
-    # grid. The sample mean 1.8 kW does not fit the counters; booking it would show a saving.
     slot = _step(_closed(pv=1.0, house=1.8, grid=1.0, ist_power_source=sources), 10.0)
 
     assert slot.counted

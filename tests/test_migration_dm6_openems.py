@@ -1,4 +1,4 @@
-"""dm6.wallboxes, multi-EV M2: the OpenEMS EVCS component moves onto the wallbox."""
+"""dm6.wallboxes: the OpenEMS EVCS component moves onto the wallbox."""
 from __future__ import annotations
 
 import copy
@@ -49,7 +49,7 @@ def test_explicit_component_moves_onto_the_one_wallbox():
 
 
 def test_old_default_evcs0_is_kept_when_the_key_was_not_set():
-    """Before data model 6 OpenEMS used ``evcs0`` without the key: the pack keeps it."""
+    """Without the component key the wallbox gets ``evcs0``."""
     result = apply(_docs(evs=[_ev("e_auto")], openems={"base_url": "x"}), {})
     assert _wallbox(result, "e_auto")["ehal_bindings"]["set_evcs_max_current"] == (
         "evcs0/SetChargePowerLimit"
@@ -72,7 +72,7 @@ def test_other_backends_only_drop_the_key():
 
 
 def test_a_migrated_pack_with_the_key_left_is_detected_again():
-    """A pack already on model 6 that still carries the key (migrated before M2)."""
+    """A migrated pack that still carries the component key is detected and migrated."""
     migrated = apply(_docs(evs=[_ev("e_auto")], openems={"base_url": "x"}, backend="ha"), {})
     docs = copy.deepcopy(migrated.docs)
     assert not detect(docs)

@@ -1,9 +1,4 @@
-"""Replay serves the recorded tilted irradiance and never fetches it live.
-
-Found 2026-11-29 in REG-O-reserve-floor-peak: the recorder stored only the outdoor
-temperature, so a replay called Open-Meteo for the collector / window irradiance and the
-result depended on the run date (or the network).
-"""
+"""Replay serves the recorded tilted irradiance and never fetches it live (REG-O-reserve-floor-peak)."""
 from __future__ import annotations
 
 import json
@@ -42,7 +37,6 @@ def _fetch_forbidden(*_a, **_k):
 
 
 def _surface(hours: dict, *reads: tuple[str, int, bool]) -> dict:
-    """One recorded surface: its hours and the reads (start, horizon, ok) in call order."""
     return {
         "hours": dict(hours),
         "reads": [{"start": s, "horizon": h, "ok": ok} for s, h, ok in reads],
@@ -240,9 +234,7 @@ def test_mapping_error_names_the_irradiance_series(monkeypatch):
 
 
 def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeypatch):
-    """Bug (review 2026-11-30): Open-Meteo was down in the cycle, the collector took the
-    archive and the recorder stored nothing for the surface; the replay then failed loud
-    instead of taking the archive path like the cycle."""
+    """A cycle whose live read failed replays with the archive values."""
 
     def _down(*_a, **_k):
         raise OSError("Open-Meteo nicht erreichbar")
@@ -267,8 +259,7 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
 
 
 def test_replay_of_a_read_the_cycle_did_not_make_fails_loud(monkeypatch):
-    """The recording holds the hours, but no read over this start / horizon: the replay
-    diverged from the cycle and must not serve hours another read left behind."""
+    """Replaying a read the cycle did not make raises RecordedIrradianceMissing."""
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     recorded = {
         "18|28|": _surface(
@@ -288,9 +279,7 @@ def test_replay_of_a_read_the_cycle_did_not_make_fails_loud(monkeypatch):
 def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
     tmp_path, monkeypatch
 ):
-    """Backlog (review 2026-11-30): the capture was per surface. Read A failed (archive
-    path), read B of the same surface succeeded and stored its hours; the replay of A then
-    served B's forecast values where the cycle had used the archive."""
+    """A failed and then a successful read of one surface replay in call order."""
     calls = {"n": 0}
 
     def _down_once(*args, **kwargs):

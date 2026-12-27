@@ -1,4 +1,4 @@
-"""η_inv / η_batt split: migrate, resolve η_path, PV · η_inv."""
+"""η_inv and η_batt: migration, path efficiency and PV conversion."""
 from __future__ import annotations
 
 import pytest
@@ -101,10 +101,10 @@ def test_pv_ac_applies_eta_inv_then_clip() -> None:
     inv = main_hybrid_inverter(efficiency=0.9, max_ac_power_kw=5.0)
     pv_dc = apply_dc_pv_cap(10.0, inv)
     pv_ac, max_dis = ac_clip_pv_and_max_discharge(pv_dc, inv)
-    assert pv_ac == pytest.approx(5.0)  # 10 * 0.9 = 9, then clip to 5
+    assert pv_ac == pytest.approx(5.0)
     assert max_dis == pytest.approx(0.0)
 
-    inv2 = main_hybrid_inverter(efficiency=0.9)  # no AC cap
+    inv2 = main_hybrid_inverter(efficiency=0.9)
     pv_ac2, max_dis2 = ac_clip_pv_and_max_discharge(10.0, inv2)
     assert pv_ac2 == pytest.approx(9.0)
     assert max_dis2 is None

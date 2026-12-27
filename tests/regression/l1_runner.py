@@ -43,7 +43,6 @@ def select_cycle_entry(case: RegressionCase) -> tuple[dict[str, Any], Path]:
 
 def run_l1(case: RegressionCase) -> dict[str, Any]:
     entry, recorder_root = select_cycle_entry(case)
-    # The thermal flex context reads Open-Meteo climate the cycle does not record.
     with frozen_climate_fixture(l1_climate_dir(case)) as climate_files:
         result = replay_recorded_cycle(
             entry,
@@ -59,11 +58,7 @@ def run_l1(case: RegressionCase) -> dict[str, Any]:
 
 
 def l1_climate_dir(case: RegressionCase) -> Path:
-    """Frozen climate of an L1 case: shared (default) or the case's own ``climate/open_meteo/``.
-
-    ``climate: case`` reads only the case folder (a private case keeps its site's climate in the
-    private repo); a missing folder fails loud unless climate is being recorded.
-    """
+    """L1 climate folder (shared or per case); missing case folder raises, or is created when recording."""
     source = case.meta.get("climate", "shared")
     if source == "shared":
         return L1_CLIMATE_FIXTURE_DIR

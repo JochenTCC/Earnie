@@ -1,4 +1,4 @@
-"""Regression: a baseline with almost no base load was generated without a word."""
+"""Generating a baseline with almost no base load shows a warning."""
 from __future__ import annotations
 
 import pandas as pd

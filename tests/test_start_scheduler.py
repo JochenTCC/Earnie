@@ -1,4 +1,4 @@
-"""EarlyStart P1: adaptive lead (60–90 s), env switch, next start."""
+"""Early start: adaptive lead time, env switch, next start."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -64,7 +64,6 @@ def test_fast_cycles_keep_the_15_s_floor():
 
 
 def test_measured_nas_cycles_hit_the_15_s_floor():
-    # dev.57 NAS, time to plan 8–16 s → median 12.5 s → floor 15 s (start T−15 s).
     records = [_record(v) for v in (14.0, 11.0, 8.0, 16.0, 13.0, 12.0, 15.0, 9.0)]
     assert ss.decide_lead(records).lead_sec == 15.0
 
@@ -79,7 +78,7 @@ def test_lead_tracks_the_median_between_bounds():
     records = [_record(40.0)] * 6 + [_record(50.0)] * 5 + [_record(200.0)] * 4
     decision = ss.decide_lead(records)
     assert decision.reason == ss.REASON_ESTIMATE
-    assert decision.lead_sec == 50  # median of 15 values
+    assert decision.lead_sec == 50
 
 
 def test_median_minimises_absolute_gap_to_tick():
@@ -106,7 +105,7 @@ def test_rare_outliers_do_not_move_the_lead():
 
 
 def test_cold_start_records_are_ignored_by_decide_lead():
-    """A restart's time to plan (imports, archive) must not pull the median up."""
+    """``decide_lead`` ignores the records of cold starts."""
     normal = [_record(12.0) for _ in range(ss.MIN_SAMPLES)]
     cold = []
     for _ in range(ss.MIN_SAMPLES):

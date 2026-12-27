@@ -1,10 +1,4 @@
-"""House configurator: warning before a change of the reference system's heat-source type.
-
-The fixture house ``test_home`` has the thermal_annual consumer ``wp`` with its reference
-system ``heating_test_home`` (air heat pump). A change of the heat-source type holds the
-auto-save until the user picks one of the two choices; heat-pump type and parameter
-corrections save without a warning.
-"""
+"""House configurator: warning before a change of the reference system's heat-source type."""
 from __future__ import annotations
 
 import json
@@ -53,7 +47,6 @@ def _isolated(_isolated_backtesting_config):
     from house_config.components_store import clear_components_doc_cache
     from tests.conftest import _reinit_config_offline
 
-    # Room for the baseload check, as in test_heating_form_split_apptest.
     _write_house(annual_kwh=200000.0)
     clear_components_doc_cache()
     _reinit_config_offline()
@@ -91,10 +84,10 @@ def test_annual_kwh_only_warns_with_adjust_or_keep() -> None:
     assert len(warnings) == 1 and "Jahresverbrauch" in warnings[0]
     assert {"Zu Gas wechseln", "Bei Wärmepumpe bleiben"} <= _labels(at)
     assert "Messdaten entfernen und zu Gas wechseln" not in _labels(at)
-    assert _reference()["heat_source"]["type"] == "heat_pump"  # held
+    assert _reference()["heat_source"]["type"] == "heat_pump"
 
     at.number_input(key=_ANNUAL).set_value(150000.0).run(timeout=_TIMEOUT_S)
-    assert _reference()["heat_source"]["type"] == "heat_pump"  # still held
+    assert _reference()["heat_source"]["type"] == "heat_pump"
     _button(at, "Zu Gas wechseln").click().run(timeout=_TIMEOUT_S)
     assert not at.exception
     assert not at.error, [e.value for e in at.error]
@@ -110,7 +103,6 @@ def test_keep_restores_the_saved_heating_system() -> None:
     assert not _warnings(at)
     assert at.selectbox(key=_SOURCE).value == "heat_pump"
     assert _reference()["heat_source"]["type"] == "heat_pump"
-    # The value is sent to the browser (set_value); a popped key left it showing the new type.
     assert at.selectbox(key=_SOURCE).proto.set_value
 
 
@@ -157,7 +149,7 @@ def _write_reference(**fields) -> None:
     entry = next(e for e in doc["heating_systems"] if e["id"] == "heating_test_home")
     entry.update(fields)
     if entry["heat_source"]["type"] != "heat_pump":
-        entry.pop("heating_surface_w_per_m2", None)  # heat pumps only (SUSI P7)
+        entry.pop("heating_surface_w_per_m2", None)
     path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
 
@@ -174,9 +166,7 @@ def test_gas_to_heat_pump_with_csv_warns(tmp_path) -> None:
     assert not at.exception
     warnings = _warnings(at)
     assert len(warnings) == 1 and "CSV-Messdaten" in warnings[0]
-    assert _reference()["heat_source"]["type"] == "gas"  # held
-    # Shown in the group „Heizung“ (block „Heizsystem“) under the heat-source select box,
-    # not at the page end.
+    assert _reference()["heat_source"]["type"] == "gas"
     heating = next(e for e in at.expander if e.key == "house_profile_group_heating")
     in_group = [w.value for w in heating.warning if "Heizsystem geändert" in w.value]
     assert in_group == warnings

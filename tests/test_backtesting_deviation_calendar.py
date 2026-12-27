@@ -45,7 +45,6 @@ def test_case_severity_red_yellow_orange():
         case_severity({"kind": "strict_fallback", "window_consumption_ok": True})
         == SEVERITY_YELLOW
     )
-    # White (yellow severity) uses relative 5%; abs 0.5 only when historical missing.
     assert (
         case_severity(
             {

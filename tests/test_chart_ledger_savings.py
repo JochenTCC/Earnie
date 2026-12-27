@@ -1,4 +1,4 @@
-"""Chart 2's slots left of Jetzt come from the savings ledger (Ledger P7, Account view P2)."""
+"""Chart 2's slots left of Jetzt come from the savings ledger."""
 from __future__ import annotations
 
 import json
@@ -88,7 +88,6 @@ def test_slots_carry_with_and_without_and_the_open_day_waits_after_the_last_book
     assert ledger["slot_states"] == [
         SLOT_COUNTED, SLOT_COUNTED, SLOT_SKIPPED, SLOT_PENDING, SLOT_PENDING, SLOT_PLAN
     ]
-    # A skipped slot counts as zero on both sides.
     assert ledger["slot_with_eur"][2] == 0.0 and ledger["slot_without_eur"][2] == 0.0
 
 
@@ -139,7 +138,6 @@ def test_closed_day_slots_come_from_the_slot_file_records():
 def test_soc_correction_is_the_day_rows_change_against_the_previous_day():
     slots = [_slot(8)]
     state = _state(_booked(slots[0], with_eur=0.5, without_eur=0.7), soc_actual_end=30.0, prev=0.25)
-    # (30 − 20) % · 15 kWh · 0.94 at 40 ct = 0,564 €; minus the 0,25 € carried in.
     ledger = _build(state, slots, history=1)
 
     assert ledger["saving_euro"] == pytest.approx(0.2)

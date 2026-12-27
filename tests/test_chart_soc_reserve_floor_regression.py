@@ -1,8 +1,4 @@
-"""Chart 1 showed the planned SoC below the reserve floor (maintainer's plant, 2026-12-26).
-
-The plan held the reserve floor. The slot simulation took the idle drain above the floor (the
-MILP leaves it out) and then booked the plan's later discharge down to the configured min_soc.
-"""
+"""Chart 1 keeps the planned SoC in line with the reserve floor."""
 from __future__ import annotations
 
 import plotly.graph_objects as go
@@ -47,7 +43,6 @@ from ui.chart_soc_underlay import (
 )
 from ui.charts import ChartSlotAxis
 
-# Hold through the cheap slots (drain), then discharge the free energy at the peak.
 _PRICES = [20.0] * 16 + [40.0] * 8
 _START_SOC = 18.0
 
@@ -96,7 +91,6 @@ def test_discharge_stops_at_the_reserve_floor_without_the_device_channel() -> No
         if not floors:
             continue
         checked += 1
-        # Only the idle drain may take the battery below the floor, never the discharge.
         assert soc[t + 1] >= min(floors["house"], soc[t]) - drain_pct - _SOC_TOL, f"slot {t}"
     assert checked
 
@@ -140,9 +134,7 @@ def test_forced_charge_slot_has_no_reserve_band() -> None:
 
 
 def test_plan_shows_a_hold_at_the_device_floor_as_automatik() -> None:
-    # The live cycle sends Automatik there, the history shows it: the plan has to match.
     battery = {**_prepared(_reserve(basis=(20.0, _START))), DEVICE_MIN_SOC_KEY: _FLOOR_SOC}
-    # hold, peak down to the floor, hold at the floor
     _, rows = _rows(battery, [20.0] * 8 + [40.0] * 4 + [20.0] * 8)
     at_floor = [r for r in rows if float(r[COL_SOC]) <= _FLOOR_SOC + 1.0]
     above = [r for r in rows if float(r[COL_SOC]) > _FLOOR_SOC + 1.0]
@@ -155,9 +147,9 @@ def test_plan_shows_a_hold_at_the_device_floor_as_automatik() -> None:
     ("soc", "above_device", "device", "expected"),
     [
         (13.0, False, 13.0, bat.MODE_AUTOMATIK),
-        (15.0, False, 13.0, bat.MODE_ENTLADESPERRE),  # price-driven hold above the floor
-        (13.0, True, 13.0, bat.MODE_ENTLADESPERRE),  # the device does not cover the reserve
-        (13.0, False, None, bat.MODE_ENTLADESPERRE),  # no set_ess_min_soc channel
+        (15.0, False, 13.0, bat.MODE_ENTLADESPERRE),
+        (13.0, True, 13.0, bat.MODE_ENTLADESPERRE),
+        (13.0, False, None, bat.MODE_ENTLADESPERRE),
     ],
 )
 def test_planned_hold_follows_the_live_conversion(soc, above_device, device, expected) -> None:
@@ -176,7 +168,7 @@ def test_planned_hold_follows_the_live_conversion(soc, above_device, device, exp
 @pytest.mark.parametrize("house", [["house"], ["house", "second"]], ids=["one", "several"])
 @pytest.mark.parametrize("below", [0.0, 1.0, 2.0])
 def test_plan_start_shows_the_mode_the_live_cycle_sends(below, house) -> None:
-    """Device minimum SoC below the reserve (write cap): the band lowers the plan's bound to it."""
+    """The first plan row shows the same battery mode as the live cycle sends."""
     device = _FLOOR_SOC - below
     primary = {**_prepared(_reserve(basis=(10.0, _START))), DEVICE_MIN_SOC_KEY: device}
     prices = [35.0] * 16 + [40.0] * 8

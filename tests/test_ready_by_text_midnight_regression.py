@@ -1,9 +1,4 @@
-"""Regression: „Morgen, 07:00“ pushed before midnight, read by the cycle that plans for 00:00.
-
-Live 2026-12-21 23:59:27: the text was taken as the day after next. That looked like a change in
-the smarthome, so the Cockpit's ready-by time (06:30) lost and the charge limit ran on to the
-smarthome's 07:00 instead of ending with the departure it was set for.
-"""
+"""Regression: „Morgen, 07:00“ pushed before midnight keeps its day in the 00:00 cycle."""
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
@@ -64,7 +59,7 @@ def test_text_from_before_midnight_keeps_its_day(pushed):
 
 
 def test_passed_alarm_still_moves_on_to_its_next_day(pushed):
-    pushed("Heute, 00:00")  # already over: the next one is tomorrow 00:00, the planned tick
+    pushed("Heute, 00:00")
     assert _deadline_planned_for(_tomorrow(0)) == _tomorrow(0) + timedelta(days=1)
 
 
@@ -88,6 +83,6 @@ def test_cockpit_ready_by_and_limit_survive_midnight_and_end_together(pushed):
     end = store.load_state()["signals"][LIMIT_QID]["cockpit"]["expires_at"]
     assert datetime.fromisoformat(end).timestamp() == departure.timestamp()
 
-    pushed("Morgen, 07:00")  # the next alarm, still ahead at the departure
+    pushed("Morgen, 07:00")
     with planning_anchor(departure):
         assert cockpit_inputs_live.run_daemon_tick([EV], planning_now(TZ)) == {}

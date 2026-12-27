@@ -236,4 +236,4 @@ def test_filter_land_always_restricts() -> None:
     """Mandatory Land filter: concrete land excludes other countries."""
     result = filter_tariffs(_SAMPLE, land="DE")
     assert [item["id"] for item in result] == ["de_spot"]
-    assert filter_tariffs(_SAMPLE, land=None)  # still allowed at helper level
+    assert filter_tariffs(_SAMPLE, land=None)

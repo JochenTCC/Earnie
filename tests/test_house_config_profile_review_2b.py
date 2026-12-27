@@ -1,4 +1,4 @@
-"""Hausprofil form fixes from the ui slice 2 review, package 2b."""
+"""Hausprofil form: digital CSV scaling, power binding, signal type, wallbox choice."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,12 +7,10 @@ import pytest
 
 from tests.test_entity_id_lock import profiles_env  # noqa: F401 — fixture
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
 TZ = "Europe/Vienna"
 
 
 def _quarter_hour_on_off_csv(hours: int = 48) -> bytes:
-    """15-minute 0/1 log: on in the first quarter of every hour (hourly mean 0.25)."""
     lines = ["timestamp;power_kw"]
     for hour in range(hours):
         day, h = divmod(hour, 24)
@@ -23,7 +21,7 @@ def _quarter_hour_on_off_csv(hours: int = 48) -> bytes:
 
 
 def test_sub_hourly_digital_upload_is_detected_and_scaled(tmp_path: Path, monkeypatch):
-    """2b-1: hourly averaging hid the 0/1 signal; detection and scaling use the upload."""
+    """A sub-hourly on/off upload is detected as digital and can be scaled once."""
     from house_config.consumption_csv import load_hourly_profile_csv, profile_csv_looks_digital
     from runtime_store.persist_paths import resolve_config_prefixed_path
     from ui.house_config_csv_io import raw_upload_sidecar, save_profile_consumption_csv
@@ -35,11 +33,9 @@ def test_sub_hourly_digital_upload_is_detected_and_scaled(tmp_path: Path, monkey
     saved = save_profile_consumption_csv(
         "haus", _quarter_hour_on_off_csv(), "wm.csv", consumer_id="wm", keep_raw=True
     )
-    # The stored file is normalized (usable without a decision) ...
     unscaled = load_hourly_profile_csv(saved)
     assert 0.25 in {kw for _, kw in unscaled}
     assert profile_csv_looks_digital(saved, timezone_name=TZ) is False
-    # ... the upload as sent still shows the on/off signal.
     assert _raw_upload_of(saved) == raw_upload_sidecar(saved)
     assert profile_csv_looks_digital(_raw_upload_of(saved), timezone_name=TZ) is True
 
@@ -47,7 +43,6 @@ def test_sub_hourly_digital_upload_is_detected_and_scaled(tmp_path: Path, monkey
     scaled = load_hourly_profile_csv(saved)
     assert [ts for ts, _ in scaled] == [ts for ts, _ in unscaled]
     assert [kw for _, kw in scaled] == pytest.approx([2.0 * kw for _, kw in unscaled])
-    # Answered once: the kept upload is gone, so the question does not come back.
     assert _raw_upload_of(saved) == ""
     assert not Path(resolve_config_prefixed_path(raw_upload_sidecar(saved))).exists()
 
@@ -97,7 +92,7 @@ def _profile(consumer: dict) -> dict:
 
 
 def test_power_source_binding_saves(profiles_env):
-    """2b-2: a sens_power_act binding serves power_source=loxone (no Loxone marker)."""
+    """A ``sens_power_act`` binding allows saving ``power_source=loxone``."""
     from house_config.profiles_store import load_house_profiles_document
     from ui.house_config_io import upsert_house_profile
 
@@ -122,7 +117,7 @@ def test_power_source_loxone_without_marker_or_binding_still_fails(profiles_env)
 
 
 def test_pool_filter_signal_type_survives_the_form():
-    """2b-4: the form has no signal_type widget; the stored value passes through."""
+    """The stored pool filter ``signal_type`` passes through the form."""
     from ui.house_config_profile_save import _merge_passthrough_consumer_fields
 
     original = {"id": "pool_filter", "type": "generic", "signal_type": "analog"}
@@ -131,7 +126,7 @@ def test_pool_filter_signal_type_survives_the_form():
 
 
 def test_dynamic_ev_without_wallbox_is_rejected_not_fixed():
-    """2b-3: an empty dynamic choice fails the save instead of a silent fixed wallbox."""
+    """A dynamic wallbox assignment without a wallbox raises ``ValueError``."""
     from house_config.wallboxes import ASSIGNMENT_DYNAMIC, normalize_wallbox_assignment
 
     with pytest.raises(ValueError, match="mindestens eine Wallbox"):

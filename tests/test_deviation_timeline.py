@@ -1,4 +1,4 @@
-"""Integration: Abweichungen entlang Chart-Historie und Display-Kontext (Soll-Ist P2)."""
+"""Integration: Abweichungen entlang Chart-Historie und Display-Kontext (Soll-Ist)."""
 from __future__ import annotations
 
 import json
@@ -118,11 +118,7 @@ class TestChartHistoryDeviations:
     def test_closed_interval_survives_same_slot_rewrite(
         self, history_files, rules_doc, monkeypatch
     ):
-        """Later same-slot entry without closed_interval must not drop prior-QH mean.
-
-        Mirrors dump debug_dump_20260923_201155: 19:30 rewrite lost closed mean for
-        19:15 → decision snap looked like forced discharge missing.
-        """
+        """A later same-slot entry without closed_interval keeps the previous quarter hour's mean."""
         slot_a = datetime(2026, 9, 23, 19, 15, tzinfo=TZ)
         slot_b = datetime(2026, 9, 23, 19, 30, 19, tzinfo=TZ)
         slot_b_rewrite = datetime(2026, 9, 23, 19, 37, 26, tzinfo=TZ)

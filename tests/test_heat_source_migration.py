@@ -1,4 +1,4 @@
-"""dm5.heat_source: flat heat_pump_type → heat_source object (SUSI P1)."""
+"""dm5.heat_source: flat heat_pump_type → heat_source object."""
 from __future__ import annotations
 
 import copy
@@ -88,7 +88,7 @@ def test_migrated_profile_loads(tmp_path):
     migrated = apply_heating_power(migrated, {}).docs
     from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
 
-    migrated = apply_heating_surface(migrated, {}).docs  # dm6: the loader needs it (SUSI P7)
+    migrated = apply_heating_surface(migrated, {}).docs
     path = tmp_path / "house_profiles.json"
     path.write_text(json.dumps(migrated["house_profiles.json"]), encoding="utf-8")
     (tmp_path / "components.json").write_text(

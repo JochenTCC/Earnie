@@ -1,18 +1,12 @@
-"""Regression: a day at full heat pump power must not fail on the 3-decimal rounding of its kWh.
-
-Found 2026-12-14 in the viability study (two houses of the 2-person variant): the house model
-rounds the day's electric kWh to 3 decimals, so a day on which the heat pump runs all 24 h at
-nominal power arrived as 28.526 kWh against 24 h x 1.188571 kW = 28.525704 kWh, and the PWM
-profile refused it as more demand than the nominal power allows.
-"""
+"""Regression: a day at full heat pump power must not fail on the 3-decimal rounding of its kWh."""
 from __future__ import annotations
 
 import pytest
 
 from data.heating_need_pwm import thermal_daily_pwm_hourly_profile
 
-NOMINAL_KW = 1.188571  # 4.16 kW heating power / JAZ 3.5, as stored in the pack
-DAY_KWH = 28.526  # round(24 h x nominal, 3), one rounding step above the exact 28.525704
+NOMINAL_KW = 1.188571  # [kW]
+DAY_KWH = 28.526  # [kWh]
 
 
 def test_full_power_day_rounded_up_to_three_decimals_runs_all_day() -> None:

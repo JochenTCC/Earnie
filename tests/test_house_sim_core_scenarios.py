@@ -40,7 +40,6 @@ def test_cloud_pass_scales_pv():
         dt_h=0.25,
         overlay=overlay,
     )
-    # series tick 1 = 1.2 → scaled 0.24
     assert nxt.pv_kw == pytest.approx(1.2 * 0.2)
     assert overlay.cloud_pass_remaining_h == pytest.approx(0.5 - 0.25)
 
@@ -61,12 +60,11 @@ def test_car_arrives_raises_load_and_evcs():
         overlay=overlay,
     )
     assert nxt.evcs_power_w == pytest.approx(7000.0)
-    # base load 1.5 + 7 kW EVCS, pv tick1 1.2 → grid_kw = 8.5 - 1.2 = 7.3
     assert nxt.grid_power_w == pytest.approx(7300.0)
 
 
 def test_car_arrives_at_wallbox_charges_by_setpoint():
-    """evcc_en models its loadpoint: 16 A × 230 V × 3 phases (car limit 16 A)."""
+    """A car at a modelled loadpoint charges by the wallbox setpoint, capped by the car limit."""
     from house_sim.core.evcs import WallboxSetpoints
 
     package = load_archetype("evcc_en")

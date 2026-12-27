@@ -1,9 +1,4 @@
-"""Ebene 1 (T1, T3, T5, Logik): EHAL-Signalliste in EHAL-Com (``ui/ehal_signal_list.py``).
-
-Die Optionsschalter (``ehal_sig_opt::<binding_key>``) legen den Binding-Schlüssel mit leerem
-Wert in ``house_profiles.json`` bzw. ``components.json`` an (Ein) oder entfernen ihn (Aus).
-Pflichtsignale haben keinen Schalter. Der Export (Host, Port, Umfang) wird nicht gespeichert.
-"""
+"""EHAL-Signalliste in EHAL-Com (``ui/ehal_signal_list.py``): Optionsschalter und Export."""
 from __future__ import annotations
 
 import json
@@ -22,7 +17,7 @@ _SCRIPT = Path(__file__).parent / "scripts" / "run_form_signal_list.py"
 _TIMEOUT_S = 30.0
 _PREFIX = "ehal_sig_opt::"
 
-# Binding-Schlüssel, Datei ("house" | "comp"), Pfad zum ehal_bindings-Objekt in der Rohdatei.
+# (Binding-Schlüssel, Datei "house" | "comp", Pfad zum ehal_bindings-Objekt in der Rohdatei)
 SIGNALS = [
     ("ess.test_battery.get_ess_soc_max", "comp", ("batteries", 0, "ehal_bindings")),
     ("pv.test_pv.sens_pv_production_active", "comp", ("pv_systems", 0, "ehal_bindings")),
@@ -50,7 +45,6 @@ def _bindings(kind: str, steps: tuple) -> dict:
     node = json.loads(_path(kind).read_text(encoding="utf-8"))
     for step in steps[:-1]:
         node = node[step]
-    # Das letzte Binding-Objekt wird mit dem letzten Schlüssel ganz entfernt.
     return node.get(steps[-1], {})
 
 
@@ -60,12 +54,11 @@ def _toggle(at: AppTest, key: str, value: bool) -> AppTest:
 
 
 def _row(at: AppTest, key: str) -> dict:
-    """Tabellenzeile zum Binding-Schlüssel (Anlagensignale heißen in der Tabelle ``grid.meter.<key>``)."""
     frame = at.dataframe[0].value
     return frame[frame["EHAL-ID"].isin([key, f"grid.meter.{key}"])].iloc[0].to_dict()
 
 
-# --- T1: Ein/Aus überlebt Speichern und neue Session -------------------------------------
+# --- Ein/Aus überlebt Speichern und neue Session
 
 
 @pytest.mark.parametrize("key,kind,steps", SIGNALS, ids=_IDS)
@@ -115,7 +108,7 @@ def test_other_bindings_stay_when_one_signal_is_toggled() -> None:
     assert SIGNALS[3][0] not in plant and plant[SIGNALS[4][0]] == ""
 
 
-# --- Logik: Tabelle und Pflichtsignale ---------------------------------------------------
+# --- Tabelle und Pflichtsignale
 
 
 def test_required_signals_have_no_switch_and_are_marked_required() -> None:
@@ -133,7 +126,6 @@ def test_every_optional_row_has_a_switch_and_starts_off() -> None:
     frame = at.dataframe[0].value
     optional = {i.removeprefix("grid.meter.") for i in frame[frame["Pflicht"] == "optional"]["EHAL-ID"]}
     switches = {c.key.removeprefix(_PREFIX): c.value for c in at.checkbox if c.key.startswith(_PREFIX)}
-    # ``request_optimize`` ist optional, hat aber keinen Binding-Schlüssel und keinen Schalter.
     assert set(switches) == optional - {"request_optimize"}
     assert not any(switches.values())
 
@@ -148,7 +140,7 @@ def test_activation_changes_the_match_text_of_the_row() -> None:
     assert after["Match"] != before["Match"] and "nicht aktiviert" not in after["Match"]
 
 
-# --- Export ------------------------------------------------------------------------------
+# --- Export
 
 
 @pytest.fixture
@@ -204,7 +196,7 @@ def test_export_passes_changed_values_through(export_spy) -> None:
 
 
 def test_export_carries_the_push_token_into_the_templates(export_spy, monkeypatch) -> None:
-    """Bug: the Loxone ZIP always held the placeholder, every VO command needed a hand edit."""
+    """The export uses the push token from the environment or the entered one."""
     monkeypatch.setenv("EARNIE_PUSH_TOKEN", "tok_from_env_123")
 
     at = _run()
@@ -272,7 +264,7 @@ def test_page_render_does_not_write_config_files() -> None:
     assert first.dataframe
 
 
-# --- Shadow-Modus und unlesbare Konfiguration -------------------------------------------
+# --- Shadow-Modus und unlesbare Konfiguration
 
 
 def test_t3_shadow_mode_disables_the_switches_and_shows_the_hint(monkeypatch) -> None:
@@ -335,7 +327,7 @@ def test_t3_toggle_never_overwrites_an_unreadable_components_file(broken_compone
 def test_export_caption_points_to_the_ha_yaml_package_on_the_ha_backend(
     export_spy, monkeypatch
 ) -> None:
-    """Issue #60: the export section said the HA package was still to come."""
+    """Issue #60: on the HA backend the export caption names the HA Push-Carrier."""
     monkeypatch.setattr("ui.ehal_signal_list.active_ehal_backend", lambda: "ha")
 
     at = _run()
@@ -347,7 +339,7 @@ def test_export_caption_points_to_the_ha_yaml_package_on_the_ha_backend(
 
 
 def test_stale_switch_state_never_changes_the_config() -> None:
-    """A tab kept open over a restart sends old switch states: only a click may write."""
+    """A stale switch state from an old tab leaves the config unchanged."""
     key, kind, steps = SIGNALS[5]
     _toggle(_run(), key, True)
     before = _path(kind).read_text(encoding="utf-8")

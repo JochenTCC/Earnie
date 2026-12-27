@@ -1,4 +1,3 @@
-# tests/test_bump_ha_addon.py
 from __future__ import annotations
 
 from pathlib import Path

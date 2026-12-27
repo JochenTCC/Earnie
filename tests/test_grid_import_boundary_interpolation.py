@@ -1,9 +1,4 @@
-"""Grid import per quarter hour from the counter interpolated on the slot boundaries.
-
-Field test 2026-11-23 (max-power tariff P5c): the sampler pauses while the cycle runs, so
-the first counter read of a slot came up to about two minutes after its start and the import
-of those minutes was lost, or the window failed its check and the slot fell back to the mean.
-"""
+"""Grid import per quarter hour from the counter interpolated on the slot boundaries."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,7 +10,6 @@ from runtime_store import power_interval_sampler as sampler
 
 
 def _pushed(moment: datetime) -> str:
-    """The inbox stamps ``last_ts`` in aware UTC; the sampler's clock is naive local."""
     return moment.astimezone().astimezone(timezone.utc).isoformat()
 
 
@@ -47,13 +41,12 @@ def _finalize(state: Path, slot: datetime, at: datetime, reading: dict) -> dict:
 
 
 def test_import_in_the_minutes_the_cycle_paused_the_sampler_counts(tmp_path: Path):
-    """10 kW from 18:00 to 18:02 while the cycle runs, nothing after: 1.33 kW for the slot."""
+    """Import during a sampling pause at the start of a slot is counted in that slot."""
     state = tmp_path / "sampler.json"
     prev, slot = datetime(2026, 11, 7, 17, 45), datetime(2026, 11, 7, 18, 0)
     quiet = _reading(100.012, pushed_at=prev + timedelta(minutes=13))
     for minute in range(0, 14):
         _tick(state, prev + timedelta(minutes=minute), quiet)
-    # The cycle holds until 18:00 and closes the previous slot right at the boundary.
     _finalize(state, prev, slot, quiet)
     after_pause = _reading(100.012 + 10.0 * 2 / 60, pushed_at=slot + timedelta(minutes=2))
     for second in range(120, 15 * 60, 30):
@@ -70,7 +63,7 @@ def test_import_in_the_minutes_the_cycle_paused_the_sampler_counts(tmp_path: Pat
 
 
 def test_the_boundary_value_is_placed_at_its_push_time_not_at_the_late_read(tmp_path: Path):
-    """The plan was late: the slot closes at 18:01 but the counter arrived at 18:00."""
+    """The boundary counter value is placed at its push time, not at the later read."""
     state = tmp_path / "sampler.json"
     slot = datetime(2026, 11, 7, 17, 45)
     quiet = _reading(100.012, pushed_at=slot)
@@ -86,8 +79,7 @@ def test_the_boundary_value_is_placed_at_its_push_time_not_at_the_late_read(tmp_
 
 
 def test_a_late_read_of_an_earlier_push_replaces_what_older_reads_said(tmp_path: Path):
-    """Shadow reads Prod's feed late: a read at 17:59:50 still shows 100.012, but Prod had
-    100.212 from 17:59:40 on. The newer value wins from its push time."""
+    """A late read of an earlier push replaces older reads from its push time on."""
     state = tmp_path / "sampler.json"
     slot = datetime(2026, 11, 7, 17, 45)
     for second in range(0, 14 * 60 + 30, 30):
@@ -146,9 +138,7 @@ def test_the_default_reader_adds_when_the_import_counter_arrived(monkeypatch):
 
 
 def test_an_outage_before_the_slot_is_not_interpolated_across(tmp_path: Path):
-    """Bug (review 2026-11-30): the daemon was down 14:49-15:20, the EV charged 11 kW until
-    15:15, then 1 kW flowed. Interpolating 15:15 between 14:49 and 15:20 gave 3.8 kW; the
-    window must start at the first value after the restart."""
+    """The window of a slot after an outage starts at the first value after the restart."""
     state = tmp_path / "sampler.json"
     before = datetime(2026, 11, 7, 14, 49)
     base = 100.012
@@ -172,7 +162,6 @@ def test_an_outage_before_the_slot_is_not_interpolated_across(tmp_path: Path):
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
     assert closed["grid_import_kw"] == pytest.approx(1.0, abs=0.01)
     assert closed["grid_import_start"] == "2026-11-07T15:20:00"
-    # The outage stays visible in the record.
     assert closed["grid_import_gap_sec"] == 31 * 60
 
 
@@ -192,7 +181,6 @@ _IMPORT_ID = "grid.meter.sens_grid_energy_import"
 
 
 def _energy_kwh(moment: datetime, peak: datetime) -> float:
-    """Import counter: 1.5 kW, 7 kW in the quarter hour from ``peak``, then 1.5 kW again."""
     base = datetime(2026, 11, 7, 17, 0)
     hours = lambda a, b: max((min(moment, b) - a).total_seconds(), 0.0) / 3600.0  # noqa: E731
     end = peak + timedelta(minutes=15)
@@ -200,7 +188,6 @@ def _energy_kwh(moment: datetime, peak: datetime) -> float:
 
 
 def _closed_slots_of_a_slow_counter(tmp_path: Path, phase_s: int) -> dict[datetime, dict]:
-    """HA integration reporting every 2 minutes, the carrier repeating it every 10 s."""
     from runtime_store import ehal_push_inbox
 
     state = tmp_path / "sampler.json"
@@ -210,7 +197,7 @@ def _closed_slots_of_a_slow_counter(tmp_path: Path, phase_s: int) -> dict[dateti
     closed: dict[datetime, dict] = {}
     for step in range(0, 65 * 6):
         moment = start + timedelta(seconds=10 * step)
-        if (moment - start).total_seconds() % 120 == phase_s:  # the integration reports
+        if (moment - start).total_seconds() % 120 == phase_s:
             sensor = round(_energy_kwh(moment, peak), 3)
         ehal_push_inbox.record_push(_IMPORT_ID, f"{sensor:.3f}", now=moment.astimezone(timezone.utc))
         reading = sampler._with_import_push_time(
@@ -230,13 +217,7 @@ def _closed_slots_of_a_slow_counter(tmp_path: Path, phase_s: int) -> dict[dateti
 def test_a_counter_that_reports_every_two_minutes_keeps_its_import_in_its_quarter_hour(
     tmp_path: Path,
 ):
-    """HA integration reporting every 2 minutes, the carrier repeating it every 10 s.
-
-    The repeats made each read claim the counter stood still up to the read, so the import
-    of up to two minutes before a boundary landed in the next quarter hour (6.23 instead of 7 kW
-    in the peak quarter hour, 2.27 instead of 1.5 kW after it). The reads now count from the change time, one change interval back.
-    """
-    # The integration reports at 18:01:10, 18:03:10, …: 70 s after the peak's start.
+    """A counter reporting every two minutes keeps its import in the right quarter hour."""
     closed = _closed_slots_of_a_slow_counter(tmp_path, phase_s=70)
     peak = datetime(2026, 11, 7, 18, 0)
 
@@ -250,7 +231,7 @@ def test_the_inbox_tracks_when_a_repeated_value_changed_and_how_often():
     from runtime_store import ehal_push_inbox
 
     t0 = datetime(2026, 11, 7, 17, 0, tzinfo=timezone.utc)
-    for second in range(0, 400, 10):  # repeated every 10 s, a new value every 120 s
+    for second in range(0, 400, 10):
         value = 100.0 + 0.1 * (second // 120)
         ehal_push_inbox.record_push(_IMPORT_ID, f"{value:.3f}", now=t0 + timedelta(seconds=second))
 
@@ -277,7 +258,7 @@ def test_without_a_known_change_interval_a_read_places_only_the_change():
 
 
 def test_shadow_reads_the_change_time_from_prods_feed(monkeypatch):
-    """Shadow places its counter reads by Prod's change tracking, carried in the feed."""
+    """The Shadow inbox row takes change time and change interval from the shadow feed."""
     from runtime_store import loxone_push_shadow_feed as feed
     from runtime_store.shadow import hooks
     from runtime_store.shadow import mode
@@ -306,14 +287,13 @@ def test_shadow_reads_the_change_time_from_prods_feed(monkeypatch):
 
 
 def test_an_inbox_row_from_before_the_change_tracking_waits_for_a_real_change():
-    """After the upgrade the first push repeats a value that may have changed minutes ago:
-    no change time until the value changes, so the sampler keeps the push-time knots and warns."""
+    """An inbox row without change tracking has no change time until the value changes."""
     from runtime_store import ehal_push_inbox
 
     t0 = datetime(2026, 11, 7, 17, 0, tzinfo=timezone.utc)
     ehal_push_inbox.record_push(_IMPORT_ID, "100.000", now=t0)
     for key in ("changed_ts", "change_ema_s"):
-        ehal_push_inbox._memory[_IMPORT_ID].pop(key, None)  # as loaded from an older file
+        ehal_push_inbox._memory[_IMPORT_ID].pop(key, None)
 
     ehal_push_inbox.record_push(_IMPORT_ID, "100.000", now=t0 + timedelta(seconds=10))
     assert ehal_push_inbox.push_change_info(_IMPORT_ID) == (None, None)

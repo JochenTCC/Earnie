@@ -1,9 +1,4 @@
-"""Hauskonfigurator, E-Auto: the day plan of a day type is shown and saved as stored.
-
-A missing ``weekday`` / ``weekend`` block (the loader needs only one of them) and a block
-without ``daily_rest_soc`` mean no daily charging target on that day type. The form shows
-that as "kein Laden an diesem Tagtyp" and opening it writes no invented plan.
-"""
+"""Hauskonfigurator, E-Auto: the day plan of a day type is shown and saved as stored."""
 from __future__ import annotations
 
 import json

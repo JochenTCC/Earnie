@@ -132,30 +132,27 @@ def test_dogfooding_fixture_migrates_and_loads(tmp_path):
     hoisted = apply_house_thermal(result.docs, {})
     powered = apply_heating_power(hoisted.docs, {})
     assert not powered.blockers
-    # Gas entries with nominal_power_kw 0 get no heating power; the user enters it.
     for entry in powered.docs["components.json"]["heating_systems"]:
         if "heating_power_kw" not in entry:
             assert entry["heat_source"]["type"] == "gas"
             entry["heating_power_kw"] = 9.0
-    # The loader reads data model 6: the EV of the fixture needs its wallbox (dm6.wallboxes).
     from runtime_store.migration.steps.wallboxes import apply as apply_wallboxes
 
     from runtime_store.migration.steps.wallbox_charger_keys import apply as apply_charger_keys
 
     walled = apply_wallboxes(powered.docs, {})
     assert not walled.blockers
-    # The loader refuses two keys of one charger kind; the chain merges them next.
     merged = apply_charger_keys(walled.docs, {})
     assert not merged.blockers
     from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
 
-    merged = apply_heating_surface(merged.docs, {})  # dm6: the loader needs it (SUSI P7)
+    merged = apply_heating_surface(merged.docs, {})
     surfaced = merged.changed_files
     from runtime_store.migration.steps.house_absent_switch_removal import (
         apply as apply_absent_switch_removal,
     )
 
-    merged = apply_absent_switch_removal(merged.docs, {})  # the loader refuses it (Cockpit P3)
+    merged = apply_absent_switch_removal(merged.docs, {})
     changed = {*result.changed_files, *hoisted.changed_files, *powered.changed_files}
     for name in {*changed, *walled.changed_files, *surfaced, *merged.changed_files}:
         (config_dir / name).write_text(json.dumps(merged.docs[name]), encoding="utf-8")

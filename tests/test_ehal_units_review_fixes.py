@@ -1,4 +1,4 @@
-"""Units and zero rules of the read paths against the role files (review of 2026-11-21)."""
+"""Units and zero rules of the read paths against the role files."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -19,7 +19,6 @@ from integrations.ha_carrier_yaml import ehal_base_unit
     ],
 )
 def test_ha_carrier_converts_every_energy_counter_to_kwh(ehal_id: str) -> None:
-    # Without a quantity the carrier pushes the entity's number: a Wh meter gives 1000 x.
     assert ehal_base_unit(ehal_id) == "kWh"
 
 

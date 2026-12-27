@@ -87,8 +87,6 @@ class TestResolveBacktestingWindow:
     def test_month_range_within_fixture_bounds(self):
         start = _parse_month("6")
         end = _parse_month("6")
-        # Fixture-Daten reichen bis 2026-06-25; Juni 2025 liegt dazwischen ohne Logs,
-        # aber die Datumsauflösung selbst muss ein gültiges Intervall liefern.
         resolved_start, resolved_end = resolve_backtesting_window(
             start,
             end,
@@ -100,7 +98,7 @@ class TestResolveBacktestingWindow:
         assert resolved_start <= resolved_end
 
     def test_june_2026_clamped_to_fixture_data(self, monkeypatch):
-        """Juni 2026: Enddatum wird auf letzten Log-Tag (2026-06-29) begrenzt."""
+        """Juni 2026: Das Enddatum wird auf den letzten Log-Tag begrenzt."""
         monkeypatch.setattr(
             "scripts.run_backtesting.pd.Timestamp.now",
             lambda: pd.Timestamp("2026-07-03"),
@@ -153,7 +151,6 @@ class TestSocChainTwoWindows:
         anchors = list_simulation_anchors(start, end, cache)
         assert len(anchors) == 2, f"Erwartet 2 Fenster, erhalten: {anchors}"
 
-        # fixed_24h: stable 24h abutting windows (sunrise chain covered in horizon/book tests).
         df, plausibility, _ = run_simulation(
             start,
             end,

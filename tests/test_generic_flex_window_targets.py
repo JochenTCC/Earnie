@@ -91,7 +91,7 @@ def test_planning_ev_target_uses_window_modeled_kwh():
 
 
 def test_planning_ev_target_caps_to_nominal_power_window():
-    """Low nominal_power must not inflate profile_spec vs Historisch."""
+    """With low nominal power the EV target is capped to what the window can charge [kWh]."""
     from house_config.ev_profile import ev_daily_kwh
     from house_config.planning_flex_bridge import _consumer_window_kwh
 

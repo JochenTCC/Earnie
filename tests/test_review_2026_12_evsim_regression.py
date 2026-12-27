@@ -1,7 +1,4 @@
-"""Regression tests for the EV booking and reserve findings of the December 2026 review.
-
-EVSIM-1, 2, 4, 5, 7, 8, 9, NEW-2 and the "heating was scheduled" display rule.
-"""
+"""EV booking, appliance reserve, ready-by time and the display of planned heating."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -55,7 +52,7 @@ def _remaining(minute: float, ctx: dict) -> float:
         return optimizer.get_consumer_remaining_kwh([EV], charging_contexts={"car": ctx})["car"]
 
 
-# --- EVSIM-9: a second run in the same quarter hour ---
+# --- a second run in the same quarter hour
 
 
 def test_evsim9_extra_runs_book_only_the_time_since_the_last_one(state_file):
@@ -73,7 +70,7 @@ def test_evsim9_an_outage_books_one_quarter_hour(state_file):
     assert state["charging_sessions"]["car"]["delivered_kwh"] == pytest.approx(5.5, abs=0.01)
 
 
-# --- EVSIM-1: plug signal, but no SoC of the car ---
+# --- plug signal, but no SoC of the car
 
 
 def test_evsim1_booked_energy_counts_when_the_soc_is_unknown(state_file):
@@ -84,7 +81,7 @@ def test_evsim1_booked_energy_counts_when_the_soc_is_unknown(state_file):
 
 
 def test_evsim1_a_soc_that_stops_arriving_keeps_the_need_of_the_car(state_file):
-    """The car came with 20 kWh missing; the configured rest SoC says 12 kWh."""
+    """When the car's SoC stops arriving, the remaining need keeps counting down from the known one."""
     _book(0, _ctx(20.0, actual_soc=46.7), 11.0)
     gap = _ctx(12.0, soc_unknown=True)
     assert _remaining(1, gap) == pytest.approx(17.25)
@@ -111,7 +108,7 @@ def test_evsim1_the_context_says_that_the_soc_is_unknown(monkeypatch):
     assert (out["target_kwh"], out["soc_unknown"], out["limit_soc"]) == (12.0, True, 80.0)
 
 
-# --- EVSIM-2: a car that stays plugged in needs energy again ---
+# --- a car that stays plugged in needs energy again
 
 REACHED = {"car": {"limit_soc": 80.0, "actual_soc": 80.0}}
 
@@ -153,7 +150,7 @@ def test_evsim2_limit_and_soc_are_kept_from_the_moment_of_the_latch():
     assert later == {"car": {"limit_soc": 80.0, "actual_soc": 79.0}}
 
 
-# --- EVSIM-4, 5: physical packs as appliance reserve ---
+# --- physical packs as appliance reserve
 
 PACK = {
     "id": "ps",
@@ -209,7 +206,7 @@ def test_evsim4_the_own_soc_of_the_pack_decides(pack):
 
 
 def test_a_mapped_soc_without_a_value_does_not_charge_without_end(pack, caplog):
-    """Found in the lab test of 2026-12-26: the level stood still, the pack was never full."""
+    """A mapped SoC without a value: charging ends at standby and a warning is logged."""
     values, cycle, _store = pack
     values["sens_ess_soc"] = None
     seen = [cycle() for _ in range(5)]
@@ -222,7 +219,7 @@ def test_a_soc_that_arrives_again_replaces_the_calculated_level(pack):
     values["sens_ess_soc"] = 40.0
     cycle()
     values["sens_ess_soc"] = None
-    assert cycle() == ("charging", 1.2)  # 0.6 kWh + 0.3 kWh sent
+    assert cycle() == ("charging", 1.2)
     values["sens_ess_soc"] = 40.0
     assert cycle() == ("charging", 1.2)
     values["sens_ess_soc"] = None
@@ -260,7 +257,7 @@ def test_evsim5_the_power_comes_from_the_push_inbox_in_watt(monkeypatch):
     assert seen == ["ess.ps.sens_ess_power"]
 
 
-# --- NEW-2: "device runs" by push ---
+# --- "device runs" by push
 
 
 @pytest.mark.parametrize("scope", ["consumer", "flex"])
@@ -274,7 +271,7 @@ def test_new2_without_a_binding_there_is_no_signal():
     assert marker_sens_consumer_active(consumer) == ""
 
 
-# --- EVSIM-7: stars with free or paid energy ---
+# --- stars with free or paid energy
 
 
 def test_evsim7_the_cheapest_start_has_the_most_stars_below_zero():
@@ -295,7 +292,7 @@ def test_evsim7_the_cheapest_start_has_the_most_stars_below_zero():
     assert by_cost == sorted(by_cost, reverse=True) and len(set(by_cost)) >= 4
 
 
-# --- EVSIM-8: ready-by time in the night of a clock change ---
+# --- ready-by time in the night of a clock change
 
 
 @pytest.mark.parametrize("evening", [datetime(2027, 3, 27, 22, 0), datetime(2027, 10, 30, 22, 0)])
@@ -312,7 +309,7 @@ def test_evsim8_ready_by_is_the_local_time_of_the_morning(evening, monkeypatch):
     assert arrival.astimezone(VIENNA).hour == 18
 
 
-# --- display rule ---
+# --- display rule
 
 
 def test_heating_later_in_the_plan_is_not_heating_now():

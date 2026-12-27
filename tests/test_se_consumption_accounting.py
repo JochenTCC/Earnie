@@ -59,7 +59,7 @@ def _matrix(start: datetime, hours: int) -> list[dict]:
     ]
 
 
-# --- native filter booked as fixed load -------------------------------------------------
+# --- native filter booked as fixed load
 
 
 def test_fixed_load_kw_by_slot_books_daily_duty_cycle():
@@ -91,8 +91,8 @@ def test_native_credit_limited_to_book_window():
     booked = fc.adjust_targets_for_native_filter(
         {"pool_filter": 1.08}, [consumer], matrix, {"pool_filter": ctx}, book
     )
-    assert whole["pool_filter"] == pytest.approx(0.0)  # 1.08 − 2 × 0.72
-    assert booked["pool_filter"] == pytest.approx(0.36)  # 1.08 − 0.72
+    assert whole["pool_filter"] == pytest.approx(0.0)
+    assert booked["pool_filter"] == pytest.approx(0.36)
 
 
 def _chart_row(slot: datetime, prognose_kw: float, filter_kw: float = 0.0) -> dict:
@@ -143,7 +143,6 @@ def test_plausibility_counts_native_run_as_filter_flex():
         "spec_baseload_kwh": round(0.3 * 24, 3),
         "spec_flex_targets_kwh": {"pool_filter": 0.72},
         "_flexible_consumers": [_pool_filter()],
-        # Earnie target was fully covered by the native run → MILP planned 0 kWh
         "plausibility_optimized_flex_kwh": 0.0,
     }
     result = validate_window_consumption(rows, meta)
@@ -152,7 +151,7 @@ def test_plausibility_counts_native_run_as_filter_flex():
     assert result.optimized_baseload_kwh == pytest.approx(7.2)
 
 
-# --- booked series totals -----------------------------------------------------------------
+# --- booked series totals
 
 
 def _frame(start: str, slots: int, consumption_kw: float, **extra: float) -> pd.DataFrame:
@@ -245,7 +244,7 @@ def test_reference_standby_zero_for_stripped_historical_params():
 
 
 def test_reference_window_load_adds_standby_once(monkeypatch):
-    """Reference load = logged load + battery standby, booked once like the MILP does."""
+    """The reference window load holds the battery standby exactly once."""
     from simulation import reference_costs
 
     slots = [datetime(2025, 6, 1, 0, 0), datetime(2025, 6, 1, 1, 0)]
@@ -281,7 +280,7 @@ def test_reference_window_load_adds_standby_once(monkeypatch):
     assert total_load == pytest.approx([0.526, 1.276])
 
 
-# --- references evaluate the optimized run's slots -------------------------------------------
+# --- references evaluate the optimized run's slots
 
 
 def test_reference_slots_follow_sunrise_book_step():
@@ -292,7 +291,7 @@ def test_reference_slots_follow_sunrise_book_step():
     from simulation.horizon_mode import FIXED_24H, SUNRISE_WINDOW
     from simulation.reference_costs import reference_slot_datetimes
 
-    anchor = datetime(2025, 12, 12, 7, 0)  # Friday, ready_by before sunrise
+    anchor = datetime(2025, 12, 12, 7, 0)
     params = {"latitude": 47.4, "longitude": 9.7}
     book = [
         naive_backtesting_slot(slot)

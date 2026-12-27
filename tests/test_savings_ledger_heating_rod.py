@@ -1,4 +1,4 @@
-"""Savings ledger v2: heating rod beside a fuel source (plan savings-ledger-v2-plan.md § 4.4)."""
+"""Savings ledger: heating rod beside a fuel source."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -15,7 +15,7 @@ TZ = ZoneInfo("Europe/Vienna")
 DAY1 = datetime(2026, 11, 1, 7, 0, tzinfo=TZ)
 STEP = timedelta(minutes=15)
 DT = 0.25
-ROD_SLOTS = range(20, 28)  # 12:00–14:00: the rod heats with PV surplus
+ROD_SLOTS = range(20, 28)  # 12:00–14:00
 ROD_KW = 3.0
 BATTERY = {
     "battery_capacity_kwh": 10.0,
@@ -28,7 +28,6 @@ BATTERY = {
 
 
 def _rod(heat_source: dict) -> dict:
-    """The planning consumer the MILP plans with, from the real converter."""
     parent = {"id": "wp", "type": "thermal_annual", "nominal_power_kw": 2.0, "heat_source": heat_source}
     part = {"id": "heizstab", "type": "heating_rod", "nominal_power_kw": ROD_KW}
     return planning_heating_rod_to_milp(parent, part)
@@ -96,23 +95,18 @@ def test_rod_beside_gas_is_fuel_in_the_shadow_plant():
     rod = _rod(gas)
     closed = _close(rod, None)
     row = closed.row
-    rod_kwh = ROD_KW * len(ROD_SLOTS) * DT  # 6 kWh
-    credit = heating_rod_fuel_credit_cent_per_kwh(gas)  # 0.1211 €/kWh / 0.95 → ct per rod kWh
+    rod_kwh = ROD_KW * len(ROD_SLOTS) * DT
+    credit = heating_rod_fuel_credit_cent_per_kwh(gas)
 
     assert row["flex_timing"] == {rod["id"]: slf.TIMING_FUEL}
     assert row["fuel_saved_kwh"] == pytest.approx(round(rod_kwh / 0.95, 3))
     assert row["fuel_saved_eur"] == pytest.approx(round(rod_kwh * credit / 100.0, 4))
-    # with Earnie: the rod used 3 of the 4 kW PV; without: the 3 kW are exported at 8 ct
-    # and the heat is bought as gas. Without battery the electricity part is exact:
     export_eur = ROD_KW * len(ROD_SLOTS) * DT * 0.08
     assert row["saving_eur"] == pytest.approx(rod_kwh * credit / 100.0 - export_eur, abs=1e-4)
-    # rod electricity only on the "with" side; nothing re-timed in the shadow plant
     assert row["flex_delivered_kwh"] == {rod["id"]: rod_kwh}
     assert row["flex_retimed_kwh"] == {}
-    # the fuel sits in the slots the rod ran in, so the slots add up to the row
     record = sl.day_slots_record(closed.closing)
     sl.check_day_slots(row, record)
-    # slot 20 without Earnie: load 0.5 kW, PV 4 kW → 3.5 kW export at 8 ct, plus the rod's gas
     fuel_slot = closed.closing.slots[20]["cost_without_eur"]
     assert fuel_slot == pytest.approx(ROD_KW * DT * credit / 100.0 - 3.5 * DT * 0.08)
 
@@ -134,7 +128,6 @@ def test_rod_beside_an_electric_source_is_an_ordinary_consumer():
     assert rod["parent_heat_electric"] is True and "fuel_credit_cent_per_kwh" not in rod
     closed = _close(rod, BATTERY)
     row = closed.row
-    # no shape and no window: logged timing, no fuel
     assert row["flex_timing"] == {rod["id"]: slf.TIMING_LOGGED}
     assert row["flex_logged_reasons"] == {rod["id"]: slf.REASON_NO_SHAPE_NO_WINDOW}
     assert row["fuel_saved_kwh"] == 0.0 and row["fuel_saved_eur"] == 0.0

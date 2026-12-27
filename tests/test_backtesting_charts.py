@@ -1,4 +1,3 @@
-# tests/test_backtesting_charts.py
 """Tests für Backtesting-Chart-Hilfen."""
 from __future__ import annotations
 

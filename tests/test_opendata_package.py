@@ -1,4 +1,4 @@
-"""Earnie-TarEd P6: the ``opendata`` package stands alone and has one retry policy."""
+"""The ``opendata`` package stands alone and has one retry policy."""
 from __future__ import annotations
 
 import ast
@@ -116,7 +116,7 @@ def test_budget_stops_waiting_and_names_the_last_error():
 
 
 def test_budget_counts_network_time_not_computation_in_between():
-    """A slow page (year simulations, debugger) must not turn into a network error."""
+    """The fetch budget does not count time spent between requests."""
     session, calls = _session([_Response(200, {"v": 1}), _Response(200, {"v": 2})])
     clock = [1000.0]
 
@@ -126,7 +126,7 @@ def test_budget_counts_network_time_not_computation_in_between():
     with patch("opendata.http.time.monotonic", side_effect=monotonic):
         with opendata.fetch_budget(30.0):
             assert session.get_json("https://example.org/a", {}) == {"v": 1}
-            clock[0] += 120.0  # two minutes of rendering between the requests
+            clock[0] += 120.0
             assert session.get_json("https://example.org/b", {}) == {"v": 2}
     assert len(calls) == 2
 
@@ -193,20 +193,17 @@ def test_earnie_tests_never_use_the_repo_cache():
     assert opendata_session.cache_dir().resolve() != opendata_session.OPENDATA_CACHE_DIR.resolve()
 
 
-# Product packages (pyproject ``packages.find``) plus the entry points in the repo root.
+# product packages plus entry points in the repo root
 PRODUCT_DIRS = (
     "optimizer", "data", "integrations", "runtime_store", "ui", "simulation", "scripts", "ehal",
     "live_cycle",
 )
-# Day-Ahead prices come from Earnie-TarEd's market module (Earnie-TarEd P4a); the host only names the shadow feed.
 HOST_NAMED_OUTSIDE_OPENDATA = {
     "data/tared_live_market.py",
-    # Standalone dev logger: compares raw provider forecasts, not part of the daemon.
     "scripts/pv_forecast_compare.py",
-    # Credit line under the pages (CC BY 4.0): links for the reader, no request.
+    # credit line, CC BY 4.0
     "ui/data_credit.py",
 }
-# Records the pre-P6 behaviour on purpose (parity golden).
 GOLDEN_SCRIPT = "scripts/opendata_golden.py"
 
 
@@ -223,7 +220,7 @@ def test_only_opendata_talks_to_open_meteo_and_energy_charts():
 
 
 def test_parallel_writers_and_readers_leave_one_valid_file(tmp_path):
-    """SE workers share the cache dir: concurrent stores of one request never corrupt it."""
+    """Parallel writers and readers of one request leave one valid cache file."""
     import threading
 
     from opendata.cache import ResponseCache

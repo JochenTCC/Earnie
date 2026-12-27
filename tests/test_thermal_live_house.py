@@ -1,4 +1,4 @@
-"""ThermalHorizon P4 — house-only horizon plan for Live without heat storage."""
+"""House-only horizon plan for Live without heat storage."""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -56,11 +56,10 @@ def fixed_h(monkeypatch):
 
 
 def test_house_horizon_matches_year_sim_day(fixed_h):
-    """Same hourly rules as the year sim: equal weather → equal day electric."""
+    """The house plan gives the same day energy and temperatures as the year simulation."""
     from optimizer.thermal_house import house_year_result
 
     ambient = [-2.0 + 0.3 * hour for hour in range(24)]
-    # Own COP points are absolute in both: the year sim's own scale factor plays no part.
     source = {"type": "heat_pump", "heat_pump_type": "erde", "cop_points": _POINTS}
     plan = tls.plan_live_house_horizon(
         _source(heat_source=source), house_profile=_PROFILE, ambient_forecast_c=ambient
@@ -93,7 +92,7 @@ def test_house_horizon_matches_year_sim_day(fixed_h):
 
 
 def test_house_horizon_heat_pump_follows_the_scaled_default_curve(fixed_h, monkeypatch):
-    """SUSI P7: without own points the hour's COP is the default curve × the reference factor."""
+    """Without own COP points a higher scale factor lowers the heat pump's electric energy."""
     import optimizer.thermal_parameters as thermal_parameters
     from optimizer.heat_pump_default_cop import default_cop_curve, flow_temperature_c
 
@@ -109,7 +108,6 @@ def test_house_horizon_heat_pump_follows_the_scaled_default_curve(fixed_h, monke
     )
     better = tls.plan_live_house_horizon(source, house_profile=_PROFILE, ambient_forecast_c=ambient)
 
-    # Hot water only would take ww / (COP(-5, 60) × scale); a better scale takes less.
     assert 0.0 < sum(better.electric_by_hour) < sum(base.electric_by_hour)
     curve = default_cop_curve("luft")
     assert curve.cop_at(-5.0, flow_temperature_c(25.0)) > curve.cop_at(-5.0, 60.0)
@@ -154,11 +152,10 @@ def test_legacy_without_living_area_nets_collector_per_day(monkeypatch):
         start=start,
     )
 
-    jaz = 4.3  # "erde"
+    jaz = 4.3
     ww_kw = 2 * 2.0 / 24.0
-    first_day = 4 * ww_kw / jaz / 4  # 20:00–23:00, no collector heat
+    first_day = 4 * ww_kw / jaz / 4
     assert plan.electric_by_hour[:4] == pytest.approx([first_day] * 4)
-    # Next day: 4 h warm water (~0.67 kWh_th) fully covered by 8 kWh_th collector heat.
     assert plan.electric_by_hour[4:] == [0.0] * 4
     assert plan.solar_source == tls.SOLAR_SOURCE_FORECAST
     assert plan.house_temp_c == []
@@ -202,7 +199,6 @@ def test_live_context_without_storage_uses_house_plan(monkeypatch):
     ctx = tfc.resolve_thermal_flex_contexts(_live_matrix(3), [consumer], profile)[consumer["id"]]
 
     assert ctx["slot_energy_kwh"] == [0.1] * 4 + [0.475] * 4 + [0.0] * 4
-    # 22:00 + 23:00 belong to _DAY; the 00:00 hour (next day) plans 0 kWh.
     assert ctx["daily_targets"] == {_DAY: 2.3}
     assert ctx["targets_slot_aligned"] is True
     assert "live_store_start_c" not in ctx

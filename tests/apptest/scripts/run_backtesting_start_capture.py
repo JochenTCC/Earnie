@@ -1,7 +1,7 @@
 """SE page whose run button records the subprocess arguments instead of starting it."""
 import streamlit as st
 
-from ui.pages import page_backtesting  # first: ui.backtesting imports ui.backtesting_run
+from ui.pages import page_backtesting
 from ui import backtesting_run as br
 
 

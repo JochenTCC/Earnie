@@ -1,4 +1,4 @@
-"""SetupAssistant P1: answers, type defaults, geocoder, derivations and apply (no Streamlit)."""
+"""SetupAssistant: answers, type defaults, geocoder, derivations and apply (no Streamlit)."""
 from __future__ import annotations
 
 import json
@@ -53,7 +53,7 @@ def _item(proposal, step, label):
     return next(i for i in card.items if i.label == label)
 
 
-# --- type defaults ---------------------------------------------------------------------------
+# --- type defaults
 
 
 def test_shipped_type_defaults_load_with_sources():
@@ -71,7 +71,7 @@ def test_type_defaults_missing_key_is_an_error(tmp_path):
         load_type_defaults(str(broken))
 
 
-# --- answers ---------------------------------------------------------------------------------
+# --- answers
 
 
 def test_answers_round_trip(tmp_path):
@@ -131,7 +131,7 @@ def test_without_pv_no_export_tariff_is_needed():
     assert missing_answers(answers) == {}
 
 
-# --- derivations -----------------------------------------------------------------------------
+# --- derivations
 
 
 def test_incomplete_answers_give_no_proposal():
@@ -174,7 +174,7 @@ def test_pv_battery_and_inverter_from_rules_of_thumb():
     proposal = _proposal(complete_answers())
     (pv,), battery, inverter = proposal.pv_systems, proposal.battery, proposal.inverter
     assert (pv["kwp"], pv["pv_azimuth"], pv["pv_tilt"]) == (8.2, 45.0, 35.0)
-    assert battery["battery_max_charge_power_kw"] == 5.0  # 10 kWh × 0.5 C
+    assert battery["battery_max_charge_power_kw"] == 5.0
     assert inverter["type"] == "hybrid"
     assert inverter["max_ac_power_kw"] == round(8.2 / 1.1, 2)
     assert pv["inverter_id"] == battery["inverter_id"] == inverter["id"]
@@ -213,7 +213,7 @@ def test_heating_is_named_as_not_modelled():
     assert any("Die Heizung ist nicht berücksichtigt" in note for note in proposal.notes)
 
 
-# --- geocoder --------------------------------------------------------------------------------
+# --- geocoder
 
 
 class _Response:
@@ -283,7 +283,7 @@ def test_swiss_canton_names_map_to_region_codes():
     assert geocoder.region_code("AT", "Atlantis") is None
 
 
-# --- apply -----------------------------------------------------------------------------------
+# --- apply
 
 
 def _read(path: Path) -> dict:
@@ -423,7 +423,7 @@ def test_config_pack_carries_the_answers(tmp_path, monkeypatch):
     assert (config_dir / "setup_assistant.json").is_file()
 
 
-# --- appliances (P2) -------------------------------------------------------------------------
+# --- appliances
 
 
 def test_appliances_become_flex_consumers_from_class_persons_and_presence():
@@ -434,7 +434,6 @@ def test_appliances_become_flex_consumers_from_class_persons_and_presence():
         "generic",
         "flex",
     )
-    # class C: 0.56 kWh per 2 h run; 3 persons: 4 runs; partly at home: 14 h ± 4 h
     assert washer["nominal_power_kw"] == pytest.approx(0.28)
     assert washer["schedule"] == {
         "runs_per_week": 4,
@@ -442,12 +441,11 @@ def test_appliances_become_flex_consumers_from_class_persons_and_presence():
         "start_hour": 14,
         "start_shift_h": 4.0,
     }
-    # „weiß ich nicht“ + up to 10 years → class D: 0.79 kWh, 3 persons: 5 runs
     assert dishwasher["nominal_power_kw"] == pytest.approx(0.395)
     assert dishwasher["schedule"]["runs_per_week"] == 5
     item = _item(proposal, "geraete", "Geschirrspüler (Klasse D aus dem Alter „bis 10 Jahre“)")
     assert item.origin == ORIGIN_CALCULATED
-    assert "205 kWh/Jahr" in item.value  # 0.79 × 5 × 52
+    assert "205 kWh/Jahr" in item.value
     assert proposal.conflicts == ()
 
 
@@ -501,7 +499,7 @@ def test_reapply_keeps_consumers_and_fields_added_in_the_forms(tmp_path, monkeyp
 
 
 def test_appliance_energy_follows_the_eu_label_formulas():
-    """Washing machine 7 kg and dishwasher 13 place settings: class middle × reference energy."""
+    """Washing machine and dishwasher energy per run match the EU label regulations."""
     types = type_defaults()["appliances"]["types"]
     sce_washing = -0.0025 * 7**2 + 0.0846 * 7 + 0.392  # EU 2019/2014 Annex IV
     spec_dishwasher = 0.025 * 13 + 1.35  # EU 2019/2017 Annex IV
@@ -513,7 +511,7 @@ def test_appliance_energy_follows_the_eu_label_formulas():
     assert "NOT YET SOURCED" not in type_defaults()["appliances"]["source"]
 
 
-# --- P3: E-Auto ------------------------------------------------------------------------------
+# --- E-Auto
 
 
 def _ev(proposal):
@@ -523,11 +521,10 @@ def _ev(proposal):
 def test_ev_from_distances_hours_and_wallbox():
     proposal = _proposal(complete_answers(ev=True))
     ev = _ev(proposal)
-    # compact: 60 kWh usable, ADAC 17.6 kWh/100 km × 0.931 = 16.4 kWh/100 km from the battery
+    # source of the consumption value: ADAC
     assert ev["battery_capacity_kwh"] == 60.0
     schedule = ev["charging_schedule"]
     assert schedule["target_soc_percent"] == 80.0
-    # 40 km × 16.4 / 100 = 6.56 kWh = 10.9 % of 60 kWh
     assert schedule["weekday"] == {
         "car_available_from_hour": 17,
         "ready_by_hour": 7,
@@ -545,7 +542,7 @@ def test_ev_energy_is_added_to_the_household_reference_not_to_a_bill():
     with_ev = _proposal(complete_answers(ev=True))
     year = _item(with_ev, "eauto", "Strom im Jahr").value
     ev_kwh = float(year.split()[0].replace(".", "").replace(",", "."))
-    assert 1500 < ev_kwh < 2500  # (40 km × 5 + 20 km × 2) × 52 × 0.164 / 0.931 ≈ 2,200
+    assert 1500 < ev_kwh < 2500
     assert with_ev.profile["annual_kwh"] == pytest.approx(without.profile["annual_kwh"] + ev_kwh, abs=1)
     answers = complete_answers(ev=True)
     answers["haushalt"]["annual_kwh"] = 6000.0
@@ -557,7 +554,6 @@ def test_distance_beyond_the_usable_band_is_a_conflict_with_the_numbers():
     answers["eauto"].update(size="small", km_workday=200.0)
     proposal = _proposal(answers)
     (conflict,) = proposal.conflicts
-    # small: 42.2 kWh, 18.5 × 0.931 = 17.2 kWh/100 km; 200 km = 34.4 kWh > 70 % of 42.2 = 29.5
     assert "200 km an einem Werktag brauchen 34,4 kWh" in conflict
     assert "29,5 kWh nutzbar" in conflict
     with pytest.raises(ApplyError, match="200 km"):
@@ -575,7 +571,7 @@ def test_ev_own_values_and_gaps():
     answers["eauto"].update(capacity_kwh=50.0, consumption_kwh_100km=20.0, back_hour=18)
     ev = _ev(_proposal(answers))
     assert ev["battery_capacity_kwh"] == 50.0
-    assert ev["charging_schedule"]["weekday"]["daily_rest_soc"] == 64.0  # 80 − 40 × 0.2 / 50
+    assert ev["charging_schedule"]["weekday"]["daily_rest_soc"] == 64.0
 
 
 def test_apply_writes_the_wallbox_and_removes_it_with_the_answer_no(tmp_path, monkeypatch):
@@ -601,7 +597,7 @@ def test_apply_writes_the_wallbox_and_removes_it_with_the_answer_no(tmp_path, mo
     assert "wallbox_id" not in again
 
 
-# --- P4: „planen“ and comparison scenarios ---------------------------------------------------
+# --- „planen“ and comparison scenarios
 
 
 def _scenario(proposal, scenario_id):
@@ -612,7 +608,6 @@ def test_planned_pv_and_battery_are_sized_by_the_rule_of_thumb_and_kept_out_of_t
     answers = complete_answers()
     answers["pv_batterie"].update(has_pv="plan", kwp=None, has_battery="plan", capacity_kwh=None)
     proposal = _proposal(answers)
-    # 4,200 kWh: PV 1.5 kWp/MWh = 6.3 → 6.5 kWp; battery 1.0 kWh/MWh = 4.2 → 4 kWh (≤ 1.5 × 6.5)
     assert proposal.pv_planned[0]["kwp"] == 6.5
     assert proposal.battery_planned["battery_capacity_kwh"] == 4.0
     assert proposal.pv_systems == () and proposal.battery is None
@@ -626,7 +621,6 @@ def test_planned_pv_and_battery_are_sized_by_the_rule_of_thumb_and_kept_out_of_t
     both = _scenario(proposal, "einrichtung_mit_batterie")
     assert both["label"] == "Mit Batterie 4,0 kWh und PV 6,5 kWp"
     assert both["settings"]["battery_ids"] == [proposal.battery_planned["id"]]
-    # awattar_at is dynamic already: no comparison with the dynamic tariff
     assert [s["id"] for s in proposal.scenarios] == ["einrichtung_mit_pv", "einrichtung_mit_batterie"]
 
 
@@ -634,7 +628,7 @@ def test_planned_battery_is_capped_by_the_pv_size():
     answers = complete_answers()
     answers["pv_batterie"].update(kwp=2.0, has_battery="plan", capacity_kwh=None)
     proposal = _proposal(answers)
-    assert proposal.battery_planned["battery_capacity_kwh"] == 3.0  # 1.5 × 2 kWp < 4.2
+    assert proposal.battery_planned["battery_capacity_kwh"] == 3.0
 
 
 def test_fixed_price_gets_a_comparison_with_the_dynamic_tariff_of_the_country():
@@ -713,10 +707,9 @@ def test_preview_lists_what_a_reapply_changes_in_the_assistants_objects(tmp_path
     assert {(c.kind, c.action) for c in preview_changes(first, {})} >= {
         ("Hausprofil", NEW),
         ("Batterie", NEW),
-        ("Ist-Szenario", CHANGED),  # the empty config has a Live scenario without references
+        ("Ist-Szenario", CHANGED),
     }
     created = _apply(answers)
-    # an edit in the forms since then
     components = _read(config_dir / "components.json")
     components["batteries"][0]["battery_capacity_kwh"] = 12.0
     (config_dir / "components.json").write_text(json.dumps(components), encoding="utf-8")
@@ -731,26 +724,24 @@ def test_preview_lists_what_a_reapply_changes_in_the_assistants_objects(tmp_path
     assert "battery_capacity_kwh: 12.0 → 10.0" in by_kind[("Batterie", CHANGED)].details
     assert "kwp: 8.2 → 9.0" in by_kind[("PV-Feld", CHANGED)].details
     assert "Verbraucher Geschirrspüler: entfernt" in by_kind[("Hausprofil", CHANGED)].details
-    assert ("Ist-Szenario", CHANGED) not in by_kind  # same ids and tariffs
+    assert ("Ist-Szenario", CHANGED) not in by_kind
     assert all(c.action != REMOVED for c in changes)
 
 
-# --- P5: Heizung -----------------------------------------------------------------------------
+# --- Heizung
 
 
 def test_heat_pump_from_area_building_state_and_persons():
     proposal = _proposal(complete_answers(heating=True))
-    # existing → class 3, 80 kWh/m²a: 140 m² = 11,200 kWh; hot water 3 × 2 × 7 × 52 = 2,184 kWh
     assert proposal.profile["heating_enabled"] is True
     assert proposal.profile["thermal"] == {"living_area_m2": 140.0, "building_class": 3}
     system = proposal.heating_system
     assert system["heat_source"] == {"type": "heat_pump", "heat_pump_type": "luft"}
-    assert system["heating_power_kw"] == 6.5  # 11,200 kWh / 1,800 h = 6.2 → 6.5
+    assert system["heating_power_kw"] == 6.5
     (heating,) = [c for c in proposal.profile["consumers"] if c["type"] == "thermal_annual"]
     assert heating["heating_system_id"] == system["id"]
     electric = _item(proposal, "heizung", "Strom für die Heizung").value
-    assert electric == "3.824 kWh im Jahr"  # 13,384 / 3.5
-    # no bill: reference 4,200 + heat pump
+    assert electric == "3.824 kWh im Jahr"
     assert proposal.profile["annual_kwh"] == pytest.approx(4200 + 13384 / 3.5)
     assert proposal.notes == ()
 
@@ -788,14 +779,12 @@ def test_apply_writes_heating_and_refuses_next_to_a_form_heating(tmp_path, monke
     (heating,) = [c for c in profile["consumers"] if c["type"] == "thermal_annual"]
     assert heating["heating_system_id"] == system["id"]
 
-    # „nicht betrachten“: the assistant's heating goes, the switch goes off
     again = _apply(complete_answers(heating=False), created)
     (profile,) = _read(config_dir / "house_profiles.json")["profiles"]
     assert profile["heating_enabled"] is False
     assert not [c for c in profile["consumers"] if c["type"] == "thermal_annual"]
     assert not _read(config_dir / "components.json").get("heating_systems")
 
-    # a heating from the forms stays with „nicht betrachten“ and blocks an assistant heating
     components = _read(config_dir / "components.json")
     components["heating_systems"] = [
         {"id": "hk", "label": "HK", "heat_source": {"type": "gas"}, "heating_power_kw": 9.0}
@@ -825,7 +814,6 @@ def test_unreachable_weather_for_the_heating_is_an_apply_error_and_writes_nothin
 
     from optimizer.thermal_year_cache import clear_year_model_caches
 
-    # Earlier tests in the same worker may have cached the climate year on disk or in memory.
     monkeypatch.setenv("EARNIE_OPEN_METEO_CACHE_PATH", str(tmp_path / "open_meteo_cache"))
     archive.clear_open_meteo_bundle_mem_cache()
     clear_year_model_caches()
@@ -843,7 +831,7 @@ def test_heating_full_load_hours_are_sourced():
     assert "NOT SOURCED" not in heating["source"] and "npro.energy" in heating["source"]
 
 
-# --- several PV fields -----------------------------------------------------------------------
+# --- several PV fields
 
 _EAST = {"kwp": 4.0, "direction": "O", "azimuth_deg": None, "pitch": "normal", "tilt_deg": None}
 _ANGLE = {"kwp": 3.0, "direction": "custom", "azimuth_deg": 30.0, "pitch": "flat", "tilt_deg": None}
@@ -910,7 +898,7 @@ def test_apply_writes_every_pv_field_and_removes_a_dropped_one(tmp_path, monkeyp
     assert [(p["id"], p["kwp"]) for p in components["pv_systems"]] == list(zip(ids, (4.0, 3.0)))
     live = _read(config_dir / "backtesting_scenarios.json")["scenarios"][0]["settings"]
     assert live["pv_system_ids"] == ids
-    assert _apply(_two_fields(), created) == created  # own fields are not foreign
+    assert _apply(_two_fields(), created) == created
 
     answers = complete_answers()
     plan = plan_apply(_proposal(answers), created=created, paths=default_paths())

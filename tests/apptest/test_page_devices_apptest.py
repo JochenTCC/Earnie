@@ -1,11 +1,4 @@
-"""AppTest-Smoketest für Manuelle Geräte (echtes Rendering, headless).
-
-Die Fixture-Hausprofile enthalten keinen manuellen (earnie_role: manual)
-Verbraucher, daher deckt dieser Test den Leerzustand ab (Titel + Hinweis).
-Eine tiefere Interaktion (Empfehlungstabelle, Plan-Checkbox) bräuchte
-zusätzlich einen persistierten main.py-Snapshot (live_display_loader) —
-bewusst als möglicher Ausbauschritt offen gelassen.
-"""
+"""AppTest-Smoketest für Manuelle Geräte im Leerzustand (Titel + Hinweis)."""
 from __future__ import annotations
 
 from pathlib import Path

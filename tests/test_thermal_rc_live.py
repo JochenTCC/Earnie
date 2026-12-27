@@ -1,9 +1,4 @@
-"""Live pool (thermal_rc): water band over the whole horizon, not a today-only delivery.
-
-Regression: the Live plan forced the RC target of the whole horizon into the slots before
-midnight (``milp_inputs._day_indices``), so the pool heated 20:00-24:00 although the night
-was cheaper and the water would have stayed in the band.
-"""
+"""Live pool (thermal_rc): water band over the whole horizon, not a today-only delivery."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -21,8 +16,6 @@ _END = datetime(2026, 11, 29, 8, 0)
 
 @pytest.fixture(autouse=True)
 def _product_solver_mode(monkeypatch):
-    """Solve with the product's time limit: importing ``scripts.run_regression`` in another test
-    of the same worker sets ``EARNIE_CBC_STRICT``, and a strict solve has no time limit."""
     monkeypatch.delenv("EARNIE_CBC_STRICT", raising=False)
 
 
@@ -134,7 +127,6 @@ def _kwh_between(matrix: list[dict], energy: list[float], start: datetime, end: 
 
 
 def _simulate_temp_c(energy: list[float], start_c: float = 37.5) -> list[float]:
-    """Water temperature after each slot (QH Euler of the RC model, ambient 2 °C)."""
     capacity = 5.9 * 1.163
     temp = start_c
     temps = []
@@ -150,11 +142,10 @@ def test_live_pool_heats_in_the_cheap_night_and_holds_the_band(pool_readings):
     with live_cycle_scope():
         target, energy, store_planned = _solve(matrix)
 
-    assert target > 20.0  # 9 RC heating hours over the horizon
+    assert target > 20.0
     night = _kwh_between(matrix, energy, datetime(2026, 11, 28, 0), datetime(2026, 11, 28, 6))
     today = _kwh_between(matrix, energy, _START, datetime(2026, 11, 28, 0))
     assert night > 8.0, energy
-    # Only the hour the band needs before midnight (the water reaches 36.5 °C at ~23:00).
     assert today <= 2.8 + 1e-6, energy
     assert min(_simulate_temp_c(energy)) >= 36.5 - 0.05
     assert max(_simulate_temp_c(energy)) <= 38.5 + 0.05
@@ -177,7 +168,7 @@ def test_store_level_matches_the_rc_model_without_heat(pool_readings):
 
 
 def test_measured_rc_target_keeps_todays_delivered_heat(monkeypatch, pool_readings):
-    """The RC target starts at the measured temperature; today's kWh are already in it."""
+    """A measured RC target is not reduced by the kWh delivered today."""
     import optimizer
 
     pool = _pool()
@@ -200,11 +191,11 @@ def test_measured_rc_target_keeps_todays_delivered_heat(monkeypatch, pool_readin
 
 
 def test_only_live_planning_keeps_todays_delivered_heat():
-    """Same condition as the Live store level: outside Live the target stays today's rest."""
+    """The thermal_rc target counts as measured only in a Live cycle with live rows."""
     from optimizer.targets import is_measured_thermal_target
 
     pool = _pool()
-    assert not is_measured_thermal_target(pool, _matrix())  # replay outside a Live cycle
+    assert not is_measured_thermal_target(pool, _matrix())
     with live_cycle_scope():
         assert is_measured_thermal_target(pool, _matrix())
         spec = [dict(_matrix()[0], consumption_mode="profile_spec")]
@@ -214,7 +205,7 @@ def test_only_live_planning_keeps_todays_delivered_heat():
 
 @pytest.mark.parametrize("minute", [15, 30, 45])
 def test_live_matrix_starting_inside_an_hour_is_planned(pool_readings, minute):
-    """Review finding: a start at :15 reaches one wall hour more than its slot count."""
+    """A Live matrix starting inside an hour is planned and heats at night."""
     matrix = _matrix(_START.replace(minute=minute))
     with live_cycle_scope():
         _target, energy, store_planned = _solve(matrix)
@@ -224,14 +215,13 @@ def test_live_matrix_starting_inside_an_hour_is_planned(pool_readings, minute):
 
 
 def test_water_below_the_band_is_heated_back_at_once(pool_readings, readings):
-    """Review finding: a start below the band drifted with the leak only (days)."""
+    """Water below the band is heated back at once."""
     readings["actual_c"] = 35.0
     matrix = _matrix()
     with live_cycle_scope():
         _target, energy, _planned = _solve(matrix)
     temps = _simulate_temp_c(energy, start_c=35.0)
-    assert energy[:4] == pytest.approx([0.7] * 4)  # heats in the first hour, at 45 ct
-    # 1.5 K below the band, 2.8 kW: back in the band after about 4 h and from then on.
+    assert energy[:4] == pytest.approx([0.7] * 4)
     assert min(temps[20:]) >= 36.5 - 0.05, temps
 
 

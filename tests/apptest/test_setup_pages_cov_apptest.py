@@ -1,9 +1,4 @@
-"""Setup pages: config-migration questions/exports, Smarthome-Backend LAN subnet / import
-section / Docker-bridge HA shortcut, own fixed feed-in price, config-pack session reset.
-
-Covers helpers no other test executed (full-suite coverage run 2026-11-22). Network scans
-are always mocked; files land in the isolated config copy of ``tests/apptest/conftest.py``.
-"""
+"""Setup pages: config migration, Smarthome-Backend, own feed-in price, config-pack session reset."""
 from __future__ import annotations
 
 import json
@@ -20,7 +15,7 @@ _SCRIPTS = Path(__file__).parent / "scripts"
 _TIMEOUT = 30
 
 
-# --- Konfigurations-Migration -------------------------------------------------------------
+# --- Konfigurations-Migration
 
 
 def _plan(**overrides) -> MigrationPlan:
@@ -83,7 +78,6 @@ def test_number_question_starts_empty_and_takes_suggestion_on_click(monkeypatch)
     assert not at.exception
     number = next(n for n in at.number_input if n.label == "Umsatzsteuersatz (%)")
     assert number.value == 20.0
-    # Answered: the suggestion button is gone, the answer goes to the runner.
     assert not [b for b in at.button if b.label.startswith("Vorschlag übernehmen")]
     next(b for b in at.button if b.label == "Backup anlegen und migrieren").click().run()
     assert _answers(run)["dm5.vat.rate"] == 20.0
@@ -120,7 +114,7 @@ def test_manual_todo_export_offers_download(monkeypatch):
     assert "cfg_mig_export_0_signal_csv" in download.proto.id
 
 
-# --- Smarthome-Backend ----------------------------------------------------------------------
+# --- Smarthome-Backend
 
 
 @pytest.fixture
@@ -133,7 +127,7 @@ def _no_scan(monkeypatch):
 
 
 def test_lan_subnet_save_writes_dotenv_and_environment(monkeypatch, _no_scan):
-    monkeypatch.setenv("EARNIE_LAN_SUBNET", "")  # restored after the test
+    monkeypatch.setenv("EARNIE_LAN_SUBNET", "")
     monkeypatch.setattr("ui.pages.page_smarthome_backend.resolve_scan_hosts", lambda: None)
     at = AppTest.from_file(str(_SCRIPTS / "run_form_lan_subnet.py"), default_timeout=_TIMEOUT).run()
     at.text_input(key="sb_lan_subnet_input").set_value(" 192.168.178.0/24 ")
@@ -211,7 +205,7 @@ def test_no_bridge_shortcut_outside_docker_bridge(monkeypatch, _no_scan):
     assert "sb_ha_bridge_form_adapter_id" not in [t.key for t in at.text_input]
 
 
-# --- Szenarienkonfigurator: own fixed feed-in price ---------------------------------------
+# --- Szenarienkonfigurator: own fixed feed-in price
 
 
 def _stored_settings(scenario_id: str) -> dict:
@@ -249,7 +243,7 @@ def test_own_fixed_feed_in_price_starts_empty_saves_and_reloads():
     assert _scenario_session().number_input(key=prefix + "scenario_user_export_cent").value == 8.25
 
 
-# --- Config pack import: session reset ----------------------------------------------------
+# --- Config pack import: session reset
 
 
 def _clear_session_app():
@@ -280,7 +274,5 @@ def test_clear_session_after_config_import_drops_editor_state(monkeypatch):
     monkeypatch.setitem(chart_consumer_stack._STACK_ORDER_BY_SA0, "stale", ["x"])
     at = AppTest.from_function(_clear_session_app, default_timeout=_TIMEOUT).run()
     assert not at.exception, [e.value for e in at.exception]
-    # Prefixes house_profile_/scenario_editor_/planning_pv_/planning_battery_/_auto_persist_fp::
-    # and the live display bundle go; other keys stay.
     assert at.session_state["cov_keys"] == ["keep_me", "planning_inv_select"]
     assert "stale" not in chart_consumer_stack._STACK_ORDER_BY_SA0

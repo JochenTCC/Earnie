@@ -1,9 +1,4 @@
-"""Regression: the measured base load kept thermal loads that the live plan adds again.
-
-Backlog 2.9 "Base load — measured profile still contains loads that the plan adds again": the
-air conditioning and a heat pump with ``optimizer_flex: false`` have no meter of their own, so
-they are part of the measured base load. The plan added them a second time.
-"""
+"""Thermal loads that the plan adds again are not counted twice in the measured base load."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -19,9 +14,8 @@ from opendata.http import ApiUnreachableError
 
 BASE_KW = 0.5
 HOUR = 14
-PLAN_SLOT = datetime(2026, 7, 27, HOUR)  # a Monday
+PLAN_SLOT = datetime(2026, 7, 27, HOUR)
 MONDAYS = ("2026-07-06", "2026-07-13")
-# Modeled kW: with the real weather of the measured days, and of the reference year (the plan).
 ACTUAL_KW = {"2026-07-06": 1.2, "2026-07-13": 0.4}
 REFERENCE_KW = 0.3
 
@@ -43,7 +37,6 @@ UNPLANNED_HEAT_PUMP = _house([_heat_pump(optimizer_flex=False)])
 CASES = pytest.mark.parametrize(
     ("house", "flex", "column"),
     [
-        # The heating itself is planned by the optimizer; only the cooling is a fixed load.
         (AIR_CONDITIONING, [{"id": "wp", "daily_target_source": "thermal_annual"}], "wp_cooling"),
         (UNPLANNED_HEAT_PUMP, [], "wp"),
     ],
@@ -96,7 +89,6 @@ def plan(tmp_path, monkeypatch):
 
 
 def _rows(baseload_kw: dict[str, float], source: str, **columns: dict[str, float]) -> pd.DataFrame:
-    """One row per Monday at ``HOUR``; ``columns`` are the consumers' own cons_data columns."""
     index = pd.DatetimeIndex([f"{day} {HOUR}:00" for day in baseload_kw], name="timestamp")
     data = {f"{cid}_kw": list(values.values()) for cid, values in columns.items()}
     base = list(baseload_kw.values())
@@ -121,7 +113,7 @@ def test_unmetered_thermal_load_counts_once(plan, house, flex, column):
 
 @CASES
 def test_separately_metered_load_is_not_taken_out_twice(plan, house, flex, column):
-    """Hours with an own cons_data column: the load has already left the base load."""
+    """Hours with an own cons_data column are not subtracted a second time."""
     rows = _rows(dict.fromkeys(MONDAYS, BASE_KW), store.SOURCE_MEASURED, **{column: ACTUAL_KW})
 
     base, planned = plan(house, flex, rows)
@@ -132,7 +124,7 @@ def test_separately_metered_load_is_not_taken_out_twice(plan, house, flex, colum
 
 @CASES
 def test_metered_and_unmetered_hours_mix(plan, house, flex, column):
-    """The own meter ended between the two Mondays (e.g. optimizer_flex switched off)."""
+    """A mix of metered and unmetered hours gives the plain base load."""
     first, second = MONDAYS
     rows = _rows(
         {first: BASE_KW, second: BASE_KW + ACTUAL_KW[second]},
@@ -151,7 +143,7 @@ def test_synthetic_rows_stay_unchanged(plan, house, flex, column):
 
 
 def test_planned_heat_pump_is_not_taken_out(plan):
-    """A heat pump the optimizer plans is metered and not in the overlay: nothing to subtract."""
+    """A heat pump planned by the optimizer is not subtracted."""
     flex = [{"id": "wp", "daily_target_source": "thermal_annual"}]
     rows = _rows(dict.fromkeys(MONDAYS, BASE_KW), store.SOURCE_MEASURED, wp=ACTUAL_KW)
 
@@ -162,7 +154,7 @@ def test_planned_heat_pump_is_not_taken_out(plan):
 
 @pytest.mark.parametrize("kind", ["thermal_annual", "generic"])
 def test_consumer_with_a_recorded_csv_stays_in_the_base_load(plan, monkeypatch, kind):
-    """The recording ends in the past: the plan adds nothing, so nothing may be taken out."""
+    """A consumer with a recorded profile CSV stays in the base load."""
     consumer = {"id": "wp", "type": kind, "earnie_role": "known", "optimizer_flex": False,
                 "profile_csv": "wp.csv", "use_profile_csv": True}
     monkeypatch.setattr(
@@ -172,7 +164,7 @@ def test_consumer_with_a_recorded_csv_stays_in_the_base_load(plan, monkeypatch, 
 
     base, planned = plan(_house([consumer]), [], _unmetered_rows())
 
-    assert base == planned == pytest.approx(BASE_KW + 0.8)  # 0.8 = mean of ACTUAL_KW
+    assert base == planned == pytest.approx(BASE_KW + 0.8)
 
 
 @CASES
@@ -192,7 +184,7 @@ def test_unreachable_archive_takes_the_reference_year_with_a_warning(
 
 
 def test_cut_off_at_zero_after_averaging(plan, caplog):
-    """The heat pump ran at another hour than modeled: -0.3 and 1.1 kW give 0.4, not 0.55 kW."""
+    """The base load is cut off at 0 kW only after averaging; a cut-off is warned."""
     rows = _rows({"2026-07-06": 0.9, "2026-07-13": 1.5}, store.SOURCE_MEASURED)
 
     assert plan(UNPLANNED_HEAT_PUMP, [], rows)[0] == pytest.approx(0.4)

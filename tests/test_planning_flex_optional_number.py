@@ -1,4 +1,4 @@
-"""``_optional_number`` bounds and NaN rejection (Sonar S1764 cleanup)."""
+"""``_optional_number`` bounds and NaN rejection."""
 from __future__ import annotations
 
 import pytest

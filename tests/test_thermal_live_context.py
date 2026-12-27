@@ -1,4 +1,4 @@
-"""ThermalHorizon P2 / HeatControl P4 — Live store context from the horizon plan, one plan per cycle."""
+"""Live store context from the horizon plan, one plan per cycle."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -145,10 +145,8 @@ def test_one_store_plan_per_cycle_for_context_and_targets(monkeypatch):
         need = _live_heat_storage_horizon_need_kwh(_source(), _profile(), matrix)
         _live_store_flex_overlay(matrix, _source(), _profile(), consumer)
     assert builds["n"] == 1
-    # Room 47 − 44 = 3 kWh, draw 3 × (1 kW + 0) → 6 kWh heat / JAZ 4.
     assert need == pytest.approx(1.5)
 
-    # Outside a Live cycle (tests, backtesting, UI) every call computes.
     _live_heat_storage_horizon_need_kwh(_source(), _profile(), matrix)
     _live_heat_storage_horizon_need_kwh(_source(), _profile(), matrix)
     assert builds["n"] == 3
@@ -204,7 +202,6 @@ def test_live_store_keeps_the_pulse_limit_per_day():
 
     names = set(model.prob.variablesDict())
     for day in {row["date"] for row in matrix}:
-        # PuLP turns the "-" of the date into "_" in variable names.
         prefix = f"{consumer['id']}_{day.isoformat()}_start_".replace("-", "_")
         assert any(name.startswith(prefix) for name in names)
     assert consumer["id"] in model.live_store_levels

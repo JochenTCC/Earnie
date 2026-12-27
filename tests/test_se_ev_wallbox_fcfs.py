@@ -1,4 +1,4 @@
-"""Scenario Explorer rule D9 for dynamic EVs: first come, first served (multi-EV M4)."""
+"""Scenario Explorer with dynamic EVs sharing a wallbox: first come, first served."""
 from __future__ import annotations
 
 import pytest
@@ -63,7 +63,6 @@ def test_first_arrival_takes_the_first_wallbox_ties_by_kennung():
 def test_cars_with_separate_windows_share_a_wallbox():
     cars = [_ev("night", (18, 7), wallboxes=("wb_1",)), _ev("day", (8, 16), wallboxes=("wb_1",))]
     assert _by_ev(cars) == {"night": "wb_1", "day": "wb_1"}
-    # Touching windows (7 → 7) do not overlap either.
     cars = [_ev("night", (18, 7), wallboxes=("wb_1",)), _ev("early", (7, 12), wallboxes=("wb_1",))]
     assert _by_ev(cars) == {"night": "wb_1", "early": "wb_1"}
 

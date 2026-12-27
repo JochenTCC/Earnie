@@ -1,4 +1,3 @@
-# tests/test_navigation_setup.py
 """Tests für eingeschränkte Navigation nach Minimal-Bootstrap."""
 from __future__ import annotations
 
@@ -41,7 +40,6 @@ def _write(path, payload):
 
 
 def _minimal_system_config(**extra) -> dict:
-    """Enough keys for config.reinit_config if a code path reloads mid-test."""
     payload = {
         "system": {"global_timeout": 10, "loop_timeout": 900},
     }
@@ -97,17 +95,13 @@ def test_restricted_navigation_shows_only_setup_pages(tmp_path, monkeypatch):
     ]
     defaults = [spec for spec in specs if spec.default]
     assert len(defaults) == 1
-    # No house profile yet: the setup assistant is the start page (SetupAssistant P1).
     assert defaults[0].title == "Einrichtung"
 
 
 def test_restricted_navigation_defaults_to_smarthome_backend_when_live_environment(
     tmp_path, monkeypatch
 ):
-    """live_environment during onboarding: a real backend connection is the
-    prerequisite for everything else, so land on Smarthome-Backend first
-    instead of Hauskonfigurator (matches EARNIE_UI_MODES-dependent flow
-    agreed for greenfield installs — see internal doc smarthome-backend-page §5)."""
+    """With live_environment in onboarding the default page is Smarthome-Backend."""
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     monkeypatch.delenv("LOXONE_IP", raising=False)
     monkeypatch.delenv("LOXONE_USER", raising=False)
@@ -175,15 +169,7 @@ def test_restricted_navigation_shows_daemon_pages_once_sb_configured(tmp_path, m
 def test_general_nav_hides_daemon_pages_for_mature_config_without_backend(
     tmp_path, monkeypatch
 ):
-    """Mature config (never restricted) that has never had a backend configured
-    must not leak Optimierer-Dienst/EHAL-Com into live_environment nav either.
-
-    The pre-nav blocking gate (loxone_setup_deferred) intentionally stays
-    deferred for exactly this state (mature config, no backend ever
-    configured) — see runtime_store/dotenv_io.py::loxone_setup_deferred and
-    tests/test_dotenv_io.py::test_require_loxone_credentials_for_prod_without_onboarding.
-    Nav-level gating via is_sb_configured() is what actually closes this.
-    """
+    """A mature config without a backend hides Optimierer-Dienst and EHAL-Com."""
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     monkeypatch.delenv("LOXONE_IP", raising=False)
     monkeypatch.delenv("LOXONE_USER", raising=False)

@@ -1,4 +1,3 @@
-# tests/test_release_image_gate.py
 from __future__ import annotations
 
 import pytest
@@ -28,7 +27,7 @@ def test_multiarch_same_revision_is_reused():
 
 
 def test_other_revision_fails_loud():
-    """A rewritten tag must not silently ship the image of the old commit."""
+    """An image of another revision raises RevisionMismatchError."""
     image_json = {"linux/amd64": _cfg("old"), "linux/arm64": _cfg("old")}
     with pytest.raises(gate.RevisionMismatchError, match="old"):
         gate.decide(IMAGE, SHA, image_json)

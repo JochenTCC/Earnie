@@ -40,7 +40,6 @@ def _easy() -> pulp.LpProblem:
 
 
 def _hard() -> pulp.LpProblem:
-    """Not solvable to the optimum within seconds; a solution within a few % comes early."""
     rng = random.Random(1)
     items = range(400)
     choice = [pulp.LpVariable(f"x{i}", cat="Binary") for i in items]
@@ -61,7 +60,7 @@ def _solve(prob: pulp.LpProblem, limits: LiveSolveLimits) -> tuple[str, dict]:
 
 
 def test_building_the_model_does_not_count_as_solving_time(monkeypatch):
-    """PuLP builds the model in Python first; on a slow device that takes a second or more."""
+    """The model build time does not count as solving time."""
     real = pulp.HiGHS.buildSolverModel
 
     def slow_build(self, lp):
@@ -150,7 +149,7 @@ def test_infeasible_model_is_no_time_limit():
 
 
 def test_one_percent_counts_only_after_the_quality_time():
-    """1 % from the start would cost money on models that reach the optimum anyway."""
+    """The quality gap stops the solve only after the quality time."""
     rule = live_solve._StopRule(_limits(1.0, 5.0, 20.0), 0.10)
     assert rule.reason_for(0.9, 0.005) is None
     assert rule.reason_for(1.0, 0.005) == "quality"
@@ -195,9 +194,7 @@ def test_hard_limit_is_capped_by_the_time_before_the_tick():
     limits = limits_for_device(4.0, other_phases_sec=40.0)
     assert limits.hard_sec == pytest.approx(50.0)
     assert limits.capped_by_budget is True
-    # Unmeasured device: 30 s are reserved for the other phases.
     assert limits_for_device(10.0).hard_sec == pytest.approx(60.0)
-    # Reads that eat the whole lead still leave the solver its accept time.
     crowded = limits_for_device(1.0, other_phases_sec=200.0)
     assert crowded.hard_sec == ACCEPT_AFTER_SEC
 
@@ -218,5 +215,4 @@ def test_second_solve_of_a_cycle_gets_the_remaining_time(monkeypatch):
             clock.now += used
         records.append(live_solve.solve_single_run(_easy(), live_solve.active_limits(), gap_rel=0.1)[1])
     assert [rec["hard_limit_sec"] for rec in records] == [20.0, 8.0, 5.0]
-    # The gap rules apply before the time limit, also in a short solve.
     assert [rec["accept_after_sec"] for rec in records] == [5.0, 4.0, 2.5]

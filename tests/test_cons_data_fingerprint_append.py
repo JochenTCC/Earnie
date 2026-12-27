@@ -1,9 +1,4 @@
-"""Appending measured hours must not re-stamp synthetic rows with the current house profile.
-
-Bug: every hourly flush wrote the current synthesis fingerprint into the meta, so synthetic
-rows generated from an older house profile (dryer 2.5 kW instead of 1.0 kW) were never
-reported as ``profile_mismatch`` and kept feeding the flex profiles.
-"""
+"""Appending measured hours does not re-stamp synthetic rows with the current house profile."""
 from __future__ import annotations
 
 from datetime import datetime

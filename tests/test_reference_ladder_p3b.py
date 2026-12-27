@@ -1,4 +1,4 @@
-"""RuleRef P3b: end-SoC valuation and the SE window view on L2 (spec §§ 3.3, 5)."""
+"""End-SoC valuation and the SE window view on L2."""
 from __future__ import annotations
 
 from ui.backtesting_baseline import SeBaseline
@@ -40,7 +40,6 @@ os.environ.setdefault("EARNIE_OFFLINE", "1")
 
 @pytest.fixture(autouse=True)
 def _rule_reference_switch(monkeypatch):
-    """The ladder UI shows only with the hidden switch ``rule_reference``."""
     monkeypatch.setenv("EARNIE_UI_MODES", "scenario_explorer,rule_reference")
 
 
@@ -76,7 +75,6 @@ def test_fuller_l3_is_credited_with_the_ledger_formula(one_battery):
             "l2:live": _frame([50.0] * 96, end_soc=30.0),
         }
     )
-    # 50 % of 10 kWh × 0.9 × 30 ct.
     assert block["steps"]["l2"]["correction_eur"] == pytest.approx(1.35)
     assert block["p_ref_basis"] == "import_weighted"
     assert block["p_ref_cent"] == pytest.approx(30.0)
@@ -97,7 +95,7 @@ def test_equal_end_soc_has_no_term(one_battery):
 
 
 def test_soc_is_read_where_the_period_ends_not_where_the_run_ends(one_battery):
-    """Books spill over the period's end; those slots are not booked in the period."""
+    """The end SoC is read at the end of the period, not of the run."""
     soc = [50.0] * 96 + [70.0, 99.0]
     block = _correction(
         {"live": _frame(soc, end_soc=1.0), "l2:live": _frame([50.0] * 96 + [40.0, 2.0], end_soc=2.0)}
@@ -200,7 +198,6 @@ def test_ladder_frame_carries_the_chart_columns_and_its_end_soc(ladder_env):
         if col.endswith("_kw") and col not in {"consumption_kw", "baseload_kw", "batt_action_kw"}
     ]
     assert flex_columns
-    # Fixed load sits in the base load's column split, so the sum reproduces the total.
     assert (frame["baseload_kw"] + frame[flex_columns].sum(axis=1)).sum() == pytest.approx(
         frame["consumption_kw"].sum(), rel=1e-3
     )
@@ -231,7 +228,7 @@ def test_real_runs_value_their_soc_difference_with_the_scenarios_battery(ladder_
 
 
 def test_book_segment_shows_the_slots_the_window_booked():
-    """SA₀→SA₂ follows the anchor's calendar date, as in the run; not anchor − 24 h."""
+    """The book segment of the chart holds exactly the slots the window booked."""
     from simulation.backtesting_horizon import resolve_ready_by_sunrise_step
     from ui.backtesting_chart_context import _backtesting_sunrise_segment_window
     from zoneinfo import ZoneInfo
@@ -297,7 +294,7 @@ def test_window_saving_sums_to_l2_minus_l3_of_its_slots():
 
 
 def test_slots_outside_the_period_count_nothing_and_are_named():
-    """The first window starts before the period: the first 4 slots were never booked."""
+    """Slots outside the period count no cost or saving and are named in the caption."""
     rows = _chart_rows(_START - timedelta(hours=1), 12)
     info = apply_standard_rules({}, rows, _series(), [_CONSUMER])
     assert info["hourly_matched_baseline_cost_euro"][:4] == [0.0] * 4

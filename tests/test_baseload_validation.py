@@ -71,7 +71,6 @@ class TestValidateWindowConsumption:
                 "Wärmepumpe (kW)": 0.0,
             }
         ] * n
-        # Skaliere auf exakte Energiesummen (sum(kW) * dt_h)
         rows[0]["Verbrauch-Prognose (kW)"] = 9.05 / DEFAULT_DT_H - sum(
             r["Verbrauch-Prognose (kW)"] for r in rows[1:]
         )
@@ -106,7 +105,7 @@ class TestValidateWindowConsumption:
         assert result.flex_diff_kwh > 0.5
 
     def test_standby_in_verbrauch_prognose_does_not_fail(self):
-        """ESS standby is in Verbrauch-Prognose but not in cons_data baseload."""
+        """ESS standby in Verbrauch-Prognose does not fail the window validation."""
         standby = 0.026
         house_kwh = 6.276
         n = slots_for_wall_hours(24)
@@ -143,8 +142,6 @@ class TestPlanningFlexPlausibility:
             "_flexible_consumers": planning,
             "plausibility_optimized_flex_kwh": 8.0,
         }
-        # Book rows only show WP-less / no EV (as after SA₁ cut).
-        # Single-row energy = kW * dt_h → scale power so baseload energy is 22 kWh.
         rows = [
             {
                 "Verbrauch-Prognose (kW)": 22.0 / DEFAULT_DT_H,
@@ -168,7 +165,6 @@ class TestPlanningFlexPlausibility:
             "consumer_daily_targets_kwh": {"ev": 8.0},
             "_flexible_consumers": [{"id": "ev", "name": "Smart"}],
         }
-        # Scale kW so energy (kW * dt_h) matches the historical kWh targets.
         rows = [
             {
                 "Verbrauch-Prognose (kW)": 2.512 / DEFAULT_DT_H,

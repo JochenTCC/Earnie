@@ -1,8 +1,4 @@
-"""Horizon simulation with several house batteries: one SoC per battery in both paths.
-
-Two batteries of different capacity, limits, power and efficiency; the plant SoC column is the
-energy-weighted SoC of both, and the MILP's plan SoC (``model.e_batt``) is the plant's.
-"""
+"""Horizon simulation with several house batteries: one SoC per battery in both paths."""
 from __future__ import annotations
 
 import math
@@ -55,7 +51,6 @@ def _batteries() -> list[dict]:
 
 
 def _matrix(n: int) -> list[dict]:
-    """Cheap night, PV surplus at noon, expensive evening: charge, surplus and discharge slots."""
     start = datetime(2025, 6, 1, 10, 0)
     prices = [8.0, 8.0, 30.0, 30.0, 12.0, 12.0, 40.0, 40.0, 10.0, 10.0, 35.0, 35.0]
     pv = [0.0, 0.0, 6.0, 6.0, 4.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -105,7 +100,6 @@ def _assert_plant_column_is_weighted(rows: list[dict]) -> None:
         soc_a, soc_b = row[_COL_A], row[_COL_B]
         assert 10.0 - 0.05 <= soc_a <= 100.0 + 0.05
         assert 20.0 - 0.05 <= soc_b <= 90.0 + 0.05
-        # Columns are rounded to 0.1 each, the plant column from the unrounded values.
         assert row[COL_SOC] == pytest.approx((5.0 * soc_a + 10.0 * soc_b) / 15.0, abs=0.1)
 
 
@@ -133,8 +127,6 @@ def test_open_loop_steps_each_battery_and_books_the_plant(monkeypatch):
     for slot in schedules[0]:
         planned_plant = plant_soc_percent(_batteries(), slot["planned_soc_by_ess"])
         assert slot["planned_soc_percent"] == pytest.approx(planned_plant, abs=0.1)
-    # The first two slots discharge the small battery alone (load 1.5 kW, no PV): Automatik
-    # gives the residual to it first, so each battery follows its own plan.
     for index in (0, 1):
         planned = schedules[0][index]["planned_soc_by_ess"]
         assert rows[index + 1][_COL_A] == pytest.approx(planned["a"], abs=0.1)
@@ -142,7 +134,6 @@ def test_open_loop_steps_each_battery_and_books_the_plant(monkeypatch):
         assert rows[index + 1][COL_SOC] == pytest.approx(
             schedules[0][index]["planned_soc_percent"], abs=0.1
         )
-    # Both batteries move: the small one alone could not carry the plan.
     assert any(abs(r[_COL_A] - rows[0][_COL_A]) > 1.0 for r in rows)
     assert any(abs(r[_COL_B] - rows[0][_COL_B]) > 1.0 for r in rows)
     end = rows[-1]["_horizon_end_soc"]
@@ -170,7 +161,6 @@ def test_slot_resolve_carries_each_batterys_soc(monkeypatch):
     assert len(calls) == len(matrix)
     _assert_plant_column_is_weighted(rows)
     for index, call in enumerate(calls):
-        # Each solve starts at the simulated SoC of both batteries (columns rounded to 0.1).
         assert call["soc_by_id"]["a"] == pytest.approx(rows[index][_COL_A], abs=0.05)
         assert call["soc_by_id"]["b"] == pytest.approx(rows[index][_COL_B], abs=0.05)
         assert call["current_soc"] == pytest.approx(rows[index][COL_SOC], abs=0.05)
@@ -180,7 +170,6 @@ def test_slot_resolve_carries_each_batterys_soc(monkeypatch):
 def test_slot_resolve_first_slot_equals_open_loop():
     matrix = _matrix(6)
 
-    # Without the terminal anchor (K=1 sets it only in the last solve) slot 0 solves the same MILP.
     open_loop = _simulate(matrix, commit_hours=len(matrix), disable_horizon_soc_anchor=True)
     resolve = _simulate(matrix, commit_hours=1, disable_horizon_soc_anchor=True)
 
@@ -202,7 +191,6 @@ def test_open_loop_refill_gets_the_simulated_soc_map(monkeypatch):
     monkeypatch.setattr(simulation, "milp_horizon_schedule", _capture)
     matrix = _matrix(12)
 
-    # 2 h = 8 quarter-hour slots per solve: the second solve starts inside the matrix.
     rows = _simulate(matrix, commit_hours=2)
 
     assert len(maps) == 2
@@ -238,7 +226,6 @@ def test_single_battery_refill_gets_the_simulated_soc(monkeypatch):
     )
 
     assert maps[0] == {"a": 40.0}
-    # The MILP takes a single battery's start from the map: the refill must find the simulation.
     assert maps[1]["a"] == pytest.approx(rows[8][COL_SOC], abs=0.05)
 
 
@@ -252,7 +239,6 @@ def test_automatik_batteries_share_the_residual_in_order():
         controls, _batteries(), dict(_START), pv=5.5, con=1.5, total_flex=0.0
     )
 
-    # 4 kW surplus: the first battery takes its 2.5 kW, the second the rest.
     assert total == pytest.approx(4.0)
     assert end["a"] == pytest.approx(40.0 + 2.5 * 0.95 * 0.25 / 5.0 * 100.0)
     assert end["b"] == pytest.approx(60.0 + 1.5 * 0.90 * 0.25 / 10.0 * 100.0)
@@ -268,7 +254,6 @@ def test_forced_battery_runs_apart_from_the_residual():
         controls, _batteries(), dict(_START), pv=0.0, con=3.0, total_flex=0.0
     )
 
-    # a charges 2 kW from the grid; b covers the house load of 3 kW.
     assert total == pytest.approx(2.0 - 3.0)
     assert end["a"] == pytest.approx(40.0 + 2.0 * 0.95 * 0.25 / 5.0 * 100.0)
     assert end["b"] == pytest.approx(60.0 - 3.0 / 0.90 * 0.25 / 10.0 * 100.0)
@@ -284,7 +269,6 @@ def test_soc_limits_pass_the_rest_to_the_next_battery():
         controls, _batteries(), {"a": 100.0, "b": 60.0}, pv=4.5, con=1.5, total_flex=0.0
     )
 
-    # a is full: the whole surplus of 3 kW goes to b.
     assert end["a"] == pytest.approx(100.0)
     assert total == pytest.approx(3.0)
     assert end["b"] == pytest.approx(60.0 + 3.0 * 0.90 * 0.25 / 10.0 * 100.0)
@@ -311,7 +295,6 @@ def test_hold_slot_sets_the_plant_soc_exactly():
     held = _house_soc_after_hold_slot(options, 3, _batteries(), socs, {"a": 30.0, "b": 70.0})
 
     assert plant_soc_percent(_batteries(), held) == pytest.approx(55.0)
-    # The plan's split stays; both move by the same SoC difference.
     assert held["b"] - held["a"] == pytest.approx(40.0)
 
 
@@ -354,9 +337,7 @@ def test_milp_optimizer_controls_refer_to_the_plant():
 
     plan = first[5]
     assert set(plan["planned_soc_by_ess"]) == {"a", "b"}
-    # With several house batteries the plan's SoC comes from the map, not from current_soc.
     assert first[:3] == other[:3]
-    # Slot 0 is cheap: the plant charges from the grid towards the plant's planned SoC.
     mode, target_power, target_soc = first[:3]
     planned_plant = plant_soc_percent(_batteries(), plan["planned_soc_by_ess"])
     if mode == bat.MODE_ZWANGS_LADEN:

@@ -1,4 +1,4 @@
-"""RuleRef P5: study export and rule sensitivity (spec §§ 4.7, 5)."""
+"""Study export and rule sensitivity of the reference ladder."""
 from __future__ import annotations
 
 import os
@@ -49,14 +49,12 @@ def _hourly(result_id: str, cost_per_slot: float, *, days: int = 2) -> pd.DataFr
             "sim_cost": cost_per_slot,
             "import_kwh": 0.1,
             "export_kwh": 0.05,
-            # L0 has no battery: the series file leaves its column empty.
             "batt_action_kw": float("nan") if result_id.startswith("ref:") else [2.0, -2.0] * (slots // 2),
         }
     )
 
 
 def _block(fuel_kwh_per_day: float = 0.0, rod_kwh_per_day: float = 0.0, *, price: float = 0.1) -> dict:
-    """A log block over the two days of ``_hourly``."""
     return {
         "fuel_kwh": 2 * fuel_kwh_per_day,
         "fuel_eur": 2 * fuel_kwh_per_day * price,
@@ -190,7 +188,7 @@ def test_rod_in_a_fuel_house_shows_in_the_saving_and_in_the_rule_share(plain_set
     l0, l2, l3 = 192 * 0.04 + 6.0, 192 * 0.02 + 5.0, 192 * 0.01 + 4.0
     assert row["l3_total_eur"] == pytest.approx(l3)
     assert row["saving_l2_l3_with_fuel_eur"] == pytest.approx(l2 + 0.27 - l3)
-    assert row["saving_l2_l3_eur"] == pytest.approx(192 * 0.01 + 0.27)  # electricity stays as it was
+    assert row["saving_l2_l3_eur"] == pytest.approx(192 * 0.01 + 0.27)
     assert row["rule_share_with_fuel"] == pytest.approx((l0 - l2 - 0.27) / (l0 - l3))
     assert (row["l2_rod_kwh"], row["l3_rod_kwh"]) == (8.0, 16.0)
     assert (row["l2_fuel_kwh"], row["l3_fuel_kwh"]) == (50.0, 40.0)
@@ -267,7 +265,7 @@ def _series_with_rod(rod_kw_per_slot: list[float]) -> pd.DataFrame:
 
 
 def test_fuel_difference_on_the_ladder_is_the_rod_heat_over_the_efficiency(plain_setup, gas_consumer):
-    rod_kw = [2.0] * 8 + [0.0] * (2 * 96 - 8)  # 4 kWh of rod heat on the first day
+    rod_kw = [2.0] * 8 + [0.0] * (2 * 96 - 8)
     blocks = {
         "ref:a": heat_fuel_for_result(_series_with_rod([0.0] * 192), gas_consumer),
         "l1:a": heat_fuel_for_result(_series_with_rod([0.0] * 192), gas_consumer),
@@ -285,8 +283,8 @@ def test_fuel_difference_on_the_ladder_is_the_rod_heat_over_the_efficiency(plain
 
 
 def test_rod_above_the_days_heat_nets_over_the_period(gas_consumer):
-    """The heat stays in the store: the total keeps the rod's heat, so the day goes negative."""
-    rod_kw = [10.0] * 16 + [0.0] * (2 * 96 - 16)  # 40 kWh on the first day, 50 kWh of fuel
+    """Rod heat above a day's demand makes that day's fuel negative and nets in the total."""
+    rod_kw = [10.0] * 16 + [0.0] * (2 * 96 - 16)
     block = heat_fuel_for_result(_series_with_rod(rod_kw), gas_consumer)
     assert block["fuel_kwh"] == pytest.approx(2 * 30.0 - 40.0 / 0.8)
     assert block["daily"]["2026-06-10"]["fuel_kwh"] == pytest.approx(30.0 - 40.0 / 0.8)
@@ -337,7 +335,6 @@ def test_sensitivity_reports_default_and_best_in_hindsight(plain_setup):
     assert len(frame) == 8
     default = frame.loc[frame["is_default"]].iloc[0]
     assert (default["lock_quantile"], default["surplus_priority"]) == rule_key(DEFAULT_RULE_PARAMS)
-    # The SE run's own L2, not an eighth run.
     assert default["l2_eur"] == pytest.approx(192 * 0.02)
     assert default["l2_soc_correction_eur"] == pytest.approx(0.27)
     best = frame.loc[frame["is_best_in_hindsight"]]
@@ -370,7 +367,7 @@ def test_best_counts_the_fuel(plain_setup):
     assert best["l2_fuel_eur"] == 3.0
     assert best["saving_l2_l3_with_fuel_eur"] == pytest.approx(2.0 + 0.27 + 3.0 - (192 * 0.01 + 2.0))
     default = frame.loc[frame["is_default"]].iloc[0]
-    assert default["l2_fuel_eur"] == pytest.approx(6.0)  # from the log, not an eighth run
+    assert default["l2_fuel_eur"] == pytest.approx(6.0)
 
 
 def test_tie_keeps_the_default(plain_setup):
@@ -421,7 +418,6 @@ def test_real_l2_variants_differ_only_by_their_rule_params(monkeypatch):
         tighter = run({**DEFAULT_RULE_PARAMS, "lock_quantile": 0.50})
         assert list(default.frame.index) == list(tighter.frame.index)
         assert not tighter.plausibility.failed
-        # Same energy on every parameter set (spec § 3.1), up to the rows' rounded kW.
         assert tighter.frame["consumption_kw"].sum() == pytest.approx(
             default.frame["consumption_kw"].sum(), rel=1e-3
         )

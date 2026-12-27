@@ -38,7 +38,6 @@ def test_large_file_does_not_size_rollover(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     handler.setFormatter(logging.Formatter("%(message)s"))
-    # Keep rollover in the future so only a size trigger would rotate.
     handler.rolloverAt = int(time.time()) + 3600
     log = logging.getLogger("test_no_size_rollover")
     log.setLevel(logging.INFO)
@@ -64,7 +63,7 @@ def test_time_rollover_when_rolloverAt_in_past(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     handler.setFormatter(logging.Formatter("%(message)s"))
-    handler.rolloverAt = 1  # force time-based rollover
+    handler.rolloverAt = 1
     log = logging.getLogger("test_time_rollover")
     log.setLevel(logging.INFO)
     log.addHandler(handler)
@@ -140,7 +139,6 @@ def test_backup_count_prunes_to_twelve(tmp_path: Path) -> None:
 
 
 def test_compute_next_month_rollover_is_day_one() -> None:
-    # Mid-January 2026 local — next boundary is 2026-02-01 00:00
     mid = time.mktime((2026, 1, 15, 12, 0, 0, -1, -1, -1))
     next_at = compute_next_month_rollover(mid)
     lt = time.localtime(next_at)

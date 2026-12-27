@@ -1,13 +1,4 @@
-"""Idle drain in the MILP where the battery is surely held above its floor.
-
-When a slot's lower energy bound lies above the configured ``min_soc`` (virtual reserve floor,
-device minimum SoC ``set_ess_min_soc``), the battery is held above the floor of the idle drain
-for that whole slot, so the drain is certain and the plan takes it from the stored energy. A held
-bound sinks with the drain (no planned top-up); at the device's minimum SoC (``set_ess_min_soc``)
-the inverter holds the charge itself, so there is neither drain nor charge. No new variables
-(decision 2026-11-24 against a binary per slot); where the bound is the drain floor the plan
-leaves the drain out.
-"""
+"""Idle drain in the MILP where the battery is surely held above its floor."""
 from __future__ import annotations
 
 import pytest
@@ -61,7 +52,7 @@ def test_at_the_device_minimum_the_inverter_holds_without_drain_or_charge():
 
 
 def test_free_energy_above_the_device_minimum_keeps_the_drain_out_of_the_plan():
-    """Bound at the drain floor: whether the battery stays above it is the plan's choice."""
+    """Just above the device minimum SoC the planned SoC stays level and nothing is charged."""
     device = {**HELD, "min_soc": 12.0, DEVICE_MIN_SOC_KEY: 12.0}
     schedule = _schedule(12.4, device)
     assert [slot["planned_soc_percent"] for slot in schedule] == pytest.approx([12.4] * 8, abs=0.06)
@@ -72,11 +63,9 @@ def test_sinking_bounds_keep_a_rising_floor_and_the_band():
     params = {**HELD}
     d = DRAIN_KW * DT_H
     floor = 0.05 * CAPACITY
-    # held from slot 0: sinks; a rising floor is built, then sinks from there
     assert bat.sink_bounds_with_idle_drain(params, [3.0, 3.0, 4.0, 4.0], start_kwh=3.0, dt_h=DT_H) == pytest.approx(
         [3.0 - d, 3.0 - 2 * d, 4.0, 4.0 - d]
     )
-    # free energy above the bound: the drain takes it, the bound stays until the drain reaches it
     assert bat.sink_bounds_with_idle_drain(params, [3.0] * 3, start_kwh=4.0, dt_h=DT_H) == pytest.approx([3.0] * 3)
     assert bat.sink_bounds_with_idle_drain(params, [3.0] * 3, start_kwh=3.0 + 1.5 * d, dt_h=DT_H) == pytest.approx(
         [3.0, 3.0 - 0.5 * d, 3.0 - 1.5 * d]
@@ -91,7 +80,7 @@ def test_without_a_drain_the_held_floor_costs_nothing():
     assert all(slot["milp_plan"]["p_charge"] <= 1e-6 for slot in schedule)
 
 
-# --- review 2026-11-29: production reserve shape (P2/P3 bounds) ------------------------------
+# --- production reserve shape
 
 
 def _reserve_battery(drain_kw: float = 0.15) -> dict:
@@ -103,14 +92,13 @@ def _reserve_battery(drain_kw: float = 0.15) -> dict:
 
 
 def test_free_energy_above_the_reserve_does_not_lower_the_reserve():
-    """The drain of free energy above the floor is no drain of the reserve."""
+    """With free energy above the reserve floor the plan does not go below the floor."""
     from tests.test_reserve_price_floor import _FLOOR_SOC, _matrix
 
     schedule = milp_horizon_schedule(
         _matrix([35.0] * 24, load_kw=2.0), 16.0, battery_params=_reserve_battery(),
         k_push=5.0, verbose=False, consumers=[],
     )
-    # The reserve pays in the first hours; there the plan must not go below the floor.
     assert min(slot["planned_soc_percent"] for slot in schedule[:6]) >= _FLOOR_SOC - 0.06
 
 
@@ -129,7 +117,7 @@ def test_sunrise_anchor_counts_the_drain_of_an_earlier_held_run():
 @pytest.mark.parametrize("control", ["limits_only", "read_only"])
 @pytest.mark.parametrize("start", [13.5, 16.0])
 def test_a_battery_that_may_not_charge_at_night_holds_the_reserve_feasibly(control, start):
-    """Review 2026-11-29: a held floor over free energy must not need a top-up charge."""
+    """A battery that may not charge still gets a plan, without any charging."""
     from tests.test_reserve_price_floor import _FLOOR_SOC, _matrix
 
     matrix = _matrix([35.0] * 48)

@@ -1,4 +1,4 @@
-"""Ledger P5: daemon hook (spec savings-ledger.md § 4 "Where it runs")."""
+"""Savings ledger: the daemon hook (internal doc ``savings-ledger``)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ def _day_bounds(moment: datetime) -> tuple[datetime, datetime]:
 
 @pytest.fixture
 def ledger(tmp_path, monkeypatch):
-    # The v2 day close models the house profile's heat pump from the weather archive (D8).
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 
     install_open_meteo_climate_mock(monkeypatch)
@@ -79,7 +78,6 @@ def test_failed_slot_write_keeps_the_row_warns_and_readers_fail_loud(ledger, mon
     assert store.read_rows(str(rows_path)) == [row]
     assert "disk full" in caplog.text
     assert "--since 2026-11-02 --slots-only" in caplog.text
-    # the chain went on: the next cycle does not close the same day again
     assert _cycle("2026-11-02T07:30:02", _closed("2026-11-02T07:15:00")) is None
     assert len(store.read_rows(str(rows_path))) == 1
     with pytest.raises(store.SlotFileError):
@@ -136,17 +134,13 @@ def _cycle(now: str, closed: dict | None, price: float = 30.0):
 def test_cycles_book_slots_and_close_the_day(ledger):
     state_path, rows_path = ledger
 
-    # 06:45: closes 06:30 (no prices stored for it yet), starts the chain
     assert _cycle("2026-11-02T06:45:03", _closed("2026-11-02T06:30:00")) is None
-    # 07:00: closes 06:45 with the prices stored at 06:45
     assert _cycle("2026-11-02T07:00:02", _closed("2026-11-02T06:45:00")) is None
-    # 07:15: closes 07:00, the first slot of the next SA-day → row for the day ending 07:00
     row = _cycle("2026-11-02T07:15:04", _closed("2026-11-02T07:00:00"))
 
     assert row is not None
     assert row["day_end"] == datetime(2026, 11, 2, 7, 0, tzinfo=TZ).isoformat()
     assert row["slots_present"] == 1
-    # 94 quarter hours of the day lie before the chain start at 06:30
     assert row["slots_skipped"] == {sl.SKIP_BEFORE_CHAIN: 94, sl.SKIP_NO_PRICE: 1}
     assert row["slots_present"] + sum(row["slots_skipped"].values()) == row["slots_total"]
     assert row["chain_start_reason"] == sl.CHAIN_FIRST_RUN
@@ -166,12 +160,11 @@ def test_restart_resumes_from_the_state_file_without_reseeding(ledger):
     _cycle("2026-11-02T10:15:01", _closed("2026-11-02T10:00:00"))
     before = json.loads(state_path.read_text(encoding="utf-8"))
 
-    hook.reset()  # daemon restart
+    hook.reset()
     _cycle("2026-11-02T10:30:01", _closed("2026-11-02T10:15:00", soc0=85.0, soc1=85.0))
     after = json.loads(state_path.read_text(encoding="utf-8"))
 
     assert after["chain_start"] == before["chain_start"]
-    # the shadow kept its own chain (discharging from 50 %), not the live 85 %
     assert after["shadow_soc"] < before["shadow_soc"] < 50.0
     assert [s["counted"] for s in after["slots"]] == [False, True, True]
 
@@ -179,7 +172,6 @@ def test_restart_resumes_from_the_state_file_without_reseeding(ledger):
 def test_slot_after_downtime_has_no_price(ledger):
     _cycle("2026-11-02T10:00:01", _closed("2026-11-02T09:45:00"))
     hook.reset()
-    # the 10:00 cycle never ran: its slot has no stored prices
     _cycle("2026-11-02T11:00:01", _closed("2026-11-02T10:45:00"))
 
     state = store.load_state().state
@@ -192,7 +184,6 @@ def test_error_logs_a_warning_and_is_counted_in_the_day_row(ledger, monkeypatch,
     def boom(*_args, **_kwargs):
         raise RuntimeError("shadow step failed")
 
-    # the hook books through ``advance_with_slots`` (it also needs the closed day's slot source)
     original = sl.advance_with_slots
     monkeypatch.setattr(sl, "advance_with_slots", boom)
     with caplog.at_level(logging.WARNING):
@@ -220,7 +211,7 @@ def test_broken_state_starts_a_new_chain_with_its_reason(ledger, caplog):
 
 
 def test_without_house_battery_the_ledger_runs_without_shadow_battery(ledger, monkeypatch, caplog):
-    """D3 (savings_v 2): no house battery → shadow plant without battery, no SoC correction."""
+    """Without house battery the ledger runs without shadow battery and SoC correction."""
     state_path, rows_path = ledger
     monkeypatch.setattr("config.get_battery_params_list", lambda: [])
 
@@ -234,13 +225,12 @@ def test_without_house_battery_the_ledger_runs_without_shadow_battery(ledger, mo
     assert state.shadow_soc is None and state.shadow_soc_day_start is None
     assert row["p_ref_basis"] == sl.P_REF_NO_BATTERY
     assert row["soc_correction_eur"] == 0.0
-    # grid = load − pv on both sides: no battery, no saving
     assert row["saving_eur"] == 0.0
     assert rows_path.exists()
 
 
 def test_battery_added_to_a_chain_without_battery_starts_a_new_chain(ledger, monkeypatch, caplog):
-    """A chain without shadow battery cannot continue once the house has a battery (it never closed a day again)."""
+    """A battery added to a chain without one starts a new chain."""
     _state_path, rows_path = ledger
     monkeypatch.setattr("config.get_battery_params_list", lambda: [])
     _cycle("2026-11-02T10:00:01", _closed("2026-11-02T09:45:00"))
@@ -260,7 +250,6 @@ def test_battery_added_to_a_chain_without_battery_starts_a_new_chain(ledger, mon
     assert state.shadow_soc is not None and state.shadow_soc_day_start == 60.0
     assert [s["counted"] for s in state.slots] == [True, True]
 
-    # the day of the new chain closes, with its reason in the first row
     row = _cycle("2026-11-03T07:15:01", _closed("2026-11-03T07:00:00", soc0=60.0, soc1=60.0))
     assert row["chain_start_reason"] == sl.CHAIN_BATTERY_CHANGED
     assert row["errors"] == 0
@@ -302,7 +291,6 @@ def test_day_closed_again_after_a_stop_before_the_state_save_is_not_appended_twi
     row = _cycle("2026-11-02T07:15:04", _closed("2026-11-02T07:00:00"))
     assert row is not None
 
-    # the daemon stopped after the appends, before the state was saved
     state_path.write_text(before_close, encoding="utf-8")
     hook.reset()
     with caplog.at_level(logging.WARNING):
@@ -317,7 +305,6 @@ def test_day_closed_again_after_a_stop_before_the_state_save_is_not_appended_twi
 
 def test_out_of_band_cycle_only_updates_the_prices(ledger):
     _cycle("2026-11-02T10:00:01", _closed("2026-11-02T09:45:00"), price=30.0)
-    # out-of-band run in the same slot: no closed interval, newer prices win
     _cycle("2026-11-02T10:07:30", None, price=45.0)
     _cycle("2026-11-02T10:15:01", _closed("2026-11-02T10:00:00"))
 
@@ -326,7 +313,7 @@ def test_out_of_band_cycle_only_updates_the_prices(ledger):
 
 
 def test_closed_slot_start_reads_sampler_time_as_host_time_on_a_utc_host(monkeypatch):
-    """HA add-on case: TZ=UTC host, plant in Europe/Vienna; the sampler's naive time is UTC."""
+    """On a UTC host the sampler's naive time is read as UTC and returned in plant time."""
     from datetime import timezone
 
     from runtime_store import capacity_peak_store
@@ -348,7 +335,7 @@ def test_closed_slot_start_keeps_an_aware_sampler_time():
 
 
 def test_utc_host_books_the_same_day_as_a_vienna_host(ledger, monkeypatch):
-    """HA add-on case: clock and sampler run in UTC; slots and prices must still match up."""
+    """A UTC host books the same ledger day as a host in the plant's time zone."""
     from datetime import timezone
 
     from runtime_store import capacity_peak_store
@@ -358,7 +345,6 @@ def test_utc_host_books_the_same_day_as_a_vienna_host(ledger, monkeypatch):
         capacity_peak_store, "host_aware", lambda moment: moment.replace(tzinfo=timezone.utc)
     )
 
-    # Same cycles as test_cycles_book_slots_and_close_the_day, one hour earlier in UTC.
     assert _cycle("2026-11-02T05:45:03", _closed("2026-11-02T05:30:00")) is None
     assert _cycle("2026-11-02T06:00:02", _closed("2026-11-02T05:45:00")) is None
     row = _cycle("2026-11-02T06:15:04", _closed("2026-11-02T06:00:00"))

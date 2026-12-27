@@ -1,4 +1,4 @@
-"""Regression: invalid config JSON must name file + line/column (bootstrap stamp)."""
+"""Invalid config JSON is reported with file, line and column."""
 from __future__ import annotations
 
 import json

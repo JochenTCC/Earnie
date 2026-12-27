@@ -1,4 +1,4 @@
-"""Shadow R3 daemon orchestration helpers in hooks (callable without full main)."""
+"""Shadow Mode daemon helpers in hooks."""
 from __future__ import annotations
 
 from runtime_store.shadow.hooks import (
@@ -32,7 +32,7 @@ def test_maybe_flush_after_sampler_swallows_errors(monkeypatch):
         raise RuntimeError("flush failed")
 
     monkeypatch.setattr("runtime_store.shadow.feed.flush_after_sampler", boom)
-    maybe_flush_after_sampler()  # must not raise
+    maybe_flush_after_sampler()
 
 
 def test_prepare_shadow_cycle_skip(monkeypatch):

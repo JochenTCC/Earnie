@@ -1,4 +1,4 @@
-"""Shadow R3 transport intercept helpers."""
+"""Shadow Mode transport intercept helpers."""
 from __future__ import annotations
 
 import pytest
@@ -88,4 +88,4 @@ def test_safe_record_never_raises(monkeypatch):
     monkeypatch.setattr(
         "runtime_store.shadow.transport.record_transport", boom
     )
-    safe_record("ext:test", ok=False, error="x")  # must not raise
+    safe_record("ext:test", ok=False, error="x")

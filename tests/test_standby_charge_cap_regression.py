@@ -1,15 +1,4 @@
-"""Regression: Delta 3 standby refill must never exceed HK ∩ live charge power.
-
-Symptom (dump ``debug_dump_20261015_222809``, fixed 2026-10-21, prod-verified 2026-10-22):
-Chart1 SoC of the standby powerstation jumped steeply in a cheap slot (~1.5 kW per
-quarter hour) above the Hauskonfigurator / Smarthome max-charge ceiling, because
-``collect_standby_packs`` used the raw HK charge power and skipped the 2.7.j effective
-limits.
-
-``test_powerstation_2_7_h.py`` pins the collected ``max_charge_power_kw``. These tests
-follow the cap through planning: cheap-slot refill -> house load -> Chart1 SoC.
-Synthetic numbers only (no customer data).
-"""
+"""Standby powerstation refill stays within the configured and the live charge power limit."""
 from __future__ import annotations
 
 import pytest
@@ -47,11 +36,6 @@ def _powerstation(*, hk_charge_kw: float) -> dict:
 
 
 def _cheap_slots_then_expensive() -> list[dict]:
-    """One cheap slot (the refill window), then expensive ones (island).
-
-    A single cheap slot forces the refill into that slot, so the charge power sits
-    on the cap instead of being spread over equal-price slots.
-    """
     cheap = {"k_act": 0.05, "expected_p_act": 1.0, "expected_p_pv": 0.0}
     dear = {"k_act": 0.40, "expected_p_act": 1.0, "expected_p_pv": 0.0}
     return [dict(cheap)] + [dict(dear) for _ in range(7)]
@@ -78,9 +62,9 @@ def _plan(*, hk_charge_kw: float, live_charge_w: float | None):
 @pytest.mark.parametrize(
     ("hk_charge_kw", "live_charge_w", "expected_cap_kw"),
     [
-        (1.5, 1000.0, 1.0),  # live below HK -> live wins
-        (1.0, 1500.0, 1.0),  # live above HK -> live never loosens HK
-        (1.0, None, 1.0),  # no live telemetry -> HK
+        (1.5, 1000.0, 1.0),
+        (1.0, 1500.0, 1.0),
+        (1.0, None, 1.0),
     ],
 )
 def test_cheap_slot_refill_stays_within_hk_and_live_cap(
@@ -93,7 +77,6 @@ def test_cheap_slot_refill_stays_within_hk_and_live_cap(
     assert max(charge_kw) > 0.0, "scenario must actually refill in the cheap slots"
     assert max(charge_kw) <= expected_cap_kw + 1e-6
 
-    # The house MILP sees the refill as extra grid load: never more than the cap.
     relieved = apply_standby_load_relief(matrix, plans)
     for before, after, source in zip(
         matrix, relieved, plans[_PS_ID]["source_select"], strict=True
@@ -101,13 +84,12 @@ def test_cheap_slot_refill_stays_within_hk_and_live_cap(
         if source == SOURCE_GRID:
             assert after["expected_p_act"] - before["expected_p_act"] <= expected_cap_kw + 1e-6
 
-    # The slot that is written to the device respects the cap too.
     _sources, charges = live_source_and_charge(plans, slot=0)
     assert charges[_PS_ID] <= expected_cap_kw + 1e-6
 
 
 def test_chart1_soc_rise_per_slot_respects_cap():
-    """Chart1 SoC must not climb faster than cap x efficiency per slot."""
+    """The standby SoC rise per slot stays within the charge cap times efficiency."""
     packs, _matrix, plans = _plan(hk_charge_kw=1.5, live_charge_w=1000.0)
     packs_by_id = {p["powerstation_id"]: p for p in packs}
     soc = {_PS_ID: 10.0}

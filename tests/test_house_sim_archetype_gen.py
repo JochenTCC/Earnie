@@ -1,4 +1,4 @@
-"""HouseSim archetype generator (HA Testbed P1): pack → loadable archetype."""
+"""HouseSim archetype generator: pack → loadable archetype."""
 from __future__ import annotations
 
 import copy
@@ -137,7 +137,6 @@ def test_written_archetype_loads_and_runs_physics(pack, tmp_path):
     soc_id = package.ehal_entities["sens_ess_soc"]
     store.set_state(package.ehal_entities["set_ess_active_power"], "-2000")
     state = run_ticks(package, store, n_ticks=6, dt_h=0.25)
-    # Charging at 2 kW for 1.5 h on 10 kWh raises SoC by ~30 points.
     assert state.soc_pct == pytest.approx(80.0, abs=0.01)
     assert float(store.get(soc_id)["state"]) == pytest.approx(state.soc_pct, abs=0.01)
     values = physics_entity_values(package, state.as_dict())
@@ -166,13 +165,11 @@ def test_non_physical_signals_are_static_and_listed_in_meta():
     assert listed | physical | energy == _signal_ids(arch)
     assert "heatpump.waermepumpe.sens_heating_active" in listed
     by_id = {s["ehal_id"]: s for s in arch.meta["static_signals"]}
-    # Battery limits come from the pack, not from a table.
     assert by_id["ess.house.get_ess_max_charge_power"]["value"] == "5000"
     assert by_id["ess.house.get_ess_soc_min"]["value"] == "10"
     states = {e["entity_id"]: e for e in arch.entities["entities"]}
     temp = states[by_id["pool.pool_filter.sens_temperature_water"]["entity_id"]]
     assert temp["attributes"]["unit_of_measurement"] == "°C"
-    # Physical limits start at the battery maximum, not at 0.
     assert states[arch.placeholders["ess.house.set_ess_charge_power_limit"]]["state"] == "5000"
     assert states[arch.placeholders["ess.house.set_ess_discharge_power_limit"]]["state"] == "4000"
 
@@ -209,7 +206,7 @@ def test_generation_is_deterministic():
     assert generate_archetype(changed_house, changed_components).meta["source_pack_sha256"] != a.meta["source_pack_sha256"]
 
 
-# --- fail loud ---------------------------------------------------------------
+# --- fail loud
 
 
 def test_missing_battery_capacity_aborts_and_argument_fixes_it():
@@ -294,7 +291,7 @@ def test_static_unit_must_match_quantity():
     assert entity["attributes"]["unit_of_measurement"] == "W"
 
 
-# --- CLI ---------------------------------------------------------------------
+# --- CLI
 
 
 def _write_pack(tmp_path, pack):
@@ -336,7 +333,6 @@ def test_cli_battery_kwh_and_static_arguments(tmp_path):
 
 
 def test_flat_and_qualified_consumer_key_generate_one_entity():
-    # Regression: the migrated canonical shape (flat + qualified EVCS key) aborted with "slug clash".
     house, components = _full_pack()
     ev = next(c for c in house["profiles"][0]["consumers"] if c["type"] == "ev")
     ev["ehal_bindings"]["evcs.e_auto.set_evcs_max_current"] = ""

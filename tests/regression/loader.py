@@ -42,12 +42,7 @@ def default_private_cases_path() -> Path:
 
 
 def resolve_private_cases_dir() -> Path | None:
-    """
-    Resolve the private cases root, or ``None`` when missing.
-
-    Order: ``$EARNIE_REGRESSION_PRIVATE_DIR`` → sibling default.
-    Does not create the directory.
-    """
+    """The private cases folder (env var, else sibling repo), or ``None`` when missing."""
     raw = os.environ.get(ENV_PRIVATE_CASES_DIR, "").strip()
     if raw:
         path = Path(raw)
@@ -116,11 +111,7 @@ def load_cases(
 
 
 def resolve_recorder_root(case: RegressionCase) -> Path:
-    """
-    Resolve ``recorder.root``.
-
-    Order: absolute path → ``case_dir / root`` → ``tests/regression/ / root``.
-    """
+    """The ``recorder.root`` folder of a case; ``FileNotFoundError`` when missing."""
     raw = str(case.meta["recorder"]["root"])
     path = Path(raw)
     candidates: list[Path] = []

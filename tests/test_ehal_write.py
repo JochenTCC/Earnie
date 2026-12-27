@@ -1,4 +1,4 @@
-"""2.7.q Q5: write_field publish ledger + push-only Loud writes."""
+"""write_field publish ledger and push-only Loud writes."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -179,14 +179,11 @@ def _other_process_writes(publish_dir: Path, qid: str, value: float, ts: str) ->
     data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     data[qid] = {"value": value, "published_at": ts}
     path.write_text(json.dumps(data), encoding="utf-8")
-    # Make sure the mtime differs even on coarse file systems.
     stat = path.stat()
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
 
 
 def test_ledger_picks_up_values_written_by_another_process(publish_dir: Path) -> None:
-    # HA testbed F17: the UI (Schreibtest) and the daemon (status.json) are two
-    # processes sharing only ehal_published.json.
     ew.write_field("ess.house.set_ess_charge_power_limit", 0.0)
     assert ew.load_published()["ess.house.set_ess_charge_power_limit"] == 0.0
     _other_process_writes(

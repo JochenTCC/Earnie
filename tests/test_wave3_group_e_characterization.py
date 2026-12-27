@@ -1,7 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits, group E (runtime_store).
-
-Inputs -> today's outputs, written before the splits (internal doc complexity-gate-15 § 3.4).
-"""
+"""Characterization tests of ``runtime_store`` functions; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import json
@@ -28,7 +25,7 @@ from runtime_store.migration.steps import (
 )
 
 
-# --- ha_pull_removal -------------------------------------------------------------
+# --- ha_pull_removal
 
 
 @pytest.mark.parametrize(
@@ -71,7 +68,7 @@ def test_clear_house_ha_entity_ids_dict_and_list_profiles():
     assert listed == {"plant": {"x": 1}, "profiles": [{"consumers": []}, 3]}
 
 
-# --- heat_source -----------------------------------------------------------------
+# --- heat_source
 
 
 def test_iter_thermal_consumers_shapes():
@@ -84,7 +81,7 @@ def test_iter_thermal_consumers_shapes():
     assert list(heat_source._iter_thermal_consumers(house)) == [("?", th)]
 
 
-# --- loxone_binding_names --------------------------------------------------------
+# --- loxone_binding_names
 
 
 @pytest.mark.parametrize(
@@ -104,7 +101,7 @@ def test_house_has_names(house, expected):
     assert loxone_binding_names._house_has_names(house) is expected
 
 
-# --- retire_plant_pv_binding -----------------------------------------------------
+# --- retire_plant_pv_binding
 
 
 @pytest.mark.parametrize(
@@ -168,7 +165,7 @@ def test_copy_plant_to_sole_inv_paths(monkeypatch):
     assert "ehal_bindings" not in comps["inverters"][0]
 
 
-# --- scenario_feed_in ------------------------------------------------------------
+# --- scenario_feed_in
 
 
 def test_questions_for_choices_and_defaults():
@@ -203,7 +200,7 @@ def test_questions_for_choices_and_defaults():
     assert "feed_in_mode=fixed, k_push_cent=7.5" in questions[1].prompt_de
 
 
-# --- wallboxes -------------------------------------------------------------------
+# --- wallboxes
 
 
 def test_rewrite_ev_strips_legacy_keys():
@@ -279,7 +276,7 @@ def test_wallboxes_apply_blockers_and_shared_ev():
     assert "evcs3" in res.blockers[0].message_de
 
 
-# --- migrate_v4 ------------------------------------------------------------------
+# --- migrate_v4
 
 
 def test_migrate_plant_ess_no_flat_and_nested_plants():
@@ -301,7 +298,6 @@ def test_migrate_plant_ess_no_flat_and_nested_plants():
     }
     assert house_out["plant"]["ehal_bindings"] == {"x": "keep"}
     assert house_out["profiles"][0]["plant"]["ehal_bindings"] == {}
-    # Different names for one signal are refused, no longer decided by the order.
     for profile_bindings in ({"sens_ess_soc": "B"}, {"set_ess_active_power": "P"}):
         house["plant"]["ehal_bindings"] = {"sens_ess_soc": "A"}
         house["profiles"][0]["plant"]["ehal_bindings"] = profile_bindings
@@ -313,7 +309,7 @@ def test_migrate_plant_ess_no_flat_and_nested_plants():
         )
 
 
-# --- pv_forecast_compare_view ----------------------------------------------------
+# --- pv_forecast_compare_view
 
 
 def _run_line(source, system, fetched, kwh):
@@ -346,7 +342,7 @@ def test_series_by_source_sums_systems_and_gaps(tmp_path):
     }
 
 
-# --- loxone_push_shadow_feed -----------------------------------------------------
+# --- loxone_push_shadow_feed
 
 
 @pytest.fixture
@@ -401,7 +397,7 @@ def test_inbox_row_from_shadow_feed(shadow_record):
     assert list(row) == ["value", "raw", "parse_ok", "last_ts", "count", "source", "change_ema_s"]
 
 
-# --- registry_entitlement --------------------------------------------------------
+# --- registry_entitlement
 
 
 def test_verify_sig_for_status_branches(monkeypatch, tmp_path):
@@ -436,7 +432,7 @@ def test_verify_sig_for_status_branches(monkeypatch, tmp_path):
     assert verify({"sig_alg": hm}, secret=None, public_key_path=None) == (True, "")
 
 
-# --- recorder_config_pack --------------------------------------------------------
+# --- recorder_config_pack
 
 
 def test_expand_packed_configs_invalid_shapes(tmp_path):
@@ -452,7 +448,7 @@ def test_expand_packed_configs_invalid_shapes(tmp_path):
     assert not pack.exists() and (tmp_path / "configs").is_dir()
 
 
-# --- savings_ledger.close_day ----------------------------------------------------
+# --- savings_ledger.close_day
 
 
 _T0 = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
@@ -532,7 +528,7 @@ def test_close_day_bases():
         sl.close_day(_state([_slot(2)], v=1), None, app_version="v")
 
 
-# --- persist_paths.resolve_dotenv_path -------------------------------------------
+# --- persist_paths.resolve_dotenv_path
 
 
 @pytest.fixture
@@ -580,12 +576,11 @@ def test_resolve_dotenv_path_order(dotenv_env, overrides, expected):
 
 
 def test_resolve_dotenv_path_cfg_dir_without_any_file(dotenv_env, monkeypatch):
-    # co-located missing, preferred/legacy-in-config present -> later branches decide
     dotenv_env.update({"cfg": "CD", "files": {"LEG", "LEGCFG"}})
     assert persist_paths.resolve_dotenv_path() == "LEG"
 
 
-# --- dotenv_io._atomic_write_dotenv ----------------------------------------------
+# --- dotenv_io._atomic_write_dotenv
 
 
 @pytest.fixture
@@ -616,7 +611,6 @@ def test_atomic_write_dotenv_shadow_readonly(dotenv_target, monkeypatch):
 
 
 def _read_hook(monkeypatch, bad_calls):
-    """``bad_calls``: path -> set of 1-based read numbers that return garbage."""
     real = dotenv_io._read_text_file
     seen: dict[str, int] = {}
 
@@ -673,7 +667,7 @@ def test_atomic_write_dotenv_replace_error_restores(dotenv_target, monkeypatch):
     assert not Path(f"{dotenv_target}.tmp").exists()
 
 
-# --- main_daemon.start -----------------------------------------------------------
+# --- main_daemon.start
 
 
 @pytest.fixture
@@ -787,7 +781,7 @@ def test_start_lock_without_heartbeat_and_no_lock(no_migration_block, monkeypatc
         main_daemon.start(wait_sec=0.0)
 
 
-# --- bootstrap._bootstrap_config_pack_artifacts ----------------------------------
+# --- bootstrap._bootstrap_config_pack_artifacts
 
 
 _PACK_STEPS = [

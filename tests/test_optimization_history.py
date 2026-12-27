@@ -1,4 +1,3 @@
-# tests/test_optimization_history.py
 import json
 from datetime import datetime
 
@@ -89,7 +88,6 @@ def test_history_file_follows_env_path_without_runtime_path(tmp_path, monkeypatc
 
     runtime = persist_runtime_dir()
     assert Path(runtime).resolve() == (stack / "runtime").resolve()
-    # Same formula as module import init after the fix
     monkeypatch.setattr(oh, "RUNTIME_DIR", runtime)
     monkeypatch.setattr(oh, "HISTORY_FILE", str(Path(runtime) / oh.HISTORY_FILENAME))
     assert Path(oh.history_file_path()).resolve() == history.resolve()

@@ -1,4 +1,4 @@
-"""HeatControl P6 in Live: EHAL function, room temperature start, MILP level and room offset."""
+"""Building store in Live: EHAL function, room temperature start, MILP level and room offset."""
 from __future__ import annotations
 
 import logging
@@ -63,12 +63,11 @@ def _resolve(consumer: dict, *, has_store: bool = True, room: float | None = 21.
     )
 
 
-# --- EHAL function and resolution ------------------------------------------------------------
+# --- EHAL function and resolution
 
 
 def test_the_function_needs_room_temperature_and_offset():
     assert building_function_state(_consumer({}))[0] == "not_configured"
-    # The room temperature alone is a feedback read (P1), not a start of P6.
     assert building_function_state(_consumer({KIND_ROOM_TEMP: "T"}))[0] == "not_configured"
     state, missing = building_function_state(_consumer({OFFSET_KEY: ""}))
     assert (state, missing) == ("incomplete", (KIND_ROOM_TEMP,))
@@ -91,7 +90,6 @@ def test_the_house_stays_passive_until_everything_is_there(caplog):
         assert _resolve(_consumer(_MAPPED, **_BAND_FIELDS), room=None) == (
             None, BUILDING_SOURCE_ROOM_NO_VALUE
         )
-        # A hub default of 0 °C is no room temperature to plan from.
         assert _resolve(_consumer(_MAPPED, **_BAND_FIELDS), room=0.0) == (
             None, BUILDING_SOURCE_ROOM_IMPLAUSIBLE
         )
@@ -108,7 +106,6 @@ def test_a_mapped_house_with_a_reading_is_planned():
     assert building.room_temp_c == 21.0
     assert building.capacity_kwh_per_k == pytest.approx(150.0 * 0.13 * 0.5)
     assert building.charge_max_kw == pytest.approx(3.0)
-    # Need: share × (H × (target − T_out) − gains), none above the heating limit.
     assert building.need_kw_by_hour == [
         pytest.approx(0.5 * (0.15 * 21.5 - 0.5)),
         pytest.approx(0.5 * (0.15 * 16.5 - 0.5)),
@@ -121,7 +118,7 @@ def test_the_level_starts_at_the_measured_room_temperature_and_ends_at_the_targe
     model = building.level_model([0, 0, 1, 2], 0.25)
     c = building.capacity_kwh_per_k
     assert model.capacity_kwh == pytest.approx(c * 1.5)
-    assert model.start_kwh == pytest.approx(c * (20.8 - 21.0))  # below the band: 21.0 is its bottom
+    assert model.start_kwh == pytest.approx(c * (20.8 - 21.0))
     assert model.target_kwh == pytest.approx(c * 0.5)
     assert model.terminal_min_kwh == pytest.approx(c * 0.5)
     assert model.leak_per_slot == pytest.approx(0.25 * 0.15 / c)
@@ -136,7 +133,7 @@ def test_no_need_above_the_heating_limit():
     ) == [0.0, 0.0]
 
 
-# --- room offset ----------------------------------------------------------------------------
+# --- room offset
 
 
 def _building(**kw) -> LiveBuilding:
@@ -155,10 +152,8 @@ def _levels(kwh: list[float]):
 
 def test_the_offset_is_the_planned_room_temperature_an_hour_ahead():
     building = _building()
-    # Level 5 kWh = target; one hour (4 slots) ahead the plan is 3 kWh above: +0.3 K.
     levels = _levels([5.5, 6.0, 7.0, 8.0, 9.0])
     assert room_offset_k(building, levels, [0, 1, 2, 3, 4], 0.25) == pytest.approx(0.3)
-    # Inside the band: never below −below or above +above.
     assert room_offset_k(building, _levels([0.0] * 4), [0, 1, 2, 3], 0.25) == pytest.approx(-0.5)
     assert room_offset_k(building, _levels([40.0] * 4), [0, 1, 2, 3], 0.25) == pytest.approx(1.0)
 
@@ -174,7 +169,7 @@ def test_room_offsets_from_the_model():
     assert room_offsets(SimpleNamespace(dt_h=0.25)) == {}
 
 
-# --- writes ---------------------------------------------------------------------------------
+# --- writes
 
 
 def test_the_offset_is_written_when_mapped():
@@ -209,7 +204,7 @@ def test_the_ha_watchdog_sets_the_offset_to_zero():
     assert "value: 0" in text
 
 
-# --- Live MILP --------------------------------------------------------------------------------
+# --- Live MILP
 
 
 def _cheap_hours_kwh(model, matrix) -> float:
@@ -225,13 +220,11 @@ def _cheap_hours_kwh(model, matrix) -> float:
 def test_live_charges_the_building_in_the_cheap_hours():
     from tests.test_thermal_store_model import _plan, _solve_live
 
-    # A store without boost (42–47 °C, 10 kWh) cannot hold the day's heat of the cheap hours.
     small = replace(_plan(44.0), boost_k=0.0)
     plain_model, matrix = _solve_live(small)
     building = _building(
         band=ComfortBand(1.0, 1.0, 1.0), need_kw_by_hour=[1.0] * 24, room_temp_c=21.5,
     )
-    # The harness's draw is all space heat; the building's need equals it.
     plan = replace(
         small,
         building=building,
@@ -242,7 +235,6 @@ def test_live_charges_the_building_in_the_cheap_hours():
     _building_, levels, book = model.live_building_levels[_CID]
     assert levels.level.slack_kwh() == pytest.approx(0.0, abs=1e-6)
     assert _cheap_hours_kwh(model, matrix) > _cheap_hours_kwh(plain_model, matrix) + 1e-3
-    # The house is warmer than the target right after the cheap hours and back at the end.
     after_cheap = max(t for t in book if matrix[t]["slot_datetime"].hour == 5)
     assert building.temp_c(levels.level.level_kwh(after_cheap)) > 21.5 + 1e-3
     assert building.temp_c(levels.level.level_kwh(book[-1])) >= 21.5 - 1e-6
@@ -257,7 +249,7 @@ def test_live_without_a_building_is_unchanged():
     assert model.live_building_levels is None
 
 
-# --- the Live store plan reads the room temperature ----------------------------------------
+# --- the Live store plan reads the room temperature
 
 
 @pytest.fixture
@@ -348,8 +340,7 @@ def test_observability_records_the_building_only_with_a_comfort_band(live_house)
 
 
 def test_the_store_gives_the_house_its_building_need_not_the_simulated_space_heat(live_house):
-    """The store drain holds the building level's need, so ``less`` never credits the store
-    with heat the drain did not take (review finding on the P6 commit)."""
+    """The store draw holds the building's need in place of its share of the simulated space heat."""
     from optimizer.thermal_live_level import _draw_with_building_need
 
     plan = _live_plan(
@@ -363,7 +354,6 @@ def test_the_store_gives_the_house_its_building_need_not_the_simulated_space_hea
     for hour, kw in enumerate(draw):
         rest = kw - share * plan.space_kw_by_hour[hour]
         assert store_draw[hour] == pytest.approx(rest + need[hour])
-        # The drain always covers the most the house may take less.
         assert store_draw[hour] >= need[hour] - 1e-9
     passive = replace(plan, building=None)
     assert _draw_with_building_need(passive, draw) == draw

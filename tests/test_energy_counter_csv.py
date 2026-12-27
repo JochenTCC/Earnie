@@ -19,7 +19,7 @@ from house_config.energy_counter_csv import (
     looks_like_energy_counter,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# wall-clock zone of the test CSVs
 TZ = "Europe/Vienna"
 
 
@@ -54,7 +54,6 @@ def _write_loxone_dual(
 
 
 def _integrate_power_to_energy(power: pd.Series, *, e0: float) -> pd.Series:
-    """E[0]=e0; E[i+1]=E[i]+P[i]*Δt_h. Appends a final counter stamp after last P."""
     times = list(power.index)
     energies = [e0]
     energy_times = [times[0]]
@@ -63,7 +62,6 @@ def _integrate_power_to_energy(power: pd.Series, *, e0: float) -> pd.Series:
         if i + 1 < len(power):
             t1 = times[i + 1]
         else:
-            # Close last interval with same Δt as previous, or 1 h default.
             if i > 0:
                 prev_dt = times[i] - times[i - 1]
             else:
@@ -76,9 +74,8 @@ def _integrate_power_to_energy(power: pd.Series, *, e0: float) -> pd.Series:
 
 
 def test_counter_to_power_and_back_roundtrip() -> None:
-    """Power → integrate → counter → ΔE/Δt recovers original power (irregular Δt)."""
+    """Converting power to a counter and back gives the same power for irregular intervals."""
     start = datetime(2025, 3, 1, 0, 0, 0)
-    # Irregular intervals: 1 h, 30 min, 2 h, 15 min
     deltas = [
         timedelta(hours=1),
         timedelta(minutes=30),
@@ -97,7 +94,6 @@ def test_counter_to_power_and_back_roundtrip() -> None:
     for ts, expected in power.items():
         assert recovered.loc[ts] == pytest.approx(float(expected), rel=1e-9, abs=1e-9)
 
-    # Reverse: counter → power → re-integrate matches original ΔE.
     re_energy = _integrate_power_to_energy(recovered, e0=float(energy.iloc[0]))
     assert float(re_energy.iloc[-1]) == pytest.approx(
         float(energy.iloc[-1]), rel=1e-9, abs=1e-9
@@ -116,7 +112,6 @@ def test_csv_roundtrip_irregular_power(tmp_path: Path) -> None:
         start + timedelta(hours=1, minutes=30),
     ]
     power = pd.Series([3.0, 0.0, 6.0], index=pd.DatetimeIndex(times[:-1]), dtype=float)
-    # Build energy with explicit closing stamps matching power intervals.
     energy_times = times
     energies = [5000.0]
     for i in range(len(power)):
@@ -171,7 +166,6 @@ def test_detect_ertrag_heuristic_without_kwh(tmp_path: Path) -> None:
         index=pd.DatetimeIndex([start + timedelta(hours=i) for i in range(10)]),
     )
     path = tmp_path / "ertrag.csv"
-    # Mangled/missing unit — name hint "Ertrag" still marks energy.
     _write_loxone_counter(path, energy, header="Datum;Zeit;Ertrag gesamt")
     assert looks_like_energy_counter(path) is True
 
@@ -189,21 +183,18 @@ def test_detect_monotonic_large_values_heuristic(tmp_path: Path) -> None:
 
 def test_normalize_full_year_counter_conserves_energy(tmp_path: Path) -> None:
     start = datetime(2024, 1, 1)
-    hours = MIN_HOURS_FULL_YEAR + 1  # +1 counter stamp for final interval
+    hours = MIN_HOURS_FULL_YEAR + 1
     e0 = 1000.0
-    # Constant 2 kW → +2 kWh per hour
     energies = [e0 + 2.0 * i for i in range(hours)]
     times = [start + timedelta(hours=i) for i in range(hours)]
     energy = pd.Series(energies, index=pd.DatetimeIndex(times), dtype=float)
     path = tmp_path / "year_counter.csv"
     _write_loxone_counter(path, energy, header="Datum;Zeit;Zählerstand [kWh]")
 
-    # Synthetic counter stamps every naive hour (also 2024-03-31 02:00): a clock without DST.
     rows = load_and_normalize_profile_csv(str(path), timezone_name="UTC")
     assert len(rows) >= MIN_HOURS_FULL_YEAR
     total_kwh = sum(p for _, p in rows)
     expected_delta = energies[-1] - energies[0]
-    # ZOH hourly mean over closed year of constant power ≈ ΔE.
     assert total_kwh == pytest.approx(expected_delta, rel=1e-6, abs=0.01)
 
 
@@ -233,7 +224,6 @@ def test_grid_single_kwh_rejected(tmp_path: Path) -> None:
 
 def test_grid_dual_kwh_combines_import_minus_export(tmp_path: Path) -> None:
     start = datetime(2025, 1, 1, 0, 0, 0)
-    # Three stamps → two intervals. Bezug: +2 kWh/h, Einspeisung: +0.5 kWh/h → net +1.5
     times = [start + timedelta(hours=i) for i in range(3)]
     bezug = [1000.0, 1002.0, 1004.0]
     einspeisung = [200.0, 200.5, 201.0]
@@ -264,7 +254,6 @@ def test_non_grid_single_kwh_still_works(tmp_path: Path) -> None:
 
 
 def _vienna_counter(stamps: list[str], kw: float) -> pd.Series:
-    """Counter at naive Vienna wall-clock stamps for a constant load of ``kw``."""
     idx = pd.DatetimeIndex(pd.to_datetime(stamps))
     real = idx.tz_localize(TZ, ambiguous=False)
     hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]
@@ -272,9 +261,7 @@ def _vienna_counter(stamps: list[str], kw: float) -> pd.Series:
 
 
 def test_spring_dst_counter_hour_keeps_its_energy(tmp_path: Path) -> None:
-    """data 17 follow-up (2026-11-30): 01:00 → 03:00 on the spring DST day is one real
-    hour. ΔE was divided by the two wall-clock hours; with the nonexistent 02:00 row now
-    dropped by the hourly resampler, half of that hour's energy was lost."""
+    """The counter hour over the spring DST switch keeps its energy."""
     stamps = ["2026-03-29 00:00", "2026-03-29 01:00", "2026-03-29 03:00", "2026-03-29 04:00"]
     energy = _vienna_counter(stamps, 2.0)
 
@@ -288,8 +275,7 @@ def test_spring_dst_counter_hour_keeps_its_energy(tmp_path: Path) -> None:
 
 
 def test_autumn_dst_counter_keeps_the_power() -> None:
-    """01:00 → 02:00 (later pass) on the autumn DST day spans two real hours: the power is
-    ΔE over two hours, not over the one wall-clock hour."""
+    """A counter step over the repeated autumn hour gives the true power."""
     stamps = ["2026-10-25 01:00", "2026-10-25 02:00", "2026-10-25 03:00"]
     energy = _vienna_counter(stamps, 2.0)
     power = counter_kwh_to_power_kw(energy, source="autumn", timezone_name=TZ)
@@ -304,11 +290,9 @@ def test_counter_stamp_in_the_spring_gap_raises() -> None:
 
 
 def test_autumn_counter_log_with_both_passes_keeps_the_power(tmp_path: Path) -> None:
-    """Review of e2668b12: a quarter-hour counter log writes 02:00–02:45 twice in the
-    autumn night. The unstable sort kept either pass per stamp, so the counter jumped back
-    (0 kW) and forward (spikes); the later pass in file order is kept now."""
+    """A quarter-hour counter log with both autumn passes keeps the power."""
     real = pd.date_range("2026-10-23 22:00", "2026-10-25 22:00", freq="15min", tz="UTC")
-    wall = real.tz_convert(TZ).tz_localize(None)  # naive Vienna clock, 02:xx twice
+    wall = real.tz_convert(TZ).tz_localize(None)
     hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]
     energy = pd.Series([1000.0 + 2.0 * h for h in hours], index=wall, dtype=float)
     assert energy.index.duplicated().sum() == 4
@@ -330,10 +314,7 @@ def test_counter_with_offset_stamps_names_the_offset() -> None:
 
 
 def test_autumn_counter_log_with_offset_second_pass_keeps_the_power(tmp_path: Path) -> None:
-    """Review of 69434f5d: an event-based log stamps the second pass a minute off
-    (02:00, 02:15 … then 02:01, 02:16 …), so there are no duplicates and the naive sort
-    interleaved both passes (row 02:00 = 8.6 kW at a constant 2 kW). The file order now
-    tells the passes apart."""
+    """An autumn counter log with an offset second pass keeps the power."""
     first = pd.date_range("2026-10-24 22:00", "2026-10-25 00:45", freq="15min", tz="UTC")
     second = pd.date_range("2026-10-25 01:01", "2026-10-25 04:01", freq="15min", tz="UTC")
     real = first.append(second)
@@ -345,7 +326,6 @@ def test_autumn_counter_log_with_offset_second_pass_keeps_the_power(tmp_path: Pa
 
     path = tmp_path / "autumn_offset.csv"
     _write_loxone_counter(path, energy, header="Datum;Zeit;Zählerstand [kWh]")
-    # The CSV keeps 6 decimals of kWh; the 16-minute step across the passes rounds.
     power = load_energy_counter_as_power_kw(str(path), timezone_name=TZ)
     assert list(power.values) == pytest.approx([2.0] * len(power), abs=1e-4)
 
@@ -361,8 +341,7 @@ def test_counter_spring_gap_message_does_not_depend_on_the_exception_type() -> N
 
 
 def test_grid_dual_counter_over_the_autumn_night(tmp_path: Path) -> None:
-    """Review of 087c7add: both passes of the autumn hour gave the naive stamp 02:00 twice,
-    and the join of import and export on that index raised "duplicate labels"."""
+    """An import/export counter CSV over the autumn night loads with both 02:00 stamps."""
     real = pd.date_range("2026-10-24 22:00", "2026-10-25 04:00", freq="h", tz="UTC")
     wall = real.tz_convert(TZ).tz_localize(None)
     hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]

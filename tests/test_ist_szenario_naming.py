@@ -1,9 +1,4 @@
-"""The scenario Earnie runs live is called „Ist-Szenario“, in the Explorer „Referenz-Szenario“.
-
-No user-visible text and no German user doc uses the old name (decided
-2026-11-03, design internal doc heating-system-variants § Decision). Code identifiers
-(``live_scenario_id``) keep their names.
-"""
+"""The live scenario is called „Ist-Szenario“, in the Explorer „Referenz-Szenario“."""
 from __future__ import annotations
 
 import subprocess
@@ -11,7 +6,6 @@ from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[1]
 _OLD = "Live-" + "Szenario"
-# History keeps the old name: backlog, studies, release notes, run logs.
 _EXEMPT_PREFIXES = ("backlog/", "studies/", ".github/", "backtesting_logs/")
 
 

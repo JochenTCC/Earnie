@@ -1,7 +1,4 @@
-"""Characterization tests for the wave-3 group-B complexity splits (integrations/).
-
-Inputs -> today's output, written against the unsplit code (complexity gate 15).
-"""
+"""Characterization tests of ``integrations`` writes, read-back and assignment."""
 from __future__ import annotations
 
 import logging
@@ -44,7 +41,7 @@ def _components(monkeypatch, doc, *, path="components.json"):
         )
 
 
-# --------------------------------------------------------------- _standby_source_select_merker
+# --- _standby_source_select_merker
 
 
 def _standby(bid="ps1", **extra):
@@ -95,7 +92,7 @@ def test_standby_merker_none_matching_is_empty(monkeypatch):
     assert adapters._standby_source_select_merker() == ""
 
 
-# --------------------------------------------------------------- _read_limit_from_address
+# --- _read_limit_from_address
 
 
 class _LiveLimits:
@@ -172,7 +169,7 @@ def test_read_limit_unknown_kind_bad_raw_is_none(monkeypatch):
     assert limits._read_limit_from_address("a", "unknown_kind_x") is None
 
 
-# --------------------------------------------------------------- build_ehal_write_records
+# --- build_ehal_write_records
 
 
 def test_write_records_all_branches():
@@ -213,7 +210,7 @@ def test_write_records_no_error():
     assert rows == [{"field": "a", "value": 1.0, "success": True, "written_at": "T", "message": ""}]
 
 
-# --------------------------------------------------------------- _push_safe_setpoints_network
+# --- _push_safe_setpoints_network
 
 
 def _startup_live(monkeypatch, *, ha=True, telemetry=None, missing=False,
@@ -317,7 +314,7 @@ def test_network_push_inv_error_message_fallback(monkeypatch, caplog):
     assert caplog.records[-1].getMessage().endswith("fehlgeschlagen: INV")
 
 
-# --------------------------------------------------------------- _read_back_loxone
+# --- _read_back_loxone
 
 
 def _published(monkeypatch, *, fetched=True, qid="q1", records=None):
@@ -389,7 +386,7 @@ def test_read_back_loxone_kw_omitted_raises(monkeypatch):
         readback._read_back_loxone("set_ess_charge_power_limit")
 
 
-# --------------------------------------------------------------- ev_assignment_live.tick
+# --- ev_assignment_live.tick
 
 
 class _FakeEngine:
@@ -503,7 +500,7 @@ def test_tick_no_wake_without_flag_and_reconfig_warns(tick_env, caplog):
 
     import integrations.ev_assignment_live as mod
 
-    mod.AssignmentEngine = _Eng  # restored by monkeypatch teardown of the attribute
+    mod.AssignmentEngine = _Eng
     eal.tick()
     first = _FakeEngine.instances[0]
     first._assignments = {"wb1": "car"}
@@ -516,7 +513,6 @@ def test_tick_no_wake_without_flag_and_reconfig_warns(tick_env, caplog):
     )
     assert tick_env.wakes == []
     assert tick_env.snapshots == []
-    # Same config again: the engine is kept.
     eal.tick(wake=True)
     assert len(_FakeEngine.instances) == 2
     assert tick_env.wakes == [1]
@@ -536,7 +532,7 @@ def test_tick_reconfig_without_assignments_is_silent(tick_env, caplog):
     assert not caplog.records
 
 
-# --------------------------------------------------------------- read_ha_flex_chart_kw
+# --- read_ha_flex_chart_kw
 
 
 _EV = {
@@ -598,7 +594,7 @@ def test_flex_chart_kw_branches(caplog):
     )
 
 
-# --------------------------------------------------------------- loxone adapter writes
+# --- loxone adapter writes
 
 
 @pytest.fixture
@@ -804,7 +800,7 @@ def test_write_evcs_setpoints_invalid(no_inv_map, monkeypatch):
     assert _err_view(err) == (["set_evcs_max_current"], "Invalid EHAL setpoint: nope", False)
 
 
-# --------------------------------------------------------------- inverter limit maps
+# --- inverter limit maps
 
 
 _INVERTERS = [
@@ -852,7 +848,7 @@ def test_inverter_maps_empty_cases(monkeypatch, doc, path):
     assert oea._openems_inv_limit_channels() == {}
 
 
-# --------------------------------------------------------------- loxone connectivity predicates
+# --- loxone connectivity predicates
 
 
 @pytest.mark.parametrize(
@@ -914,7 +910,7 @@ def test_consumers_for_live_reads_without_profile(monkeypatch, resolved):
     assert lcb._consumers_for_live_reads() == [{"id": "x", "mark": 1}]
 
 
-# --------------------------------------------------------------- meter energy
+# --- meter energy
 
 
 def _counter(values):

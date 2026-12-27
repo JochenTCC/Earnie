@@ -1,4 +1,4 @@
-"""Regression tests for the storage findings of the December 2026 review (STORE-2, 3, 5, 6, 8, 9, 11, EVSIM-6, 10)."""
+"""Recorder snapshots, state files that survive interrupted writes and unreadable bytes."""
 from __future__ import annotations
 
 import gc
@@ -48,7 +48,7 @@ def _without_secrets(text: str) -> bool:
     return not any(secret in text for secret in SECRETS)
 
 
-# --- STORE-2: secrets in the recorder's config snapshots ---
+# --- secrets in the recorder's config snapshots
 
 
 def test_store2_new_snapshot_is_compressed_and_holds_no_secret(recorder):
@@ -100,7 +100,7 @@ def test_store2_old_snapshot_still_counts_as_the_one_in_use(recorder):
     assert [p.name for p in configs.iterdir()] == ["abc.json"]
 
 
-# --- STORE-5: failed cycles keep nothing in memory ---
+# --- failed cycles keep nothing in memory
 
 
 def test_store5_a_cycle_that_never_finishes_is_released(recorder, monkeypatch):
@@ -117,7 +117,7 @@ def test_store5_a_cycle_that_never_finishes_is_released(recorder, monkeypatch):
     assert [ref() for ref in refs] == [None] * 5
 
 
-# --- STORE-6: a power cut while a cycle was appended ---
+# --- a power cut while a cycle was appended
 
 
 def _member(index: int) -> bytes:
@@ -147,7 +147,7 @@ def test_store6_the_other_days_stay_in_the_package(recorder):
     assert payload["manifest"]["damaged_parts"] == 1
 
 
-# --- STORE-3, 8, EVSIM-6: state files survive a crash while they are written ---
+# --- state files survive a crash while they are written
 
 
 def _writers(tmp_path: Path, monkeypatch):
@@ -222,7 +222,7 @@ def test_evsim10_a_damaged_reserve_file_does_not_stop_the_cycles(tmp_path, monke
     assert reserves.load_reserve_states() == {"ps": {"state": "standby"}}
 
 
-# --- STORE-11: bytes that are no UTF-8 ---
+# --- bytes that are no UTF-8
 
 
 def test_store11_unreadable_bytes_do_not_stop_the_recording(tmp_path, monkeypatch):
@@ -238,7 +238,7 @@ def test_store11_unreadable_bytes_do_not_stop_the_recording(tmp_path, monkeypatc
     assert cons_data_store.load_cons_data_meta(str(tmp_path / "cons.csv")) is None
 
 
-# --- STORE-9: the scenario explorer around the end of a month ---
+# --- the scenario explorer around the end of a month
 
 
 @pytest.mark.parametrize(

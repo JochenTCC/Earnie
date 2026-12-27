@@ -1,4 +1,3 @@
-# tests/test_ha_secrets_migrate.py
 from __future__ import annotations
 
 import json

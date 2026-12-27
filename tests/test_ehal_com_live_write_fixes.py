@@ -1,4 +1,4 @@
-"""EHAL-Com live read / Schreibtest regressions (ui/ review slice 1b)."""
+"""EHAL-Com live read and Schreibtest."""
 from __future__ import annotations
 
 import pytest
@@ -17,7 +17,7 @@ def session(monkeypatch) -> dict:
     return state
 
 
-# --- Schreibtest dialog ------------------------------------------------------------
+# --- Schreibtest dialog
 
 
 def test_dismissing_the_confirm_dialog_drops_the_queued_write(session):
@@ -65,7 +65,7 @@ def test_unit_note_names_unit_and_bound_source(monkeypatch):
     assert ewt_ui._unit_note("x", max_power_kw=5.0, kind="set_evcs_max_current") == "A"
 
 
-# --- per-entity power bound ---------------------------------------------------------
+# --- per-entity power bound
 
 
 @pytest.fixture
@@ -114,7 +114,6 @@ def test_entity_without_own_maximum_says_where_the_bound_comes_from(entities):
         5.0,
         "Live-Batterie",
     )
-    # flat key with two inverters: no unique inverter
     assert bounds.limit_power_bound_kw("set_inv_ac_power_limit", 5.0) == (5.0, "Live-Batterie")
     assert bounds.limit_power_bound_kw("set_ess_charge_power_limit", 5.0) == (
         5.0,
@@ -122,7 +121,7 @@ def test_entity_without_own_maximum_says_where_the_bound_comes_from(entities):
     )
 
 
-# --- HA YAML package ----------------------------------------------------------------
+# --- HA YAML package
 
 
 def test_carrier_package_fails_loud_on_unreadable_components(monkeypatch):
@@ -139,7 +138,7 @@ def test_carrier_package_fails_loud_on_unreadable_components(monkeypatch):
         ha_carrier_download._load_docs()
 
 
-# --- Live-Lesen ---------------------------------------------------------------------
+# --- Live-Lesen
 
 
 def test_never_received_is_coloured_as_stale():
@@ -172,7 +171,7 @@ def test_zero_assumed_never_shows_the_assumed_zero(monkeypatch):
     assert "config defaults" not in hinted["Detail"]
 
 
-# --- OpenEMS ------------------------------------------------------------------------
+# --- OpenEMS
 
 
 def test_openems_empty_credentials_are_rejected_not_defaulted():

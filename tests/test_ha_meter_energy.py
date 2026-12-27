@@ -1,4 +1,4 @@
-"""HA plant energy side channel via push inbox (Binding P5e)."""
+"""HA plant energy side channel via push inbox."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock

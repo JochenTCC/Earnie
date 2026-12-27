@@ -1,12 +1,4 @@
-"""Home Assistant ``status.json``: only setpoints Earnie really published.
-
-The HA package writes every key it finds to the device, in the HA unit, and repeats it.
-Two bugs came from serving the Loxone view of the payload there:
-
-- the export-limit placeholder is kW, so a 9 kW plant got a feed-in limit of 9 W;
-- ``loxone_sent`` also holds the planned values of a Silent cycle, so Silent mode still
-  controlled the EV, the heat pump and the export limit.
-"""
+"""Home Assistant ``status.json`` holds only setpoints Earnie really published."""
 from __future__ import annotations
 
 import json
@@ -22,7 +14,6 @@ from integrations.loxone_status_json import build_loxone_status_payload
 
 @pytest.fixture(autouse=True)
 def _loud_mode(monkeypatch) -> None:
-    """The payload of Loud mode; the config of the tests is in Silent mode."""
     monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: False)
 
 EXPORT_LIMIT = "grid.meter.set_grid_export_power_limit"

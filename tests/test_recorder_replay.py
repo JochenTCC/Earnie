@@ -1,4 +1,4 @@
-"""Regression R0: offline MILP replay from cycle-recorder entries."""
+"""Regression: offline MILP replay from cycle-recorder entries."""
 from __future__ import annotations
 
 import json
@@ -52,7 +52,6 @@ def _cfg_with_battery(tmp_path, monkeypatch):
                 "inverters": [main_hybrid_inverter()],
                 "batteries": [house_battery_stub()],
                 "pv_systems": [],
-                # The fixture house profile references its heating system from this catalog.
                 "heating_systems": _fixture_heating_systems(),
             }
         ),
@@ -95,7 +94,6 @@ def _sample_matrix(n: int = 8, *, base: datetime | None = None) -> list[dict]:
 
 def test_replay_strict_stable_plan_hash(tmp_path, monkeypatch):
     _cfg_with_battery(tmp_path, monkeypatch)
-    # Use "today" so prune_old_segments does not delete the fresh segment.
     now = datetime.now().replace(microsecond=0)
     matrix = _sample_matrix(8, base=now.replace(minute=0, second=0, microsecond=0))
     slot_times = [row["slot_datetime"].isoformat() for row in matrix]
@@ -123,8 +121,6 @@ def test_replay_strict_stable_plan_hash(tmp_path, monkeypatch):
     )
     segment = cycle_recorder.segment_path_for_day(now.date())
     entry = cycle_recorder.read_segment_cycles(segment)[0]
-    # No thermal consumer reads the forecast, so the empty marker must not
-    # break the replay.
     assert entry["start_state"]["outdoor_forecast"] is None
     recorder_root = cycle_recorder.recorder_dir()
 
@@ -154,10 +150,6 @@ class _StopAfterPrepare(Exception):
 
 
 def _replay_reading_outdoor_forecast(monkeypatch, start_state: dict):
-    """Run _solve_prepared_entry up to input prep, reading the forecast like a thermal consumer.
-
-    Returns the series read and the mock that stands in for the live fetch.
-    """
     from data import outdoor_forecast as of
     from runtime_store import recorder_replay
 
@@ -180,11 +172,7 @@ def _replay_reading_outdoor_forecast(monkeypatch, start_state: dict):
 
 
 def test_replay_runs_inside_the_live_cycle_scope(tmp_path, monkeypatch):
-    """A rejected live snapshot leaves row 0 ``forecast``; Live still plans thermals as Live.
-
-    Replay outside the scope took such a cycle for an SE matrix and planned the heat pump
-    with HDD day targets (cycle 2026-11-01 16:44: 23.6 kWh remaining instead of 0).
-    """
+    """Replay runs inside the live cycle scope with Live thermal planning and leaves it again."""
     from optimizer.live_cycle_scope import in_live_cycle, is_live_thermal_planning
     from runtime_store import recorder_replay
 
@@ -258,7 +246,6 @@ def test_replay_fails_loud_without_recorded_ev_limit_soc(monkeypatch):
 
     consumer, _marker = _bind_limit_soc_marker(monkeypatch)
     with _recorded_ev_limit_soc({"start_state": {}}, config):
-        # Entering is fine: cycles that never read the marker still replay.
         with pytest.raises(ValueError, match="ev_limit_soc_percent"):
             resolve_get_evcs_limit_soc(consumer)
 
@@ -396,7 +383,7 @@ def test_recorded_reserves_must_be_a_list():
 
 
 def test_early_start_cycle_replays_at_its_tick_not_the_recording_time():
-    """Live plans an early-start cycle for its tick: 23:59:57 belongs to the next day."""
+    """An early-start cycle replays at its tick, not at the recording time."""
     from runtime_store import recorder_replay as rr
 
     moment = rr._recorded_planning_moment(
@@ -492,8 +479,7 @@ def test_recorded_export_limits_reach_the_milp():
 
 
 def test_replay_restores_solver_env_and_caller_config(tmp_path, monkeypatch):
-    """Review 2026-11-28 #5: replay must not leak OFFLINE / CBC / solver env or a CONFIG
-    that points into its deleted temp env."""
+    """Replay restores the solver environment variables and the caller's config path."""
     from runtime_store import recorder_replay
 
     _cfg_with_battery(tmp_path, monkeypatch)
@@ -544,8 +530,7 @@ def test_replay_restores_solver_env_and_caller_config(tmp_path, monkeypatch):
 
 
 def test_replay_points_the_consumer_state_file_back_at_the_caller(tmp_path, monkeypatch):
-    """Review 2026-11-30: after a replay ``optimizer.CONSUMER_STATE_FILE`` still pointed into
-    the deleted replay env, so the next optimizer run in the process lost its state."""
+    """After a replay ``CONSUMER_STATE_FILE`` is the caller's file again."""
     import optimizer
     from runtime_store import recorder_replay
     from runtime_store.persist_paths import consumer_state_file

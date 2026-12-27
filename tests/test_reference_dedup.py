@@ -35,7 +35,6 @@ def env(monkeypatch):
         yield {
             "cache": load_fixture_cache(),
             "scenario": scenario,
-            # Dynamic import tariff: prices differ slot by slot from the fixed one.
             "other_tariff": {**scenario, **fixture_tariff_params("awattar_at", "fixed_37ct")},
             "prices": build_synthetic_prices_df(
                 pd.Timestamp("2024-07-01"), pd.Timestamp("2026-06-26")

@@ -1,10 +1,4 @@
-"""Chart 1 lookups on the autumn DST night (review 2026-11-28, ``ui`` 15).
-
-Chart slots carry fixed offsets (``quarter_hour_grid``), plan rows are aligned to the
-planning ``ZoneInfo``. Python never treats an aware time in a fold as equal to one in
-another zone, and ``ZoneInfo`` keys ignore ``fold`` in hashing, so both passes of
-02:00-02:45 collided and the chart slots of 01:00-04:00 came back empty.
-"""
+"""Chart 1 lookups on the autumn DST night."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,7 +9,6 @@ from optimizer.slot_duration import quarter_hour_grid
 from ui import chart_context as cc
 
 TZ = ZoneInfo("Europe/Vienna")
-# 2026-10-25 01:00+02:00 .. 04:00+01:00: 16 quarter-hours, 02:00-02:45 twice.
 _START = datetime(2026, 10, 24, 23, 0, tzinfo=timezone.utc)
 _END = datetime(2026, 10, 25, 3, 0, tzinfo=timezone.utc)
 
@@ -27,7 +20,6 @@ def _chart_slots() -> list[datetime]:
 
 
 def _plan_rows(slots: list[datetime]) -> list[dict]:
-    # Matrix rows carry ISO strings with the offset of their instant.
     return [
         {"slot_datetime": slot.isoformat(), "Simulierter SoC (%)": float(index)}
         for index, slot in enumerate(slots)
@@ -78,7 +70,7 @@ def test_align_hourly_values_maps_every_slot_of_the_night():
 def test_milp_row_lookup_finds_the_second_pass():
     slots = _chart_slots()
     rows = _plan_rows(slots)
-    second_pass = slots[9]  # 02:15+01:00
+    second_pass = slots[9]
 
     row = cc._milp_row_for_quarter_slot(rows, second_pass, second_pass.replace(minute=0))
 

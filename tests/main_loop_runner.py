@@ -1,8 +1,5 @@
 """Runs the scheduler loop of ``main.py`` on a virtual clock and prints one JSON line per cycle.
 
-Only the body of a cycle is replaced: it takes ``plan_sec`` to plan, then uses the real hold. The
-loop is the code of the ``__main__`` block, so the test sees the real choice of the slot.
-
 Usage: ``python -m tests.main_loop_runner <start ISO> <end ISO> <plan_sec> <runtime dir> [abort HH:MM:SS]``
 with ``TZ`` set in the environment.
 """

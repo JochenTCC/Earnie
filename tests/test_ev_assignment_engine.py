@@ -1,4 +1,4 @@
-"""Dynamic EV ↔ wallbox state machine (multi-EV M3, D4–D7)."""
+"""Dynamic EV ↔ wallbox state machine."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -29,7 +29,6 @@ SETTINGS = AssignmentSettings(
 
 
 def _engine(*, sensors: dict[str, tuple[bool, bool]] | None = None) -> AssignmentEngine:
-    """Two wallboxes, three dynamic cars allowed at both; sensors = (plug, power)."""
     sensors = sensors or {"car_a": (True, True), "car_b": (True, True), "car_c": (False, False)}
     return AssignmentEngine(
         [WallboxSpec("wb_1", 6.0), WallboxSpec("wb_2", 6.0)],
@@ -46,7 +45,6 @@ def _ev(plugged=None, power=None, immediate=False) -> EvObservation:
 
 
 def _idle(engine: AssignmentEngine, at: datetime) -> None:
-    """First observation: nothing plugged, every car with a plug sensor reports unplugged."""
     engine.step(
         at,
         {"wb_1": False, "wb_2": False},
@@ -64,7 +62,6 @@ def test_plug_match_assigns_after_the_window() -> None:
     t2 = t1 + timedelta(seconds=60)
     cars["car_a"] = _ev(True, 0.0)
     engine.step(t2, {"wb_1": True, "wb_2": False}, cars)
-    # Decided only after the window: another car could still report.
     assert engine.states["wb_1"].status == STATUS_PLUGGED_UNKNOWN
     result = engine.step(t1 + timedelta(seconds=301), {"wb_1": True, "wb_2": False}, cars)
     state = engine.states["wb_1"]
@@ -84,7 +81,6 @@ def test_two_wallboxes_plugged_together_go_to_the_test_charge() -> None:
     cars = {"car_a": _ev(True, 0.0), "car_b": _ev(False, 0.0), "car_c": _ev()}
     engine.step(t1, {"wb_1": True, "wb_2": True}, cars)
     result = engine.step(t1 + timedelta(seconds=301), {"wb_1": True, "wb_2": True}, cars)
-    # car_a's edge fits both wallboxes: no plug match; one test at a time.
     assert engine.states["wb_1"].status == STATUS_TESTING
     assert engine.states["wb_2"].status == STATUS_PLUGGED_UNKNOWN
     assert result.writes == [ProbeWrite("wb_1", 6.0)]
@@ -93,7 +89,6 @@ def test_two_wallboxes_plugged_together_go_to_the_test_charge() -> None:
     assert engine.states["wb_1"].ev_id == "car_a"
     assert engine.states["wb_1"].evidence == EVIDENCE_TEST_CHARGE
     assert ProbeWrite("wb_1", 0.0) in result.writes
-    # wb_2: car_a is taken, car_b reports unplugged; car_c has no sensor → user pick.
     assert engine.candidates("wb_2", cars) == ["car_c"]
     assert engine.states["wb_2"].status == STATUS_PLUGGED_UNKNOWN
     assert "Probeladung nicht möglich" in engine.states["wb_2"].note
@@ -106,7 +101,6 @@ def test_test_charge_without_reaction_waits_for_the_user() -> None:
     cars = {"car_a": _ev(False, 0.0), "car_b": _ev(False, 0.0), "car_c": _ev()}
     engine.step(t1, {"wb_1": True, "wb_2": False}, cars)
     engine.step(t1 + timedelta(seconds=301), {"wb_1": True, "wb_2": False}, cars)
-    # Only car_c (no sensors) is a candidate: no test possible.
     state = engine.states["wb_1"]
     assert state.status == STATUS_PLUGGED_UNKNOWN
     assert "Probeladung nicht möglich" in state.note
@@ -132,7 +126,6 @@ def test_test_charge_times_out() -> None:
     assert engine.states["wb_1"].status == STATUS_PLUGGED_UNKNOWN
     assert engine.states["wb_1"].note == "Probeladung: kein Auto hat reagiert"
     assert result.writes == [ProbeWrite("wb_1", 0.0)]
-    # No second test in the same plug session.
     result = engine.step(T0 + timedelta(seconds=200), {"wb_1": True, "wb_2": False}, cars)
     assert result.writes == []
 
@@ -148,7 +141,7 @@ def test_ambiguous_test_charge_is_no_evidence() -> None:
 
 
 def test_restart_starts_without_plug_edge() -> None:
-    """D7: on start a plugged wallbox has no edge, so the ladder begins with the test."""
+    """After a start a plugged wallbox has no plug edge and begins with the test charge."""
     engine = _engine()
     cars = {"car_a": _ev(True, 0.0), "car_b": _ev(False, 0.0), "car_c": _ev()}
     result = engine.step(T0, {"wb_1": True, "wb_2": False}, cars)
@@ -186,7 +179,6 @@ def test_test_charge_skipped_during_immediate_charge() -> None:
     assert engine.states["wb_1"].status == STATUS_PLUGGED_UNKNOWN
     assert engine.states["wb_1"].note == "Probeladung ausgesetzt (Sofort laden)"
     assert result.writes == []
-    # Once "Sofort laden" ends the test runs.
     result = engine.step(T0 + timedelta(seconds=10), {"wb_1": True, "wb_2": False}, {})
     assert engine.states["wb_1"].status == STATUS_TESTING
 

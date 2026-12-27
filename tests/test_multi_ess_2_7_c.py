@@ -1,4 +1,4 @@
-"""2.7.c multi-ESS + 2.7.l inverter: battery_ids, ac_connection, migrate v4."""
+"""Multiple house batteries and inverters: battery_ids, ac_connection, migration."""
 from __future__ import annotations
 
 import pytest
@@ -203,7 +203,6 @@ def test_migrate_plant_ess_top_level_leaves_source_select_for_phase2():
     plant_b = house_out["plant"]["ehal_bindings"]
     assert "sens_ess_soc" not in plant_b
     assert "set_ess_active_power" not in plant_b
-    # Phase 1 skips Quellenwahl; phase 2 moves it onto standby_backup.
     assert plant_b["set_ess_source_select"] == "Earnie_Speicher_Quellenwahl"
     assert plant_b["sens_grid_power_active"] == "Earnie_Netz"
     bat_b = comp_out["batteries"][0]["ehal_bindings"]

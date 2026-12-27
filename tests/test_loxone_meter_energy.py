@@ -1,4 +1,4 @@
-"""Tests for Loxone Meter energy (ΔkWh) helpers — VO push / inbox (Q6)."""
+"""Loxone meter energy (ΔkWh) helpers on the push inbox."""
 from __future__ import annotations
 
 import json
@@ -214,8 +214,7 @@ def test_flex_energy_skips_shared_meter_and_reads_inbox():
 
 
 def test_flex_energy_accepts_the_qualified_key_the_mapping_page_stores():
-    """Bug: the mapping page stores ``consumer.<id>.sens_energy_total``; the reader only
-    looked for the bare kind, so no consumer counter was ever used (all Ist from power)."""
+    """Consumer energy counters are found under qualified ``sens_energy_total`` keys."""
     consumers = [
         {
             "id": "kochen",
@@ -228,7 +227,6 @@ def test_flex_energy_accepts_the_qualified_key_the_mapping_page_stores():
             "ehal_bindings": {"heatpump.waermepumpe.sens_energy_total": ""},
         },
         {
-            # A qualified key of another consumer does not activate this one.
             "id": "tv",
             "type": "generic",
             "ehal_bindings": {"consumer.kochen.sens_energy_total": ""},
@@ -248,10 +246,7 @@ def test_flex_energy_accepts_the_qualified_key_the_mapping_page_stores():
 
 
 def test_whole_kwh_counter_keeps_the_sample_mean(caplog, monkeypatch):
-    """Bug (production 2026-11-23): the Loxone PV meter pushes whole kWh (``40240``). The
-    counter overlay turned 0.3 kW of real PV into 0.0 kW for most slots and into
-    1 kWh / 0.25 h = 4.0 kW for the slot where the counter stepped — Chart 1 showed
-    lone 4 kW PV bars with matching feed-in, even at 18:00 in November."""
+    """A whole-kWh counter is flagged as coarse and the sample mean is kept."""
     import integrations.loxone_meter_energy as lme
 
     monkeypatch.setattr(lme, "_warned_coarse_channels", set())
@@ -281,7 +276,6 @@ def test_whole_kwh_counter_keeps_the_sample_mean(caplog, monkeypatch):
     assert out["ist_power_source"]["pv"] == "mean"
     assert out["flex_kw"]["trockner"] == pytest.approx(0.0)
     assert out["ist_power_source"]["flex"]["trockner"] == "mean"
-    # The fine grid counter is still used.
     assert out["ist_power_source"]["grid"] == "counter"
     assert out["grid_kw"] == pytest.approx(0.6)
     assert out["coarse_counters"] == ["pv", "flex:trockner"]
@@ -307,8 +301,7 @@ def test_counter_readings_too_coarse(values, coarse):
 
 
 def test_rescaled_flex_counter_keeps_the_sample_mean(monkeypatch, caplog):
-    """Bug (production 2026-11-23): a dryer counter rescaled in Loxone (923.0 -> 9233.11 kWh)
-    booked 8310 kWh into one quarter hour. A jump no house can draw keeps the sample mean."""
+    """An implausible counter jump keeps the sample mean and is reported."""
     import integrations.loxone_meter_energy as lme
 
     monkeypatch.setattr(lme, "_warned_coarse_channels", set())
@@ -350,10 +343,7 @@ def test_counter_delta_limit_follows_the_window():
 
 
 def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeypatch):
-    """Bug (production 2026-12-02): ``sens_pv_energy`` carried Huawei register 32106, the
-    inverter's AC yield, which counts battery discharge and misses battery charging.
-    With 1.8 kW PV charging the battery, Chart 1 showed 0.52 kW PV for 10:30-10:45; at
-    07:30 in the dark it showed 1.76 kW while the battery discharged."""
+    """A PV counter that deviates from the sample mean is rejected and reported."""
     import integrations.loxone_meter_energy as lme
 
     monkeypatch.setattr(lme, "_warned_mismatch_channels", set())
@@ -374,7 +364,6 @@ def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeyp
     assert out["ist_power_source"]["pv"] == "mean"
     assert "pv_energy_kwh" not in out
     assert out["mismatched_counters"] == {"pv": {"counter_kw": 0.52, "mean_kw": 1.8}}
-    # The grid counter matches its mean and is still used.
     assert out["ist_power_source"]["grid"] == "counter"
     assert "Zählerenergie pv" in caplog.text
 
@@ -404,7 +393,7 @@ def test_flex_counter_that_disagrees_with_its_power_keeps_the_mean():
 
 
 def test_few_samples_do_not_judge_the_counter():
-    """After a restart in the slot a handful of samples is no basis to reject a counter."""
+    """With only a few samples the counter value is used, not judged."""
     out = overlay_counter_on_closed(
         {"sample_count": 3, "pv_kw": 1.8},
         open_readings={"pv": {"total": 40288.99}},
@@ -436,7 +425,7 @@ def test_counter_mean_mismatch(counter_kw, mean_kw, mismatch):
 
 
 def test_a_mean_without_sample_count_does_not_judge_the_counter():
-    """Review 84fdafe6: an unknown sample count is no basis to reject a counter."""
+    """Without a sample count the counter value is used, not judged."""
     out = overlay_counter_on_closed(
         {"pv_kw": 1.8},
         open_readings={"pv": {"total": 40288.99}},

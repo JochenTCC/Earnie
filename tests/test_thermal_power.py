@@ -1,4 +1,4 @@
-"""Tests für indicator-basierte Heizleistung (SwimSpa Fall B)."""
+"""Tests für indikatorbasierte Heizleistung."""
 from __future__ import annotations
 
 import pandas as pd
@@ -49,9 +49,7 @@ def test_resolve_live_heating_power_kw():
 
 
 def test_short_heating_run_counts_and_filter_counts_by_its_on_share():
-    """Review 2026-11-28 data 13 (decision 2026-11-30): an hour whose heating indicator was on
-    for a quarter (hourly mean 0.25) dropped all its heating energy, which biased the
-    calibration; the filter counted fully or not at all at 0.5."""
+    """A partial heating hour keeps its energy; the filter is deducted by its on share."""
     import pandas as pd
 
     from data.thermal_power import derive_heating_power_kw

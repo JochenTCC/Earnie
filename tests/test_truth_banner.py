@@ -35,7 +35,7 @@ def test_is_unofficial_origin_accepts_official_https_and_ssh() -> None:
 
 
 def test_org_repo_is_official_too_but_not_displayed() -> None:
-    """GitHub organisation move, Step 1: both identities official; the old URL is still shown."""
+    """The organisation repo URL is in the official URL list, after the displayed one."""
     assert ORG_REPO_URL == "https://github.com/Earnie-HEMS/Earnie"
     assert OFFICIAL_REPO_URLS == (OFFICIAL_REPO_URL, ORG_REPO_URL)
 
@@ -189,7 +189,6 @@ def test_app_py_calls_render_truth_banner() -> None:
     assert "render_truth_banner(where=\"main\")" in app_src
     assert "render_truth_banner(where=\"inline\")" in info_src
     assert "render_registry_status_caption()" in info_src
-    # Main banner must sit below page content (after navigation.run()).
     nav_idx = app_src.index("navigation.run()")
     banner_idx = app_src.index('render_truth_banner(where="main")')
     assert banner_idx > nav_idx

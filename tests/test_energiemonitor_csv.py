@@ -13,7 +13,7 @@ from house_config.consumption_csv import (
     load_hourly_profile_csv,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# wall-clock zone of the test CSVs
 TZ = "Europe/Vienna"
 
 
@@ -113,7 +113,6 @@ def test_import_energiemonitor_to_canonical(tmp_path: Path) -> None:
     rows_p = load_hourly_profile_csv(str(produktion_dest))
     rows_b = load_hourly_profile_csv(str(battery_dest))
     rows_g = load_hourly_profile_csv(str(grid_dest))
-    # 2023-03-26 02:00 does not exist in TZ: one row less than the naive hours.
     assert len(rows_v) >= MIN_HOURS_FULL_YEAR - 1
     assert len(rows_p) >= MIN_HOURS_FULL_YEAR - 1
     assert len(rows_b) >= MIN_HOURS_FULL_YEAR - 1
@@ -168,7 +167,6 @@ def test_import_energiemonitor_invalid_later_column_changes_no_file(tmp_path: Pa
     )
     before = {k: v.read_bytes() for k, v in dests.items()}
 
-    # New Verbrauch is valid (and differs); Produktion 75 has an unclear unit (W or kW).
     bad = tmp_path / "em_bad.csv"
     _write_energiemonitor(bad, hours=48, verbrauch=0.7, produktion=75.0)
     with pytest.raises(ValueError, match="Einheit unklar"):
@@ -211,7 +209,6 @@ def test_write_canonical_set_failing_write_keeps_all_targets(
 
 
 def _fail_replace_onto(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    """``os.replace`` onto ``name`` fails like a file held open by Excel on Windows."""
     import os
 
     real_replace = os.replace
@@ -264,7 +261,7 @@ def test_write_canonical_set_failed_rollback_names_mixed_files(
     real_copy = shutil.copy2
 
     def fake_copy(src, dst):
-        if Path(dst) == first:  # the restore of a.csv from its backup
+        if Path(dst) == first:
             raise PermissionError(13, "Zugriff verweigert")
         return real_copy(src, dst)
 

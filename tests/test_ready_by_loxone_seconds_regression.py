@@ -1,9 +1,4 @@
-"""Regression: a ready-by time in Loxone seconds (since 2009-01-01) gave no deadline.
-
-Found in a code review 2026-12-23: the docs prefer the numeric next entry of the AlarmClock, but
-the parser knew only Unix time, hour of day and HHMM. The plan then used the house profile's
-time, while Live Read showed the right one.
-"""
+"""Regression: a ready-by time in Loxone seconds (since 2009-01-01) gives a deadline."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

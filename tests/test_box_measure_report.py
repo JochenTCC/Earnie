@@ -36,7 +36,6 @@ def _write_stage(
         "interval_sec": 60,
         "start_epoch": START,
         "end_epoch": end_epoch if end else None,
-        # Host on UTC, Earnie container on +01:00: the report must use the container's offset.
         "utc_offset": "+0000",
         "earnie_utc_offset": earnie_utc_offset,
         "earnie_utc_offset_end": earnie_utc_offset_end,
@@ -66,7 +65,6 @@ def _write_recorder(stage: Path, solver_records: list[list[dict]], *, offset_hou
     rec.mkdir()
     lines = []
     for i, records in enumerate(solver_records):
-        # Naive local time (+01:00): START + offset, written as local wall clock.
         epoch = START + int((offset_hours + i * 0.25) * HOUR)
         from datetime import datetime, timedelta, timezone
 
@@ -114,7 +112,7 @@ def test_recorder_solver_records_inside_window(tmp_path: Path) -> None:
 
 
 def test_single_run_records_count_only_unproven_stops(tmp_path: Path) -> None:
-    """Records of the one-run Live solve (stage ``single_run``) were all counted as fallback."""
+    """Of the ``single_run`` records only those with an unproven stop count as not exact."""
     stage = _write_stage(tmp_path)
     optimal = {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.03, "final_status": "Optimal"}
     quality = {"stage": "single_run", "stop": "quality", "elapsed_sec": 1.2, "final_status": "Optimal"}
@@ -159,7 +157,6 @@ def test_unknown_solver_stage_fails_loud(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "record",
     [
-        # ``solve_single_run`` writes stop "optimal" for every proven end, also without a plan.
         {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.02, "final_status": "Infeasible"},
         {"stage": "strict", "strict_elapsed_sec": 0.02, "final_status": "Infeasible"},
         {"stage": "strict_unlimited", "strict_elapsed_sec": 0.02, "final_status": "Infeasible"},
@@ -199,8 +196,6 @@ def test_recorder_entries_outside_window_are_ignored(tmp_path: Path) -> None:
 
 
 def test_recorder_window_uses_container_offset_not_host(tmp_path: Path) -> None:
-    # Cycle 30 min before the start: as +01:00 wall clock it reads 00:30 later than UTC,
-    # so interpreting it with the host's +0000 would wrongly put it inside the window.
     stage = _write_stage(tmp_path)
     _write_recorder(stage, [[{"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}]], offset_hours=-0.5)
     report = bmr.analyze_stage(stage)
@@ -233,7 +228,6 @@ def test_truncated_recorder_file_keeps_complete_entries(tmp_path: Path) -> None:
     _write_recorder(stage, [[record], [record]])
     path = stage / "recorder" / "cycles_2025-12-13.jsonl.gz"
     whole = path.read_bytes()
-    # Second gzip member cut off, as when the file is copied while Earnie appends.
     with gzip.open(path, "ab") as fh:
         fh.write(b"x" * 10)
     path.write_bytes(path.read_bytes()[:-6])
@@ -331,9 +325,8 @@ def test_acceptance_verdicts(tmp_path: Path) -> None:
     _write_recorder(stage, [[exact]] * 20)
     report = bmr.analyze_stage(stage)
     verdicts = {name: verdict for name, verdict, _ in bmr.acceptance(report, endurance_tbw=40)}
-    # 2e6 sectors * 512 B = 1.024 GB/day; 40 TBW / (1.024 GB * 10 * 365) ≈ 10.7 y.
     assert verdicts["SD lifetime >= 10 y"] == "PASS"
-    assert verdicts["MemAvailable >= 25 %"] == "FAIL"  # 400 MB of 2 GB = 20 %
+    assert verdicts["MemAvailable >= 25 %"] == "FAIL"
     assert verdicts["solve p95 < 3 s"] == "PASS"
     assert verdicts["not exact <= 5 %"] == "PASS"
     assert verdicts["Edge cycle <= 2x median"] == "n/a"

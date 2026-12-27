@@ -1,4 +1,4 @@
-"""Inverter P4 (EHAL): qualified ids, role load, export unconstrained formula."""
+"""Inverter EHAL: qualified ids, role load and the unconstrained export limit."""
 from __future__ import annotations
 
 import pytest
@@ -79,7 +79,6 @@ def test_export_unconstrained_per_grid_tied_inverter() -> None:
             "max_ac_power_kw": 3.0,
         },
     ]
-    # PV 15 capped by max_pv 12 + discharge 5 = 17 → min(10, 17) = 10; island ignored.
     total = physical_max_export_kw_from_inverters(
         inverters=inverters,
         pv_kwp_by_inverter={"wr_main": 15.0, "wr_island": 2.0},
@@ -125,5 +124,4 @@ def test_live_unconstrained_uses_planning_inverters(monkeypatch) -> None:
     )
     monkeypatch.setattr(config, "get_battery_params_list", lambda: [bat])
     monkeypatch.setattr(config, "get_battery_params", lambda: bat)
-    # min(8, min(12,20)+5) = min(8, 17) = 8
     assert live_unconstrained_export_kw() == pytest.approx(8.0)

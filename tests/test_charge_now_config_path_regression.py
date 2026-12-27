@@ -1,10 +1,4 @@
-"""Regression: „Jetzt laden“ did nothing for a car from the house profile (found 2026-12-21).
-
-Cars from the house profile take their target from the config path, which never read
-``get_evcs_soc_min_immediate``: the car waited for the first cheap slot. Without a ready-by
-time from the smarthome the charging window (here from 18:00) must not block the immediate
-charge either, or its energy does not count towards the target and is planned twice.
-"""
+"""„Jetzt laden“ charges a car from the house profile immediately."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -15,7 +9,7 @@ from optimizer import charging_context as cc
 from optimizer.charging_schedule import consumer_charging_eligible_indices
 from optimizer.milp import milp_horizon_schedule
 
-NOW = datetime(2026, 12, 21, 14, 0)  # Monday afternoon, before the window opens at 18:00
+NOW = datetime(2026, 12, 21, 14, 0)
 READY_BY_SMARTHOME = datetime(2026, 12, 22, 7, 0)
 MAX_KW = 11.0
 CAPACITY_KWH = 60.0
@@ -49,7 +43,6 @@ def _ev() -> dict:
 
 
 def _matrix(hours: int = 24) -> list[dict]:
-    """Expensive until midnight, cheap afterwards: only the immediate charge starts now."""
     slots = [NOW + timedelta(minutes=15 * i) for i in range(hours * 4)]
     return [
         {

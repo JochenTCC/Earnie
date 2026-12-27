@@ -30,7 +30,7 @@ START = datetime(2027, 1, 12, 7, 0)
 CAP = {"import_cap_kw": 3.0, "import_cap_margin_kw": 0.5}
 
 
-# --- limits of a window ------------------------------------------------------------------
+# --- limits of a window
 
 
 def test_from_slot_is_the_rest_of_the_plan():
@@ -57,7 +57,7 @@ def _plan(slots: int, book_start: int = 0, book_slots: int | None = None) -> Sim
 
 @pytest.fixture
 def all_months_active(monkeypatch):
-    """The scenarios here have no grid area: every month counts as one with a capacity charge."""
+    """Makes every month count as one with a capacity charge."""
 
     def active(params, slots, peak_by_month):
         return import_caps_for_slots(slots, parse_import_cap(params), lambda _month: True, peak_by_month)
@@ -92,7 +92,7 @@ def test_limits_come_from_the_grid_area(tmp_path):
     assert _window_import_caps(plan, params, {}).limits_kw == (None, 2.5)
 
 
-# --- month peak --------------------------------------------------------------------------
+# --- month peak
 
 
 def _row(slot: datetime, grid_kw: float) -> dict:
@@ -123,16 +123,12 @@ def test_handed_in_peaks_stay_untouched():
     assert peaks == {"2027-01": 1.0}
 
 
-# --- a run -------------------------------------------------------------------------------
+# --- a run
 
 
 @pytest.fixture
 def se_env(monkeypatch):
-    """Windows without PV: the fixture's offline PV covers all load, so nothing would be imported.
-
-    Solves in the product's mode: importing ``scripts.run_regression`` sets ``EARNIE_CBC_STRICT``
-    for the whole process, and a strict solve has no time limit (a 0.1 kW cap did not end).
-    """
+    """SE fixture environment whose windows have no PV; solves without strict CBC mode."""
     monkeypatch.delenv("EARNIE_CBC_STRICT", raising=False)
     real_matrix = anchor_step.build_sunrise_window_matrix
 
@@ -197,7 +193,7 @@ def test_a_cap_lowers_the_booked_peak_and_keeps_the_energy(se_env, all_months_ac
 
 
 def test_the_next_window_plans_with_the_peak_of_the_one_before(se_env, all_months_active, horizon_calls):
-    """A cap of 0.1 kW cannot hold, so the first window sets a peak that lifts the second one."""
+    """The next window plans with the import peak booked in the one before."""
     frame, _, _ = _run(se_env, {**se_env["scenario"], "import_cap_kw": 0.1, "import_cap_margin_kw": 0.05})
     first, second, *_ = [call["import_caps"] for call in horizon_calls]
     assert {limit for limit in first.limits_kw if limit is not None} == {0.05}
@@ -242,7 +238,7 @@ def test_forecast_mode_plans_with_the_cap_and_books_on_the_window(all_months_act
     assert captured["booking_matrix"] is plan.matrix
     assert captured["import_caps"].limits_kw == (3.5,)
 
-# --- the slots re-solved inside a window -------------------------------------------------
+# --- the slots re-solved inside a window
 
 
 def _matrix(slots: int) -> list[dict]:
@@ -324,7 +320,7 @@ def test_open_loop_refill_gets_the_rest_of_the_limits(se_env, monkeypatch):
     _simulate_with_limits(12, commit_hours=2)
     assert seen == [12, 4]
 
-# --- the references ----------------------------------------------------------------------
+# --- the references
 
 
 def test_the_cap_does_not_touch_l1_and_l2(se_env):
@@ -355,7 +351,7 @@ def test_scenarios_that_differ_in_the_cap_share_their_references(se_env):
     )
 
 
-# --- the report --------------------------------------------------------------------------
+# --- the report
 
 
 def _params_with_charge(tmp_path) -> dict:
@@ -363,7 +359,6 @@ def _params_with_charge(tmp_path) -> dict:
 
 
 def _with_plan_marks(frame: pd.DataFrame) -> pd.DataFrame:
-    """The columns a capped run writes: the plan's limit (cap less margin) and no plan cause."""
     return frame.assign(import_cap_limit=2.5, import_cap_cause=None)
 
 

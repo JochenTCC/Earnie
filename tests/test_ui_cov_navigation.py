@@ -29,7 +29,7 @@ def label_st(monkeypatch) -> _FakeSt:
     return fake
 
 
-# --- history_navigation -----------------------------------------------------------------
+# --- history_navigation
 
 
 @pytest.mark.parametrize(("raw", "stored"), [(3, 3), (0, 0), (-2, 0), ("4", 4)])
@@ -54,7 +54,7 @@ def test_apply_s2_nav_state_stores_both_and_reruns(nav_st) -> None:
     assert history_navigation.get_s2_cycle_offset() == 5
 
 
-# --- label_select.refresh_label_select_display --------------------------------------------
+# --- label_select.refresh_label_select_display
 
 
 _MAP = {"a": {"label": "Alpha"}, "b": {"label": "Beta neu"}}
@@ -75,12 +75,12 @@ def _refresh(selected_id, *, new_option=label_select.NEW_OPTION) -> None:
 
 def test_refresh_keeps_a_current_valid_display(label_st) -> None:
     label_st.session_state["sel"] = "Alpha"
-    _refresh("b")  # the id store is not consulted while the widget text is valid
+    _refresh("b")
     assert label_st.session_state["sel"] == "Alpha"
 
 
 def test_refresh_rewrites_stale_text_from_the_selected_id(label_st) -> None:
-    label_st.session_state["sel"] = "Beta"  # old Bezeichnung before the rename
+    label_st.session_state["sel"] = "Beta"
     _refresh("b")
     assert label_st.session_state["sel"] == "Beta neu"
 
@@ -92,7 +92,7 @@ def test_refresh_selects_the_new_option(label_st) -> None:
 
 
 def test_refresh_maps_a_pending_entity_id_in_the_widget(label_st) -> None:
-    label_st.session_state["sel"] = "a"  # pending select stored the stable id
+    label_st.session_state["sel"] = "a"
     _refresh("unknown")
     assert label_st.session_state["sel"] == "Alpha"
 

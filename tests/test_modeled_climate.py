@@ -1,5 +1,4 @@
-# tests/test_modeled_climate.py
-"""Tests für ModeledClimateContext (Step 2)."""
+"""Tests für ModeledClimateContext."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -11,7 +10,6 @@ from data.modeled_climate import ModeledClimateContext
 from data.open_meteo_solar_archive import OpenMeteoClimateBundle, TiltedSurface
 from data.open_meteo_climate_series import pv_temperature_factor
 
-# SUSI P3b: 22 °C air (cell 52 °C) and the default DC loss 10 %.
 _LOSS_22C = pv_temperature_factor(22.0) * 0.9
 
 
@@ -42,7 +40,6 @@ def test_pv_kw_at_uses_seeded_bundle():
     slot = datetime(2024, 7, 13, 13, 0)
     bundle = OpenMeteoClimateBundle(
         temperature_c=pd.Series([22.0], index=pd.DatetimeIndex([slot])),
-        # GTI is the mean of the preceding hour: slot 13:00 reads the 14:00 stamp.
         tilted_wm2={surface: pd.Series([800.0], index=pd.DatetimeIndex([slot + timedelta(hours=1)]))},
     )
     climate = ModeledClimateContext.for_house_profile(_profile(), kwp=10.0)
@@ -158,7 +155,6 @@ def test_thermal_annual_heat_kwh_is_input_energy_times_efficiency(monkeypatch):
     }
     heat_pump = {"type": "heat_pump", "heat_pump_type": "luft"}
     gas = {"type": "gas"}
-    # Same thermal heating power (8 kW) for both sources.
     hp_thermal = {**base, "heat_source": heat_pump, "heating_surface_w_per_m2": 70.0,
                   "nominal_power_kw": 8.0 / heat_source_efficiency(heat_pump)}
     gas_thermal = {**base, "heat_source": gas,
@@ -171,8 +167,6 @@ def test_thermal_annual_heat_kwh_is_input_energy_times_efficiency(monkeypatch):
 
     assert year == 2024
     assert hp_heat > 0.0
-    # SUSI P7: the heat pump's COP follows the hour; the default curve is scaled so that the
-    # year's SPF is close to the JAZ (heat weights before the simulation, design § 5).
     assert hp_heat / hp_electric == pytest.approx(heat_source_efficiency(heat_pump), rel=0.05)
     assert gas_heat == pytest.approx(gas_fuel * heat_source_efficiency(gas), rel=1e-3)
     assert gas_heat == pytest.approx(hp_heat, rel=0.02)
@@ -211,7 +205,6 @@ def test_strip_assets_reference_has_no_zero_kwp_pv_surface():
 
 
 def _seasonal_bundle(year: int, hours: int):
-    """Synthetic seasonal temperature series (same weather for equal day-of-year)."""
     import numpy as np
     import pandas as pd
 
@@ -261,16 +254,12 @@ def _climate_with_full_and_truncated_year():
 
     climate = ModeledClimateContext(lat=47.4, lon=9.7, timezone="Europe/Vienna")
     climate.seed_year_bundle(2025, _seasonal_bundle(2025, 8760))
-    climate.seed_year_bundle(2026, _seasonal_bundle(2026, 6984))  # ends 18 Oct
+    climate.seed_year_bundle(2026, _seasonal_bundle(2026, 6984))
     return climate
 
 
 def test_heat_pump_profile_of_incomplete_year_is_not_recalibrated(monkeypatch):
-    """Same weather + fixed envelope H => same demand, also in a truncated (current) year.
-
-    Regression: H was calibrated per bundle, so a year ending in October squeezed the
-    whole annual heat demand into fewer days (+50 % in winter months).
-    """
+    """With a fixed heat loss a truncated year has the same monthly demand as a full one."""
     from data.modeled_climate import ModeledClimateContext
 
     monkeypatch.setattr(
@@ -282,11 +271,11 @@ def test_heat_pump_profile_of_incomplete_year_is_not_recalibrated(monkeypatch):
         assert _month_kwh(climate, consumer, 2026, month) == pytest.approx(
             _month_kwh(climate, consumer, 2025, month), rel=0.02
         )
-    assert _month_kwh(climate, consumer, 2025, 1) > 50.0  # heating actually happens
+    assert _month_kwh(climate, consumer, 2025, 1) > 50.0
 
 
 def test_per_bundle_calibration_inflates_incomplete_year(monkeypatch):
-    """Negative control: without a fixed H the truncated year is visibly inflated."""
+    """Without a fixed heat loss the truncated year is clearly inflated."""
     from data.modeled_climate import ModeledClimateContext
 
     monkeypatch.setattr(

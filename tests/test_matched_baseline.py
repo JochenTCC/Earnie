@@ -36,7 +36,6 @@ def test_build_matched_flex_scales_to_target():
     from optimizer.slot_duration import energy_kwh_from_kw
 
     matrix = _sample_matrix()
-    # deliverable at nominal power: the E-Auto has 7 eligible slots at 3.5 kW (6.1 kWh)
     targets = {"swimspa": 6.0, "eauto": 5.0, "waermepumpe": 0.0}
     per_hour = build_matched_flex_kw_per_hour(matrix, targets)
 
@@ -54,7 +53,7 @@ def test_matched_flex_ignores_live_snapshot_profile_shape(monkeypatch):
 
     from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw
 
-    target_kwh = 8.0  # 16 slots: 2.0 kW flat, below the 2.8 kW nominal power
+    target_kwh = 8.0
     matrix = [
         {
             "hour": 19,
@@ -126,13 +125,11 @@ def test_build_matched_flex_reads_canonical_matrix_keys():
 
     ev_sum = energy_kwh_from_kw(hour["ev"] for hour in per_hour)
     assert abs(ev_sum - 12.0) < 0.01
-    # Profile shape preserved (not uniform fallback): first half non-zero.
     assert all(hour["ev"] > 0.0 for hour in per_hour[:12])
     assert all(hour["ev"] == 0.0 for hour in per_hour[12:])
 
 
 def _capped_case(monkeypatch, target_kwh: float) -> list[float]:
-    """Wallbox with 3.5 kW: logged energy in slots 2 and 3 only, eight eligible slots."""
     matrix = [
         {
             "hour": 0,
@@ -156,14 +153,13 @@ def _capped_case(monkeypatch, target_kwh: float) -> list[float]:
 
 
 def test_matched_flex_never_exceeds_nominal_power(monkeypatch):
-    """A profile in two slots scaled to 5 kWh asks for 10 kW per slot: the excess moves on."""
+    """Matched flex stays at or below nominal power; the excess moves to following slots."""
     from optimizer.slot_duration import energy_kwh_from_kw
 
     powers = _capped_case(monkeypatch, 5.0)
 
     assert max(powers) == pytest.approx(3.5)
     assert energy_kwh_from_kw(powers) == pytest.approx(5.0)
-    # own slots first, then the following slots, nothing before the profile starts
     assert powers[:2] == [0.0, 0.0]
     assert powers[2:7] == pytest.approx([3.5] * 5)
     assert powers[7] == pytest.approx(5.0 / 0.25 - 5 * 3.5)
@@ -175,7 +171,6 @@ def test_matched_flex_undeliverable_target_is_capped_and_logged(monkeypatch, cap
     with caplog.at_level("WARNING", logger="optimizer.sim_baseline"):
         powers = _capped_case(monkeypatch, 10.0)
 
-    # eight slots at 3.5 kW hold 7 kWh
     assert powers == pytest.approx([3.5] * 8)
     assert energy_kwh_from_kw(powers) == pytest.approx(7.0)
     assert "wallbox" in caplog.text and "3.000 kWh" in caplog.text
@@ -221,7 +216,6 @@ def test_matched_baseline_covers_matrix_beyond_24_hours():
 
 def test_matched_baseline_matches_optimized_consumption_total():
     matrix = _sample_matrix()
-    # Targets below historical profile energy so matched < unconstrained profile.
     targets = {"swimspa": 2.0, "eauto": 2.0, "waermepumpe": 0.0}
     profile_rows = simulate_baseline_horizon(matrix, initial_soc=50.0)
     matched_rows = simulate_matched_baseline_horizon(matrix, 50.0, targets)
@@ -315,7 +309,6 @@ def test_hourly_costs_equal_when_same_flex_and_battery_at_min_soc():
 
 
 def _eauto_historical_consumer() -> dict:
-    """Minimal normalisierter E-Auto für historical_charging_context (ohne config.json)."""
     return {
         "id": "eauto",
         "name": "E-Auto",
@@ -416,7 +409,7 @@ def test_matched_eauto_profile_shape_scaled_to_current_target():
         }
         for h in range(24)
     ]
-    target_kwh = 2.0  # 2.67 kW in the three profile slots, below the 3.5 kW nominal power
+    target_kwh = 2.0
     eauto = _eauto_historical_consumer()
     horizon_start = datetime(2025, 6, 17, 19, 0)
     ctx = historical_charging_context(

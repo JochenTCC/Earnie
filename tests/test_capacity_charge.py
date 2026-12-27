@@ -27,11 +27,10 @@ from ui.backtesting_results_helpers import build_capacity_rows, capacity_skipped
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CATALOG = str(REPO_ROOT / "share" / "config" / "tariffs.json")
 GRID_FEES = REPO_ROOT / "share" / "config" / "grid_fees.json"
-VAT_FACTOR = 1.2  # awattar_at
+VAT_FACTOR = 1.2
 
 
 def _charge(**overrides) -> dict:
-    """Placeholder prices: 1.50 EUR per kW up to 10 kW, 3.00 EUR above, minimum 2 kW."""
     return {
         "id": "lp_2027",
         "basis": "monthly_peak_15min",
@@ -85,7 +84,6 @@ def _params(tmp_path: Path, charges: list[dict] | None) -> dict:
 
 
 def _frame(peaks_kw: dict[datetime, float], *, base_kw: float = 0.5) -> pd.DataFrame:
-    """Four slots per given time: one at the peak, the others at ``base_kw``."""
     rows: dict[datetime, float] = {}
     for moment, kw in peaks_kw.items():
         for slot in range(4):
@@ -118,11 +116,11 @@ JAN = datetime(2027, 1, 12, 18, 0)
 @pytest.mark.parametrize(
     ("peak_kw", "billed_kw", "net_eur"),
     [
-        (1.8, 2.0, 3.00),  # below the minimum
+        (1.8, 2.0, 3.00),
         (3.4, 3.4, 5.10),
         (5.0, 5.0, 7.50),
         (10.0, 10.0, 15.00),
-        (12.0, 12.0, 21.00),  # only the share above 10 kW costs more
+        (12.0, 12.0, 21.00),
     ],
 )
 def test_month_amount_follows_peak_minimum_and_bands(params, peak_kw, billed_kw, net_eur):
@@ -156,7 +154,7 @@ def test_each_month_starts_again(params):
 def test_export_does_not_count_and_a_slot_counts_once(params):
     frame = _frame({JAN: 3.0})
     frame["export_kwh"] = 50.0
-    double = pd.concat([frame.iloc[[1]].assign(import_kwh=2.0), frame])  # earlier booking of the slot
+    double = pd.concat([frame.iloc[[1]].assign(import_kwh=2.0), frame])
     assert capacity_for_result(double, params).months[0].peak_kw == pytest.approx(3.0)
 
 
@@ -244,7 +242,7 @@ def test_invoice_lists_year_line_month_table_and_total(params):
     capacity = capacity_for_result(frame, params)
     body = _invoice(frame, capacity)
     energy = float(frame["import_cost_eur"].sum())
-    assert "| Leistungsabhängiges Netzentgelt | 25.20 € |" in body  # 21.00 EUR net + 20 % VAT
+    assert "| Leistungsabhängiges Netzentgelt | 25.20 € |" in body
     assert "| 2027-01 | 12.00 kW | 12.00 kW | 21.00 € | 25.20 € |" in body
     assert f"| **Gesamt** | **{energy + 25.20:.2f} €** |" in body
     assert "Leistungspreis fehlt" not in body
@@ -294,7 +292,7 @@ def test_table_rows_show_the_highest_month_and_the_sum(params):
     assert row["Szenario"] == "S"
     assert row["Monat"] == "2027-01"
     assert "5" in row["Höchste Monatsspitze [kW]"]
-    assert "14" in row["Leistungsentgelt [€]"]  # (7.50 + 4.50) * 1.2 = 14.40
+    assert "14" in row["Leistungsentgelt [€]"]
     assert capacity_skipped_text(meta) is None
 
 

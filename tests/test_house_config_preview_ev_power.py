@@ -1,11 +1,4 @@
-"""The house profile preview models an EV with the power of its wallbox pair.
-
-Bug: the form stores no ``nominal_power_kw`` on an EV (data model 6: the power follows from
-the charge currents and the wallbox). The preview consumers went into the charts
-("Gesamt-Lastverhalten") as they were, so ``ev_hourly_kw_for_day`` spread the daily charge
-with 0 kW: the EV's series was 0 all year while the Grundlast preview still took its
-~3000 kWh/a out of the annual consumption.
-"""
+"""The house profile preview models an EV with the power of its wallbox pair."""
 from __future__ import annotations
 
 from datetime import date
@@ -27,7 +20,6 @@ WALLBOX = {
 
 
 def _form_ev(**overrides) -> dict:
-    """EV as ``_render_consumer_form`` returns it: currents and wallbox, no power."""
     item = {
         "id": "e_auto",
         "label": "smart",
@@ -63,13 +55,13 @@ def test_preview_ev_carries_the_pair_power_and_charges(wallboxes):
     form_item = _form_ev()
     (ev,) = form._preview_consumers([form_item], heating={"heating_enabled": True})
 
-    assert ev["nominal_power_kw"] == pytest.approx(3.52)  # 16 A x 220 V x 1 phase
+    assert ev["nominal_power_kw"] == pytest.approx(3.52)
     assert ev["min_power_kw"] == pytest.approx(1.32)
     monday = date(2026, 11, 23)
     hourly = ev_hourly_kw_for_day(ev, monday)
     assert sum(hourly) == pytest.approx(ev_daily_kwh(ev, monday))
     assert sum(hourly) > 0
-    assert "nominal_power_kw" not in form_item  # the saved form item stays without power
+    assert "nominal_power_kw" not in form_item
 
 
 def test_preview_ev_without_a_usable_wallbox_fails_loud(wallboxes):

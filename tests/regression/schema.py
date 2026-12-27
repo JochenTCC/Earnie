@@ -8,8 +8,7 @@ SOURCES = frozenset({"synthetic", "own", "customer"})
 DEFAULT_METRIC_TOLERANCE_PCT = 0.05
 
 _CASE_REQUIRED = ("id", "title", "level", "source", "anonymized")
-# L1 ``climate:``: ``shared`` (default) reads tests/regression/fixtures/open_meteo/, ``case`` only
-# the case's own ``climate/open_meteo/`` (private cases keep the site's climate private).
+# L1 ``climate:`` values: ``shared`` (default), ``case``.
 L1_CLIMATE_SOURCES = frozenset({"shared", "case"})
 _EXPECTED_REQUIRED = ("engine", "tolerances", "invariants", "metrics")
 

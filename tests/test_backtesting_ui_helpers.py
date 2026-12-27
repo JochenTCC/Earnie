@@ -1,4 +1,3 @@
-# tests/test_backtesting_ui_helpers.py
 """Tests für Backtesting-UI-Hilfsfunktionen (Stale-Erkennung, Config-Preflight)."""
 from __future__ import annotations
 
@@ -189,7 +188,6 @@ def test_ordered_backtesting_result_ids_live_first():
     live_ref = scenario_reference_id("live")
     other_ref = scenario_reference_id("pv_sued")
     scenarios = {"pv_sued": {}, "live": {}, "battery": {}}
-    # Shuffled extra_ref_ids as if completion-ordered
     ordered = ordered_backtesting_result_ids(
         scenarios,
         live_scenario_id="live",
@@ -496,7 +494,6 @@ def test_progress_eta_tracker_keeps_last_eta_until_advance():
     assert tracker.update("live", current=0, total=100, now_monotonic=3.0) is None
     eta = tracker.update("live", current=10, total=100, now_monotonic=10.0)
     assert eta == pytest.approx(90.0)
-    # Wall-clock countdown between progress advances
     assert tracker.update("live", current=10, total=100, now_monotonic=12.0) == pytest.approx(
         88.0
     )
@@ -508,7 +505,6 @@ def test_progress_eta_tracker_accumulates_fast_steps():
 
     tracker = ProgressEtaTracker(min_elapsed_sec=5.0)
     assert tracker.update("ref", current=0, total=100, now_monotonic=0.0) is None
-    # Sub-threshold advances must keep the original anchor
     assert tracker.update("ref", current=1, total=100, now_monotonic=1.0) is None
     assert tracker.update("ref", current=2, total=100, now_monotonic=2.0) is None
     eta = tracker.update("ref", current=5, total=100, now_monotonic=5.0)
@@ -519,7 +515,7 @@ def test_progress_eta_tracker_accumulates_fast_steps():
 
 
 def test_bootstrap_no_longer_soft_fills_oemag_from_template(tmp_path, monkeypatch):
-    """OeMAG soft-migrate removed; ConfigMigration P2: live tariffs.json untouched."""
+    """Bootstrap leaves the live tariffs.json unchanged (no OeMAG fill from the template)."""
     from runtime_store import bootstrap
     from settings.json_io import read_json_dict
 
@@ -542,7 +538,6 @@ def test_bootstrap_no_longer_soft_fills_oemag_from_template(tmp_path, monkeypatc
     doc = read_json_dict(str(tariffs))
     assert "oemag_monthly_feed_in_rates" not in doc
     assert "monthly_float_reference_cent_kwh" not in doc
-    # Live pack: no silent stamp/migrate (wizard/CLI owns the bump).
     assert tariffs.read_text(encoding="utf-8") == before
     assert doc.get("earnie_data_model") == 1
 

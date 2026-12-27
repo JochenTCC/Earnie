@@ -1,8 +1,4 @@
-"""The two SE prototypes behind the study's figures: look-ahead past SA₂ and the SoC base level.
-
-The fixture has flat PV and a flat price, where neither prototype has anything to do, so the
-runs here replace both with a daily curve. Everything else is the real sunrise pipeline.
-"""
+"""SE prototype switches: look-ahead past SA₂ and SoC base level."""
 from __future__ import annotations
 
 import os
@@ -58,7 +54,7 @@ def _set_switches(monkeypatch, lookahead: str | None, base_level: str | None) ->
             monkeypatch.setenv(name, value)
 
 
-# --- Plan level: what the base level asks of the MILP
+# --- plan level
 
 _SLOTS = 24
 _LOOKAHEAD_SLOTS = 8
@@ -78,7 +74,6 @@ def _battery(efficiency: float = 0.95) -> dict:
 
 
 def _matrix(*, surplus_kw: float = 0.0, k_act: float = 20.0) -> list[dict]:
-    """No load before SA₂, so only the sale competes with the level; it pays better before SA₂."""
     rows = []
     for slot in range(_SLOTS):
         past_book = slot > _SUNRISE
@@ -155,7 +150,7 @@ def test_plan_is_unchanged_on_a_day_that_fills_the_battery(monkeypatch) -> None:
 
 @pytest.mark.parametrize("efficiency", [0.95, 1.0])
 def test_level_alone_does_not_pay_for_grid_charging(monkeypatch, efficiency) -> None:
-    """Nothing uses the energy past SA₂ here, so the value alone stays below the buy price."""
+    """The SoC level value alone causes no grid charging."""
     model = _solve(monkeypatch, _matrix(), 10.0, level=True, battery=_battery(efficiency))
 
     assert sum(_kwh(model.p_charge[t]) for t in range(_SUNRISE + 1)) == pytest.approx(0.0, abs=1e-6)
@@ -163,7 +158,6 @@ def test_level_alone_does_not_pay_for_grid_charging(monkeypatch, efficiency) -> 
 
 
 def _dark_morning() -> list[dict]:
-    """A load past SA₂ without PV, at the same flat price as the night."""
     matrix = _matrix()
     for row in matrix[_SUNRISE + 1 :]:
         row["expected_p_pv"] = 0.0
@@ -182,7 +176,7 @@ def _charged_before_sa2(model) -> float:
 
 
 def test_level_is_not_reached_from_the_grid_when_the_morning_uses_the_energy(monkeypatch) -> None:
-    """The value adds to the later use of the same energy, which alone would make charging pay."""
+    """No grid charging for the level when the morning uses the energy."""
     model = _solve(monkeypatch, _dark_morning(), 10.0, level=True)
 
     assert _charged_before_sa2(model) == pytest.approx(0.0, abs=1e-6)
@@ -210,7 +204,7 @@ def test_pv_that_only_covers_the_load_earns_no_level(monkeypatch) -> None:
 
 
 def test_pv_that_was_sold_does_not_earn_the_level(monkeypatch) -> None:
-    """PV in the plan counts only if it went into the battery, not if the grid fills in later."""
+    """PV sold to the grid does not count towards the level."""
     matrix = _dark_morning()
     for row in matrix[:8]:
         row["expected_p_pv"] = 5.0
@@ -226,7 +220,7 @@ def test_pv_that_was_sold_does_not_earn_the_level(monkeypatch) -> None:
 
 
 def test_sold_pv_does_not_turn_earlier_grid_energy_into_pv(monkeypatch) -> None:
-    """Prices where charging for the morning pays only with the value, and PV is worth selling."""
+    """With PV worth selling there is no grid charging for the level before SA₂."""
     matrix = _dark_morning()
     for row in matrix[_SUNRISE + 1 :]:
         row["k_act"] = 200.0
@@ -244,7 +238,7 @@ def test_sold_pv_does_not_turn_earlier_grid_energy_into_pv(monkeypatch) -> None:
 
 
 def test_energy_used_before_sa2_cannot_be_refilled_from_the_grid(monkeypatch) -> None:
-    """The start energy counts, but once a dear evening used it the grid does not replace it."""
+    """Start energy used before SA₂ is not refilled from the grid."""
     matrix = _dark_morning()
     for row in matrix[:8]:
         row["expected_p_act"] = 3.0
@@ -271,7 +265,7 @@ def test_level_does_not_block_grid_charging_that_pays_by_itself(monkeypatch) -> 
 
 
 def test_tracking_starts_at_the_soc_hold(monkeypatch) -> None:
-    """The slots before the hold are not replayed, so the real SoC there counts in full."""
+    """With a SoC hold the level tracking starts at the hold slot."""
     _set_switches(monkeypatch, "2", "1")
 
     solved = _solve_milp_to_model(
@@ -284,7 +278,7 @@ def test_tracking_starts_at_the_soc_hold(monkeypatch) -> None:
     assert _kwh(solved[0].e_batt[_SUNRISE]) == pytest.approx(5.0, abs=1e-6)
 
 
-# --- Several house batteries: the level is the plant's, like the SoC anchors
+# --- several house batteries
 
 _NO_WEAR = {"battery_wear": {"enabled": False}}
 
@@ -310,7 +304,7 @@ def _plant_kwh(model, t: int) -> float:
 
 
 def test_two_batteries_hold_half_the_plant_at_sa2(monkeypatch) -> None:
-    """Target and held energy are the plant's: the full second battery counts, not only the first."""
+    """With two batteries the level applies to the plant energy at SA₂."""
     soc = {"one": 10.0, "two": 100.0}
 
     held = _solve_two(monkeypatch, _matrix(), soc, level=True)
@@ -380,7 +374,7 @@ def test_level_without_a_start_soc_stops(monkeypatch) -> None:
 
 
 def test_cheapest_slot_past_sa2_sets_the_value(monkeypatch) -> None:
-    """The value follows the plan's cheapest price, so a low price past SA₂ lowers it below the sale."""
+    """A low price past SA₂ makes the plan sell instead of holding the level."""
     matrix = _matrix()
     for row in matrix[_SUNRISE + 1 :]:
         row["k_act"] = 5.0
@@ -408,7 +402,7 @@ def test_level_with_a_look_ahead_past_the_horizon_stops(monkeypatch) -> None:
         )
 
 
-# --- Window: the look-ahead only adds slots past the book
+# --- look-ahead window
 
 
 @pytest.mark.parametrize("raw,expected", [("", 8.0), ("0", 0.0), ("8", 8.0), ("2.5", 2.5)])
@@ -454,7 +448,6 @@ def _bell_kw(slot, peak_kw: float) -> float:
 
 
 def _spread_cent(slot) -> float:
-    """Dear morning right after SA₂, which a plan ending at SA₂ cannot see."""
     if 5 <= slot.hour < 10:
         return 32.0
     return 18.0 if slot.hour < 5 else 22.0
@@ -563,7 +556,7 @@ def test_book_matrix_and_its_targets_do_not_see_the_look_ahead(sim, monkeypatch)
 
 
 def test_schedule_runs_are_assigned_up_to_the_book_end_with_a_look_ahead(sim, monkeypatch) -> None:
-    """A reference run counts for the window it ends in; the fixture has no such consumer."""
+    """With a look-ahead, schedule runs are assigned up to the book end."""
     scenario = fixture_scenario_params()
     cache = load_fixture_cache()
     prices = build_synthetic_prices_df(_START, _END)
@@ -584,7 +577,7 @@ def test_schedule_runs_are_assigned_up_to_the_book_end_with_a_look_ahead(sim, mo
 
 
 def test_past_the_book_the_plan_sees_the_flex_as_plain_load(sim, monkeypatch) -> None:
-    """Only those rows carry it, and the book's own rows stay as they are."""
+    """Past the book the flex appears as plain load; the book rows stay unchanged."""
     _set_switches(monkeypatch, "8", None)
     scenario = fixture_scenario_params()
     cache = load_fixture_cache()
@@ -612,7 +605,7 @@ def test_past_the_book_the_plan_sees_the_flex_as_plain_load(sim, monkeypatch) ->
 
 @pytest.mark.parametrize("peak_kw", [1.0, 6.0])
 def test_lookahead_lowers_the_cost_of_a_dear_morning(sim, curves, peak_kw) -> None:
-    """The reason for the prototype: the battery no longer runs empty right before the dear hours."""
+    """The look-ahead lowers the cost and keeps a higher SoC at sunrise before a dear morning."""
     curves(peak_kw, spread=True)
 
     off = sim(_OFF)

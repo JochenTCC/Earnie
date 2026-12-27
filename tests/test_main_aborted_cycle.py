@@ -1,4 +1,4 @@
-"""An aborted live cycle (no SoC yet) backs off instead of spinning (bench finding L12)."""
+"""An aborted live cycle (no SoC yet) backs off instead of spinning."""
 from __future__ import annotations
 
 import logging

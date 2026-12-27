@@ -1,13 +1,4 @@
-"""Log times through the real readers: repeated autumn hour and a host in another zone.
-
-Backlog (2026-11-30, group G1):
-- The replay loader wrote a naive ``completed_at`` into the entry and ``strip_metadata`` dropped
-  ``written_at_utc``, so a cycle logged in the repeated autumn hour got no slot in either pass
-  (history chart, cost analysis). The savings ledger put both passes on one ``slot_start``
-  (``ZoneInfo`` keys ignore ``fold``) and the rebuild dropped ``written_at_utc``.
-- Earnie writes naive host-clock times; the chart path read them as planning-local, so on a
-  ``TZ=UTC`` host for a plant in Europe/Vienna every history slot was 1-2 h off.
-"""
+"""Log times through the real readers: repeated autumn hour and a host in another zone."""
 from __future__ import annotations
 
 import json
@@ -26,7 +17,6 @@ from runtime_store.history_timeline import quarter_hour_slots_between
 from runtime_store.slot_ist_powers import IST_SOURCE_MEAN, index_closed_intervals_by_start, resolve_ist_snapshot
 
 VIENNA = ZoneInfo("Europe/Vienna")
-# 2026-10-25: clocks go back from 03:00 CEST to 02:00 CET.
 FIRST_PASS_UTC = datetime(2026, 10, 25, 0, 30, 5, tzinfo=timezone.utc)  # 02:30 +02:00
 SECOND_PASS_UTC = datetime(2026, 10, 25, 1, 30, 5, tzinfo=timezone.utc)  # 02:30 +01:00
 
@@ -46,7 +36,6 @@ def _host(monkeypatch, zone: ZoneInfo | timezone) -> None:
 
 
 def _log_entry(instant: datetime | None, naive: str, label: str, price: float) -> dict:
-    """An entry as the daemon writes it (``stamp_payload``): naive host clock plus the instant."""
     entry = {
         "written_at": naive,
         "label": label,
@@ -176,11 +165,11 @@ def test_live_ledger_hook_keeps_both_passes_apart(monkeypatch):
     assert second - first == timedelta(hours=1)
 
 
-# --- host clock in another zone than the planning zone --------------------------------
+# --- host clock in another zone than the planning zone
 
 
 def test_history_chart_reads_naive_log_times_as_host_clock(history_file, monkeypatch):
-    """Old entries (no ``written_at_utc``) on a ``TZ=UTC`` host: 10:00 host is 11:00 Vienna."""
+    """Naive log times without ``written_at_utc`` are read as host clock time."""
     _host(monkeypatch, timezone.utc)
     _write(history_file, [_log_entry(None, "2026-11-24T10:00:05", "old", 30.0)])
     slot = datetime(2026, 11, 24, 11, 0, tzinfo=VIENNA)

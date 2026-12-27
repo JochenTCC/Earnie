@@ -1,4 +1,4 @@
-"""2.5.h: light soak — Live-sized QH MILP stays under HiGHS time budget."""
+"""Light soak: Live-sized QH MILP stays under the HiGHS time budget."""
 from __future__ import annotations
 
 import time

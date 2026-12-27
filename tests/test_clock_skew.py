@@ -1,4 +1,4 @@
-"""Clock-skew diagnostics from HTTP Date headers (spec early-start-scheduling §7)."""
+"""Clock-skew diagnostics from HTTP Date headers."""
 from __future__ import annotations
 
 import logging
@@ -11,7 +11,7 @@ import requests
 
 from runtime_store import clock_skew as cs
 
-T0 = 1_792_000_000.0  # fixed local epoch for samples
+T0 = 1_792_000_000.0
 
 
 @pytest.fixture(autouse=True)
@@ -26,12 +26,11 @@ def _date(epoch: float) -> str:
 
 
 def test_sample_uses_midpoint_and_half_second():
-    # Server stamped 1000.0 (truncated); request took 0.4 s, received at local 1000.2.
     sample = cs.sample_from_response(
         _date(T0), received_epoch=T0 + 0.2, elapsed_sec=0.4, host="api.example.org"
     )
     assert sample is not None
-    assert sample.offset_sec == pytest.approx(0.5 - 0.0)  # (T0+0.5) - (T0+0.2-0.2)
+    assert sample.offset_sec == pytest.approx(0.5 - 0.0)
     assert sample.uncertainty_sec == pytest.approx(0.7)
 
 
@@ -43,10 +42,10 @@ def test_slow_or_broken_responses_are_ignored():
 @pytest.mark.parametrize(
     "url",
     [
-        "http://api.example.org/x",  # not HTTPS
-        "https://192.168.1.10/data",  # LAN device
+        "http://api.example.org/x",
+        "https://192.168.1.10/data",
         "https://127.0.0.1/x",
-        "https://miniserver/x",  # no dot
+        "https://miniserver/x",
         "https://homeassistant.local/api",
     ],
 )
@@ -67,7 +66,7 @@ def test_estimate_is_median_and_needs_three_samples():
     estimate = cs.current_estimate(now_epoch=T0)
     assert estimate is not None
     assert estimate.samples == 3
-    assert estimate.offset_sec == pytest.approx(3.5)  # median 3.0 → +0.5 (outlier 30 ignored)
+    assert estimate.offset_sec == pytest.approx(3.5)
     assert estimate.hosts == ("api.open-meteo.com", "web-api.tp.entsoe.eu")
 
 
@@ -105,7 +104,7 @@ def test_requests_hook_observes_date_header_without_touching_response(monkeypatc
     monkeypatch.setattr(requests.Session, "send", fake_send)
     monkeypatch.setattr(cs, "_hook_installed", False)
     cs.install_requests_hook()
-    cs.install_requests_hook()  # idempotent
+    cs.install_requests_hook()
     with patch.object(cs, "observe_response", wraps=cs.observe_response) as observed:
         response = requests.get("https://api.example.org/ping")
     assert response.status_code == 200

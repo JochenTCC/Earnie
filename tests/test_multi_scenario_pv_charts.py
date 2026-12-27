@@ -1,4 +1,3 @@
-# tests/test_multi_scenario_pv_charts.py
 """SE cons_data PV overlays: unique configs + per-PV weekly series."""
 from __future__ import annotations
 
@@ -175,7 +174,7 @@ def test_stacked_monthly_chart_uses_config_summaries_not_pv_ist():
     names = [trace.name for trace in fig.data]
     assert "Dach Süd" in names
     assert "Dach Nord + Dach Süd" in names
-    assert "Dach Nord" not in names  # monthly: configs only, not per-roof
+    assert "Dach Nord" not in names
     assert "PV Ist (cons_data)" not in names
     assert "live" not in names
     assert _pv_trace_colors(fig)
@@ -208,7 +207,7 @@ def test_week_timeseries_chart_per_pv_plus_multi_summary():
     )
     fig = week_timeseries_chart(bundle, iso_year=2024, iso_week=29)
     names = [trace.name for trace in fig.data]
-    assert names.count("Dach Süd") == 1  # no duplicate single-PV summary
+    assert names.count("Dach Süd") == 1
     assert "Dach Nord" in names
     assert "Dach Nord + Dach Süd" in names
     assert "PV Ist (cons_data)" not in names

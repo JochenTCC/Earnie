@@ -1,4 +1,3 @@
-# tests/test_bootstrap_runtime.py
 from __future__ import annotations
 
 import json
@@ -49,7 +48,7 @@ def test_bootstrap_creates_missing_files_without_overwriting(tmp_path, monkeypat
 
 
 def test_bootstrap_copies_config_templates_from_image_bundle(tmp_path, monkeypatch):
-    """NAS-Szenario: ./config-Volume enthält nur config.json, Vorlagen liegen im Image."""
+    """Bootstrap copies the image bundle templates into a config folder that holds only config.json."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", "config/config.json")
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
@@ -160,7 +159,6 @@ def test_bootstrap_does_not_copy_legacy_root_dotenv(tmp_path, monkeypatch):
 
     bootstrap.run()
 
-    # Fail-fast: root ./.env is not copied; canonical dotenv comes from template only.
     canonical = config_dir / ".env"
     if canonical.is_file():
         assert "LOXONE_USER=legacy" not in canonical.read_text(encoding="utf-8")
@@ -205,7 +203,7 @@ def test_bootstrap_upgrades_stale_schema_from_bundled(tmp_path, monkeypatch):
 
 
 def test_bootstrap_stamps_templates_not_live_pack(tmp_path, monkeypatch):
-    """ConfigMigration P2: templates get CURRENT; live pack files stay as-is."""
+    """Templates get the current data model; live pack files keep theirs."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(tmp_path / "config"))
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))

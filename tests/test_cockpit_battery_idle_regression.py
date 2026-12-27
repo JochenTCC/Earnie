@@ -1,8 +1,4 @@
-"""Regression: „Energie gerade“ said „gibt 15%“ while the status said the battery is held.
-
-Seen in the Cockpit 2026-12-26: a held battery covers only its own consumption (0,1 kW). The
-status sentence takes that as idle, the picture drew it as a discharge with a moving line.
-"""
+"""„Energie gerade“ shows a battery that only covers its own consumption as waiting."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -57,7 +53,7 @@ def test_a_battery_with_only_its_own_consumption_waits(battery_kw):
     assert _moving_lines(now) == _moving_lines(still)
     assert "chx-in" not in field.field_svg(now).split("</style>")[1]
     assert "chx-out" not in field.field_svg(now).split("</style>")[1]
-    assert now.rest_kw == pytest.approx(3.3)  # the figures shown still add up
+    assert now.rest_kw == pytest.approx(3.3)
 
 
 def test_several_idle_batteries_wait_together():

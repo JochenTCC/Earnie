@@ -1,10 +1,4 @@
-"""PV field in an empty house: the inverter it needs is created and listed right away.
-
-Bug: with no inverter, the PV form only pointed to the Wechselrichter tab, whose
-"— neu —" draft ("Haupt-Wechselrichter") is not saved until it is edited, so the
-inverter the user believed created was missing from the list. Like the EV form's
-"Neue Wallbox" button, the PV form now creates the inverter itself.
-"""
+"""PV field in an empty house: the inverter it needs is created and listed right away."""
 from __future__ import annotations
 
 import json
@@ -76,7 +70,6 @@ def test_pv_form_creates_inverter_that_is_listed_immediately() -> None:
     inverters = _components()["inverters"]
     assert [(i["label"], i["type"]) for i in inverters] == [("Haupt-Wechselrichter", "hybrid")]
     inv_id = inverters[0]["id"]
-    # The PV draft keeps what the user typed and is saved with the new inverter.
     pv_systems = _components()["pv_systems"]
     assert [(p["kwp"], p["inverter_id"]) for p in pv_systems] == [(8.0, inv_id)]
 
@@ -89,7 +82,6 @@ def test_pv_form_creates_inverter_that_is_listed_immediately() -> None:
 
 @pytest.mark.usefixtures("_isolated_backtesting_config")
 def test_new_inverter_replaces_the_one_chosen_for_an_existing_pv_field() -> None:
-    # Fixture house: PV field "test_pv" on inverter "wr_main" (Haupt-Wechselrichter).
     at = _open_tab(AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S), "PV-Felder")
     select_key = "test_pv__planning_pv_inverter_select"
     assert at.selectbox(key=select_key).value == "Haupt-Wechselrichter"

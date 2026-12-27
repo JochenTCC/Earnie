@@ -8,13 +8,11 @@ from integrations.loxone_status_json import build_loxone_status_payload
 
 @pytest.fixture(autouse=True)
 def _loud_mode(monkeypatch) -> None:
-    """The payload of Loud mode; the config of the tests is in Silent mode."""
     monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: False)
 
 
 @pytest.fixture(autouse=True)
 def _clear_ehal_published_ledger() -> None:
-    """Isolate from ``ehal_published.json`` written by parallel xdist workers."""
     from integrations.ehal_write import clear_published_for_tests
 
     clear_published_for_tests()
@@ -34,12 +32,10 @@ def test_status_payload_defaults_plant_keys() -> None:
     assert payload["set_ess_active_power"] == 0.0
     assert payload["set_ess_charge_power_limit"] == 0.0
     assert payload["set_ess_discharge_power_limit"] == 0.0
-    # No battery binds the mode: an unbound 0.0 would look like a real Automatik command.
     assert "set_ess_mode" not in payload
 
 
 def test_status_payload_flat_ess_mode_placeholder_only_when_bound() -> None:
-    # Activated (empty Merker) qualified key → the index carries the qualified id.
     payload = build_loxone_status_payload(
         loxone_sent={},
         consumers=[],
@@ -80,7 +76,7 @@ def test_status_payload_maps_plant_merker_to_ehal_kw() -> None:
 
 
 def test_status_payload_export_limit_defaults_to_unconstrained(monkeypatch) -> None:
-    """Nothing sent yet must not read as 0 kW (= Einspeisesperre) on the VI."""
+    """Without a sent value the export limit key carries the unconstrained power [kW]."""
     monkeypatch.setattr(
         "optimizer.live_export_limit.live_unconstrained_export_kw", lambda: 15.0
     )
@@ -120,7 +116,7 @@ def test_status_payload_export_limit_sent_value_wins(monkeypatch) -> None:
 
 
 def test_status_payload_export_limit_accepts_bare_io_index(monkeypatch) -> None:
-    """plant_io_index may still carry the bare kind; wire key is always qualified."""
+    """A bare kind in plant_io_index still yields the qualified export limit key."""
     monkeypatch.setattr(
         "optimizer.live_export_limit.live_unconstrained_export_kw", lambda: 15.0
     )
@@ -137,7 +133,7 @@ def test_status_payload_export_limit_accepts_bare_io_index(monkeypatch) -> None:
 
 
 def test_status_payload_export_limit_merges_bare_published_ledger(monkeypatch) -> None:
-    """Stale bare ledger entries still fill the qualified VI Check key."""
+    """A bare published ledger entry fills the qualified export limit key."""
     from integrations.ehal_write import clear_published_for_tests, write_field
 
     clear_published_for_tests()
@@ -203,7 +199,6 @@ def test_status_payload_ev_and_flex_namespaced_keys() -> None:
         plant_io_index={},
         now_ts=50.0,
     )
-    # Q8: qualified Check keys only — no legacy Merker / flex.* peers.
     assert "ev.garage.Earnie_EAuto_Soll_A" not in payload
     assert "flex.waschmaschine.Earnie_Verbraucher_Freigabe" not in payload
     assert "Earnie_Pool_Freigabe" not in payload
@@ -303,7 +298,7 @@ def test_powerstation_values_use_entity_scoped_keys_and_leave_house_keys_alone()
         )
     finally:
         psl._last_powerstation_sent.clear()
-    assert payload["set_ess_charge_power_limit"] == 5.0  # house battery, not the pack's 0.0
+    assert payload["set_ess_charge_power_limit"] == 5.0
     assert payload["set_ess_mode"] == 2.0
     assert payload["ess.ecoflow_delta_3.set_ess_charge_power_limit"] == 0.0
     assert payload["ess.ecoflow_delta_3.set_ess_mode"] == 1.0
@@ -335,7 +330,7 @@ def test_two_powerstations_do_not_collide() -> None:
         psl._last_powerstation_sent.clear()
     assert payload["ess.pack_a.set_ess_charge_power_limit"] == 1.5
     assert payload["ess.pack_b.set_ess_charge_power_limit"] == 0.0
-    assert payload["set_ess_charge_power_limit"] == 0.0  # untouched plant default
+    assert payload["set_ess_charge_power_limit"] == 0.0
 
 
 def test_write_path_caches_entity_scoped_key_not_flat_kind(monkeypatch) -> None:
@@ -352,7 +347,7 @@ def test_write_path_caches_entity_scoped_key_not_flat_kind(monkeypatch) -> None:
         lambda qid, value, *, io_name="": MagicMock(success=True),
     )
     try:
-        psl._write_powerstation_loxone({field: 2000.0})  # W → 2.0 kW
+        psl._write_powerstation_loxone({field: 2000.0})
         payload = build_loxone_status_payload(
             loxone_sent={"Earnie_LadeLeistungs-Limit": 5.0},
             consumers=[],

@@ -100,7 +100,6 @@ def test_auto_persist_flash_survives_simulated_rerun(monkeypatch):
         )
         is True
     )
-    # Simulate rerun: fingerprint matches, but flash must still caption once.
     captions.clear()
     assert (
         ap.auto_persist(
@@ -134,7 +133,6 @@ def test_auto_persist_without_rerun_leaves_no_flash(monkeypatch, tmp_path):
     assert captions == ["Gespeichert"]
     assert "_auto_persist_flash::house_profile::x" not in session
 
-    # The next run (a different user action) must not show a stale „Gespeichert“.
     captions.clear()
     wrote2 = ap.auto_persist(
         state_key="house_profile::x",

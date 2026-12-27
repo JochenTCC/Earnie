@@ -116,7 +116,6 @@ def test_a_store_adds_its_band_to_the_house() -> None:
     assert capacity.store_kwh == pytest.approx(capacity_kwh_per_k_from_volume(500.0) * 5.0)
     assert capacity.total_kwh == pytest.approx(capacity.store_kwh + capacity.house_kwh)
     assert capacity.total_kwh > hp_store_capacity(_pump(house_tolerance_c=0.5)).total_kwh
-    # HeatControl P4 (D1): the house is passive beside a store, the level is the store alone.
     assert capacity.level_kwh == pytest.approx(capacity.store_kwh)
 
 
@@ -130,7 +129,6 @@ def test_a_store_leaks_toward_the_middle_of_its_normal_band() -> None:
     assert balance.leak_per_slot == pytest.approx(0.25 * 0.002 / c)
     assert balance.leak_ref_kwh == pytest.approx(c * 2.0)
     assert balance.start_kwh == pytest.approx(balance.leak_ref_kwh)
-    # Above the reference the level decays toward it; without a store there is no leak.
     above = next_hp_level_kwh(balance, balance.leak_ref_kwh + 1.0, 0.0, 0)
     assert balance.leak_ref_kwh < above < balance.leak_ref_kwh + 1.0
     house_only = hp_store_balance(
@@ -227,7 +225,7 @@ def test_levels_after_window_follow_the_booked_heat(monkeypatch) -> None:
 
     monkeypatch.setattr(anchor_step, "_resolve_thermal_flex_contexts", fake_contexts)
     column = consumer_column_name(consumer)
-    rows = [{column: 2.0}, {column: 0.0}]  # kW: 0.5 kWh × JAZ 4 = 2 kWh heat, then none
+    rows = [{column: 2.0}, {column: 0.0}]
 
     after = anchor_step.hp_store_levels_after_window(
         [SimpleNamespace()] * 2, rows, [consumer], {}, {"wp_heating": 5.0}

@@ -1,4 +1,4 @@
-"""Tests für zentrale Ist-Szenario-Auflösung in config.py (1.26.0 P2 / 2.0 P2)."""
+"""Tests für zentrale Ist-Szenario-Auflösung in config.py."""
 from __future__ import annotations
 
 import json
@@ -274,7 +274,6 @@ def test_backtesting_feed_in_settings_uses_resolved_baseline(tmp_path, monkeypat
 
     settings = cfg.get_backtesting_feed_in_settings()
     assert settings.tared_pricing["export_tariff_id"] == "monthly_exp"
-    # Not a fixed export tariff: no constant price (review 2026-11-28 D5; was 0.0).
     assert settings.k_push_cent is None
 
 

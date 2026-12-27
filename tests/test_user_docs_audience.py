@@ -1,4 +1,4 @@
-"""User docs must not describe [dev] features (spec release-notes-workflow section 8)."""
+"""User docs must not describe [dev] features."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,7 +35,7 @@ def test_user_docs_do_not_mention_dev_terms_beyond_baseline():
 
 
 def test_allowlist_only_contains_files_that_still_violate():
-    """Ratchet: remove an entry as soon as its file is clean."""
+    """Every allow-listed doc still contains a dev term."""
     cfg = load_audience_config()
     terms = [t.lower() for t in cfg["dev_terms"]]
     stale = [
@@ -61,7 +61,7 @@ def _id_counts(cfg: dict) -> dict[str, int]:
 
 
 def test_user_docs_do_not_gain_backlog_version_ids():
-    """Internal chapter IDs (2.7.n, 2.+1) confuse readers; counts may only shrink."""
+    """User docs gain no new backlog version IDs."""
     cfg = load_audience_config()
     base = cfg["backlog_id_baseline"]
     grown = {f: (n, base.get(f, 0)) for f, n in _id_counts(cfg).items() if n > base.get(f, 0)}
@@ -69,7 +69,7 @@ def test_user_docs_do_not_gain_backlog_version_ids():
 
 
 def test_backlog_id_baseline_is_tight():
-    """Ratchet: lower/delete the baseline entry once IDs were removed from a doc."""
+    """The ID baseline of a doc is not higher than its actual ID count."""
     cfg = load_audience_config()
     counts = _id_counts(cfg)
     loose = {f: (n, counts.get(f, 0)) for f, n in cfg["backlog_id_baseline"].items() if n > counts.get(f, 0)}

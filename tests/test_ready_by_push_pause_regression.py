@@ -1,9 +1,4 @@
-"""Regression: the smarthome stops repeating the ready-by time, the alarm itself is unchanged.
-
-Live 2026-12-23: Loxone's AlarmClock output sent „Morgen, 07:00“ every 10 s until 17:47 and then
-nothing for hours (20 such pauses of 2 to 17 h since November, many until midnight). The text
-counted only while fresh, so the plan fell back to the house profile's ready-by time.
-"""
+"""Regression: the ready-by time holds when the smarthome stops repeating it."""
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
@@ -28,7 +23,6 @@ def _inbox(tmp_path, monkeypatch):
 
 
 def _at(days: int, hour: int, minute: int = 0) -> datetime:
-    """Local time ``days`` after a fixed Wednesday."""
     day = datetime(2026, 12, 23).date() + timedelta(days=days)
     return datetime.combine(day, time(hour, minute), tzinfo=TZ)
 
@@ -77,7 +71,7 @@ def test_a_push_without_an_alarm_is_not_held(before, raw):
 
 @pytest.mark.parametrize("raw", ["0", ""])
 def test_no_alarm_counts_at_once(raw):
-    """A fresh 0 was read as a deadline at midnight, an empty value was rejected."""
+    """A fresh „no alarm“ value removes the deadline at once."""
     inbox.record_push(EID, str(int(_at(1, 7).timestamp())), now=_at(0, 17, 47))
     inbox.record_push(EID, raw, now=_at(0, 18))
     assert _deadline(_at(0, 18)) is None

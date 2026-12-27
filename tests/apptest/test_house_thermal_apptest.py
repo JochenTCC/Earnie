@@ -1,10 +1,4 @@
-"""Hauskonfigurator: section „Gebäude / Wärmebedarf“ with the switch „Heizung betrachten“.
-
-The fixture house ``test_home`` has „Heizung betrachten“ on, the thermal_annual consumer
-``wp`` and its building data at house level (``thermal``). Covered: the house fields survive
-save + new session (T1, T2), the switch hides the section and the consumer without losing
-stored values, and a house without heating can turn it on.
-"""
+"""Hauskonfigurator: section „Gebäude / Wärmebedarf“ with the switch „Heizung betrachten“."""
 from __future__ import annotations
 
 import json
@@ -27,7 +21,6 @@ _PROFILE_ID = "test_home"
 _KEY_PREFIX = f"{_PROFILE_ID}__"
 _SWITCH = f"{_KEY_PREFIX}house_heating_enabled"
 _AREA = f"{_KEY_PREFIX}house_thermal_area"
-# Generation field of the „Haus Wärme“ consumer (index 0).
 _WP_NOM = f"{_KEY_PREFIX}hc_g0_heat_power_0"
 
 
@@ -38,7 +31,6 @@ def _room_for_baseload(_isolated_backtesting_config):
 
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     house = json.loads(path.read_text(encoding="utf-8"))
-    # Room for the baseload check, as in test_persist_consumers_apptest.
     house["profiles"][0]["annual_kwh"] = 200000.0
     path.write_text(json.dumps(house, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
@@ -142,7 +134,6 @@ def test_switch_off_hides_section_and_consumer_and_keeps_values() -> None:
     assert raw["thermal"]["living_area_m2"] == 166.0
     assert any(c["id"] == "wp" for c in raw["consumers"])
     loaded = _loaded_profile()
-    # Not planned: the heating stays in the baseload.
     assert all(c["type"] != "thermal_annual" for c in loaded["consumers"])
 
     fresh = _new_session()
@@ -162,7 +153,6 @@ def test_switch_off_hides_section_and_consumer_and_keeps_values() -> None:
 def test_switch_off_hides_haus_waerme_from_the_type_options() -> None:
     at = _new_session()
     at = _set_switch(at, False)
-    # Consumer 1 (``wasch`` etc. are not in this fixture): add one and check its type list.
     at.button(key=f"{_KEY_PREFIX}house_consumer_add").click().run(timeout=_TIMEOUT_S)
     assert_clean(at)
     type_box = next(s for s in at.selectbox if s.key.endswith("_type_1"))

@@ -1,9 +1,4 @@
-"""Tests never resolve a pack file into the developer's ``earnie_env``.
-
-Found 2026-11-30: a migration test with an empty config dir resolved ``tariffs.json`` and
-``components.json`` through the default env root to the real ``earnie_env/config`` (the
-site's private config) and rewrote them; a heating system of another test landed there.
-"""
+"""Tests never resolve a pack file into the developer's ``earnie_env``."""
 from __future__ import annotations
 
 import os
@@ -11,7 +6,6 @@ from pathlib import Path
 
 from runtime_store import persist_paths
 
-# Not ``resolve()``: ``earnie_env/config`` is a junction to the private site repo.
 _REPO_ENV = os.path.abspath(Path(__file__).parents[1] / "earnie_env")
 
 

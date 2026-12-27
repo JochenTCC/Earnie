@@ -1,5 +1,4 @@
-# tests/test_consumption_display_integration.py
-"""Integrationstests für Verbrauchs-UI in drei Seiten (1.25.b)."""
+"""Integrationstests für die Verbrauchs-UI in drei Seiten."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -30,7 +29,6 @@ def test_csv_validation_bundle_from_house_config_inputs():
     bundle = bundle_from_csv_validation(series, _sample_profile())
     assert bundle.actual_total == [2.0, 3.0]
     assert "pool" in bundle.consumer_series
-    # Metric baseload as constant kW (÷ 8760), not residual / len(series).
     assert bundle.baseload[0] == pytest.approx(48.0 / 8760.0)
     assert bundle.baseload[1] == pytest.approx(48.0 / 8760.0)
 

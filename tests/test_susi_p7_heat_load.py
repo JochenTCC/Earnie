@@ -1,6 +1,6 @@
-"""SUSI P7 stage 5 — heat-load hint next to the heating power (never written).
+"""Heat-load hint next to the heating power (never written).
 
-Design: internal doc susi-p7-cop § 6.5.
+Design: internal doc susi-p7-cop.
 """
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ def _year_series(year: int, daily_c: list[float]) -> pd.Series:
 
 def _daily(year: int, cold_c: float) -> pd.Series:
     days = 366 if pd.Timestamp(year=year, month=1, day=1).is_leap_year else 365
-    # One cold day, 100 days at 2 °C, the rest above the heating limit.
     temps = [cold_c] + [2.0] * 100 + [15.0] * (days - 101)
     return daily_means_c(_year_series(year, temps))
 
@@ -98,7 +97,6 @@ def test_archive_design_climate_reads_the_last_ten_full_years(monkeypatch):
 
     assert asked == list(range(2016, 2026))
     assert climate.design_temp_c == pytest.approx(-14.0)
-    # A second call reads the memo, not the archive.
     heat_load.archive_design_climate(
         latitude=47.4, longitude=9.7, timezone="Europe/Vienna", last_year=2025
     )
@@ -143,7 +141,7 @@ def test_hint_uses_the_houses_annual_space_heat_and_persons(monkeypatch):
     )
 
 
-# --- Hauskonfigurator ------------------------------------------------------------------------
+# --- Hauskonfigurator
 
 
 class _FakeSt:

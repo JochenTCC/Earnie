@@ -1,10 +1,4 @@
-"""Monitor charts keep a constant width:height ratio per chart (``ui.chart_aspect_ratios``).
-
-The fixed doubled height of Chart 1 (900 px) was too tall in narrow and too flat in wide
-windows. Chart 1, Chart 2 and the Sankey now sit in a box whose height the browser derives
-from its width (CSS aspect-ratio); each chart has its own ratio (default 3:1). Phones keep
-the figure's own height.
-"""
+"""Monitor charts keep a constant width:height ratio per chart (``ui.chart_aspect_ratios``)."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -17,7 +11,7 @@ from settings.system_settings import load_ui_chart_aspect_ratios
 from ui import chart_aspect
 
 
-# --- config ------------------------------------------------------------------------
+# --- config
 
 
 def test_every_chart_defaults_to_three():
@@ -48,7 +42,7 @@ def test_invalid_ratios_fail_loud(raw):
         load_ui_chart_aspect_ratios({"ui": {"chart_aspect_ratios": raw}})
 
 
-# --- CSS and rendering -------------------------------------------------------------
+# --- CSS and rendering
 
 
 def test_css_targets_every_box_of_the_chart():

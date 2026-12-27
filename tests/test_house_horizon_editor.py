@@ -1,4 +1,4 @@
-"""SUSI P3a editor: axis and azimuth labels, directions the sun reaches, values of the bar component."""
+"""Horizon editor: axis and azimuth labels, directions the sun reaches, bar component values."""
 from __future__ import annotations
 
 from datetime import date
@@ -35,7 +35,6 @@ def test_axis_runs_clockwise_from_north_and_is_labelled_like_the_pv_fields():
 
 @pytest.mark.parametrize("azimuth", [180.0, -180.0, 180.0 + 1e-12, -(180.0 - 1e-12), 22.5 * 8])
 def test_north_label_tolerates_float_noise(azimuth):
-    # Sonar S1244: an azimuth computed to just off ±180° is still north, not "-180°" / "180°".
     assert editor.azimuth_label(azimuth) == "±180°"
 
 

@@ -1,8 +1,4 @@
-"""AppTest: EHAL-Com Live-Lesen telemetry table (HA / OpenEMS) and Live-Schreiben summary.
-
-The network adapter is a stub returning fixed telemetry; backend selection and the HA push
-inbox are patched inside the script. No hub is contacted.
-"""
+"""AppTest: EHAL-Com Live-Lesen telemetry table (HA / OpenEMS) and Live-Schreiben summary."""
 from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
@@ -77,7 +73,7 @@ def _run(**state) -> AppTest:
 
 def _table(at: AppTest):
     (frame,) = [df.value for df in at.dataframe]
-    return getattr(frame, "data", frame)  # Styler -> DataFrame
+    return getattr(frame, "data", frame)
 
 
 def test_openems_telemetry_table_shows_values_and_channels() -> None:
@@ -85,14 +81,10 @@ def test_openems_telemetry_table_shows_values_and_channels() -> None:
     assert any(c.value.startswith("EHAL-Telemetrie · Stand") for c in at.caption)
     assert any("Backend **OpenEMS/EHAL**" in c.value for c in at.caption)
     rows = {row["EHAL-Feld"]: row for row in _table(at).to_dict("records")}
-    # Mapped via the OpenEMS channel map -> read OK with hub and EHAL value.
     grid = rows["grid.meter.sens_grid_power_active"]
     assert (grid["Status"], grid["Wert"], grid["Wert (EHAL)"]) == ("OK", "1200 W", "1200 W")
-    # Derived consumers are mapped but absent in the telemetry.
     assert rows["sens_power_consumers"]["Status"] == "Fehlt"
-    # No wallbox channels configured -> optional EVCS power has no mapping.
     assert rows["sens_evcs_active_power"]["Status"] == "Kein Mapping"
-    # No live power -> no power caption.
     assert not any(c.value.startswith("Live-Leistung") for c in at.caption)
 
 
@@ -114,7 +106,6 @@ def test_ha_telemetry_uses_push_info_with_adapter_sign() -> None:
     grid = rows["grid.meter.sens_grid_power_active"]
     assert grid["Detail"] == "Vorzeichen gedreht (ehal.ha.sign: negate)"
     assert grid["Wert (EHAL)"] == "1200 W"
-    # Expected field without an HA binding is still listed.
     assert rows["sens_ess_power"]["Status"] == "Kein Mapping"
 
 
@@ -124,7 +115,7 @@ def test_telemetry_read_error_is_shown() -> None:
     assert list(at.dataframe) == []
 
 
-# --- Live-Schreiben summary ---------------------------------------------------------------
+# --- Live-Schreiben summary
 
 
 def _summary_script() -> None:

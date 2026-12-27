@@ -1,14 +1,4 @@
-# tests/apptest/conftest.py
-"""Alle Tests in diesem Ordner sind Streamlit-AppTest-UI-Smoketests.
-
-AppTest führt Seiten *wirklich* aus — Formulare/Selectboxen können beim
-Interagieren echte Speicher-Pfade (upsert_scenario & Co.) auslösen. Ein Test,
-der z. B. eine Selectbox umschaltet, hätte sonst die geteilten Fixture-Dateien
-unter tests/fixtures/backtesting/ überschrieben (siehe Vorfall bei der
-Einführung dieser Tests). Diese Fixture kopiert die Config-Fixtures deshalb
-für jeden Test in ein isoliertes tmp_path-Verzeichnis, bevor die Seite
-rendert.
-"""
+"""Streamlit-AppTest-UI-Smoketests; jeder Test läuft gegen eine isolierte Kopie der Fixtures."""
 from __future__ import annotations
 
 import shutil
@@ -25,10 +15,6 @@ _THIS_DIR = Path(__file__).resolve().parent
 
 
 def pytest_collection_modifyitems(items):
-    # pytest_collection_modifyitems receives the FULL session item list, not just
-    # items under this conftest's directory — must filter by path ourselves,
-    # otherwise every test in the suite gets marked "apptest" (and -m apptest
-    # then runs almost the whole suite instead of just this folder).
     for item in items:
         if _THIS_DIR in Path(str(item.fspath)).parents:
             item.add_marker("apptest")
@@ -36,25 +22,6 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture(autouse=True)
 def _isolated_backtesting_config(tmp_path, monkeypatch):
-    """Rendert/Interagiert gegen eine Wegwerf-Kopie der Backtesting-Fixtures.
-
-    EARNIE_RUNTIME_PATH zeigt ebenfalls auf tmp_path — ohne das würde ein auf
-    dem Rechner tatsächlich vorhandenes runtime/backtesting_log.json (bzw.
-    run_state.json) in die Seiten gerendert und die Tests von lokalem
-    Produktiv-Zustand statt der Fixtures abhängig machen.
-
-    runtime_store.optimization_history.RUNTIME_DIR/HISTORY_FILE werden je
-    einmal beim ersten Modul-Import ausgewertet (nicht bei jedem Aufruf) —
-    sobald irgendein anderer Test vor diesem hier zuerst importiert (in der
-    vollen Suite praktisch immer der Fall), zeigt EARNIE_RUNTIME_PATH allein
-    ins Leere. Deshalb zusätzlich direkt per monkeypatch.setattr überschreiben
-    (gleiches Muster wie tests/test_optimization_history.py).
-
-    Open-Meteo bleibt für den ganzen AppTest gemockt, nicht nur während
-    reinit_config(): der Szenario-Explorer baut modeled PV für das
-    cons_data-Panel und würde sonst archive-api.open-meteo.com anrufen
-    (CI-Timeouts unter pytest --cov=.).
-    """
     config_dir = tmp_path / "config"
     shutil.copytree(_FIXTURE_DIR, config_dir, ignore=shutil.ignore_patterns("README.md"))
     runtime_dir = tmp_path / "runtime"
@@ -69,15 +36,11 @@ def _isolated_backtesting_config(tmp_path, monkeypatch):
         str(config_dir / "backtesting_scenarios.json"),
     )
     monkeypatch.setenv("EARNIE_COMPONENTS_PATH", str(config_dir / "components.json"))
-    # Fixture copy of the public catalog plus user_grid_fees.json (user_test_home).
     monkeypatch.setenv("EARNIE_GRID_FEES_PATH", str(config_dir / "grid_fees.json"))
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(runtime_dir))
-    # Formulare, die Zugangsdaten schreiben (Loxone), dürfen nie die echte .env treffen.
     monkeypatch.setenv("EARNIE_DOTENV_PATH", str(config_dir / ".env"))
-    # AppTest läuft im Testprozess: von der Seite gesetzte LOXONE_*-Variablen werden
-    # nach dem Test wiederhergestellt (monkeypatch merkt sich den Ausgangszustand).
     for _name in ("LOXONE_IP", "LOXONE_USER", "LOXONE_PASS"):
-        monkeypatch.setenv(_name, "")  # merkt den Ausgangszustand für den Teardown
+        monkeypatch.setenv(_name, "")
         monkeypatch.delenv(_name)
 
     monkeypatch.setattr(optimization_history, "RUNTIME_DIR", str(runtime_dir))
@@ -93,16 +56,12 @@ def _isolated_backtesting_config(tmp_path, monkeypatch):
     _reinit_config_offline()
 
 
-# --- Fixtures für die Logiktests (Optimierer-Dienst) --------------------------------------
+# --- Fixtures für die Logiktests (Optimierer-Dienst)
 
 
 @pytest.fixture
 def fake_daemon(monkeypatch, tmp_path):
-    """Ersetzt ``status``/``start``/``stop``/``restart`` der Daemon-Seite durch eine Zustandsmaschine.
-
-    AppTest läuft im Testprozess und das Startskript holt das Seitenmodul aus
-    ``sys.modules``; so sind die Buttons klickbar, ohne dass ``main.py`` startet.
-    """
+    """Ersetzt ``status``/``start``/``stop``/``restart`` der Daemon-Seite durch eine Zustandsmaschine."""
     from dataclasses import dataclass, field
 
     from runtime_store.main_daemon import DaemonError, DaemonStatus
@@ -147,8 +106,6 @@ def local_settings(tmp_path, monkeypatch):
     path = tmp_path / "local_settings.json"
     monkeypatch.setenv("EARNIE_LOCAL_SETTINGS_PATH", str(path))
     monkeypatch.delenv("EARNIE_SHADOW", raising=False)
-    # Die Konfiguration liest den Pfad beim (Re-)Init; ohne Neuinit sieht is_silent_mode()
-    # die Datei nicht und der Schalter würde endlos neu schreiben.
     _reinit_config_offline()
     return path
 
@@ -163,10 +120,7 @@ def shadow_mode(monkeypatch, local_settings):
 
 @pytest.fixture
 def log_file():
-    """Fabrik: schreibt ``earnie.log`` in den isolierten Runtime-Pfad und liefert den Pfad.
-
-    ``log_file(text)`` schreibt Text (oder Bytes); ohne Aufruf bleibt die Datei absent.
-    """
+    """Fabrik: schreibt ``earnie.log`` (Text oder Bytes) in den Runtime-Pfad und liefert den Pfad."""
     from pathlib import Path
 
     from runtime_store.persist_paths import log_file as log_file_path

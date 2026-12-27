@@ -1,13 +1,4 @@
-"""AppTest-Smoketest für Smarthome-Backend (SB) — echtes Rendering, headless.
-
-Der Discovery-Scan macht echte Netzwerk-I/O (mDNS/SSDP) — für Tests immer
-gemockt, sonst wäre jeder Render-Aufruf langsam/nicht-deterministisch (siehe
-integrations/integration_scanner.py, gegen echte Hardware verifiziert, aber
-in CI ohne Netzwerkzugriff).
-
-default_timeout=10 statt der AppTest-Vorgabe (3s): unter voller Test-Suite /
-xdist kann der erste Render sonst flaky timeouten.
-"""
+"""AppTest-Smoketest für Smarthome-Backend; der Discovery-Scan ist gemockt."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -91,9 +82,6 @@ def test_selecting_discovered_loxone_prefills_miniserver_ip(monkeypatch):
 
 
 def test_shows_configured_summary_when_hub_credentials_present(monkeypatch):
-    # LOXONE_IP is a real address on the dev LAN this was verified against — the
-    # import section would otherwise make a real HTTP probe; not what this test
-    # is about (see test_ehal_greenfield_import_ui.py for that), so stub it out.
     monkeypatch.setattr(
         "ui.pages.page_smarthome_backend._render_backend_import_section",
         lambda backend: None,
@@ -104,8 +92,6 @@ def test_shows_configured_summary_when_hub_credentials_present(monkeypatch):
     at = AppTest.from_file(str(_SCRIPT), default_timeout=_TIMEOUT).run()
     assert not at.exception
     assert any("Smarthome-Backend verbunden" in s.value for s in at.success)
-    # After connect, credentials live under expander Zugangsdaten — no top-level
-    # Anbindung chapter (Greenfield dogfood / SB UX).
     assert not any(sh.value == "Anbindung" for sh in at.subheader)
 
 
@@ -120,7 +106,7 @@ def _loxone_configured(monkeypatch) -> None:
 
 
 def test_configured_page_scans_only_on_request(monkeypatch, _mock_scan_no_network):
-    """The collapsed "Backend ändern" body renders too: no scan until asked."""
+    """A configured page scans only after the scan button."""
     _loxone_configured(monkeypatch)
     at = AppTest.from_file(str(_SCRIPT), default_timeout=_TIMEOUT).run()
     assert not at.exception
@@ -131,7 +117,7 @@ def test_configured_page_scans_only_on_request(monkeypatch, _mock_scan_no_networ
 
 
 def test_use_discovered_loxone_while_loxone_is_active(monkeypatch):
-    """The Zugangsdaten expander already owns its IP widget in that run."""
+    """Using a discovered Loxone while active sets the IP in both forms."""
     _loxone_configured(monkeypatch)
     hit = DiscoveredBackend(
         kind="loxone", host="192.168.178.30", method="ssdp", port=80, name="Miniserver"
@@ -172,7 +158,7 @@ def test_loxone_backend_is_switched_on_save_not_on_render(monkeypatch, tmp_path)
 
 
 def test_shadow_configured_skips_discovery_scan(monkeypatch, _mock_scan_no_network):
-    """Shadow §6.3: no integration_scanner from collapsed Backend ändern expander."""
+    """A configured backend in Shadow mode runs no discovery scan."""
     monkeypatch.setenv("EARNIE_SHADOW", "1")
     monkeypatch.setenv("LOXONE_IP", "192.168.178.20")
     monkeypatch.setenv("LOXONE_USER", "earnie")

@@ -101,7 +101,6 @@ def test_season_mirror_accepts_the_spring_dst_gap_of_the_source_year():
     )
     assert len(mirrored) == 31 * 24
     assert float(mirrored.loc[pd.Timestamp("2026-03-15 12:00:00"), "total_kw"]) == 5.0
-    # The target hour that maps onto the source gap takes the hour before it.
     assert float(mirrored.loc[pd.Timestamp("2026-03-30 02:00:00"), "total_kw"]) == 7.0
 
 

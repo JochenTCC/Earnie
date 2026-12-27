@@ -1,9 +1,4 @@
-"""Characterization tests for the wave-3 complexity split, group D1 (optimizer).
-
-Pins today's behaviour (inputs -> output) of the split functions, mostly the
-branches the module tests do not reach. Pure refactor guard: no expected value
-here was chosen, each one is what the code returned before the split.
-"""
+"""Characterization tests of optimizer functions."""
 from __future__ import annotations
 
 import datetime as dt
@@ -38,7 +33,7 @@ from optimizer.ev_connect_prognosis import (
 )
 from optimizer.export_power_limit import physical_max_export_kw_from_inverters
 
-# --------------------------------------------------------------------------- __init__
+# --- __init__
 
 
 def _consumers():
@@ -84,7 +79,6 @@ def test_overlay_main_run_on_rows_consumer_columns(monkeypatch):
         "synced": True,
     }
     assert calls == [(0, {"wp": {"a": 1}}, {"wp": 0.3})]
-    # No battery plan, no consumer columns, missing maps
     out2 = optimizer.overlay_main_run_on_rows([{"z": 1}], {"success": True})
     assert out2[0]["Steuerbefehl"] == optimizer.steuerbefehl_for_mode(optimizer.MODE_AUTOMATIK, 0.0)
     assert "Geplante Batterie-Aktion (kW)" not in out2[0]
@@ -197,12 +191,11 @@ def test_get_consumer_remaining_kwh_matrix_with_given_contexts_and_no_ctx(monkey
         optimization_matrix=[{"a": 1}],
         charging_contexts={},
     )
-    # ev has no context -> delivered path
     assert out == {"wp": 5.5, "pool": 0.0, "ev": 2.0, "filtered": 1.0}
     assert [entry[0] for entry in log] == ["horizon", "limits", "filter"]
 
 
-# --------------------------------------------------------------------------- appliance_schedule
+# --- appliance_schedule
 
 
 @pytest.fixture
@@ -259,7 +252,7 @@ def test_appliance_kw_for_slot(_tz):
     assert aps.appliance_kw_for_slot(slot, schedules, appliances_by_id={}) == {}
 
 
-# --------------------------------------------------------------------------- charge_immediate
+# --- charge_immediate
 
 
 @pytest.fixture
@@ -311,7 +304,7 @@ def test_immediate_charging_labels_without_consumer_or_name(monkeypatch, _ev_con
     assert ci.immediate_charging_labels_from_main_state(state) == []
 
 
-# --------------------------------------------------------------------------- charging_session
+# --- charging_session
 
 
 def test_sync_open_charging_deadlines():
@@ -350,7 +343,7 @@ def test_sync_open_charging_deadlines():
         sync_open_charging_deadlines({"c": "kaputt"}, {}, now=now)
 
 
-# --------------------------------------------------------------------------- deviation_eval / rules
+# --- deviation_eval / rules
 
 
 def _rules_doc(rules, fallback="warning"):
@@ -439,7 +432,7 @@ def test_validate_deviation_rules_document_ok():
     assert validate_deviation_rules_document(doc, source="s") is doc
 
 
-# --------------------------------------------------------------------------- eauto_milp
+# --- eauto_milp
 
 
 def test_split_eauto_preset(monkeypatch):
@@ -484,7 +477,7 @@ def test_split_eauto_preset(monkeypatch):
             assert log[0] == ("now", "place", 4.0, 0.25)
 
 
-# --------------------------------------------------------------------------- ess_min_soc
+# --- ess_min_soc
 
 
 def test_compute_target_paths():
@@ -526,7 +519,7 @@ def test_decide_write_paths():
         decide_write(target_pct=1, last_pct=None, step_reason=None, writes_today=0, cap=0)
 
 
-# --------------------------------------------------------------------------- ev_assignment
+# --- ev_assignment
 
 T0 = dt.datetime(2026, 11, 9, 18, 0, 0)
 SETTINGS = AssignmentSettings(
@@ -569,7 +562,6 @@ def test_plug_match_blocked_by_other_wallbox_without_plug_time():
         [EvSpec("car_a", ("wb_1", "wb_2"), has_plug_sensor=True, has_power_sensor=False)],
         SETTINGS,
     )
-    # wb_2 plugged at start (no plug time), wb_1 plugged later with a car edge
     engine.step(T0, {"wb_1": False, "wb_2": True}, {"car_a": EvObservation(plugged=False)})
     t1 = T0 + dt.timedelta(seconds=10)
     engine.step(t1, {"wb_1": True, "wb_2": True}, {"car_a": EvObservation(plugged=True)})
@@ -579,7 +571,7 @@ def test_plug_match_blocked_by_other_wallbox_without_plug_time():
     assert engine.states["wb_1"].note == "Wallbox 'wb_2' wurde zur selben Zeit angesteckt"
 
 
-# --------------------------------------------------------------------------- ev_connect_prognosis
+# --- ev_connect_prognosis
 
 
 def _ev():
@@ -598,7 +590,7 @@ def _ev():
 
 
 def test_resolve_connect_prognosis_guards_and_phases():
-    horizon = dt.datetime(2026, 8, 5, 10, 0)  # Wednesday
+    horizon = dt.datetime(2026, 8, 5, 10, 0)
     assert resolve_connect_prognosis(horizon, _ev(), target_kwh=0, max_kw=3.5).phase == PHASE_INACTIVE
     assert resolve_connect_prognosis(horizon, _ev(), target_kwh=5, max_kw=0).phase == PHASE_INACTIVE
     before = resolve_connect_prognosis(horizon, _ev(), target_kwh=5.0, max_kw=3.5)
@@ -614,7 +606,7 @@ def test_resolve_connect_prognosis_guards_and_phases():
     assert resolve_connect_prognosis(horizon, no_sched, target_kwh=5.0, max_kw=3.5).phase == PHASE_INACTIVE
 
 
-# --------------------------------------------------------------------------- export_power_limit
+# --- export_power_limit
 
 
 def test_physical_max_export_kw_from_inverters():
@@ -637,7 +629,7 @@ def test_physical_max_export_kw_from_inverters():
     ) is None
 
 
-# --------------------------------------------------------------------------- heat_storage_target
+# --- heat_storage_target
 
 
 def _hs_model(levels):
@@ -661,7 +653,6 @@ def test_heat_storage_targets(monkeypatch):
     )
     lv = SimpleNamespace(levels={1: "x", 0: "y"}, level_kwh=lambda slot: 3.5 + slot)
     model = _hs_model({"wp1": (None, lv), "wp3": (None, lv)})
-    # Sent: the end of the run minus the tolerance (2 K).
     assert hst.heat_storage_targets(model, forced=("wp3", "wp2")) == {"wp1": 46.0, "wp2": 0.0, "wp3": 53.0}
     assert calls == [(2, 4.5), (0, None), (1, 3.5)]
     with pytest.raises(ValueError, match="Ladeziel wp3: Speicherstand fehlt im MILP."):

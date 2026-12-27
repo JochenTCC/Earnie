@@ -1,4 +1,3 @@
-# tests/test_setup_progress.py
 """Tests für Greenfield-Sidebar-Hinweise (ohne Loxone-Zugangs-Expander)."""
 from __future__ import annotations
 

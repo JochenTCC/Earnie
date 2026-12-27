@@ -1,9 +1,4 @@
-"""AppTest: the Cockpit page warns about exchange prices, not only the Monitor.
-
-Bug (2.9.0-dev.14, found in a lab test during an Energy-Charts outage): only the Monitor showed
-the warning about hourly, incomplete or missing prices, the documentation promised it for the
-Cockpit.
-"""
+"""AppTest: the Cockpit page warns about exchange prices, not only the Monitor."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -50,7 +45,7 @@ def test_hourly_prices_are_named_and_the_warning_goes_without_a_click(
     at = _run()
     assert [w.value.startswith("**Nur Stundenpreise bis ") for w in at.warning] == [True]
 
-    prices()  # the quarter-hour prices are back
+    prices()
     _tick(at, timers, monkeypatch)
     assert not at.warning
 

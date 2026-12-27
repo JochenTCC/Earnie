@@ -1,11 +1,4 @@
-"""AppTest-Smoketest für Preis-Prognose (Dev) (echtes Rendering, headless).
-
-Rendert gegen die vorhandenen Trainings-Datasets unter data/cache/ (lokale
-CSV/JSON, kein Netzwerkzugriff) und passt Modell + Holdout-Auswertung an.
-
-default_timeout=30 statt der AppTest-Vorgabe (3s): Modell-Fit und Holdout-Auswertung
-liegen unter voller Test-Suite-Last (xdist) knapp über 3s und timeouten sonst spuriös.
-"""
+"""AppTest-Smoketest für Preis-Prognose (Dev) gegen die Datasets unter data/cache/."""
 from __future__ import annotations
 
 from pathlib import Path

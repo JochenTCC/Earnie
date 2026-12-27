@@ -1,8 +1,4 @@
-"""AppTest für die Earnie-Points-Felder im Hausprofil-Verbraucherformular.
-
-``bidirectional`` (nur ev) ist optional und steht abgewählt als false im Ergebnis. Die frühere
-„Geräteart“ (``appliance_kind``) gibt es nicht mehr: die Klimaanlage steht im Abschnitt „Kühlung“.
-"""
+"""AppTest für die Earnie-Points-Felder im Hausprofil-Verbraucherformular."""
 from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest

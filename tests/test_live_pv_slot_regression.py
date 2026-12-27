@@ -1,4 +1,4 @@
-"""Regression: the plan used the PV forecast for the current slot, the control the measurement (review December 2026)."""
+"""Regression: plan and control use the same PV value for the current slot."""
 from __future__ import annotations
 
 from typing import Any
@@ -88,7 +88,7 @@ def test_two_inverters_follow_their_own_measurement(plant: Plant) -> None:
 
 
 def test_a_plant_sum_is_split_by_the_forecast(plant: Plant) -> None:
-    """OpenEMS measures the plant only."""
+    """A measured plant PV sum is split over the PV systems in proportion to the forecast."""
     plant.inverters = [_inverter("a"), _inverter("b", efficiency=0.9)]
     plant.pv_systems = [_pv("roof", "a"), _pv("shed", "b")]
     row = plant.apply(plant.row({"roof": 3.0, "shed": 1.0}), 1.9)
@@ -105,17 +105,17 @@ def test_an_island_inverter_keeps_its_forecast(plant: Plant) -> None:
     assert plant.balance_kw(row) == pytest.approx(1.0)
 
 
-# --- curtailed PV: the measurement hides the surplus ---------------------------------------------------------------
+# --- curtailed PV
 
 
 @pytest.mark.parametrize(
     ("house_cap", "k_push", "grid", "battery", "expected"),
     [
-        (4.0, 5.0, -3.9, 0.0, 6.0),  # at the static limit of the house
-        (4.0, 5.0, -1.0, 0.0, 2.0),  # below it: nothing is held down
-        (None, -2.0, 0.1, 0.0, 6.0),  # negative price
-        (None, -2.0, 1.5, 0.0, 2.0),  # negative price, but the house draws from the grid
-        (None, -2.0, 0.0, 1.0, 2.0),  # the battery covers the house: no surplus
+        (4.0, 5.0, -3.9, 0.0, 6.0),
+        (4.0, 5.0, -1.0, 0.0, 2.0),
+        (None, -2.0, 0.1, 0.0, 6.0),
+        (None, -2.0, 1.5, 0.0, 2.0),
+        (None, -2.0, 0.0, 1.0, 2.0),
         (None, 5.0, -3.9, 0.0, 2.0),
     ],
 )
@@ -155,7 +155,7 @@ def test_curtailment_does_not_oscillate(plant: Plant, monkeypatch: pytest.Monkey
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_lowered_ac_limit_is_remembered_until_the_release(plant, monkeypatch, fails):
-    """The write loop itself: only a successful write counts."""
+    """An inverter counts as curtailed only after a successful write, until the release."""
     released = {"inv.a.set_inv_ac_power_limit": 8000.0}
 
     def fields(*, plant_curtail_kw, **_kwargs):
@@ -176,11 +176,11 @@ def test_a_lowered_ac_limit_is_remembered_until_the_release(plant, monkeypatch, 
     assert ehal_live_inv.curtailed_inverter_ids() == frozenset()
 
 
-# --- effect on the decision ----------------------------------------------------------------------------------------
+# --- effect on the decision
 
 
 def test_the_battery_covers_the_house_when_the_sun_is_gone(plant: Plant) -> None:
-    """Forecast 0.55 kW, measured 0, house 0.3 kW: the plan must discharge now, else the control holds the battery."""
+    """With forecast PV but none measured, the plan discharges the battery in the current slot."""
     rows = [plant.row({"roof": 0.55}) for _ in range(4)]
     for row in rows:
         row["expected_p_act"] = 0.3

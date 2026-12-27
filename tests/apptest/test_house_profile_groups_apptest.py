@@ -1,5 +1,4 @@
-"""Hausprofil tab: collapsible groups and field order (internal doc house-profile-layout, stages 1
-and 2)."""
+"""Hausprofil tab: collapsible groups and field order (internal doc house-profile-layout)."""
 from __future__ import annotations
 
 from tests.apptest.test_consumer_gain_field_last_apptest import _inputs
@@ -11,7 +10,6 @@ from tests.apptest.test_persist_consumers_apptest import (  # noqa: F401 — fix
 _TIMEOUT_S = 30.0
 _KEY = "test_home__"
 
-# Render order (stage 2): consumers before heating; the horizon feeds the consumer forms.
 _GROUPS = [
     ("house_profile_group_consumption", "**Verbrauch & Haushalt** · Pflicht", True),
     ("house_profile_group_location", "**Standort** · Pflicht", True),

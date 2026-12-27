@@ -1,12 +1,4 @@
-"""EarlyStart: a cycle started before its tick writes what a cycle at the tick writes.
-
-For each boundary tick T, one seed cycle runs at T-15 min; from copies of that
-runtime, run A starts at T without early start (pre-P1 behaviour) and runs B
-start at T-15 s and T-90 s with ``tick=T``. The wall clock is frozen globally
-(``time_machine``), so any planning step that still reads the real clock
-instead of ``planning_now`` shows up as a difference. Inputs are deterministic
-and depend only on absolute time (``tests/early_start_runner.py``).
-"""
+"""EarlyStart: a cycle started before its tick writes what a cycle at the tick writes."""
 from __future__ import annotations
 
 import os
@@ -17,8 +9,6 @@ import pytest
 
 from tests.early_start_equivalence import diff, run_from_seed, seed_runtime, shift, strip_volatile
 
-# ImportError, not only ModuleNotFoundError: Windows Smart App Control may block
-# the native extension of an installed time-machine (see pyproject.toml).
 pytest.importorskip("time_machine", exc_type=ImportError)
 
 TZ = ZoneInfo("Europe/Vienna")
@@ -36,9 +26,7 @@ TICKS = {
 }
 
 
-# Each tick costs 4 runner subprocesses (~9 s CPU each). The default run covers one
-# tick per distinct code path (day-ahead publication hour, DST, year/month/day
-# rollover); ``EARNIE_EARLY_START_FULL=1`` (or release CI) runs every tick.
+# EARNIE_EARLY_START_FULL=1 runs every tick
 _FULL = os.environ.get("EARNIE_EARLY_START_FULL") == "1"
 _DEFAULT_TICKS = ("day_ahead_publish_hour", "dst_fall_back", "new_year")
 _EQUIVALENCE_TICKS = sorted(TICKS) if _FULL else sorted(_DEFAULT_TICKS)
@@ -64,12 +52,10 @@ def test_early_start_plans_and_writes_like_a_cycle_at_the_tick(name, tmp_path):
         )
 
 
-# Network-fetch events the prefetch is meant to take off the cycle.
+# network-fetch events of the prefetch
 _PREFETCHED_EVENTS = {"day_ahead_fetch", "price_feature_refresh", "weather_fetch"}
 
 
-# Ticks without a day-ahead publication between prefetch and cycle (the fake
-# auction publishes at 12:52; then the cycle legitimately fetches once more).
 _PREFETCH_TICKS = {
     "afternoon_hour": datetime(2026, 10, 15, 15, 0, tzinfo=TZ),
     "midnight": TICKS["midnight"],
@@ -82,11 +68,7 @@ _PREFETCH_NAMES = sorted(_PREFETCH_TICKS) if _FULL else ["afternoon_hour"]
 @pytest.mark.slow
 @pytest.mark.parametrize("name", _PREFETCH_NAMES)
 def test_prefetch_keeps_the_plan_and_takes_fetches_off_the_cycle(name, tmp_path):
-    """Daemon order: prefetch ~14 min before the next start, then the early cycle.
-
-    The cycle must plan and write the same as without prefetch, and must not hit
-    the network for the prefetched inputs (warm, still-valid caches).
-    """
+    """After a prefetch the cycle writes the same and fetches none of the prefetched inputs."""
     tick = _PREFETCH_TICKS[name]
     seed = seed_runtime(tmp_path, tick)
     start = shift(tick, -60)

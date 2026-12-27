@@ -1,4 +1,4 @@
-"""Fail-safe values per written signal in the HA carrier package (follow-up of issue #60)."""
+"""Fail-safe values per written signal in the HA carrier package (issue #60)."""
 from __future__ import annotations
 
 import copy
@@ -52,7 +52,6 @@ def _components(*fields: str) -> dict:
 
 
 def _with_consumers(house: dict) -> dict:
-    """An EV with a mode, a heat pump and a flexible consumer with an enable."""
     house["profiles"] = {
         "default": {
             "consumers": [
@@ -66,7 +65,6 @@ def _with_consumers(house: dict) -> dict:
 
 
 def _fixed(auto: dict) -> dict[str, object]:
-    """Fixed-value writes of the watchdog: entity → value."""
     return {
         action["target"]["entity_id"]: action["data"]["value"]
         for action in auto["actions"]
@@ -93,7 +91,6 @@ def _watchdog(text: str) -> dict:
 
 
 def _writes(auto: dict) -> dict[str, dict]:
-    """Fail-safe write per entity: its variables step and its action."""
     actions = auto["actions"]
     out = {}
     for variables, branch in zip(actions, actions[1:]):
@@ -156,7 +153,7 @@ def test_a_value_for_the_active_power_replaces_the_release_to_zero():
 
 
 def test_watchdog_exists_for_a_value_even_without_active_power():
-    """The reported case: a discharge lock on a plant without forced power."""
+    """A fail-safe value alone creates the watchdog, also on a plant without forced power."""
     plain = _build(_house(), _components(_DISCHARGE))
     assert _WATCHDOG not in plain
 
@@ -214,7 +211,7 @@ def test_unknown_unit_is_logged_and_not_written():
 
 
 def test_setpoint_automations_keep_their_conversion():
-    """The template moved into a helper; the setpoint path must render the same."""
+    """The setpoint automation converts the published value into the entity unit."""
     doc = yaml.safe_load(_build(_house()))
     auto = next(a for a in doc["automation"] if a["id"] == "earnie_setpoint_ess_house_set_ess_active_power")
     variables = auto["actions"][0]["variables"]
@@ -332,11 +329,11 @@ def test_a_file_without_values_loads_without_the_key(tmp_path):
     assert "ha_fail_safe_values" not in load_house_profiles_document(str(path))["plant"]
 
 
-# --- Modes and flags (fixed or picked fail-safe state)
+# --- Modes and flags
 
 
 def test_battery_mode_is_set_to_automatik_with_the_release():
-    """Gap: the mode stayed on the last forced value while Earnie was unreachable."""
+    """The watchdog releases the active power and sets the battery mode to automatic (0)."""
     auto = _watchdog(_build(_house(), _components(_DISCHARGE, _ACTIVE, _MODE)))
 
     fixed = _fixed(auto)
@@ -378,11 +375,7 @@ def test_source_select_goes_back_to_the_grid():
 @pytest.mark.parametrize(
     ("key", "expected"),
     [
-        # Earnie flips an inverted source select before it publishes it; the watchdog
-        # writes past Earnie, so a fixed 0 would switch such a device to the battery island.
         ("set_ess_source_select", 1),
-        # The push write path reads only the flat name: a qualified key flips nothing there,
-        # so the watchdog must not flip either.
         (_SOURCE, 0),
     ],
 )
@@ -404,7 +397,7 @@ def test_source_select_in_the_header_follows_the_boolean_invert():
 def _cli_pack(tmp_path, config: dict | None):
     import json
 
-    house = {**_house(), "profiles": []}  # the shape of the file; the loader refuses any other
+    house = {**_house(), "profiles": []}
     (tmp_path / "house_profiles.json").write_text(json.dumps(house), encoding="utf-8")
     components = {"inverters": [{"id": "inv", "efficiency": 0.97}], **_components(_SOURCE)}
     components["batteries"][0].update(inverter_id="inv", regulates_on="grid")
@@ -502,7 +495,7 @@ def test_mode_is_written_before_the_fail_safe_power():
 
 
 def test_skipped_fail_safe_power_sets_the_mode_back_to_automatik():
-    """Review finding: an unknown unit skipped the power but left the forced mode 1."""
+    """A skipped fail-safe power writes a log entry and sets the battery mode to 0."""
     auto = _watchdog(_build(_house({_ACTIVE: -1500}), _components(_DISCHARGE, _ACTIVE, _MODE)))
 
     skip = _writes(auto)["ENTITY_ess_house_set_ess_active_power"]["if"]["then"]

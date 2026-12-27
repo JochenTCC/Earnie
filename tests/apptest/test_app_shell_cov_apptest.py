@@ -1,9 +1,4 @@
-"""AppTest: app.py shell paths no other test reached (coverage gap, 2026-11-22).
-
-Config error page, downgrade / config drift / Loxone auth warnings above the pages,
-first-run EHAL setup gate.
-The page navigation is replaced by a stub so only the shell renders.
-"""
+"""AppTest of app.py shell paths: config error page, warnings above the pages, first-run EHAL gate."""
 from __future__ import annotations
 
 from pathlib import Path

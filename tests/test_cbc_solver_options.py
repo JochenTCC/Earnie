@@ -100,7 +100,7 @@ def test_strict_time_limit_at_most_caps_the_limit_and_restores_it():
 
 
 def test_strict_time_limit_at_most_keeps_a_shorter_limit():
-    """The SE's own strict limit (context override) is shorter than the savings cap."""
+    """A shorter strict time limit set by the context is kept."""
     token = cbc_solver.set_cbc_strict_time_limit_override(2.0)
     try:
         with cbc_solver.strict_time_limit_at_most(3.0):
@@ -117,7 +117,7 @@ def test_strict_time_limit_at_most_leaves_the_env_limit():
 
 
 def test_savings_plan_solves_with_the_shorter_strict_limit(monkeypatch):
-    """The savings forecast is only shown: its strict stage stops earlier than the sent plan."""
+    """The savings forecast solves with its shorter strict time limit; the default applies again afterwards."""
     from optimizer import sim_costs, simulation
 
     seen = []
@@ -197,7 +197,7 @@ def test_proven_infeasible_strict_stage_skips_the_gap_stage(monkeypatch, backend
 
 
 def test_no_solution_within_both_limits_is_not_optimal(monkeypatch):
-    """The real solver: ``milp`` takes anything but ``Optimal`` to its Automatik path."""
+    """Without a solution within both time limits the status is ``Not Solved``."""
     rng = random.Random(1)
     items = range(400)
     choice = [pulp.LpVariable(f"x{i}", cat="Binary") for i in items]

@@ -113,7 +113,7 @@ def test_main_run_state_omits_loxone_writes_when_silent(monkeypatch):
 
 
 def test_main_invokes_setpoint_writes_when_shadow_silent(monkeypatch, tmp_path):
-    """Shadow implies silent but still calls send_* so would-writes are logged."""
+    """In Shadow silent mode the write calls still run and ``loxone_writes`` stays empty."""
     install_open_meteo_climate_mock(monkeypatch)
     patch_main_run(monkeypatch, silent=True)
     runtime = tmp_path / "rt"

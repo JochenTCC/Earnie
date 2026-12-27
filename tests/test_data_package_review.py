@@ -1,4 +1,4 @@
-"""Findings of the code review of ``data/`` (2026-11-21)."""
+"""Tests of the ``data/`` package."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -23,14 +23,13 @@ def vienna(monkeypatch):
     monkeypatch.setattr(pf.config, "get_planning_timezone", lambda: "Europe/Vienna")
 
 
-# --- Open-Meteo substitute with timezone-aware Live slots ----------------------------------
+# --- Open-Meteo substitute with timezone-aware Live slots
 
 
 def test_open_meteo_pv_vector_accepts_aware_live_slots(monkeypatch, vienna):
     base = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
 
     def fake_fetch(_lat, _lon, *, forecast_days):
-        # −5 °C air = STC cell temperature, so the PV model leaves 500 W/m² × 10 kWp at 5 kW.
         return fixed_surface_weather(
             base, 72, irradiance=lambda h: 500.0, temperature=lambda h: -5.0
         )
@@ -63,7 +62,7 @@ def test_outdoor_forecast_accepts_aware_start(monkeypatch, vienna):
     assert values == [10.0, 11.0, 12.0]
 
 
-# --- cons_data: atomic writes, unreadable pending buffer -----------------------------------
+# --- cons_data: atomic writes, unreadable pending buffer
 
 
 def _hours(n: int = 3) -> pd.DataFrame:
@@ -113,7 +112,7 @@ def test_unreadable_pending_buffer_is_kept_aside(tmp_path, monkeypatch, caplog):
     assert any("unreadable" in rec.message for rec in caplog.records)
 
 
-# --- forecast.solar: cache age and coverage of the daylight days ---------------------------
+# --- forecast.solar: cache age and coverage of the daylight days
 
 
 def test_memory_cache_older_than_the_limit_is_dropped(monkeypatch):
@@ -145,7 +144,7 @@ def test_daylight_day_without_forecast_points_is_uncovered(vienna):
         "2026-11-21 16:30:00": 0,
     }
     start = datetime(2026, 11, 21, 18, 0, tzinfo=VIENNA)
-    slots = [start + timedelta(minutes=15 * i) for i in range(4 * 36)]  # to 22.11. 06:00 + 30 h
+    slots = [start + timedelta(minutes=15 * i) for i in range(4 * 36)]
 
     uncovered = pf._uncovered_daylight_days(watts, slots, lat=47.4, lon=9.7)
 
@@ -155,12 +154,12 @@ def test_daylight_day_without_forecast_points_is_uncovered(vienna):
 def test_night_only_day_without_points_is_not_needed(vienna):
     watts = {"2026-11-21 12:00:00": 3000, "2026-11-21 16:30:00": 0}
     start = datetime(2026, 11, 21, 18, 0, tzinfo=VIENNA)
-    slots = [start + timedelta(minutes=15 * i) for i in range(4 * 12)]  # to 22.11. 06:00
+    slots = [start + timedelta(minutes=15 * i) for i in range(4 * 12)]
 
     assert pf._uncovered_daylight_days(watts, slots, lat=47.4, lon=9.7) == []
 
 
-# --- profile column labels -----------------------------------------------------------------
+# --- profile column labels
 
 
 def test_consumer_labels_are_unique_over_all_consumers(monkeypatch):
@@ -178,7 +177,7 @@ def test_consumer_labels_are_unique_over_all_consumers(monkeypatch):
     }
 
 
-# --- modeled reference year ----------------------------------------------------------------
+# --- modeled reference year
 
 
 def test_slot_after_a_leap_reference_year_keeps_its_calendar_day(monkeypatch):

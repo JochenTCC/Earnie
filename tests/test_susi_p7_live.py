@@ -1,7 +1,6 @@
-"""SUSI P7 stage 4 — Live: heat pumps without own COP points plan with the scaled default curve.
+"""Live: heat pumps without own COP points plan with the scaled default curve.
 
-Design: internal doc susi-p7-cop § 6.4 (D3: the default curve never opens the band above the
-setpoint or the forced charge of SG-Ready state 4).
+Design: internal doc susi-p7-cop.
 """
 from __future__ import annotations
 
@@ -62,7 +61,7 @@ def _default_efficiency(hp_type: str = "luft") -> LiveEfficiency:
     )
 
 
-# --- resolve ---------------------------------------------------------------------------------
+# --- resolve
 
 
 def test_air_heat_pump_without_points_gets_the_scaled_default_curve(reference_scale):
@@ -70,7 +69,6 @@ def test_air_heat_pump_without_points_gets_the_scaled_default_curve(reference_sc
 
     assert efficiency.source == EFFICIENCY_DEFAULT_CURVE
     assert efficiency.by_temperature and not efficiency.own_curve
-    # Air: the outdoor forecast per slot is the source.
     assert efficiency.source_temp_c is None
     assert efficiency.scale == pytest.approx(_SCALE)
     assert efficiency.curve.cop_at(-7.0, 35.0) == pytest.approx(3.4 * _SCALE)
@@ -114,7 +112,7 @@ def test_without_living_area_and_for_other_sources_the_jaz_stays():
     assert resolve_live_efficiency(gas, {}, house_profile=_PROFILE) == LiveEfficiency()
 
 
-# --- D3: no band above the setpoint, no state 4 ----------------------------------------------
+# --- no band above the setpoint, no state 4
 
 
 def test_default_curve_never_releases_the_band_above_the_setpoint():
@@ -124,7 +122,6 @@ def test_default_curve_never_releases_the_band_above_the_setpoint():
     )
     assert not plan.band_released
     assert plan.charge_max_c == pytest.approx(_BAND.setpoint_c + 5.0)
-    # The same plan with own points opens it (HeatControl P5, unchanged).
     own = _cop_plan(store_max_c=60.0, target_mapped=True, boost_k=5.0)
     assert own.band_released and own.charge_max_c == pytest.approx(60.0)
 
@@ -159,7 +156,7 @@ def test_observability_marks_the_default_curve_and_its_scale():
     assert data["cop_points"] == 0
 
 
-# --- scale factor of the reference year ------------------------------------------------------
+# --- scale factor of the reference year
 
 
 def test_reference_year_result_carries_the_scale_factor():

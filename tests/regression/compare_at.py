@@ -1,14 +1,4 @@
-"""``run_regression --compare-at <ref>``: run cases at an older commit and at the working tree.
-
-The older commit is checked out into a temporary git worktree next to the repo
-(Windows ``MAX_PATH`` breaks recorder fixtures under deep temp dirs). Each side runs in its
-own process via ``trace.py``. Output per case under
-``backtesting_logs/regression/compare/<case>__<sha8>/``:
-
-- ``base_slots.csv`` / ``head_slots.csv`` / ``diff.csv`` (L2 per-slot traces)
-- ``summary.md`` (metrics, input fingerprint diff, time axis, per-series deltas)
-- ``plot.html`` (Plotly overlay base vs head, L2 only)
-"""
+"""``run_regression --compare-at <ref>``: run cases at an older commit and at the working tree."""
 from __future__ import annotations
 
 import json
@@ -48,7 +38,7 @@ def resolve_commit(repo: Path, ref: str) -> str:
 
 
 def default_worktree_root(repo: Path) -> Path:
-    """Sibling of the repo: short enough for MAX_PATH, never directly under a drive root."""
+    """The worktree root: the env override, else ``earnie-compare-wt`` beside the repo."""
     raw = os.environ.get(WORKTREE_ROOT_ENV, "").strip()
     return Path(raw) if raw else repo.resolve().parent / "earnie-compare-wt"
 

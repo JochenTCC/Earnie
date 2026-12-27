@@ -78,7 +78,6 @@ def _texts(at: AppTest) -> str:
 
 
 def _picture(at: AppTest) -> str:
-    """Markup of the hexagon field; a component, since ``st.html`` strips SVG (found in the browser)."""
     return "".join(json.loads(c.proto.json)["markup"] for c in at.get("bidi_component"))
 
 
@@ -97,14 +96,14 @@ def test_the_grid_names_its_price_and_what_it_costs(page):
 
 
 def test_the_sentence_agrees_with_the_picture(page):
-    """Found on the live site: „Die Sonne deckt den Hausverbrauch“ (plan) above 0.2 kW from the grid."""
+    """The Cockpit sentence does not contradict the live power values shown in the picture."""
     page["power"] = {"pv": 0.4, "grid": 0.2, "battery": 0.0, "house": 0.6}
     page["ev"] = (True, 100.0, 40.0)
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
     text = _texts(at)
-    assert "Die Sonne lädt gerade die Batterie" not in text  # what the plan says
-    assert "Das Auto lädt ab" in text  # the next rule that fits the readings
+    assert "Die Sonne lädt gerade die Batterie" not in text
+    assert "Das Auto lädt ab" in text
     assert "0,2 kW" in _picture(at) and "0,6 kW" in _picture(at)
 
 
@@ -114,7 +113,7 @@ def _car_at(page, monkeypatch, *, grid: float, car_kw: float) -> None:
 
 
 def test_the_grid_is_estimated_while_its_meter_is_late(page, monkeypatch):
-    """Found on the live site: a house of −1,0 kW after the car had started to charge."""
+    """A grid value lagging behind the car is shown as an estimate marked „ca.“."""
     _car_at(page, monkeypatch, grid=0.66, car_kw=0.0)
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     _car_at(page, monkeypatch, grid=0.66, car_kw=1.49)
@@ -196,8 +195,7 @@ def test_without_plan_and_live_values_the_cards_say_so(page):
     assert "Live-Werte gerade nicht lesbar." in text
     assert "keine Verbindung zur Anlage" in text
     assert "Stecker unbekannt" in text
-    assert "Jetzt " not in text  # no price card without a plan
-    # Review bug: the next-steps card said „ändert sich nichts“ although there is no plan.
+    assert "Jetzt " not in text
     assert "So plant Earnie" not in text
     assert not at.get("plotly_chart")
     assert "🔋 Batterie · 64 % voll" in text
@@ -244,7 +242,7 @@ def test_the_title_names_the_saving(page, monkeypatch, change, title, line):
 
 
 def test_an_unreadable_ledger_is_named_below_the_title(page, monkeypatch):
-    """Review nit: an unreadable savings ledger was shown as „hat noch keine Zahl“."""
+    """An unreadable savings ledger is named in a caption below the title."""
     from ui.ledger_kpi import NOTICE_UNREADABLE, LedgerKpiNotice
 
     monkeypatch.setattr(

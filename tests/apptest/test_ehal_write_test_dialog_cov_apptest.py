@@ -1,15 +1,4 @@
-"""AppTest: EHAL-Com Schreibtest confirmation dialog (restore / force / execute).
-
-Every function that would reach a hub is patched for the whole test by the autouse fixture
-``_no_hub``: ``writes_allowed``, ``restore_safe_setpoints``, ``write_probes``,
-``roundtrip_batch`` and ``published_fetched_at``. Calls are recorded in
-``session_state["cov_calls"]`` so the tests assert what *would* have been written. Nothing
-talks to Loxone / HA / OpenEMS.
-
-The patches must not live inside the AppTest script: since Streamlit 1.68 a button click
-inside ``st.dialog`` reruns only the dialog fragment, so a ``with patch(...)`` around the
-script body is no longer active when the confirm button's handler runs.
-"""
+"""AppTest: EHAL-Com Schreibtest confirmation dialog (restore / force / execute); no hub is contacted."""
 from __future__ import annotations
 
 import pytest
@@ -119,14 +108,11 @@ def _calls(at: AppTest) -> list:
     return list(at.session_state["cov_calls"])
 
 
-# --- restore ----------------------------------------------------------------------------
-
-
 def test_restore_dialog_asks_before_writing() -> None:
     at = _app(_pending("restore", {}))
     assert "Sichere Sollwerte schreiben" in _texts(at)
     assert {"ewt_restore_yes", "ewt_restore_no"} <= {b.key for b in at.button}
-    assert _calls(at) == []  # nothing written before the confirmation
+    assert _calls(at) == []
 
 
 def test_restore_yes_sends_safe_setpoints_once() -> None:
@@ -165,9 +151,6 @@ def test_restore_cancel_drops_the_pending_action() -> None:
     assert "ewt_restore_yes" not in {b.key for b in at.button}
 
 
-# --- force (second confirmation) --------------------------------------------------------
-
-
 def test_force_field_needs_a_second_confirmation() -> None:
     at = _app(_pending("manual", {_FORCE_FIELD: 100.0, _LIMIT_FIELD: 1000.0}, force=True))
     errors = [e.value for e in at.error]
@@ -195,16 +178,13 @@ def test_force_yes_then_execute_writes_the_values() -> None:
     text = _texts(at)
     assert "**Alle schreiben:**" in text
     assert "Force ESS-Leistung ist in der Auswahl enthalten." in text
-    assert _calls(at) == []  # still only confirmed, not written
+    assert _calls(at) == []
 
     at.button(key="ewt_run_yes").click().run()
     assert_clean(at)
     assert _calls(at) == [("write_probes", {_FORCE_FIELD: 100.0}, True)]
     assert "ehal_write_test_pending" not in at.session_state
     assert any(s.value.startswith("Schreiben OK (published)") for s in at.success)
-
-
-# --- execute (no force) -----------------------------------------------------------------
 
 
 def test_execute_confirm_lists_values_without_force_hint() -> None:

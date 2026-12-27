@@ -1,4 +1,4 @@
-"""Tests for Live heat-storage floor planner (2.7.b)."""
+"""Tests for the Live heat-storage floor planner."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -55,7 +55,6 @@ def test_plan_opp_cap_when_below_setpoint_after_floor():
         living_area_m2=0.0,
         persons=0,
     )
-    # Start above floor (40): may not force; still headroom to setpoint 45.
     assert plan.opp_cap_electric_kwh > 0.0
     assert len(plan.store_temp_c) == 4
     assert len(plan.q_sim_kwh) == 4
@@ -133,7 +132,6 @@ def test_plan_missing_t_low_skips_hint():
 
 
 def _stratified_plan(*, temp_low_c: float | None, used_measured_eq: bool = True):
-    """Reference plant 2026-12-03: band 33 ± 2 on the bottom sensor, store stratified."""
     return plan_live_store_horizon(
         start_temp_c=41.6,
         ambient_forecast_c=[15.0] * 6,
@@ -151,17 +149,11 @@ def _stratified_plan(*, temp_low_c: float | None, used_measured_eq: bool = True)
 
 
 def test_stratified_store_starts_when_the_bottom_sensor_reaches_the_band():
-    """The controller switches on the bottom sensor (S5), not on T_eq.
-
-    T_eq 41.6 °C lies far above the band 31–35 °C, but the bottom sensor is 1 K above the
-    band floor: the controller starts within the next hour or two. Before, the floor ran on
-    T_eq alone and expected no start within six hours.
-    """
+    """A stratified store starts early when the bottom sensor is near the band floor."""
     plan = _stratified_plan(temp_low_c=32.0)
     first = next((i for i, f in enumerate(plan.forced_hour_flags) if f), None)
     assert first is not None and first <= 1
     assert plan.stratification_k == pytest.approx(9.6)
-    # The plan runs on the bottom sensor; the heat content adds the stratification back.
     assert plan.start_temp_c == pytest.approx(32.0)
     assert plan.temp_eq_c == pytest.approx(41.6)
     capacity = capacity_kwh_per_k_from_volume(887.0)
@@ -169,11 +161,7 @@ def test_stratified_store_starts_when_the_bottom_sensor_reaches_the_band():
 
 
 def test_stratified_store_level_and_room_are_on_the_bottom_sensor():
-    """Level model, charge room and floor share one space: the bottom sensor.
-
-    Before, the floor and the MILP store level started from T_eq: a store with T_eq above
-    the charge maximum counted as full although the bottom sensor was near the band floor.
-    """
+    """Start level and charge room of a stratified store refer to the bottom sensor."""
     from optimizer.thermal_live_level import live_store_level_model
 
     plan = _stratified_plan(temp_low_c=32.0)
@@ -189,7 +177,7 @@ def test_stratified_store_level_and_room_are_on_the_bottom_sensor():
 
 
 def test_implausible_t_low_is_ignored_with_a_warning(caplog):
-    """A broken bottom sensor (0 °C) must not shift the plan by 40 K or force the WP."""
+    """An implausible bottom-sensor value is ignored with a warning."""
     import logging
 
     from optimizer.thermal_live_store import resolve_heat_storage_readings
@@ -217,7 +205,7 @@ def test_implausible_t_low_is_ignored_with_a_warning(caplog):
 
 
 def test_stratification_not_applied_without_measured_t_eq():
-    """A T_eq fallback (setpoint) says nothing about the stratification."""
+    """Without a measured T_eq no stratification is applied."""
     plan = _stratified_plan(temp_low_c=32.0, used_measured_eq=False)
     assert plan.stratification_k == 0.0
 
@@ -256,13 +244,12 @@ def test_map_forced_hours_to_quarter_slots():
             "consumption_mode": "live_snapshot",
         },
     ]
-    # Force hour offset 0 only → first two QH (10:00 and 10:15)
     forced = map_forced_hours_to_slot_indices(matrix, [True, False])
     assert forced == [0, 1]
 
 
 def test_charge_room_counts_the_band_room_and_the_horizon_draw():
-    """HeatControl P4: the room gates Live planning; the store level decides the amount."""
+    """The charge room is the band room plus the horizon's draw."""
     capacity = capacity_kwh_per_k_from_volume(500.0)
     plan = plan_live_store_horizon(
         start_temp_c=42.0,
@@ -296,11 +283,9 @@ def test_a_store_above_its_charge_maximum_has_no_room_without_draw():
 
 
 def test_hot_store_floor_does_not_force_within_few_hours():
-    """Regression Shadow 66 °C: a year-calibrated H must not empty the buffer by ~14:00."""
+    """A hot store forces no heat pump run within the first hours."""
     band = ThermalBand(setpoint_c=47.0, tolerance_c=5.0)
     capacity = capacity_kwh_per_k_from_volume(887.0)
-    # A short-forecast H (inflated ~8760/n) used to force WP in ~3 h; H now comes
-    # from ThermalParameters (reference-year calibration, ~0.1 kW/K for 157 m²).
     ambient = [8.0] * 8 + [14.0] * 16 + [8.0] * 24
     plan = plan_live_store_horizon(
         start_temp_c=66.6,
@@ -322,8 +307,6 @@ def test_hot_store_floor_does_not_force_within_few_hours():
     )
     first = next((i for i, f in enumerate(plan.forced_hour_flags) if f), None)
     assert plan.opp_cap_electric_kwh == 0.0
-    # The inflated H forced within ~3 h. The plan runs on T_low (56.1 °C), which reaches
-    # the band floor 42 °C after about 7 h at this draw.
     assert first is None or first >= 6
     assert plan.store_temp_c[3] > 48.0
 
@@ -361,7 +344,6 @@ def test_build_heat_storage_observability_includes_q(mock_readings):
     assert item is not None
     assert item["kind"] == "heat_storage"
     assert item["readings_c"]["temp_eq"] == 42.0
-    # The plan runs on the bottom sensor; the heat content stays on T_eq.
     assert item["readings_c"]["plan_start"] == 38.0
     assert item["readings_c"]["stratification_k"] == 4.0
     capacity = capacity_kwh_per_k_from_volume(500.0)
@@ -372,7 +354,7 @@ def test_build_heat_storage_observability_includes_q(mock_readings):
 
 
 def test_space_heat_climb_rate_limited_at_band_min():
-    """Regression: full C·ΔT climb emptied a warm store in one hour (~4.8 kW)."""
+    """At the band floor the house temperature climb per hour is limited."""
     living = 157.0
     mass = "leicht"
     house_c = house_capacity_kwh_per_k(living, mass)
@@ -382,11 +364,11 @@ def test_space_heat_climb_rate_limited_at_band_min():
         target_temp_c=21.5,
         house_heat_loss_kw_per_k=0.12,
         heating_limit_c=15.0,
-        start_house_temp_c=21.0,  # band_min
+        start_house_temp_c=21.0,
         max_heat=8.17,
     )
     demand = _space_heat_demand_kw(house, 21.0, 13.0)
-    full_climb = 0.5 * house_c  # pre-fix: recover whole tolerance in 1 h
+    full_climb = 0.5 * house_c
     expected = house.house_h * (21.0 - 13.0) + _MAX_HOUSE_CLIMB_K_PER_H * house_c
     assert full_climb > 3.5
     assert demand < full_climb
@@ -395,7 +377,7 @@ def test_space_heat_climb_rate_limited_at_band_min():
 
 
 def test_live_horizon_need_uses_the_store_plan_not_hdd(monkeypatch):
-    """Regression: Live+heat_storage remaining was full-calendar HDD (e.g. 25.57 kWh)."""
+    """Live with heat storage takes the thermal need from the store plan, not from HDD."""
     from datetime import date, datetime, time
 
     from optimizer.targets import resolve_thermal_annual_horizon_kwh
@@ -458,7 +440,6 @@ def test_live_horizon_need_uses_the_store_plan_not_hdd(monkeypatch):
             fake_plan.floor_electric_kwh + fake_plan.opp_cap_electric_kwh, 3
         ),
     )
-    # If live path were skipped, HDD would still be computed — force a large dummy.
     monkeypatch.setattr(
         "optimizer.thermal_flex_context.thermal_daily_kwh_for_date",
         lambda *_a, **_k: 25.57,

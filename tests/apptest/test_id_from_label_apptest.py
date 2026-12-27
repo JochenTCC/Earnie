@@ -1,9 +1,4 @@
-""""ID aus Bezeichnung übernehmen" renames the id of an entity whose label is already saved.
-
-Bug (2026-11-29): the label check excluded the new id instead of the stored one, so the
-entity's own saved label counted as taken and the action always failed with
-"Bezeichnung bereits vergeben". One AppTest per form (PV, inverter, battery).
-"""
+"""„ID aus Bezeichnung übernehmen“ renames the id of an entity whose label is already saved."""
 from __future__ import annotations
 
 import json
@@ -60,7 +55,6 @@ def test_id_from_label_renames_after_the_label_was_saved(
     _ok(at.segmented_control[0].set_value(tab).run(timeout=_TIMEOUT_S))
     at.text_input(key=f"{old_id}__{label_key}").set_value(_NEW_LABEL)
     _ok(at.run(timeout=_TIMEOUT_S))
-    # The label edit is saved; the id stays (locked) until the action.
     saved = {e["id"]: e for e in _components()[list_key]}
     assert saved[old_id]["label"] == _NEW_LABEL
 

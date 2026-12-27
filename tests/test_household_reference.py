@@ -1,4 +1,4 @@
-"""SUSI P6: household-electricity reference values and the D3a VAT flag (dm5.vat_deductible)."""
+"""Household electricity reference values and the VAT flag (dm5.vat_deductible)."""
 from __future__ import annotations
 
 import pytest

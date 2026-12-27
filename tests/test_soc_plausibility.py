@@ -37,7 +37,7 @@ def test_sanitize_keeps_plausible_reading():
 
 
 def test_sanitize_accepts_repeated_ess_plateau_after_spike():
-    """ESS latched at 55 % while chain still held 81 % (debug_dump_20260820_093415)."""
+    """A repeated plant SoC plateau replaces a much higher chain value."""
     soc, corrected = sanitize_soc_reading(
         81.0,
         55.0,
@@ -50,21 +50,21 @@ def test_sanitize_accepts_repeated_ess_plateau_after_spike():
 
 
 def test_sanitize_accepts_contradictory_drop_while_charging():
-    """Chain too high; ESS reports low SoC while integration would charge further."""
+    """A low plant SoC is accepted while the chain would charge further."""
     soc, corrected = sanitize_soc_reading(49.2, 19.0, 0.2, _PARAMS)
     assert corrected is True
     assert soc == 19.0
 
 
 def test_sanitize_rejects_plant_drop_without_recovery_hint():
-    """debug_dump_20260927_083552: idle battery, chain 98.7, plant 6 — without hint."""
+    """A large SoC drop with an idle battery and no recovery hint is rejected."""
     soc, corrected = sanitize_soc_reading(98.7, 6.0, -0.02, _PARAMS)
     assert corrected is True
     assert soc == pytest.approx(integrate_soc_step(98.7, -0.02, _PARAMS), abs=0.1)
 
 
 def test_closed_interval_jump_confirms_plant_soc():
-    """Sampler saw 98.7→6 in the closed quarter-hour; trust plant 6 %."""
+    """A SoC jump seen in the closed interval confirms the plant SoC."""
     closed = {
         "soc_start_percent": 98.7,
         "soc_end_percent": 6.0,
@@ -83,7 +83,7 @@ def test_closed_interval_jump_confirms_plant_soc():
 
 
 def test_closed_interval_settled_confirms_plant_soc():
-    """Whole interval already at plant SoC while history chain is stale."""
+    """A closed interval already at the plant SoC confirms it."""
     closed = {
         "soc_start_percent": 6.0,
         "soc_end_percent": 6.0,
@@ -93,7 +93,7 @@ def test_closed_interval_settled_confirms_plant_soc():
 
 
 def test_closed_interval_does_not_confirm_opt_time_spike():
-    """Live spike at decision time while sampler still tracks the real SoC."""
+    """A live spike not seen by the sampler is not confirmed."""
     closed = {
         "soc_start_percent": 19.0,
         "soc_end_percent": 19.2,

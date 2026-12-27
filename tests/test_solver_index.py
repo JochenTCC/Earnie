@@ -41,7 +41,7 @@ def _cycle(milp: float | None, total: float, **extra) -> dict:
 
 
 def test_benchmark_set_is_frozen():
-    """The reference times belong to these optima: a changed model needs a new SET_VERSION."""
+    """One case's optimum and the seeds, slots and grid limits of all cases are fixed."""
     case = CASES[4]
     prob = build_case(case)
     prob.solve(pulp.HiGHS(msg=False, threads=1))
@@ -185,7 +185,7 @@ def test_performance_view(index_file):
 
 
 def test_arm_core_type_tells_devices_apart(monkeypatch, tmp_path):
-    """A Pi 4 and a Pi 5 both have no model name; the index must not move between them."""
+    """Two ARM core types give two different CPU model names."""
     cpuinfo = tmp_path / "cpuinfo"
     real_path = cycle_duration_stats.Path
     monkeypatch.setattr(

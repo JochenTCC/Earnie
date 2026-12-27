@@ -11,7 +11,6 @@ import pandas as pd
 
 FIXTURES_ROOT = Path(__file__).resolve().parent / "backtesting"
 
-# Kalendertage mit bekanntem Verhalten in cons_data.csv (siehe README).
 LOW_EAUTO_DAY = date(2026, 6, 25)
 HIGH_EAUTO_DAY = date(2026, 6, 23)
 BASELOAD_EDGE_DAY = date(2024, 7, 4)
@@ -28,12 +27,7 @@ def _fixture_config_bound() -> bool:
 
 
 def install_fixture_flex_consumers() -> None:
-    """Hängt die Fixture-Verbraucher (``flex_consumers.json``) an die Flex-Liste.
-
-    Die Fixture-Config hat keinen ``flexible_consumers``-Block mehr (Overlay
-    entfernt); die Historical-/Loxone-Zielquellen dieser Verbraucher gibt es im
-    Hausprofil nicht. Nur aktiv, solange ``EARNIE_CONFIG_PATH`` auf die Fixture-Config zeigt.
-    """
+    """Add the consumers of ``flex_consumers.json`` to the flex list while the fixture config is bound."""
     global _FLEX_CONSUMERS_INSTALLED
     if _FLEX_CONSUMERS_INSTALLED:
         return
@@ -82,11 +76,7 @@ FIXTURE_CONFIG_ENV = {
 
 
 def pin_fixture_config_env() -> None:
-    """Bind config and sidecars to ``FIXTURES_ROOT``, overriding any local site config.
-
-    Force-overwrite (not setdefault): a shell, ``.env`` or a previous test must not leave
-    a sidecar path behind.
-    """
+    """Set config and sidecar env vars to the fixtures; drops ``EARNIE_DEVIATION_RULES_PATH``."""
     for key, name in FIXTURE_CONFIG_ENV.items():
         os.environ[key] = str(FIXTURES_ROOT / name)
     os.environ.pop("EARNIE_DEVIATION_RULES_PATH", None)
@@ -107,12 +97,7 @@ def build_synthetic_prices_df(
     peak_hour: int = 18,
     peak_cent: float = 28.0,
 ) -> pd.DataFrame:
-    """Stündliche EPEX-Preise (Cent/kWh) für Tests ohne API-Zugriff.
-
-    Wie der Lauf (``_price_load_window``) reichen die Preise einige Tage vor ``start`` (das
-    erste Sunrise-Fenster plant ab SA₀) und über den ganzen Tag nach ``end`` (das letzte
-    Sunrise-Buch reicht bis in den nächsten Morgen).
-    """
+    """Hourly synthetic prices [ct/kWh] around ``start``..``end``, padded on both sides."""
     from scripts.run_backtesting import PERFECT_PRICE_LOOKBACK_DAYS
 
     idx = pd.date_range(
@@ -130,10 +115,7 @@ def build_synthetic_prices_df(
 
 @contextmanager
 def activate_backtesting_fixtures(monkeypatch):
-    """
-    Bindet Config und Backtesting-Szenarien an tests/fixtures/backtesting/.
-    Ruft config.reinit_config() auf und stellt danach die Umgebung wieder her.
-    """
+    """Yield ``config`` bound to the backtesting fixtures, offline; restores the environment."""
     import config as config_module
 
     prev = {
@@ -189,7 +171,7 @@ def load_fixture_cache():
 
 
 def fixture_scenario_params() -> dict:
-    """Erstes Szenario aus der Fixture-backtesting_scenarios.json."""
+    """The params of the fixture scenario ``fixture_5kwh_fixed``; ``KeyError`` if missing."""
     import config
 
     scenarios = config.get_backtesting_scenarios()
@@ -206,12 +188,7 @@ def fixture_tariff_params(
     *,
     timezone_name: str = "Europe/Vienna",
 ) -> dict:
-    """Tariff part of resolved scenario params for hand-built scenarios (Earnie-TarEd P3b).
-
-    ``_tared_pricing`` plus ``_import_tariff_spec`` / ``_export_tariff_spec`` / ``k_push_cent``
-    from the fixture ``tariffs.json``, exactly as the scenario resolution attaches them (no house
-    profile, so no grid fee).
-    """
+    """Tariff part of resolved scenario params from the fixture tariff files, without house profile."""
     from house_config.scenario_resolution import _attach_tariffs
 
     out: dict = {"timezone_name": timezone_name}

@@ -15,7 +15,6 @@ def _documented_fields() -> set[str]:
 
 
 def test_documented_market_prices_fields_are_in_the_schema():
-    # Docs review 2026-11-23: live_bias_* were documented and read, but missing in the schema.
     schema = json.loads((_ROOT / "share" / "config" / "config.schema.json").read_text(encoding="utf-8"))
     properties = set(schema["definitions"]["market_prices"]["properties"])
     documented = _documented_fields()

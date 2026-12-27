@@ -1,4 +1,4 @@
-"""Start page setting (Cockpit P1): ``ui.start_page`` and ``EARNIE_DEFAULT_START_PAGE``."""
+"""Start page setting: ``ui.start_page`` and ``EARNIE_DEFAULT_START_PAGE``."""
 from __future__ import annotations
 
 import json

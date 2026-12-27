@@ -1,8 +1,4 @@
-"""Cockpit P4: weekly charging plan (two rows) written to the house profile.
-
-The Cockpit edits ``charging_schedule.weekday`` / ``weekend`` of the active house profile;
-the next plan (config reload) and the house configurator see the same values.
-"""
+"""Cockpit: weekly charging plan (two rows) written to the house profile."""
 from __future__ import annotations
 
 import json
@@ -21,8 +17,6 @@ _EV_ID = "e_golf"
 
 
 def _pages_app():
-    """The Cockpit inputs, or another page (``page`` = "anderswo"): its widgets are not rendered,
-    so Streamlit drops their state as on a page switch."""
     import streamlit as st
 
     from ui.cockpit_inputs_panel import render_cockpit_inputs
@@ -89,9 +83,7 @@ def test_rows_show_the_house_profile(ev_pack):
 
 
 def test_the_charge_on_arrival_is_not_offered_as_a_target(ev_pack):
-    """Bug: ``daily_rest_soc`` (charge left on arrival) was shown as „Tagesziel (%)“, the charge
-    at the ready-by time, so a higher „target“ planned less energy. It is set in the house
-    configurator only; the Cockpit names it where switching a day type on resets it."""
+    """``daily_rest_soc`` is not offered as a daily target; the toggle help names the Rest-SOC."""
     at = _run()
     assert not [w.label for w in at.number_input if str(w.key).startswith("cockpit_week::")]
     texts = [w.value for w in at.caption] + [w.label for w in at.toggle]
@@ -109,7 +101,7 @@ def test_change_reaches_house_profile_and_next_plan(ev_pack):
     import config
     from optimizer.charging_schedule import config_day_schedule
 
-    config.reload_config()  # what the daemon does at the start of each cycle
+    config.reload_config()
     ev = next(c for c in config.get_flexible_consumers() if c["id"] == _EV_ID)
     monday = datetime(2026, 12, 14, 12, 0).astimezone()
     assert config_day_schedule(ev, monday)["ready_by_hour"] == 6
@@ -125,11 +117,10 @@ def test_add_weekend_then_remove_it_again(ev_pack):
     assert at.selectbox(key=_key("weekend", "ready")).value == 9
     at.toggle(key=_key("weekend", "on")).set_value(False).run()
     assert not at.error, [e.value for e in at.error]
-    assert not _stored_schedule(ev_pack)["weekend"]  # {} = no plan, as the configurator stores it
+    assert not _stored_schedule(ev_pack)["weekend"]
 
 
 def _with_own_weekday(house_path: Path) -> dict:
-    """Own weekday values (not the defaults) and a weekend plan, so weekday can go off."""
     house = json.loads(house_path.read_text(encoding="utf-8"))
     ev = next(c for c in house["profiles"][0]["consumers"] if c["id"] == _EV_ID)
     own = {"car_available_from_hour": 16, "ready_by_hour": 6, "daily_rest_soc": 62.5}
@@ -143,8 +134,7 @@ def _with_own_weekday(house_path: Path) -> dict:
 
 
 def test_switching_off_and_on_again_keeps_the_own_values(ev_pack):
-    """Review bug: off and on again replaced the household's arrival hour and Rest-SOC with the
-    defaults, and the Cockpit showed neither."""
+    """A day type switched off and on again keeps its own stored values."""
     own = _with_own_weekday(ev_pack)
     at = _run()
     at.toggle(key=_key("weekday", "on")).set_value(False).run()
@@ -175,7 +165,7 @@ def test_last_day_plan_cannot_be_switched_off(ev_pack):
     at.toggle(key=_key("weekday", "on")).set_value(False).run()
     assert any("Ladeplan fehlt" in e.value for e in at.error)
     assert "weekday" in _stored_schedule(ev_pack)
-    assert at.toggle(key=_key("weekday", "on")).value is True  # file is the truth
+    assert at.toggle(key=_key("weekday", "on")).value is True
 
 
 def test_navigate_away_and_back_shows_the_saved_values(ev_pack):
@@ -184,7 +174,7 @@ def test_navigate_away_and_back_shows_the_saved_values(ev_pack):
     at.session_state["page"] = "anderswo"
     at.run()
     assert not at.exception
-    assert not at.selectbox  # the Cockpit widgets are gone
+    assert not at.selectbox
     at.session_state["page"] = "cockpit"
     at.run()
     assert not at.exception
@@ -195,7 +185,7 @@ def test_house_configurator_shows_the_cockpit_change(ev_pack):
     at = _run()
     at.selectbox(key=_key("weekday", "ready")).set_value(6).run()
     configurator = AppTest.from_file(str(_HOUSE_CONFIG_SCRIPT))
-    for index in range(10):  # open the consumer expanders (lazy bodies)
+    for index in range(10):
         configurator.session_state[f"test_home__hc_g0_consumer_exp_open_{index}"] = True
     configurator.run(timeout=_TIMEOUT_S)
     assert not configurator.exception
@@ -213,8 +203,7 @@ def test_shadow_mode_refuses_the_write(ev_pack, monkeypatch):
 
 
 def test_hour_change_without_daily_target_adds_none(ev_pack):
-    """Review bug: changing only „Fertig um“ of a day type without daily target stored the
-    shown default target and switched on daily charging."""
+    """Changing „Fertig um“ of a day type without daily target adds no target."""
     house = json.loads(ev_pack.read_text(encoding="utf-8"))
     ev = next(c for c in house["profiles"][0]["consumers"] if c["id"] == _EV_ID)
     del ev["charging_schedule"]["weekday"]["daily_rest_soc"]

@@ -1,8 +1,4 @@
-"""Guard of ``_flex_nominal_power_kw``: an explicit value must be a positive number.
-
-Pins the NaN case: the check was ``not value > 0.0``, which SonarCloud (S1940) proposes to
-write as ``value <= 0.0`` — that form would let NaN through as the MILP power.
-"""
+"""Guard of ``_flex_nominal_power_kw``: an explicit value must be a positive number."""
 
 from __future__ import annotations
 

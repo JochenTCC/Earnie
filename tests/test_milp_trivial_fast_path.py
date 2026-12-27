@@ -1,4 +1,4 @@
-"""2.3.c.1 — trivial MILP fast path (no battery + no remaining flex)."""
+"""Trivial MILP fast path (no battery and no remaining flex)."""
 from __future__ import annotations
 
 from datetime import datetime

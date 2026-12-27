@@ -34,7 +34,7 @@ def test_drops_own_reference_from_every_scenario():
         {"id": "b", "enabled": False, "settings": {}},
         {"id": "c", "settings": {}},
     ]
-    assert "own_reference" in docs["backtesting_scenarios.json"]["scenarios"][0]  # input untouched
+    assert "own_reference" in docs["backtesting_scenarios.json"]["scenarios"][0]
     assert not STEP.detect(result.docs)
 
 

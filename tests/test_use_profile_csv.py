@@ -20,7 +20,7 @@ def _hourly_csv(path: Path, hours: int, power: float) -> None:
 
 
 def test_meter_residual_holds_hourly_csv_on_qh_slots(tmp_path: Path) -> None:
-    """Issue #24: hourly Gesamt-CSV must ZOH onto 15-min slots (not exact-ts miss)."""
+    """Issue #24: an hourly Gesamt-CSV is held on the 15-min slots."""
     from house_config.planning_flex_overlays import meter_residual_baseload_kw
 
     total = tmp_path / "total.csv"
@@ -71,12 +71,11 @@ def test_residual_baseload_subtracts_instrumented_csv(tmp_path: Path) -> None:
     by_c = build_modeled_hourly_kw_by_consumer(profile, hours=hours)
     assert by_c["flex_a"][0] == 2.0
     assert by_c["synth_b"][0] == pytest.approx(float(hours) / 8760.0)
-    # Residual must subtract CSV + synthetic so the stack matches the meter.
     assert by_c["baseload"][0] == pytest.approx(5.0 - 2.0 - float(hours) / 8760.0)
 
 
 def test_se_baseload_matches_hk_modell_metric(tmp_path: Path) -> None:
-    """SE/cons_data Basislast = HK Modell metric (baseload_kwh/8760), not meter residual."""
+    """The SE Basislast equals the HK Modell value, not the meter residual."""
     from data.cons_data_house_profile import hourly_kw_by_consumer_for_timestamps
     from ui.consumption_display.adapters import bundle_from_modeled_profile
 
@@ -119,10 +118,9 @@ def test_se_baseload_matches_hk_modell_metric(tmp_path: Path) -> None:
 
 
 def test_residual_aligns_consumer_csv_by_timestamp(tmp_path: Path) -> None:
-    """Consumer CSV may start earlier; residual must match calendar hours."""
+    """A consumer CSV that starts earlier is matched to the total by calendar hour."""
     total = tmp_path / "total.csv"
     cons = tmp_path / "cons.csv"
-    # Total: 2023-06-01 .. 48h at 5 kW
     start_total = datetime(2023, 6, 1)
     write_canonical_hourly_csv(
         str(total),
@@ -131,7 +129,6 @@ def test_residual_aligns_consumer_csv_by_timestamp(tmp_path: Path) -> None:
             for i in range(48)
         ],
     )
-    # Consumer: starts 30 days earlier; only overlapping hours are 2 kW
     start_cons = datetime(2023, 5, 1)
     cons_rows = []
     for i in range(24 * 60):
@@ -157,7 +154,7 @@ def test_residual_aligns_consumer_csv_by_timestamp(tmp_path: Path) -> None:
         ],
     }
     by_c = build_modeled_hourly_kw_by_consumer(profile, hours=48)
-    assert by_c["flex_a"][0] == 2.0  # not 9.0 from early rows
+    assert by_c["flex_a"][0] == 2.0
     assert by_c["baseload"][0] == 3.0
 
     cons = tmp_path / "cons.csv"
@@ -177,7 +174,7 @@ def test_residual_aligns_consumer_csv_by_timestamp(tmp_path: Path) -> None:
         ],
     }
     by_c = build_modeled_hourly_kw_by_consumer(profile, hours=hours)
-    assert by_c["flex_a"][0] == 1.0  # synthetic annual, not CSV 9.0
+    assert by_c["flex_a"][0] == 1.0
 
 
 def _fake_modeled_kw(consumer, _slot_dt, climate=None):
@@ -206,7 +203,7 @@ def _residual_profile(total: Path) -> dict:
 def test_meter_residual_peels_modeled_consumers_that_are_re_added(
     tmp_path: Path, monkeypatch
 ) -> None:
-    """Path B: a modeled heat pump / MILP-flex EV without CSV leave the residual (no double count)."""
+    """Modeled heat pump and MILP-flex EV without CSV are taken out of the meter residual."""
     from data import consumption_profiles
     from house_config.planning_flex_overlays import meter_residual_baseload_kw
 
@@ -214,7 +211,6 @@ def test_meter_residual_peels_modeled_consumers_that_are_re_added(
     profile = _residual_profile(tmp_path / "total.csv")
     slots = [datetime(2025, 1, 6) + timedelta(hours=h) for h in range(24)]
     residual, clipped = meter_residual_baseload_kw(profile, slots, milp_flex_ids={"car"})
-    # Non-flex thermal_rc and fixed generic without CSV are not stacked again: they stay inside.
     assert clipped == 0
     assert residual == [1.5] * 24
 
@@ -232,5 +228,4 @@ def test_profile_spec_path_b_keeps_meter_energy_with_modeled_heat_pump(
     assert se_uses_meter_residual_baseload(profile)
     slots = [datetime(2025, 1, 6) + timedelta(hours=h) for h in range(24)]
     baseload_kw, _clipped = _profile_spec_baseload_kw(profile, slots, None, None)
-    # Residual 2.0 + heat pump overlay 1.0 = meter 3.0 (before: 3.0 + 1.0).
     assert baseload_kw == [3.0] * 24

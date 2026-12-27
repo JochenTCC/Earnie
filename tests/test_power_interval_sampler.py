@@ -183,7 +183,6 @@ def test_finalize_overlays_counter_delta_when_anchored(tmp_path: Path):
     assert closed["ist_power_source"]["battery"] == "mean"
     assert closed["pv_kw"] == pytest.approx(2.0)
     assert closed["pv_energy_kwh"] == pytest.approx(0.5)
-    # Δimport 0.25 − Δexport 0.05 = 0.20 kWh → 0.8 kW
     assert closed["grid_kw"] == pytest.approx(0.8)
     assert closed["battery_kw"] == pytest.approx(-0.5)
 
@@ -233,14 +232,12 @@ def test_import_counter_divides_by_the_real_window(tmp_path: Path):
     closed = sampler.finalize_closed_interval(
         start, state_path=str(state), read_energy=read_energy, now=start + timedelta(minutes=15)
     )
-    # 0.29 kWh imported over 870 s (first read 30 s into the slot), export counter left out
     assert closed["grid_import_kw"] == pytest.approx(1.2)
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
     assert (closed["grid_import_start"], closed["grid_import_end"]) == (
         "2026-11-07T18:00:30",
         "2026-11-07T18:15:00",
     )
-    # the net counter value keeps its fixed 0.25 h, as before
     assert closed["grid_kw"] == pytest.approx(0.36)
 
 
@@ -265,7 +262,7 @@ def test_import_stays_on_the_mean_without_a_usable_counter_window(
 
 @pytest.fixture
 def own_runtime(tmp_path: Path, monkeypatch) -> Path:
-    """The raw log goes to the runtime dir; pin it so no other test's files are seen."""
+    """Temporary runtime directory for the raw log."""
     runtime = tmp_path / "runtime"
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(runtime))
     return runtime
@@ -316,7 +313,7 @@ def test_raw_sample_log_keeps_counters_and_only_the_last_days(tmp_path: Path, mo
 
 
 def test_in_shadow_mode_the_push_time_is_prods_from_the_feed(monkeypatch):
-    """Shadow reads through the feed: the logged push time must be when Prod got the value."""
+    """In shadow mode the push time comes from the feed."""
     from runtime_store import ehal_push_inbox
 
     monkeypatch.setattr(
@@ -383,7 +380,7 @@ def test_finalize_overlays_flex_counter_when_anchored(tmp_path: Path):
 
 
 def test_whole_kwh_pv_counter_keeps_the_mean_and_no_import_counter(tmp_path: Path):
-    """Bug (production 2026-11-23): whole-kWh counters made 4 kW PV spikes in Chart 1."""
+    """Whole-kWh counters are not used; PV and grid keep the mean and are listed as coarse."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 11, 23, 17, 45, 0)
     readings = {
@@ -439,8 +436,7 @@ def _close_slot(state: Path, start: datetime, open_pv: float, close_pv: float) -
 
 
 def test_coarse_counter_is_kept_for_the_ehal_com_warning_until_it_counts_finely(tmp_path: Path):
-    """The user must learn that a counter is too coarse (EHAL-Com warning), and the
-    warning must go once the counter sends decimals again."""
+    """A coarse counter is listed for the warning until it delivers decimals again."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 11, 23, 17, 45, 0)
     _close_slot(state, start, 40240.0, 40241.0)
@@ -448,11 +444,9 @@ def test_coarse_counter_is_kept_for_the_ehal_com_warning_until_it_counts_finely(
         state_path=str(state), now=start + timedelta(minutes=20)
     )
     assert seen == {"pv": "2026-11-23T18:00:00"}
-    # Older than a day: no warning any more.
     assert sampler.coarse_counter_channels(
         state_path=str(state), now=start + timedelta(days=2)
     ) == {}
-    # Loxone now sends <v.3>: the next slot uses the counter and the warning goes.
     later = start + timedelta(minutes=15)
     closed = _close_slot(state, later, 40241.012, 40241.087)
     assert closed["ist_power_source"]["pv"] == "counter"
@@ -462,8 +456,7 @@ def test_coarse_counter_is_kept_for_the_ehal_com_warning_until_it_counts_finely(
 
 
 def test_rescaled_grid_counter_keeps_the_import_mean(tmp_path: Path):
-    """A grid import counter that jumps by a factor (Loxone rescale) must not set the
-    capacity-charge import of the slot."""
+    """A grid counter that jumps by a factor is implausible; grid and import keep the mean."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 11, 23, 22, 45, 0)
     phase = {"n": 0}
@@ -501,7 +494,6 @@ def _close_judged_slot(
     grid: float,
     samples: int = 12,
 ) -> dict:
-    """Twelve samples spread over the slot by default: enough for the mean to judge a counter."""
     phase = {"n": 0}
 
     def read_energy():
@@ -525,8 +517,7 @@ def _close_judged_slot(
 
 
 def test_mismatched_counter_is_kept_for_the_ehal_com_warning_until_it_matches(tmp_path: Path):
-    """The user must learn that a counter counts something else (production 2026-12-02:
-    inverter AC yield on ``sens_pv_energy``); the warning goes once it matches again."""
+    """A mismatched counter is listed for the warning until it matches again."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 10, 30, 0)
     closed = _close_judged_slot(
@@ -543,7 +534,6 @@ def test_mismatched_counter_is_kept_for_the_ehal_com_warning_until_it_matches(tm
     assert sampler.mismatched_counter_channels(
         state_path=str(state), now=start + timedelta(days=2)
     ) == {}
-    # Loxone now counts the PV fields only: the counter is used and the warning goes.
     later = start + timedelta(minutes=15)
     closed = _close_judged_slot(
         state, later, {"pv": {"total": 40289.12}}, {"pv": {"total": 40289.57}}, pv=1.8, grid=0.0
@@ -555,8 +545,7 @@ def test_mismatched_counter_is_kept_for_the_ehal_com_warning_until_it_matches(tm
 
 
 def test_restart_slot_keeps_the_mismatch_warning(tmp_path: Path):
-    """Review of 7833ecb6: a slot with too few samples (restart) is not judged and keeps the
-    counter; that is no proof the counter matches, so the warning must stay."""
+    """A slot with few samples uses the counter and keeps the mismatch warning."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 10, 30, 0)
     _close_judged_slot(
@@ -580,9 +569,7 @@ def test_restart_slot_keeps_the_mismatch_warning(tmp_path: Path):
 
 
 def test_grid_counter_that_disagrees_with_the_mean_keeps_the_grid_mean(tmp_path: Path):
-    """The grid is judged like PV (field data: 2748 gapless quarter hours, largest spread
-    0.29 kW). A grid counter of 2.4 kW against a mean of 0.6 kW counts something else:
-    the slot keeps the grid mean, and so does the import for the capacity charge."""
+    """A disagreeing grid counter leaves grid power, energy and import on the mean."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 11, 0, 0)
     closed = _close_judged_slot(
@@ -595,7 +582,7 @@ def test_grid_counter_that_disagrees_with_the_mean_keeps_the_grid_mean(tmp_path:
     )
     assert closed["ist_power_source"]["grid"] == "mean"
     assert closed["grid_kw"] == pytest.approx(0.6)
-    assert closed["grid_energy_kwh"] == pytest.approx(0.15)  # mean x 0.25 h
+    assert closed["grid_energy_kwh"] == pytest.approx(0.15)
     assert closed["mismatched_counters"] == {"grid": {"counter_kw": 2.4, "mean_kw": 0.6}}
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_MEAN
     assert closed["grid_import_kw"] == pytest.approx(0.6)
@@ -606,9 +593,7 @@ def test_grid_counter_that_disagrees_with_the_mean_keeps_the_grid_mean(tmp_path:
 
 
 def test_import_only_grid_counter_is_not_a_mismatch_while_exporting(tmp_path: Path):
-    """Review of c870fd33: Loxone may bind the import counter without the export counter.
-    Exporting 3 kW, the net mean is -3 kW and the import counter stands still; judged
-    against the net mean that was a false mismatch, and the import fell back to the mean."""
+    """An import-only grid counter is no mismatch during export."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 12, 0, 0)
     closed = _close_judged_slot(
@@ -620,8 +605,7 @@ def test_import_only_grid_counter_is_not_a_mismatch_while_exporting(tmp_path: Pa
 
 
 def test_import_only_grid_counter_keeps_the_net_mean_in_a_slot_with_export(tmp_path: Path):
-    """Bug (found in the review of c870fd33): an import counter without an export counter
-    replaced the net grid of the slot, so Chart 1 showed 0 kW instead of 3 kW export."""
+    """With an import-only counter the net grid stays on the mean; import uses the counter."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 12, 0, 0)
     closed = _close_judged_slot(
@@ -631,7 +615,6 @@ def test_import_only_grid_counter_keeps_the_net_mean_in_a_slot_with_export(tmp_p
     assert closed["grid_kw"] == pytest.approx(-3.0)
     assert closed["grid_energy_kwh"] == pytest.approx(-0.75)
     assert closed["grid_export_kw"] == pytest.approx(3.0)
-    # The import for the capacity charge still comes from the counter.
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
 
 
@@ -647,8 +630,7 @@ def test_import_only_grid_counter_is_the_net_grid_in_a_slot_without_export(tmp_p
 
 
 def test_import_only_grid_counter_survives_sample_noise_around_zero(tmp_path: Path):
-    """Review of 771087d9: one noise sample of -0.02 kW among import samples is no export
-    worth losing the counter for."""
+    """A tiny negative grid sample does not discard an import-only counter."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 12, 0, 0)
     powers = iter([-0.02] + [1.8] * 11)
@@ -689,7 +671,7 @@ def test_import_only_grid_counter_far_from_the_import_mean_is_a_mismatch(tmp_pat
 
 
 def test_grid_counter_of_a_restart_slot_is_not_judged(tmp_path: Path):
-    """Fewer than 10 samples: the grid counter is used unjudged, as for PV."""
+    """With few samples the grid counter is used without a mismatch check."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 11, 0, 0)
     closed = _close_judged_slot(
@@ -706,10 +688,7 @@ def test_grid_counter_of_a_restart_slot_is_not_judged(tmp_path: Path):
 
 
 def test_samples_with_a_gap_do_not_judge_the_counter(tmp_path: Path):
-    """Bug (production 2026-12-11 18:45): restarts from 18:54:44 left no samples until the
-    slot end. The heat pump started at 18:54:47 (1.9 kW); its Loxone counter, which integrates
-    that power, gave 0.92 kW, the 23 samples (2 of them after the start) a mean of 0.17 kW.
-    The correct counter was rejected and EHAL-Com warned of a wrong register."""
+    """After a sample gap the counter is used and no mismatch is reported."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 11, 18, 45, 0)
     phase = {"n": 0}
@@ -718,7 +697,7 @@ def test_samples_with_a_gap_do_not_judge_the_counter(tmp_path: Path):
         phase["n"] += 1
         return {"flex": {"waermepumpe": {"total": 215.579 if phase["n"] == 1 else 215.809}}}
 
-    offsets = [*range(15, 570, 30), 875, 890]  # 18:45:15 .. 18:54:15, then 18:59:35 / 50
+    offsets = [*range(15, 570, 30), 875, 890]
     for offset in offsets:
         heat_pump = 1.9 if offset > 600 else 0.0
         assert sampler.tick(
@@ -747,16 +726,12 @@ def test_samples_with_a_gap_do_not_judge_the_counter(tmp_path: Path):
 
 
 def test_counters_are_cut_at_the_slot_boundaries(tmp_path: Path):
-    """Bug (production 2026-12-11 18:45): the end reading came from the close at 19:01:29,
-    divided by 15 min; the minutes after 19:00 counted in this slot and again in the next
-    (heat pump 0.92 kW instead of 0.72 kW). The counter is now interpolated on the boundary
-    between the readings around it; the next slot starts where this one ends."""
+    """Counter energy is split at the slot boundaries also when the close runs late."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 11, 18, 45, 0)
     clock = {"at": start}
 
     def read_energy():
-        # 1.8 kW all the time: 0.0005 kWh per second.
         seconds = (clock["at"] - start).total_seconds()
         return {"flex": {"waermepumpe": {"total": round(215.579 + 0.0005 * seconds, 3)}}}
 
@@ -778,16 +753,16 @@ def test_counters_are_cut_at_the_slot_boundaries(tmp_path: Path):
             slot, state_path=str(state), read_energy=read_energy, now=clock["at"]
         )
 
-    for offset in range(-10, 900, 30):  # 18:44:50 (previous slot), 18:45:20 .. 18:59:50
+    for offset in range(-10, 900, 30):
         tick(offset)
-    tick(920)  # 19:00:20, already in the next slot
-    first = close(start, 989)  # 19:01:29, the cycle closes late
+    tick(920)
+    first = close(start, 989)
     assert first["flex_kw"]["waermepumpe"] == pytest.approx(1.8, abs=0.005)
     assert first["flex_energy_kwh"]["waermepumpe"] == pytest.approx(0.45, abs=0.001)
     for offset in range(950, 1800, 30):
         tick(offset)
     second_start = start + timedelta(minutes=15)
-    second = close(second_start, 1820)  # 19:15:20; no tick after the boundary yet
+    second = close(second_start, 1820)
     assert second["flex_kw"]["waermepumpe"] == pytest.approx(1.8, abs=0.005)
     assert first["flex_energy_kwh"]["waermepumpe"] + second["flex_energy_kwh"][
         "waermepumpe"
@@ -795,7 +770,7 @@ def test_counters_are_cut_at_the_slot_boundaries(tmp_path: Path):
 
 
 def test_a_coarse_counter_is_not_interpolated_and_stays_detectable():
-    """An interpolated whole-kWh counter would show fine decimals and pass the coarse check."""
+    """A coarse counter is not interpolated, a fine one is."""
     from runtime_store.power_sampler_counters import _interpolate_readings
 
     out = _interpolate_readings(
@@ -810,9 +785,7 @@ def test_a_coarse_counter_is_not_interpolated_and_stays_detectable():
 
 
 def test_a_counter_jump_across_the_boundary_stays_in_one_slot(tmp_path: Path):
-    """Review of 47f98f74: a rescale (100 -> 1000 kWh) between the last tick before the
-    boundary and the first after it was split by the interpolation, so both slots saw half the
-    jump and fell back to the mean. Without interpolation only the ending slot sees it."""
+    """A counter jump at the boundary affects only the ending slot."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 11, 18, 45, 0)
     totals = {"value": 100.0}
@@ -854,8 +827,7 @@ def test_a_counter_jump_across_the_boundary_stays_in_one_slot(tmp_path: Path):
 
 
 def test_counters_across_a_long_gap_keep_the_readings_as_they_are(tmp_path: Path):
-    """No interpolation across more than 5 min without a reading (restart, outage): the slot
-    starts at its first reading, as before."""
+    """After a long gap without readings the slot starts at its first reading."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 11, 18, 45, 0)
     totals = iter([10.0, 10.2, 10.3, 10.45])
@@ -863,7 +835,7 @@ def test_counters_across_a_long_gap_keep_the_readings_as_they_are(tmp_path: Path
     def read_energy():
         return {"pv": {"total": next(totals)}}
 
-    for offset in (-400, 300, 600):  # 18:38:20, then nothing until 18:50
+    for offset in (-400, 300, 600):
         assert sampler.tick(
             now=start + timedelta(seconds=offset),
             force=True,
@@ -879,12 +851,11 @@ def test_counters_across_a_long_gap_keep_the_readings_as_they_are(tmp_path: Path
         read_energy=read_energy,
         now=start + timedelta(minutes=21),
     )
-    assert closed["pv_energy_kwh"] == pytest.approx(0.25)  # 10.45 - 10.2
+    assert closed["pv_energy_kwh"] == pytest.approx(0.25)
 
 
 def test_samples_ending_early_do_not_judge_the_counter(tmp_path: Path):
-    """The gap to the slot end counts too: twelve samples in the first six minutes say
-    nothing about the last nine."""
+    """Samples that end early leave the counter used without a mismatch check."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 10, 30, 0)
     phase = {"n": 0}
@@ -913,7 +884,7 @@ def test_samples_ending_early_do_not_judge_the_counter(tmp_path: Path):
 
 
 def test_grid_counter_close_to_the_mean_is_used(tmp_path: Path):
-    """Within the spread the field data showed, the grid counter wins for grid and import."""
+    """A grid counter close to the mean is used for grid and import."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 11, 0, 0)
     closed = _close_judged_slot(

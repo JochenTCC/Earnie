@@ -1,9 +1,4 @@
-"""Per-case overrides of the L2 backtesting fixture (``case.yaml`` ``inputs:``), fail loud.
-
-A case changes the fixture only through the keys below. Scenario and house profile changes are
-written as patched copies of the fixture files into the run's work directory, so the normal
-scenario resolution reads and validates them (no second resolution path for regression cases).
-"""
+"""Per-case overrides of the L2 backtesting fixture (``case.yaml`` ``inputs:``), fail loud."""
 from __future__ import annotations
 
 import copy
@@ -26,7 +21,6 @@ INPUT_KEYS = frozenset({
     "heating_system_patch",
 })
 
-# Settings a case may add to its scenario on top of the ones the scenario already has.
 EXTRA_SCENARIO_SETTINGS = frozenset({
     "house_profile_id",
     "import_cap_kw",
@@ -66,8 +60,7 @@ def scenario_id(inputs: dict[str, Any]) -> str:
 def consumer_metric_ids(
     meta: dict[str, Any], case_id: str, key: str = "consumer_kwh"
 ) -> tuple[str, ...]:
-    """Consumer IDs listed under ``extra_metrics.<key>``: ``consumer_kwh`` (energy) or
-    ``consumer_price_ct`` (energy-weighted import price)."""
+    """Consumer IDs listed under ``extra_metrics.<key>``; empty tuple without ``extra_metrics``."""
     if key not in EXTRA_METRIC_KEYS:
         raise ValueError(f"unknown extra_metrics key {key!r}")
     extra = meta.get("extra_metrics")
@@ -90,11 +83,7 @@ def consumer_metric_ids(
 def write_case_config(
     inputs: dict[str, Any], work_dir: Path, *, fixtures_root: Path, case_id: str
 ) -> dict[str, Path]:
-    """Patched fixture files for ``scenario_settings`` / ``house_profile_patch`` /
-    ``heating_system_patch``.
-
-    Returns env var → path of each file written; empty without overrides.
-    """
+    """Write patched fixture files for the case overrides; returns env var → path (empty without any)."""
     paths: dict[str, Path] = {}
     system_patch = inputs.get("heating_system_patch")
     if system_patch is not None:
@@ -150,7 +139,6 @@ def write_case_config(
 def _write_heating_system_patch(
     system_patch: Any, work_dir: Path, *, fixtures_root: Path, case_id: str
 ) -> Path:
-    """``components.json`` with heating systems patched by id (``{system id: patch}``)."""
     if not isinstance(system_patch, dict) or not system_patch:
         raise TypeError(f"case {case_id}: heating_system_patch must be a non-empty mapping")
     doc = _read_json(fixtures_root / "components.json")

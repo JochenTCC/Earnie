@@ -93,7 +93,7 @@ def _stub_country_power(country: str, start: date, end: date) -> pd.DataFrame:
 
 
 def test_fetch_eu_power_hourly_fails_loud_on_missing_country():
-    """The OLS model was trained on all 12 countries: no EU sum without one of them (P6 D6)."""
+    """A missing country raises ``EuPowerIncompleteError``."""
 
     def _fetch(country: str, start: date, end: date) -> pd.DataFrame:
         if country == "it":
@@ -135,7 +135,7 @@ def test_at_day_ahead_retries_429_then_succeeds():
             series = emf.fetch_at_day_ahead_hourly(date(2025, 7, 1), date(2025, 7, 2))
     assert float(series.iloc[0]) == pytest.approx(15.0)
     assert get_mock.call_count == 2
-    assert sleep_mock.call_args_list[0].args == (2.0,)  # backoff, then the Energy-Charts pause
+    assert sleep_mock.call_args_list[0].args == (2.0,)
 
 
 def test_dedupe_hourly_mean_averages_duplicates():
@@ -191,7 +191,7 @@ def test_fetch_at_day_ahead_hourly_parses_price():
     slot = datetime(2025, 7, 1, 10, tzinfo=VIENNA)
     payload = {
         "unix_seconds": [int(slot.timestamp())],
-        "price": [150.0],  # EUR/MWh → 15.0 ct/kWh
+        "price": [150.0],
     }
     with patch.object(emf.energy_charts, "price", return_value=payload):
         series = emf.fetch_at_day_ahead_hourly(date(2025, 7, 1), date(2025, 7, 2))
@@ -316,7 +316,7 @@ def test_default_training_range_length():
 
 
 def test_energy_charts_connection_error_is_not_retried():
-    """An unreachable host fails at the first attempt (2.6.2 behaviour), no 5x backoff."""
+    """A connection error is not retried."""
     import requests
 
     from data import eu_market_features as emf
@@ -331,7 +331,7 @@ def test_energy_charts_connection_error_is_not_retried():
 
 
 def test_fetch_eu_power_hourly_aborts_at_first_unreachable_country():
-    """12 countries x full retry loop kept the daemon busy for 12+ min (issue #59)."""
+    """An unreachable host stops the fetch at the first country (issue #59)."""
     from data import eu_market_features as emf
 
     start = date(2025, 7, 1)
@@ -396,7 +396,6 @@ def test_open_meteo_archive_month_requests_utc_and_converts_to_planning_tz():
         frame = emf._fetch_open_meteo_archive_month(point, date(2025, 7, 1), date(2025, 12, 31))
     assert seen["timezone"] == "UTC"
     assert seen["start_date"] == "2025-06-30"
-    # 22:00 UTC on 06-30 = 00:00 CEST on 07-01; 22:00 UTC on 12-31 is past the chunk end
     assert [ts.hour for ts in frame.index] == [0, 1]
     assert list(frame["wind_speed_kmh"]) == [1.0, 2.0]
 
@@ -406,7 +405,6 @@ def test_hourly_frame_from_open_meteo_payload_reads_utc_stamps_as_planning_wall_
 
     payload = {
         "hourly": {
-            # 22:00 UTC: 00:00 CEST in summer, 23:00 CET in winter.
             "time": ["2025-06-30T22:00", "2025-12-31T22:00"],
             "wind_speed_10m": [1.0, 2.0],
             "shortwave_radiation": [0.0, 0.0],

@@ -1,4 +1,3 @@
-# tests/test_build_container.py
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,7 +24,7 @@ def test_default_tags_follow_version_py():
 
 
 def test_default_tags_dual_publish_org_namespace_keeps_personal_namespace():
-    """GitHub organisation move, Step 1: both namespaces get every tag; the default stays personal."""
+    """Personal and organisation namespace get the same tags; the default stays personal."""
     assert bc.DEFAULT_REGISTRY_IMAGE == "ghcr.io/jochentcc/earnie-energy"
     for ver in ("2.8.0", "2.8.0-dev.3"):
         tags = bc.default_tags(ver)
@@ -77,11 +76,7 @@ def test_build_command_passes_shadow_client_context_only_when_given(platform: st
 
 
 def test_dockerfile_default_shadow_client_stage_has_no_client_and_is_not_empty():
-    """Without the build context (release, CI) the stage adds no client file.
-
-    It must not be empty: BuildKit then reuses the dev build's cached COPY layer, and a
-    plain build ends up with the Shadow client.
-    """
+    """The default Shadow client stage copies only logger_config.py, no client."""
     text = (bc.REPO_ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
     assert (
         f"FROM scratch AS {bc.SHADOW_CLIENT_STAGE}\n"
@@ -163,7 +158,7 @@ def test_main_versioned_only_builds_without_floating_tags(monkeypatch):
 
 
 def test_main_labels_image_with_normalized_version(monkeypatch):
-    """LoxBerry plugin reads org.opencontainers.image.version of :latest / :next."""
+    """``main`` labels the image with the normalized version."""
     calls: list[list[str]] = []
     monkeypatch.setattr(bc, "run_build", calls.append)
     monkeypatch.setattr(bc, "__version__", "2.7.0-dev.48D1")
@@ -216,7 +211,7 @@ def test_build_command_multiarch_uses_buildx_and_push(tmp_path):
 
 
 def test_build_command_revision_adds_oci_label(tmp_path):
-    """Release builds carry the commit so scripts.release_image_gate can reuse them."""
+    """``revision`` adds the OCI revision label."""
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text("FROM python:3.14-slim\n", encoding="utf-8")
 
@@ -328,7 +323,7 @@ def test_parse_args_target_loxberry():
 
 
 def test_deploy_tariff_gate_passes_on_shipped_files(capsys):
-    """The release build runs this gate; a red gate must show up in the suite, not in CI."""
+    """The deploy tariff gate passes on the shipped files."""
     bc._run_deploy_tariff_gate()
     assert "Deploy-Gate: Tarifkatalog OK." in capsys.readouterr().out
 

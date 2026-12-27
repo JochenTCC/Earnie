@@ -218,7 +218,7 @@ class TestChargingSessionState:
 
 
 class TestDump20260813PrematureFulfill:
-    """debug_dump_20260813_075350: Ist-SOC remaining 6.75 kWh, booked ~6.3 kWh."""
+    """The session target stays delivered plus remaining energy when the Ist-SOC remainder shrinks."""
 
     def test_shrinking_ist_soc_does_not_overwrite_session_target(self):
         consumer = _eauto_consumer()
@@ -263,10 +263,10 @@ class TestDump20260813PrematureFulfill:
 
 
 class TestDump20260813AfternoonEarlyStop:
-    """debug_dump_20260813_144852: SOC ~80%, session target stuck 7.167, latch at 14:30."""
+    """A shrunk session target is raised again from delivered energy and Ist-SOC remainder."""
 
     def test_heals_shrunk_session_target_from_delivered_plus_ist(self):
-        """Afternoon dump: delivered 7.039 + Ist 4.083 must raise target above 7.167."""
+        """Delivered energy plus Ist-SOC remainder raises a too small session target."""
         consumer = _eauto_consumer()
         deadline = datetime(2026, 8, 14, 7, 45)
         sessions = {

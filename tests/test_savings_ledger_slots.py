@@ -1,4 +1,4 @@
-"""Account view P1: slot series of closed SA-days (spec chart2-account-view.md § 4)."""
+"""Account view: slot series of closed SA-days."""
 
 from __future__ import annotations
 
@@ -46,7 +46,6 @@ def _closed(grid_kw: float, house_kw: float, sample_count: int = 30) -> dict:
 
 
 def _closed_day() -> tuple[dict, dict]:
-    """A day of counted slots with changing prices, one slot with too few samples, one without a price."""
     start = datetime(2026, 11, 1, 7, 0, tzinfo=TZ)
     inputs = [
         sl.LedgerInput(start + timedelta(minutes=15 * i), _closed(1.0 + 0.1 * i, 1.5), 30.0 + i, 8.0)

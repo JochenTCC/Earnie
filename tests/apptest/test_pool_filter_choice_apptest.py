@@ -1,9 +1,4 @@
-"""CONF-2 (review December 2026): the pool filter is a choice in the form, not a name.
-
-A device called "Pool-Filter" got the reserved id ``pool_filter`` without the fields of a
-filter. The migration gate then found ``dm4.pool_filter`` pending and the optimizer did not
-start any more. One AppTest per way into the state.
-"""
+"""The pool filter is a choice in the form, not a name."""
 from __future__ import annotations
 
 import json
@@ -86,7 +81,6 @@ def test_the_choice_creates_a_complete_filter(form):
         "native_start_hour": 10, "native_duration_hours": 6.0,
     }
     assert not pool_filter_step.detect({"house_profiles.json": _doc()})
-    # The saved filter keeps its kind, and a second one is not offered.
     assert _widget(at.selectbox, "earnie_role", index).options == [_CHOICE]
     next(b for b in at.button if b.label == "Verbraucher hinzufügen").click()
     _run(at)

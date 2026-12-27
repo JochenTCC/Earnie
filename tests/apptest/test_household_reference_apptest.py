@@ -1,9 +1,4 @@
-"""Hauskonfigurator (SUSI P6): „Personen im Haushalt“ next to the Jahresverbrauch.
-
-The fixture house ``test_home`` (2 persons) has the heating consumer ``wp``. Below the
-Jahresverbrauch the form compares the household electricity (Jahresverbrauch minus heating,
-EV, pool) with the SUSI reference value and warns above ±40 %.
-"""
+"""Hauskonfigurator: „Personen im Haushalt“, the household reference value and its warning."""
 from __future__ import annotations
 
 import json
@@ -32,7 +27,6 @@ def _isolated(_isolated_backtesting_config):
 
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     house = json.loads(path.read_text(encoding="utf-8"))
-    # Room for the baseload check, as in test_persist_consumers_apptest.
     house["profiles"][0]["annual_kwh"] = 200000.0
     path.write_text(json.dumps(house, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
@@ -66,10 +60,8 @@ def test_reference_line_and_warning_follow_the_household_electricity() -> None:
     line = _reference_line(at)
     assert "Richtwert (SUSI, 2 Personen): 3400 kWh/a" in line
     assert "ohne Wärmepumpe" in line
-    assert _household_warnings(at)  # 200000 kWh/a is far above the reference
+    assert _household_warnings(at)
 
-    # The heat pump draw depends on the Jahresverbrauch (internal gains of the Grundlast,
-    # SUSI P2), so the household share is set twice to settle.
     for _ in range(2):
         heating_kwh = float(re.search(r"ohne Wärmepumpe \((\d+) kWh/a\)", line).group(1))
         at.number_input(key=_ANNUAL).set_value(heating_kwh + 3400.0)
@@ -90,7 +82,6 @@ def test_persons_field_stays_with_heating_off() -> None:
     assert _raw_profile()["persons"] == 1
     line = _reference_line(at)
     assert "Richtwert (SUSI, 1 Person): 1700 kWh/a" in line
-    # Heating off: the heating consumer is not planned, so nothing is subtracted.
     assert "ohne" not in line
     assert any("„Heizung betrachten“ ist aus" in c.value for c in at.caption)
 

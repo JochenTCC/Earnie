@@ -1,4 +1,4 @@
-"""Reserve P1 — prompt release of a virtual reserve on appliance start (wait loop)."""
+"""Prompt release of a virtual reserve on appliance start (wait loop)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -45,7 +45,7 @@ def _wait(clock: _FakeClock, poll, total_wait_sec: float = 900.0):
     )
 
 
-# --- wait loop ---------------------------------------------------------------
+# --- wait loop
 
 
 def test_trigger_between_two_ticks_ends_wait_once():
@@ -66,10 +66,8 @@ def test_trigger_between_two_ticks_ends_wait_once():
         clock_fn=clock,
     )
     assert _wait(clock, poll) == TRIGGER_RESERVE_RELEASE
-    # Checked every 30 s, not every 1 s chunk; the first tick after the start wakes.
     assert checks == [start + i * RESERVE_CHECK_INTERVAL_SEC for i in range(5)]
     assert clock.now == start + 120.0
-    # Base poll (heartbeat, sampler) still runs every chunk.
     assert len(base_polls) == 121
 
 
@@ -80,12 +78,12 @@ def test_no_wake_inside_early_start_lead():
 
     def check_release() -> bool:
         checks.append(clock.now)
-        return clock.now >= start + 850.0  # appliance starts 50 s before the run
+        return clock.now >= start + 850.0
 
     poll = reserve_release_poll(
         base_poll=lambda: None,
         check_release=check_release,
-        wake_until=start + 900.0 - 60.0,  # lead 60 s
+        wake_until=start + 900.0 - 60.0,
         clock_fn=clock,
     )
     assert _wait(clock, poll) is None
@@ -136,7 +134,7 @@ def test_reserve_release_is_out_of_band_and_passes_resolve(monkeypatch):
     assert _format_run_trigger_label(TRIGGER_RESERVE_RELEASE) == "Reserve-Freigabe"
 
 
-# --- reserve check -------------------------------------------------------------
+# --- reserve check
 
 
 @pytest.fixture
@@ -202,8 +200,6 @@ def test_appliance_start_latches_once(reserve_setup):
     assert entry["trigger_active"] is True
     assert entry["state"] == store.STATE_DISCHARGING
 
-    # Latched: no second wake while the appliance keeps running; the signal only stamps the
-    # run (pause gap, ``run_continues``).
     later = datetime.now(timezone.utc) + timedelta(minutes=30)
     assert release(now=later) == []
     assert store.load_reserve_states()["vps"]["run_signal_at"] == later.isoformat()
@@ -227,7 +223,6 @@ def test_reserve_without_state_never_wakes(reserve_setup):
     reserve_setup["running"]["waschmaschine"] = True
     assert powerstation_live.release_virtual_reserves_on_appliance_start() == []
     assert reserve_setup["signal_calls"] == []
-    # Read-only: the check does not create a state file entry.
     assert store.load_reserve_states() == {}
 
 

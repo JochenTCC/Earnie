@@ -1,4 +1,4 @@
-"""HouseSim contract mode + push harness (Binding P5d)."""
+"""HouseSim contract mode and push harness."""
 from __future__ import annotations
 
 import pytest
@@ -78,7 +78,6 @@ def test_fill_yaml_placeholders_uses_contract_ids():
     assert "ENTITY_grid_meter_sens_grid_power_active" in yaml_text
     filled = fill_yaml_placeholders(yaml_text, bundle.entity_by_ehal)
     assert "ENTITY_" not in filled or "ENTITY_unknown" not in filled
-    # All mapped placeholders replaced.
     for placeholder in placeholder_fill_map(bundle.entity_by_ehal):
         assert placeholder not in filled
     assert "sensor.earnie_grid_meter_sens_grid_power_active" in filled
@@ -118,7 +117,6 @@ def test_push_path_inbox_and_status_setpoints():
     write_eid = bundle.entity_by_ehal["ess.house.set_ess_active_power"]
     assert float(bundle.store.get(write_eid)["state"]) == pytest.approx(-1500.0)
 
-    # Earnie bindings still empty — no entity_id stored.
     assert all(v == "" for v in bundle.house["plant"]["ehal_bindings"].values())
 
 

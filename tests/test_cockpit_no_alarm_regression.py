@@ -1,9 +1,4 @@
-"""Regression: the Cockpit kept the old alarm after the smarthome reported that none is set.
-
-Found in a code review 2026-12-23: „no alarm“ (empty push or 0) was taken as a failed read. The
-plan used the house profile's time, but the Cockpit showed the old alarm and the end of charge
-limit and „Jetzt laden“ followed it.
-"""
+"""Regression: the Cockpit when the smarthome reports that no alarm is set."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -35,7 +30,6 @@ LIMIT = store.ev_qid("e_golf", store.KIND_LIMIT_SOC)
 
 @pytest.fixture(autouse=True)
 def _house(tmp_path, monkeypatch):
-    """An EV whose ready-by time alone is bound, to the real push inbox."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     monkeypatch.setattr("config.get_planning_timezone", lambda: "Europe/Vienna")
     monkeypatch.setattr(store, "_path", lambda: str(tmp_path / store.FILENAME))
@@ -50,7 +44,6 @@ def _house(tmp_path, monkeypatch):
 
 
 def _tick(monkeypatch, now: datetime, push: str | None) -> dict:
-    """One daemon tick at ``now``; ``push`` arrived just before (``None``: nothing arrived)."""
     if push is not None:
         inbox.record_push(READY, push, now=now)
     read = inbox.read_push_ready_by_time
@@ -98,7 +91,7 @@ def test_no_alarm_at_the_first_read(monkeypatch):
 
 
 def test_the_first_alarm_after_none_was_set_is_a_smarthome_write(monkeypatch):
-    """Review of 92df5783: set after the Cockpit time, it was taken for a first read and lost."""
+    """The first alarm after none was set is a smarthome write and replaces the Cockpit time."""
     state = _tick(monkeypatch, T0, "")
     own = ALARM + timedelta(hours=1)
     set_at = T0 + timedelta(minutes=5)
@@ -118,7 +111,7 @@ def test_a_failed_read_keeps_the_stored_alarm(monkeypatch):
 
 
 def test_no_alarm_leaves_a_cockpit_time_in_force_and_the_next_alarm_replaces_it(monkeypatch):
-    """Switching the alarm off is no write of a time; the same alarm again is none either."""
+    """No alarm keeps the Cockpit time, as does the same alarm again; a different alarm replaces it."""
     state = _tick(monkeypatch, T0, _alarm())
     own = ALARM - timedelta(minutes=30)
     set_at = T0 + timedelta(minutes=5)
@@ -138,7 +131,7 @@ def test_no_alarm_leaves_a_cockpit_time_in_force_and_the_next_alarm_replaces_it(
 @pytest.mark.parametrize("off", ["", "0", "-"])
 @pytest.mark.parametrize("age", [timedelta(seconds=5), timedelta(minutes=2), timedelta(hours=1)])
 def test_an_alarm_switched_off_does_not_come_back_when_the_push_ages(off, age):
-    """Review of 748a7b04: two minutes after a „-“ the held number was the alarm again."""
+    """An alarm switched off does not come back when the push ages."""
     inbox.record_push(READY, _alarm(), now=T0)
     inbox.record_push(READY, off, now=T0 + timedelta(seconds=10))
     now = T0 + timedelta(seconds=10) + age
@@ -147,7 +140,7 @@ def test_an_alarm_switched_off_does_not_come_back_when_the_push_ages(off, age):
 
 
 def test_an_alarm_set_after_a_day_without_one_is_a_smarthome_write(monkeypatch):
-    """Review of 748a7b04: off before its deadline, so the next alarm is no daily roll-over."""
+    """An alarm set after one was switched off before its deadline is a smarthome write."""
     _tick(monkeypatch, T0, _alarm())
     state = _tick(monkeypatch, T0 + timedelta(hours=1), "")
     morning = ALARM + timedelta(hours=2)
@@ -161,7 +154,7 @@ def test_an_alarm_set_after_a_day_without_one_is_a_smarthome_write(monkeypatch):
 
 
 def test_an_alarm_that_goes_off_at_its_deadline_still_rolls_over(monkeypatch):
-    """The output is empty after the alarm rang, then names the next day: nobody changed it."""
+    """An alarm output emptied at its deadline, then naming the next day, keeps the Cockpit time."""
     state = _tick(monkeypatch, ALARM - TICK, _alarm())
     own = ALARM + timedelta(hours=6)
     set_at = ALARM - timedelta(minutes=5)
@@ -178,7 +171,7 @@ def test_an_alarm_that_goes_off_at_its_deadline_still_rolls_over(monkeypatch):
 def test_an_alarm_set_long_after_the_last_one_rang_is_a_smarthome_write(
     monkeypatch, pause, is_write
 ):
-    """Review of b897fad7: days after the alarm rang, a new one still counted as a roll-over."""
+    """After a given pause since the last alarm rang, a new one is a write or a roll-over."""
     _tick(monkeypatch, ALARM - TICK, _alarm())
     state = _tick(monkeypatch, ALARM, "")
     own = ALARM + timedelta(hours=25)

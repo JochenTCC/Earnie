@@ -1,9 +1,4 @@
-"""AppTest: an open Cockpit page follows the house by itself.
-
-Bug (2.9.0-dev.6): the live values were read once per page run and no part of the page had a
-timer, so „Energie gerade“ kept the figures of the last load or click. ``_tick`` does what the
-browser does when a timer fires: it reruns only the fragments that announced one.
-"""
+"""AppTest: an open Cockpit page follows the house by itself."""
 from __future__ import annotations
 
 from functools import partial
@@ -56,7 +51,6 @@ def test_an_open_page_follows_the_house_without_a_click(page, timers, monkeypatc
 
     picture = _picture(at)
     assert "3,7 kW" in picture and "2,0 kW" not in picture
-    # The car's own card tells the same as the picture.
     assert "frei" in picture and "Golf" not in picture
     assert "nicht angeschlossen · 50 %" in _texts(at)
 
@@ -84,7 +78,7 @@ def test_the_refresh_leaves_the_inputs_alone(page, timers, monkeypatch):  # noqa
 
 
 def test_the_figures_of_one_picture_are_read_together(page, monkeypatch):  # noqa: F811
-    """The plan snapshot was loaded between the power balance and the consumers of one picture."""
+    """The live values of one picture are read in one block, without the plan in between."""
     from ui import cockpit_energy_now as energy
     from ui.pages import page_home
 

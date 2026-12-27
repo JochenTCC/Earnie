@@ -110,6 +110,5 @@ def test_rule_reference_switch_keeps_the_pages(monkeypatch):
     monkeypatch.setenv("EARNIE_UI_MODES", "scenario_explorer,rule_reference")
     assert is_rule_reference_enabled() is True
     assert get_enabled_ui_mode_keys() == ["scenario_explorer", "rule_reference"]
-    # Alone it has no page, so the default page stays.
     monkeypatch.setenv("EARNIE_UI_MODES", "rule_reference")
     assert get_enabled_ui_mode_keys() == ["sunset2sunset", "rule_reference"]

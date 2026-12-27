@@ -82,7 +82,7 @@ def _mock_http_response(*, json_data: dict | None = None, status_ok: bool = True
 
 
 class TestFetchLoxoneReadyByTime:
-    """Q7: push inbox only — SpecialState10 / Tna / Merker poll removed."""
+    """Ready-by time from the push inbox."""
 
     def test_no_value_without_push(self):
         assert lc.fetch_loxone_ready_by_time("Ladewecker") is None
@@ -117,11 +117,9 @@ class TestFetchLoxoneGenericValue:
     def test_unbound_missing_value_warns_once_until_value_arrives(
         self, monkeypatch, caplog
     ):
-        """Regression: the 30 s sampler logged 5 WARNING lines per read for
-        unexported optional getters (2.7.0 tester support)."""
+        """A missing unbound value warns once, then logs DEBUG until a value has arrived again."""
         qid = "ess.bat1.get_ess_soc_min"
         monkeypatch.setattr(lc, "_unbound_missing_warned", set())
-        # Explicit offline mode stays silent (main); the live path warns.
         monkeypatch.setattr(
             "runtime_store.env_vars.is_explicit_offline", lambda: False
         )
@@ -218,7 +216,7 @@ class TestFetchLoxoneLivePower:
         }
 
     def test_negative_pv_omitted_fails_coverage(self):
-        """Inv PV below 0 beyond the balance tolerance → incomplete coverage → None."""
+        """Inverter PV clearly below 0 makes the live power read return None."""
         patches = self._patch_topology(
             values={"PV": -0.3, "Bat": 1.0, "Grid": 0.2}
         )
@@ -360,7 +358,7 @@ class TestFlexibleConsumerHelpers:
         assert live.chart_kw["tv"] == 0.14
 
     def test_generic_with_zaehler_binding_keeps_analog_kw(self):
-        """Manual generic + Zähler must not collapse analog kW via binary 0.5 threshold."""
+        """A manual generic with a meter binding keeps its analog kW value."""
         from house_config.planning_flex_bridge import planning_consumer_to_milp
 
         house = {
@@ -388,7 +386,7 @@ class TestFlexibleConsumerHelpers:
 
 
 class TestSharedMeterSubtraction:
-    """Fall B: SwimSpa-Heizungszähler misst Heizung + Filter am selben Zähler."""
+    """SwimSpa: Heizung und Filter am selben Zähler."""
 
     def _consumers(self) -> list[dict]:
         return [
@@ -436,7 +434,7 @@ class TestSharedMeterSubtraction:
         assert round(result["swimspa"] + result["pool_filter"], 3) == 2.98
 
     def test_filter_active_alone_assigns_chart_without_sens_power_act(self):
-        """Dump 20260808_232225: only sens_filter_active bound — still chart-Ist."""
+        """A bound sens_filter_active alone assigns the filter power as measured chart value."""
         consumers = [
             {
                 "id": "pool_swimspa",
@@ -489,7 +487,7 @@ class TestSharedMeterSubtraction:
         assert result["swimspa"] == 0.0
 
     def test_native_filter_inferred_when_binary_silent_in_native_window(self):
-        """Prod-Dump 2026-07-07 10:15: Merker 0, Gesamtzähler nur Filterlast."""
+        """In the native window a silent filter signal still assigns the meter power to the filter."""
         reads = self._reads(
             {
                 "Earnie_Swim-Spa-P_act": 0.18,
@@ -516,7 +514,7 @@ class TestSharedMeterSubtraction:
         assert live.chart_kw["swimspa"] == 0.0
 
     def test_native_filter_inferred_at_sub_nominal_meter_reading(self):
-        """Prod-Dump 2026-07-09 12:05: Gesamtzähler ~0,15 kW, Toleranz ±0,05."""
+        """A meter reading slightly below the filter's nominal power is assigned to the filter."""
         reads = self._reads(
             {
                 "Earnie_Swim-Spa-P_act": 0.15,
@@ -563,7 +561,7 @@ class TestSharedMeterSubtraction:
         assert result["swimspa"] == 2.8
 
     def test_no_subtraction_when_heating_uses_fallback(self):
-        """Zähler antwortet nicht → Fallback (Heizungs-Soll, bereits filterfrei), kein Abzug."""
+        """Ohne Zählerwert gilt der Heizungs-Fallback, ohne Abzug des Filters."""
         reads = self._reads(
             {"Earnie_Swim-Spa-P_act": None, "homie_bwa_spa_filter2": 1.0}
         )
@@ -612,9 +610,7 @@ class TestSharedMeterSubtraction:
         assert live == pytest.approx(11.04)
 
     def test_resolve_nominal_current_wallbox_qualified_binding_as_amperes(self):
-        """Fixed pair view (DM6): the wallbox's charger binding arrives qualified
-        (``evcs.<Wallbox>.get_evcs_nominal_current``); the live 16 A must be converted
-        with the pair's 220 V / 1 phase, never taken as 16 kW."""
+        """A qualified wallbox nominal current binding is read as amperes and converted to kW."""
         consumer = {
             "id": "e_auto",
             "type": "ev",
@@ -631,7 +627,7 @@ class TestSharedMeterSubtraction:
         gen.assert_called_once_with("evcs.e_auto.get_evcs_nominal_current")
 
     def test_resolve_nominal_power_ignores_legacy_charging_nest(self):
-        """Nest-only ``nominal_power_kw_name`` is no longer resolved (entity-scoped only)."""
+        """``nominal_power_kw_name`` nested under charging_schedule is ignored."""
         consumer = {
             "id": "eauto",
             "nominal_power_kw": 3.5,
@@ -763,7 +759,6 @@ class TestBuildSentSnapshot:
                 consumer_pv_follow={"eauto": 0},
             )
 
-        # 2.5 kW @ 230 V / 1 ph → A
         assert snapshot["Earnie_EAuto_Ziel_kW"] == pytest.approx(2.5 * 1000.0 / 230.0, abs=1e-3)
         assert "Earnie_EAuto_pv_follow" not in snapshot
 
@@ -947,7 +942,6 @@ class TestBuildSentSnapshot:
             "set_ess_discharge_power_limit": "Earnie_Ziel_Entladeleistung",
             "set_ess_mode": "Earnie_Steuerbefehl",
         }
-        # PV surplus → mode=1
         with patch("house_config.ess_bindings.resolve_primary_ess_binding", side_effect=lambda kind, **kw: ess_names.get(kind, "")), patch.object(lc.config, "get_flexible_consumers", return_value=consumers):
             snapshot = lc.build_sent_loxone_snapshot(
                 mode=0,
@@ -960,7 +954,6 @@ class TestBuildSentSnapshot:
         assert snapshot["Earnie_EAuto_Modus"] == 1.0
         assert "Earnie_EAuto_pv_follow" not in snapshot
 
-        # Fixed set_evcs_max_current (not PV) → mode=2
         with patch("house_config.ess_bindings.resolve_primary_ess_binding", side_effect=lambda kind, **kw: ess_names.get(kind, "")), patch.object(lc.config, "get_flexible_consumers", return_value=consumers):
             snapshot = lc.build_sent_loxone_snapshot(
                 mode=0,
@@ -974,7 +967,6 @@ class TestBuildSentSnapshot:
         assert snapshot["Earnie_EAuto_Modus"] == 2.0
         assert "Earnie_EAuto_pv_follow" not in snapshot
 
-        # Sofort laden skip → mode=2 (no amp setpoint from Earnie)
         with patch("house_config.ess_bindings.resolve_primary_ess_binding", side_effect=lambda kind, **kw: ess_names.get(kind, "")), patch.object(lc.config, "get_flexible_consumers", return_value=consumers):
             values = lc._flexible_consumer_output_values(
                 consumers[0],
@@ -1023,7 +1015,6 @@ class TestBuildSentSnapshot:
             )
 
         assert snapshot["Earnie_EAuto_Ziel_kW"] == pytest.approx(2.5 * 1000.0 / 230.0, abs=1e-3)
-        # Earnie charges via set_evcs_max_current without PV-follow → Modus "now"
         assert snapshot["Earnie_EAuto_Modus"] == 2.0
 
 

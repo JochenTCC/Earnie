@@ -1,4 +1,4 @@
-"""HouseSim S4 packaging: core/fixtures sync equality and import isolation."""
+"""HouseSim packaging: core/fixtures sync equality and import isolation."""
 from __future__ import annotations
 
 import ast
@@ -70,7 +70,7 @@ def _forbidden_imports_in_tree(root: Path) -> list[str]:
 
 @pytest.fixture
 def restore_generated_copy(tmp_path):
-    """sync() rewrites the tracked HA copy; put it back so the tree stays clean."""
+    """Restores the tracked HA copy after a test that runs ``sync()``."""
     backup = tmp_path / "ha_integration_backup"
     shutil.copytree(DEST_ROOT, backup)
     yield
@@ -99,7 +99,6 @@ def test_sync_keeps_core_and_fixtures_equal(restore_generated_copy):
         assert recorded["core"][rel] == digest, SYNC_HINT
         dest = DEST_CORE / rel
         assert dest.is_file(), SYNC_HINT
-        # Dest may have GENERATED header; compare source checksums only.
     for rel, digest in src_fix.items():
         assert recorded["fixtures"][rel] == digest, SYNC_HINT
         assert (DEST_FIXTURES / rel).is_file(), SYNC_HINT
@@ -130,7 +129,7 @@ def test_core_package_imports():
 
 
 def test_sync_writes_checksums_with_lf(tmp_path, monkeypatch):
-    """Repo rule: LF in the work tree; write_text without newline= writes CRLF on Windows."""
+    """``sync()`` writes the checksum file with LF line ends."""
     from scripts import sync_house_sim_integration as sync_mod
 
     src_core = tmp_path / "src_core"

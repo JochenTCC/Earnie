@@ -1,4 +1,4 @@
-"""HA Testbed P4: ``scripts.ha_testbed_check`` against a simulated bench (no HA / Earnie)."""
+"""``scripts.ha_testbed_check`` against a simulated bench (no HA / Earnie)."""
 from __future__ import annotations
 
 import json
@@ -32,13 +32,13 @@ class World:
         self.status: dict[str, float] = {"heartbeat_earnie": 1}
         self.published: dict[str, float] = {}
         self.publish_log: list[tuple[str, float]] = []
-        self.pending: list[tuple[float, str, float]] = []  # (due, kind, value) kind: status|ha
-        self.silent: set[str] = set()  # ehal ids that do not push
+        self.pending: list[tuple[float, str, float]] = []  # (due, kind, value), kind: status|ha
+        self.silent: set[str] = set()
         self.unavailable_until: dict[str, float] = {}
         self.automations_off: set[str] = set()
         self.services: list[tuple[str, str, dict]] = []
         self.failing = False
-        self.overwrite: tuple[float, float] | None = None  # (time, value): Earnie writes its own setpoint
+        self.overwrite: tuple[float, float] | None = None  # (time, value)
         self.states: dict[str, dict] = {}
         for ehal_id, entity_id in archetype.placeholders.items():
             unit = archetype.units[entity_id]
@@ -57,7 +57,6 @@ class World:
             for i, eid in enumerate(archetype.reads())
         }
 
-    # clock
     def now(self):
         return BASE + timedelta(seconds=self.t)
 
@@ -101,7 +100,6 @@ class World:
             self.rows.setdefault(HUB_WRITE_FAILED_ID, {"value": 1.0, "parse_ok": True})
             self.stamp[HUB_WRITE_FAILED_ID] = self.t
 
-    # Earnie
     def load_inbox(self):
         return {
             k: {**v, "last_ts": (BASE + timedelta(seconds=self.stamp[k])).isoformat()}
@@ -117,7 +115,6 @@ class World:
         self.pending.append((self.t + 3, "status", value))
         self.pending.append((self.t + 9, "ha", value))
 
-    # HA
     def get_state(self, entity_id):
         return self.states.get(entity_id)
 
@@ -142,7 +139,7 @@ class World:
             (self.automations_off.add if service == "turn_off" else self.automations_off.discard)(data["entity_id"])
 
     def power_samples(self):
-        """The sampler books every consumer power read the inbox holds, in kW — Ledger P9e."""
+        """One sampler record with ``flex_kw`` [kW] from the non-silent consumer power signals."""
         flex = {
             ehal_id: pushed_power_kw(float(row["value"]), ehal_id)
             for ehal_id, row in self.rows.items()
@@ -179,7 +176,7 @@ def _by_name(results):
     return {r.name: r for r in results}
 
 
-# --- happy path --------------------------------------------------------------
+# --- happy path
 
 
 def test_full_run_passes(archetype):
@@ -190,7 +187,6 @@ def test_full_run_passes(archetype):
     for part in ("sim entities", "reads fresh", "heartbeat", "status.json", "reject_writes", "set_unavailable", "stopped power", "stopped energy"):
         assert part in names
     assert chk.exit_code(results) == 0
-    # The bench is left as found: automations on, reject off, setpoint restored.
     assert not world.automations_off and not world.reject
     assert world.publish_log[-1] == (SETPOINT, 5000.0)
 
@@ -207,18 +203,18 @@ def test_without_ha_token_ha_checks_are_skipped(archetype):
     results = chk.run_checks(world.bench(with_ha=False))
     skipped = [r for r in results if r.status == chk.SKIP]
     assert skipped and all("--ha-token" in r.detail for r in skipped)
-    assert any(r.status == chk.PASS for r in results)  # inbox checks still run
+    assert any(r.status == chk.PASS for r in results)
     assert chk.exit_code(results) == 0
     assert chk.exit_code(results, require_all=True) == 1
 
 
-# --- failures ----------------------------------------------------------------
+# --- failures
 
 
 def test_stale_and_missing_inbox_signals_fail(archetype):
     world = World(archetype)
     reads = archetype.reads()
-    world.stamp[reads[0]] = -100.0  # last push long ago
+    world.stamp[reads[0]] = -100.0
     del world.rows[reads[1]]
     del world.stamp[reads[1]]
     results = chk.check_inbox(world.bench())
@@ -263,7 +259,6 @@ def _http_error(code: int, reason: str) -> urllib.error.HTTPError:
 
 
 def test_http_401_from_ha_fails_every_ha_check_instead_of_crashing(archetype):
-    # Regression: a rejected token crashed the run with a traceback in the round-trip check.
     world = World(archetype)
 
     def unauthorized(*_args, **_kwargs):
@@ -284,7 +279,7 @@ def test_http_401_from_ha_fails_every_ha_check_instead_of_crashing(archetype):
     ):
         assert by_name[name].status == chk.FAIL, name
         assert "401" in by_name[name].detail and "HA_TESTBED_TOKEN" in by_name[name].detail
-    assert by_name["heartbeat from HA"].status == chk.PASS  # inbox checks do not need HA
+    assert by_name["heartbeat from HA"].status == chk.PASS
     assert chk.exit_code(results) == 1
 
 
@@ -311,10 +306,8 @@ def test_roundtrip_fails_when_ha_never_applies_and_still_restores(archetype):
 
 
 def test_roundtrip_names_an_optimizer_overwrite_of_the_setpoint(archetype):
-    # Regression (bench L8): the first optimizer cycle after an Earnie start rewrote the
-    # ESS limit while the check waited for HA; the failure said only "did not reach".
     world = World(archetype)
-    world.overwrite = (5.0, 4321.0)  # after status.json showed the value (t+3), before HA applied it (t+9)
+    world.overwrite = (5.0, 4321.0)
     results = _by_name(chk.check_setpoint_roundtrip(world.bench(timeout_s=30)))
     ha_result = next(r for n, r in results.items() if n.startswith("status.json ->"))
     assert ha_result.status == chk.FAIL
@@ -347,7 +340,7 @@ def test_reject_writes_fails_without_hub_write_failed(archetype):
     world = World(archetype, report_failures=False)
     results = chk.check_reject_writes(world.bench())
     assert results[0].status == chk.FAIL and HUB_WRITE_FAILED_ID in results[0].detail
-    assert world.reject is False  # always switched off again
+    assert world.reject is False
 
 
 def test_set_unavailable_fails_when_the_link_dies(archetype):
@@ -360,7 +353,6 @@ def test_set_unavailable_fails_when_the_link_dies(archetype):
 
 def test_stopped_push_fails_when_power_stays_ok(archetype):
     world = World(archetype)
-    # Automations "off" but the signal keeps arriving (stale detection broken).
     world._automation_of = lambda ehal_id: "automation.never"
     results = _by_name(chk.check_stopped_push(world.bench()))
     assert results["stopped power push -> never invented as 0"].status == chk.FAIL
@@ -378,12 +370,10 @@ def test_stopped_push_skips_when_last_value_was_zero(archetype):
             world.rows[other]["value"] = 0.0
     results = _by_name(chk.check_stopped_push(world.bench()))
     assert results["stopped power push -> never invented as 0"].status == chk.SKIP
-    assert not world.automations_off  # re-enabled
+    assert not world.automations_off
 
 
 def test_stopped_push_prefers_a_power_signal_that_was_not_zero(archetype):
-    # Regression (bench lab pack): the battery idled at 0 W, so the first power signal made
-    # the case SKIP although grid / PV power were live.
     world = World(archetype)
     powers = [
         i
@@ -402,8 +392,6 @@ def _energy_reads(archetype):
 
 
 def test_stopped_energy_push_skips_when_every_counter_was_zero(archetype):
-    # Regression (bench full pack): a fresh sim has charge counters at 0 kWh; the held 0 is a
-    # real value, not an invented one, so the case is not decidable (SKIP, not FAIL).
     world = World(archetype)
     for ehal_id in _energy_reads(archetype):
         world.rows[ehal_id]["value"] = 0.0
@@ -440,7 +428,7 @@ def test_roundtrip_skips_when_no_safe_setpoint(archetype):
     assert result.status == chk.SKIP and "no ESS limit" in result.detail
 
 
-# --- reporting / CLI ---------------------------------------------------------
+# --- reporting / CLI
 
 
 def test_format_table_and_exit_codes():
@@ -474,7 +462,7 @@ def test_archetype_load_splits_reads_and_writes(archetype):
     assert SETPOINT in archetype.writes()
 
 
-# --- consumer power in the power sampler (Ledger P9e) ---------------------------------
+# --- consumer power in the power sampler
 
 POWER_CHECK = "consumer power reaches the power sampler (flex_kw)"
 
@@ -488,7 +476,6 @@ def test_consumer_power_missing_from_the_samples_fails(archetype):
 
 
 def _wallbox_only_pushes_power(world: World) -> str:
-    """Every consumer power read pushes 0 except one wallbox at 7400 W; returns its EHAL ID."""
     reads = [i for i in world.arch.reads() if field_kind(i) in ("sens_power_act", "sens_evcs_active_power")]
     evcs = next(i for i in reads if field_kind(i) == "sens_evcs_active_power")
     for ehal_id in reads:

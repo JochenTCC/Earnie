@@ -60,7 +60,6 @@ def _fake_command(monkeypatch, code: str) -> None:
 
 def test_cancelled_subprocess_ends_with_the_cancel_exit_code(progress_dir, monkeypatch):
     marker = Path(progress_dir) / bp.CANCEL_MARKER_NAME
-    # Stands in for run_backtesting: waits for the marker like its workers, then exits 130.
     code = (
         "import os, sys, time\n"
         f"marker = {str(marker)!r}\n"

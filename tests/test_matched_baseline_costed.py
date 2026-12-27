@@ -1,4 +1,4 @@
-"""Ledger P2: BL Ziel € without the profile-fallback energy (savings-ledger D3)."""
+"""Ledger: BL Ziel costs [€] without the profile-fallback energy."""
 
 from __future__ import annotations
 
@@ -100,7 +100,6 @@ def test_fallback_energy_stays_in_soc_run_but_not_in_costed_run(monkeypatch):
     assert soc_flex["waschmaschine"] == pytest.approx(4.0, abs=0.05)
     assert costed_flex.get("waschmaschine", 0.0) == pytest.approx(0.0, abs=1e-6)
     assert costed_flex["swimspa"] == pytest.approx(soc_flex["swimspa"], abs=0.05)
-    # the fallback still drains the BL Ziel battery shown in Chart 1
     soc = [row["Simulierter SoC (%)"] for row in rows.matched_baseline]
     costed_soc = [row["Simulierter SoC (%)"] for row in rows.matched_baseline_costed]
     assert all(a <= b + 1e-9 for a, b in zip(soc, costed_soc))

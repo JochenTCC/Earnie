@@ -1,4 +1,4 @@
-"""Container preflight (H0/H1) and HEALTHCHECK contracts (2.6.m)."""
+"""Container preflight and HEALTHCHECK contracts."""
 from __future__ import annotations
 
 import os
@@ -17,7 +17,7 @@ _HEALTHCHECK_SH = _ROOT / "docker" / "healthcheck.sh"
 _RUN_SH = _ROOT / "packaging" / "homeassistant-addon" / "earnie" / "run.sh"
 _DOCS_URL = "https://example.invalid/docs#cpu"
 
-# Real flag sets: QEMU kvm64 model (no SSE4.x/POPCNT) vs. a modern host CPU.
+# CPU flag sets: QEMU kvm64 model (no SSE4.x/POPCNT) and a modern host CPU
 _KVM64_FLAGS = (
     "fpu de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush "
     "mmx fxsr sse sse2 syscall nx lm rep_good nopl cpuid pni cx16 hypervisor lahf_lm"
@@ -80,9 +80,7 @@ def test_dockerfile_strips_crlf_and_healthcheck() -> None:
     assert "docker/BUILD_DATE" in text
     assert "HEALTHCHECK" in text
     assert "docker/healthcheck.sh" in text
-    # Explicit COPY (no COPY . .) must still ship the import facade.
     assert "COPY logger_config.py app.py main.py config.py ./" in text
-    # Full share/ tree (not only share/config/) — share/ehal schemas required for Live.
     assert "COPY share/ share/" in text
     assert "COPY share/config/ share/config/" not in text
 
@@ -174,7 +172,6 @@ def test_clock_before_build_date_aborts(tmp_path: Path) -> None:
     config.mkdir()
     runtime.mkdir()
     build_date = tmp_path / "BUILD_DATE"
-    # Far future — system clock cannot catch up.
     build_date.write_text("2099-01-01T00:00:00Z", encoding="utf-8")
     result = _run_preflight_env(
         tmp_path,

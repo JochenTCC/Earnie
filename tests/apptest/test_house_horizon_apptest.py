@@ -1,10 +1,4 @@
-"""Hauskonfigurator (SUSI P3a): manual horizon as 16 bars, north to north.
-
-The fixture house ``test_home`` has no horizon. The switch shows the bar editor (a Streamlit
-component, which AppTest mounts but cannot operate: the tests set its state). Every change
-is auto-saved into ``house_profiles.json``. Switched off, the list stays stored with
-``horizon_source: none``.
-"""
+"""Hauskonfigurator: manual horizon as 16 bars, north to north."""
 from __future__ import annotations
 
 import json
@@ -50,7 +44,6 @@ def _raw_profile() -> dict:
 
 
 def _set_bars(at: AppTest, **by_index: float) -> AppTest:
-    """What the component sends when a bar is released: the whole list of elevations."""
     elevations = list(at.session_state[_BARS]["elevations"])
     for index, value in by_index.items():
         elevations[int(index.removeprefix("i"))] = value
@@ -105,7 +98,6 @@ def test_switched_off_horizon_stays_stored_and_comes_back() -> None:
     raw = _raw_profile()
     assert raw["horizon_source"] == "none"
     assert _stored()[0.0] == 12.0
-    # A new session reads the stored list when the switch is turned on again.
     fresh = _run(AppTest.from_file(str(_SCRIPT)))
     assert fresh.checkbox(key=_ENABLED).value is False
     fresh.checkbox(key=_ENABLED).set_value(True)
@@ -115,7 +107,6 @@ def test_switched_off_horizon_stays_stored_and_comes_back() -> None:
 
 
 def _write_south_outside_the_form(elevation: float) -> None:
-    """Another writer changes the house file: south bar to ``elevation``, newer mtime."""
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     doc = json.loads(path.read_text(encoding="utf-8"))
     profile = next(p for p in doc["profiles"] if p["id"] == "test_home")

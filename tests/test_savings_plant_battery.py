@@ -1,9 +1,4 @@
-"""Baselines and the ledger's shadow plant run the plant battery (savings_v 3, spec § 3).
-
-With several house batteries both sides of the saving are the same plant: summed capacity
-and power, energy-weighted SoC. With one house battery every path is unchanged, so the
-ledger and the saving of such a house stay the same to the cent.
-"""
+"""Baselines and the ledger's shadow plant with several house batteries."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -56,7 +51,7 @@ def _closed(**soc: object) -> dict:
     }
 
 
-# --- battery of the baselines and the shadow plant -------------------------------------------
+# --- battery of the baselines and the shadow plant
 
 
 def test_several_batteries_baseline_and_shadow_run_the_plant_battery() -> None:
@@ -81,7 +76,7 @@ def test_one_battery_is_taken_as_is(monkeypatch) -> None:
     assert _baseline_battery_params(None) is single
 
 
-# --- plant SoC of a closed slot --------------------------------------------------------------
+# --- plant SoC of a closed slot
 
 
 def test_one_battery_keeps_the_logged_soc() -> None:
@@ -97,9 +92,9 @@ def test_several_batteries_take_the_energy_weighted_soc() -> None:
         soc_end_percent_by_ess={"a": 82.0, "b": 24.0},
     )
     out = sl.with_plant_soc(closed, TWO)
-    assert out["soc_start_percent"] == pytest.approx(35.0)  # (5·80 + 15·20) / 20
+    assert out["soc_start_percent"] == pytest.approx(35.0)
     assert out["soc_end_percent"] == pytest.approx(38.5)
-    assert closed["soc_start_percent"] == 80.0  # input untouched
+    assert closed["soc_start_percent"] == 80.0
 
 
 def test_several_batteries_without_soc_per_battery_have_no_soc() -> None:
@@ -141,7 +136,7 @@ def test_chain_starts_at_the_plant_soc() -> None:
     )
 
 
-# --- SoC per battery in the power interval sampler -------------------------------------------
+# --- SoC per battery in the power interval sampler
 
 
 def _plant() -> dict[str, float]:
@@ -201,7 +196,7 @@ def test_sampler_without_several_batteries_logs_no_map(tmp_path, monkeypatch) ->
     assert "soc_end_percent_by_ess" not in closed
 
 
-# --- start SoC of the baselines --------------------------------------------------------------
+# --- start SoC of the baselines
 
 
 def _capture_baseline_soc(monkeypatch, batteries: list[dict]) -> dict:

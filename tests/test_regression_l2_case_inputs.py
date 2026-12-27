@@ -1,4 +1,4 @@
-"""Per-case overrides and extra metrics of the L2 regression runner (Cases P0)."""
+"""Per-case overrides and extra metrics of the L2 regression runner."""
 from __future__ import annotations
 
 import json
@@ -39,7 +39,7 @@ def _meta(**inputs) -> dict:
     }
 
 
-# --- inputs validation -------------------------------------------------------------
+# --- inputs validation
 
 
 def test_unknown_input_key_fails_loud():
@@ -63,7 +63,7 @@ def test_consumer_metric_ids():
     assert consumer_metric_ids(priced, "c", "consumer_price_ct") == ("wp", "rod")
 
 
-# --- patched fixture files --------------------------------------------------------
+# --- patched fixture files
 
 
 def test_no_overrides_writes_nothing(tmp_path):
@@ -82,7 +82,7 @@ def test_scenario_settings_patch_the_selected_scenario(tmp_path):
     assert settings["house_profile_id"] == "test_home"
     assert settings["import_cap_kw"] == 5.0
     assert settings["battery_capacity_kwh"] == 8.0
-    assert settings["pv_kwp"] == 6.0  # untouched
+    assert settings["pv_kwp"] == 6.0
     assert HOUSE_PROFILES_ENV not in paths
 
 
@@ -122,7 +122,7 @@ def test_house_profile_patch_merges_into_the_scenario_profile(tmp_path):
     profile = next(p for p in doc["profiles"] if p["id"] == "test_home")
     assert profile["persons"] == 3
     assert profile["thermal"]["living_area_m2"] == 140
-    assert profile["thermal"]["building_class"] == 3  # merged, not replaced
+    assert profile["thermal"]["building_class"] == 3
 
 
 def test_heating_system_patch_merges_into_the_catalog_entry(tmp_path):
@@ -135,7 +135,7 @@ def test_heating_system_patch_merges_into_the_catalog_entry(tmp_path):
     doc = json.loads(paths[COMPONENTS_ENV].read_text(encoding="utf-8"))
     system = next(s for s in doc["heating_systems"] if s["id"] == "heating_test_home")
     assert system["heat_storage"] == store
-    assert system["heating_power_kw"] == 10.5  # merged, not replaced
+    assert system["heating_power_kw"] == 10.5
 
 
 def test_heating_system_patch_unknown_system_fails_loud(tmp_path):
@@ -153,7 +153,7 @@ def test_deep_merge_does_not_touch_the_base():
     assert base == {"a": {"b": 1, "c": [1]}}
 
 
-# --- metrics ----------------------------------------------------------------------
+# --- metrics
 
 
 def _frame(import_kwh, wp_kw=None) -> pd.DataFrame:
@@ -179,7 +179,6 @@ def test_slots_over_the_import_limit_without_a_cause():
         import_cap_cause=[None, None, "battery_energy", None],
     )
     metrics = l2_runner.metrics_from_l2_frame(frame, None)
-    # 2.2 kW on the limit, 3.08 kW without a cause, 3.08 kW with one, 1.6 kW without a limit.
     assert metrics["import_cap_slots_over_without_cause"] == 1.0
 
 
@@ -192,7 +191,6 @@ def test_no_import_limit_no_overshoot_metric():
 def test_consumer_price_is_weighted_by_its_energy():
     frame = _frame([0.5, 1.5, 1.0], wp_kw=[2.0, 0.0, 6.0]).assign(k_act=[10.0, 40.0, 30.0])
     metrics = l2_runner.metrics_from_l2_frame(frame, None, priced_consumers=("wp",))
-    # (2 * 10 + 6 * 30) / 8 = 25 ct; the 40 ct slot has no heat pump energy.
     assert metrics["consumer_price_ct_wp"] == pytest.approx(25.0)
 
 
@@ -207,7 +205,7 @@ def test_missing_consumer_column_fails_loud():
         l2_runner.metrics_from_l2_frame(_frame([0.5]), None, consumers=("rod",))
 
 
-# --- run_l2 wiring ----------------------------------------------------------------
+# --- run_l2 wiring
 
 
 def _fake_result(start, end, scenario, prices, **kwargs):
@@ -257,7 +255,6 @@ def test_run_l2_uses_the_patched_scenario_and_capacity_charge(monkeypatch):
     assert scenario["import_cap_kw"] == 5.0
     assert scenario["_house_profile"]["persons"] == 3
     assert metrics["peak_import_kw"] == pytest.approx(4.0)
-    # The case grid area carries the charge: a 4 kW peak costs at least 4 kW x 3.00 EUR net.
     assert metrics["capacity_charge_eur"] >= 12.0
     assert os.environ.get("EARNIE_HOUSE_PROFILES_PATH") == before
     assert config.get_backtesting_scenarios()["fixture_5kwh_fixed"].get("import_cap_kw") is None

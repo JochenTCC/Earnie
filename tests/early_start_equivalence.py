@@ -1,8 +1,4 @@
-"""Helpers for the EarlyStart equivalence test (A: at the tick, B: early with lead).
-
-Each run is a fresh ``python -m tests.early_start_runner`` subprocess on a copy
-of the same seed runtime, so process-wide caches cannot leak between A and B.
-"""
+"""Helpers for the EarlyStart equivalence test (run at the tick vs. early with lead)."""
 from __future__ import annotations
 
 import json
@@ -20,7 +16,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Keys that legitimately differ between runs (wall-clock stamps of the run itself).
 _VOLATILE_KEYS = frozenset(
     {
         "completed_at",
@@ -38,15 +33,12 @@ _VOLATILE_KEYS = frozenset(
 
 
 def shift(moment: datetime, seconds: float) -> datetime:
-    """``moment + seconds`` in absolute time (wall-clock arithmetic breaks at DST)."""
+    """``moment + seconds`` in absolute time."""
     from datetime import timezone
 
     return (moment.astimezone(timezone.utc) + timedelta(seconds=seconds)).astimezone(moment.tzinfo)
 
 
-# Each runner imports the full app and solves a MILP; under ``-n auto`` all
-# xdist workers would start runners at once and exhaust memory (HiGHS
-# "bad allocation"). A small cross-process semaphore caps concurrent runners.
 _MAX_CONCURRENT_RUNNERS = 2
 _SLOT_STALE_SEC = 600
 
@@ -62,13 +54,11 @@ def _runner_slot() -> Iterator[None]:
             except FileExistsError:
                 try:
                     if time.time() - lock.stat().st_mtime > _SLOT_STALE_SEC:
-                        lock.unlink(missing_ok=True)  # left behind by a killed run
+                        lock.unlink(missing_ok=True)
                 except OSError:
                     pass
                 continue
             except PermissionError:
-                # Windows: O_EXCL on a lock another worker just unlinked (still
-                # delete-pending) raises EACCES instead of EEXIST -> slot busy.
                 if sys.platform != "win32":
                     raise
                 continue

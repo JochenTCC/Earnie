@@ -18,14 +18,12 @@ def _reset_inbox():
 
 @pytest.fixture(autouse=True)
 def _isolate_topology_house(monkeypatch):
-    """Avoid local house_profiles / components leaking into Topology P2."""
     empty_house = {"plant": {"ehal_bindings": {}}, "profiles": {}}
     empty_components = {"batteries": [], "inverters": [], "pv_systems": []}
     monkeypatch.setattr(
         "integrations.pv_attribution.load_house_for_attribution",
         lambda: empty_house,
     )
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -118,7 +116,6 @@ def test_push_write_publishes_no_service():
 
 
 def test_write_setpoints_warns_when_hub_reports_unapplied(caplog):
-    # HA testbed F22: "published" is not "applied"; HA pushes hub_write_failed.
     from ehal.push_signals import HUB_WRITE_FAILED_ID
     from integrations.ehal_write import clear_published_for_tests
 
@@ -153,7 +150,6 @@ def test_write_setpoints_warns_when_hub_reports_unapplied(caplog):
 
 
 def test_write_records_omit_never_activated_fields():
-    # HA testbed F19: set_ess_mode is not activated, nothing is written — no "Ja" row.
     from integrations.ehal_live_records import build_ehal_write_records
 
     rows = build_ehal_write_records(

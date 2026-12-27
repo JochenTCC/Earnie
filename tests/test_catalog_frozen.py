@@ -1,10 +1,4 @@
-"""The public catalog is a frozen seed (Earnie-TarEd P8, D1 and D4).
-
-``share/config/tariffs.json`` and ``share/config/grid_fees.json`` get corrections and the
-monthly rows of the reference curves, but no new entries: new tariffs and grid areas reach
-users only through Earnie-TarEd's catalog channel (internal doc ``tared-integration`` § P8).
-Removing an entry (an ended product) is allowed; adding one is not.
-"""
+"""The public catalog in share/config gets no new tariffs or grid areas (internal doc ``tared-integration``)."""
 from __future__ import annotations
 
 import json

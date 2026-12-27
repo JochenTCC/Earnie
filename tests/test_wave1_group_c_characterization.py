@@ -1,11 +1,4 @@
-"""Characterization tests for the wave-1 complexity split (group C).
-
-Inputs -> today's output for the branches of the split functions that the module
-tests do not reach: ``integrations.ehal_debug_mapping``,
-``integrations.ehal_write_test_bounds``, ``integrations.loxone_efm_meters``,
-``integrations.loxone_greenfield_import`` and ``integrations.pv_attribution``.
-Expected values were recorded from the code before the split.
-"""
+"""Characterization tests of ``integrations`` EHAL debug, write bounds, Loxone and PV attribution."""
 from __future__ import annotations
 
 import pytest
@@ -18,7 +11,7 @@ from integrations import loxone_greenfield_import as gfi
 from integrations import pv_attribution as pva
 from integrations.greenfield_match import EntityMatch
 
-# --- ehal_debug_mapping -----------------------------------------------------
+# --- ehal_debug_mapping
 
 _EV_CASES = [
     {"type": "ev"},
@@ -188,7 +181,7 @@ def test_build_loxone_setpoint_io_index(live_entities, monkeypatch, house_mode):
     assert out == _EXPECTED["build_loxone_setpoint_io_index"][house_mode]
 
 
-# --- ehal_write_test_bounds ---------------------------------------------------
+# --- ehal_write_test_bounds
 
 
 @pytest.fixture
@@ -279,7 +272,7 @@ def test_clamp_probe_value(bound_entities):
     assert [_clamp_outcome(*case) for case in _CLAMP_CASES] == _EXPECTED["clamp_probe_value"]
 
 
-# --- loxone_efm_meters --------------------------------------------------------
+# --- loxone_efm_meters
 
 
 def _efm_doc() -> dict:
@@ -396,7 +389,7 @@ def test_apply_plant_power_suggestions(monkeypatch):
     assert out == _EXPECTED["apply_plant_power_suggestions"]
 
 
-# --- loxone_greenfield_import -------------------------------------------------
+# --- loxone_greenfield_import
 
 
 def test_apply_typed_matches(monkeypatch):
@@ -470,7 +463,7 @@ def test_merge_efm(monkeypatch):
     assert out == _EXPECTED["merge_efm"]
 
 
-# --- pv_attribution -----------------------------------------------------------
+# --- pv_attribution
 
 
 _PV_COMPONENTS = {
@@ -544,7 +537,6 @@ def test_inv_pv_coverage_complete():
     assert out == _EXPECTED["inv_pv_coverage_complete"]
 
 
-# Recorded from the code before the split (do not regenerate after it).
 _EXPECTED: dict = {'consumer_is_ev': [True,
                     True,
                     True,

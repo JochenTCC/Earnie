@@ -1,8 +1,4 @@
-"""Characterization tests for the complexity-gate wave 2 splits (group A).
-
-Inputs -> today's output for functions split to cognitive complexity <= 15
-(internal doc ``complexity-gate-15`` § 3.4). Written and run green before the split.
-"""
+"""Characterization tests of EU market, push signals, house sim, UI; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import hashlib
@@ -13,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# --- data.eu_market_features.compute_country_shares ---------------------------------
+# --- data.eu_market_features.compute_country_shares
 
 
 def _random_year_frames(seed: int = 7) -> dict[str, pd.DataFrame]:
@@ -101,7 +97,7 @@ def test_country_shares_missing_hour_raises():
     assert str(err.value) == "Länderanteile: load_mw ohne Daten für Monat 3, Stunde 5."
 
 
-# --- ehal.push_signals --------------------------------------------------------------
+# --- ehal.push_signals
 
 
 def _house_and_components():
@@ -242,7 +238,7 @@ def test_signals_from_entries_named_first_keeps_name():
     ]
 
 
-# --- settings.flexible_consumers.consumer_has_daily_target --------------------------
+# --- settings.flexible_consumers.consumer_has_daily_target
 
 _SCHED_ON = {"enabled": True, "battery_capacity_kwh": 50.0, "weekday": {"daily_rest_soc": 30}}
 
@@ -308,7 +304,7 @@ def test_consumer_has_daily_target(consumer, expected):
     assert consumer_has_daily_target(consumer) is expected
 
 
-# --- house_sim.core.archetype -------------------------------------------------------
+# --- house_sim.core.archetype
 
 
 def _write_archetype(root, *, entities, ehal_map, house_params, pv):
@@ -480,7 +476,7 @@ def test_physics_entity_values_wallbox_model_skips_flat_evcs(monkeypatch):
     }
 
 
-# --- house_sim.core.evcs.apply_events -----------------------------------------------
+# --- house_sim.core.evcs.apply_events
 
 
 def _evcs_fixture():
@@ -547,7 +543,7 @@ def test_apply_events_errors(events, message):
     assert str(err.value) == message
 
 
-# --- house_sim.state_store.StateStore.apply_service ---------------------------------
+# --- house_sim.state_store.StateStore.apply_service
 
 
 def _store():
@@ -600,7 +596,7 @@ def test_apply_service_forced_and_huawei():
     assert store.apply_service("light", "x", {}) == (503, "Forced HTTP 503")
 
 
-# --- ui.tariff_filter_helpers.filter_tariffs ----------------------------------------
+# --- ui.tariff_filter_helpers.filter_tariffs
 
 
 def test_filter_tariffs_axes():
@@ -626,7 +622,7 @@ def test_filter_tariffs_axes():
     assert ids(filter_tariffs(tariffs, tariff_type="dynamic", kind="import")) == [2]
 
 
-# --- ui.house_config_entities_io ----------------------------------------------------
+# --- ui.house_config_entities_io
 
 
 def test_inverter_save_spec_defaults_and_existing():
@@ -751,7 +747,6 @@ def test_rewrite_id_list_in_scenarios(monkeypatch):
     assert fake.saved[0]["scenarios"][5]["settings"] == {"pv_system_ids": ["b", "c"]}
     assert fake.saved[0]["scenarios"][7]["settings"] == {"pv_system_id": "a"}
 
-    # Today a list that only needed strip/dedupe counts as changed too.
     fake = _FakeIo(_scenarios_doc())
     _patch_io(monkeypatch, fake)
     assert ent._rewrite_id_list_in_scenarios("pv_system_ids", "zz", "yy") is True
@@ -760,7 +755,6 @@ def test_rewrite_id_list_in_scenarios(monkeypatch):
     _patch_io(monkeypatch, fake)
     assert ent._rewrite_id_list_in_scenarios("k", "zz", "yy") is False
     assert fake.saved == []
-    # Strip/drop of blanks alone without a replacement is not a change.
     fake = _FakeIo({"scenarios": [{"settings": {"k": [" a", None]}}]})
     _patch_io(monkeypatch, fake)
     assert ent._rewrite_id_list_in_scenarios("k", "q", "r") is False

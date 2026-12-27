@@ -1,4 +1,4 @@
-"""SE: the heat store caps the heating rod, per slot and across windows (L3 and L2)."""
+"""SE: the heat store caps the heating rod, per slot and across windows."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -21,7 +21,7 @@ ROD_ID = "wp_heating_heating_rod"
 ROD_KW = 3.0
 ROD_SLOT_KWH = ROD_KW * DEFAULT_DT_H
 SLOTS = 96
-# 100 l × 10 K = 1.163 kWh; a heat of 2.4 kWh a day leaves 0.025 kWh per slot.
+# [l]
 LITERS = 100.0
 BAND_K = 10.0
 CAPACITY_KWH = 1.163
@@ -119,7 +119,7 @@ def _solve(matrix: list[dict], consumer: dict, *, start_kwh: float | None = None
     return on, contexts
 
 
-# --- the balance ------------------------------------------------------------------------------
+# --- the balance
 
 
 def test_level_rises_with_rod_heat_and_falls_with_the_source():
@@ -162,16 +162,15 @@ def test_balance_starts_empty_without_levels_and_at_the_carried_level_with_them(
     assert carried.start_kwh == 0.5
 
 
-# --- MILP (L3) --------------------------------------------------------------------------------
+# --- MILP
 
 
 def _cheap_noon() -> list[float]:
-    """Dear power, except for twelve cheap hours around noon: far more than the store can take."""
     return [40.0] * 24 + [2.0] * 48 + [40.0] * 24
 
 
 def test_a_full_store_stops_the_rod_although_the_day_needs_more_heat(day_heat):
-    """Day heat 24 kWh, store 11.63 kWh: the old day cap would have allowed 32 slots."""
+    """The rod never fills the store beyond its capacity, even with a high day's heat demand."""
     day_heat["kwh"] = 24.0
     consumer = _consumer(liters=1000.0)
     on, contexts = _solve(_matrix(_cheap_noon()), consumer)
@@ -183,13 +182,12 @@ def test_a_full_store_stops_the_rod_although_the_day_needs_more_heat(day_heat):
         peak = max(peak, level)
     assert on
     assert peak <= balance.capacity_kwh + 1e-6
-    # What the store took plus the source's heat of the cheap hours: 11.63 + 12 = 23.63 kWh at most.
     assert len(on) * ROD_SLOT_KWH <= 11.63 + 12.0 + 1e-6
     assert all(24 <= slot < 72 for slot in on)
 
 
 def test_the_store_lets_the_rod_exceed_the_days_heat(day_heat):
-    """The surplus of a sunny day is stored for the next one; the old cap stopped at the day's heat."""
+    """With room in the store the rod may deliver more than the day's heat."""
     day_heat["kwh"] = 2.4
     on, _contexts = _solve(_matrix(_cheap_noon()), _consumer(liters=1000.0))
     assert len(on) * ROD_SLOT_KWH > 2.4
@@ -244,7 +242,7 @@ def test_live_keeps_its_own_bound(monkeypatch, day_heat):
     assert contexts[ROD_ID]["heat_cap_by_slot_kwh"] == [5.0] * 4
 
 
-# --- L2 --------------------------------------------------------------------------------------
+# --- store drain
 
 
 def _surplus_rod(*, capacity: float, drain: float, level: float = 0.0, eligible: list[int] | None = None) -> SurplusRod:
@@ -269,7 +267,7 @@ def test_l2_rod_needs_room_for_the_whole_slot():
 
 
 def test_l2_store_drains_with_the_source_while_the_rod_is_off():
-    """No export on slot 0–1: the carried level falls and makes room on slot 2."""
+    """The store level falls with the source while the rod is off and makes room again."""
     rod = _surplus_rod(capacity=ROD_SLOT_KWH, drain=0.5 * ROD_SLOT_KWH, level=ROD_SLOT_KWH)
     assert rod.run_kw(0, 0.0) == 0.0
     assert rod.level_kwh == pytest.approx(0.5 * ROD_SLOT_KWH)
@@ -288,7 +286,7 @@ def test_l2_rod_stays_off_without_export_or_source_heat():
     assert _surplus_rod(capacity=10.0, drain=0.0).run_kw(0, 10.0) == 0.0
 
 
-# --- carried across windows -------------------------------------------------------------------
+# --- carried across windows
 
 
 def test_levels_after_a_window_follow_the_booked_rod(monkeypatch, day_heat):
@@ -296,7 +294,7 @@ def test_levels_after_a_window_follow_the_booked_rod(monkeypatch, day_heat):
     from optimizer.scenario_planning_scope import planning_scenario_scope
     from simulation.anchor_step import rod_store_levels_after_window
 
-    day_heat["kwh"] = 24.0  # 0.25 kWh per slot
+    day_heat["kwh"] = 24.0
     consumer = _consumer(liters=1000.0)
     profile = _profile(consumer)
     flex = collect_planning_flex_consumers(profile)

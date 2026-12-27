@@ -1,11 +1,4 @@
-"""Seam between the last known Day-Ahead price and the first predicted slot.
-
-Bug (2026-11-28, production install): the forecast jumped by ~7 ct/kWh at midnight. The live
-bias was the mean residual of the 48 h before the planning start and was added as a constant, so
-the first predicted slot sat at the 48 h level instead of near the last known prices. Now the bias
-window ends at the first predicted slot, and the first slot starts at the residual of the last
-known hours, which decays into the bias.
-"""
+"""Seam between the last known Day-Ahead price and the first predicted slot."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -25,7 +18,6 @@ PLANNING_START = datetime(2025, 7, 1, 22, 0, tzinfo=VIENNA)
 
 
 def _zero_model() -> PriceForecastModel:
-    """OLS that predicts 0 ct everywhere: every residual equals the actual price."""
     return PriceForecastModel(
         version=2,
         feature_names=("intercept",),
@@ -43,7 +35,6 @@ def _feature_frame(start: datetime, end: datetime) -> pd.DataFrame:
 
 
 def _market(evening_price: float = 5.0, day_price: float = 20.0) -> list[dict]:
-    """48 known hours before the seam: 46 at ``day_price``, the last two at ``evening_price``."""
     rows = []
     for back in range(1, 49):
         slot = SEAM - timedelta(hours=back)
@@ -76,22 +67,20 @@ def test_first_predicted_slot_continues_from_the_last_known_hours():
     last_known = _at(rows, -0.25)
     first = _at(rows, 0)
     assert first["price_source"] == PRICE_SOURCE_PREDICTED
-    # Before the fix: 00:00 sat at the 48 h level (20 ct) right after 5 ct at 23:45.
     assert first["price_buy"] == pytest.approx(last_known["price_buy"])
     assert first["live_bias_cent_kwh"] == pytest.approx(5.0)
 
 
 def test_seam_offset_decays_linearly_into_the_bias():
     rows = _resolve()
-    bias = (46 * 20.0 + 2 * 5.0) / 48  # window ends at the seam, not at the planning start
+    bias = (46 * 20.0 + 2 * 5.0) / 48
     assert _at(rows, 4)["price_buy"] == pytest.approx(5.0 + (bias - 5.0) * 0.5)
     assert _at(rows, 8)["price_buy"] == pytest.approx(bias)
     assert _at(rows, 11.75)["price_buy"] == pytest.approx(bias)
 
 
 def test_seam_offset_steps_per_clock_hour():
-    """2026-11-28 on the production install: a per-quarter-hour decay drew sloping lines in the
-    chart; the offset steps per clock hour, so the quarter-hours of an hour share one price."""
+    """The seam offset steps per clock hour; the quarter-hours of an hour share one price."""
     rows = _resolve()
     bias = (46 * 20.0 + 2 * 5.0) / 48
     for hour in range(9):
@@ -104,8 +93,8 @@ def test_seam_offset_steps_per_clock_hour():
 def test_seam_anchor_steps_on_clock_hours_when_it_starts_mid_hour():
     start = (SEAM + timedelta(minutes=30)).astimezone(UTC)
     seam = SeamAnchor(start=start, anchor_cent=2.0, decay_hours=4.0)
-    assert seam.weight(start + timedelta(minutes=15)) == pytest.approx(1.0)  # still the start hour
-    assert seam.weight(start + timedelta(minutes=30)) == pytest.approx(0.75)  # next clock hour
+    assert seam.weight(start + timedelta(minutes=15)) == pytest.approx(1.0)
+    assert seam.weight(start + timedelta(minutes=30)) == pytest.approx(0.75)
     assert seam.weight(start + timedelta(minutes=75)) == pytest.approx(0.75)
 
 
@@ -117,7 +106,7 @@ def test_decay_zero_keeps_a_constant_bias_up_to_the_seam():
 
 
 def test_seam_hours_without_a_price_fall_back_to_the_bias_and_log(caplog):
-    rows = _resolve(live_bias_seam_hours=60)  # 60 h back reaches hours without a price
+    rows = _resolve(live_bias_seam_hours=60)
     bias = (46 * 20.0 + 2 * 5.0) / 48
     assert _at(rows, 0)["price_buy"] == pytest.approx(bias)
     assert "Anschluss" in caplog.text
@@ -129,7 +118,7 @@ def test_seam_anchor_is_capped():
 
 
 def test_live_path_fetches_only_hours_before_the_planning_start():
-    """Without an SE feature frame, the horizon's own frame covers the known hours after the start."""
+    """Without a bias frame the live path fetches only hours before the planning start."""
     target_frame = _feature_frame(PLANNING_START, SEAM + timedelta(hours=24))
     asked: list[list[datetime]] = []
 
@@ -146,7 +135,7 @@ def test_live_path_fetches_only_hours_before_the_planning_start():
 
 
 def test_an_earlier_gap_does_not_move_the_midnight_seam():
-    """Review 2026-11-28: one missing hour today put the seam there, and midnight jumped again."""
+    """A missing hour earlier in the day does not move the midnight seam."""
     market = [row for row in _market() if row["timestamp"] != SEAM - timedelta(hours=10)]
     target = [datetime(2025, 7, 1, 10, 0, tzinfo=VIENNA) + timedelta(minutes=15 * i) for i in range(4 * 24)]
     frame = _feature_frame(SEAM - timedelta(hours=70), SEAM + timedelta(hours=24))
@@ -163,23 +152,23 @@ def test_an_earlier_gap_does_not_move_the_midnight_seam():
     by_utc = {row["slot_datetime"].astimezone(UTC): row for row in rows}
     gap = by_utc[(SEAM - timedelta(hours=10)).astimezone(UTC)]
     assert gap["price_source"] == PRICE_SOURCE_PREDICTED
-    assert gap["price_buy"] == pytest.approx(20.0)  # its own seam: the 20 ct hours before it
-    assert _at(by_utc, 0)["price_buy"] == pytest.approx(5.0)  # before the fix: 20 ct after 5 ct
+    assert gap["price_buy"] == pytest.approx(20.0)
+    assert _at(by_utc, 0)["price_buy"] == pytest.approx(5.0)
 
 
 def test_failed_past_feature_fetch_gives_no_bias_instead_of_a_shorter_window(caplog):
-    """Review 2026-11-28: a failed fetch silently took the bias from the horizon hours only."""
+    """A failed fetch of past features gives no bias and logs it."""
     target_frame = _feature_frame(PLANNING_START, SEAM + timedelta(hours=24))
     with patch("data.price_forecast_live.build_live_feature_frame_for_slots", return_value=None):
         rows = _resolve(forecast_feature_frame=target_frame, live_bias_feature_frame=None)
     first = _at(rows, 0)
-    assert first["price_buy"] == pytest.approx(0.0)  # model alone
+    assert first["price_buy"] == pytest.approx(0.0)
     assert "live_bias_cent_kwh" not in first
     assert "Lookback-Stunden" in caplog.text
 
 
 def test_aware_forecast_frame_merges_with_the_naive_past_frame():
-    """Review 2026-11-28: concat of an aware horizon frame with the naive past frame raised."""
+    """An aware forecast frame merges with the naive past frame."""
     naive = _feature_frame(PLANNING_START, SEAM + timedelta(hours=24))
     aware = naive.copy()
     aware.index = aware.index.tz_localize(VIENNA)

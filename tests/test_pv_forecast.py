@@ -19,13 +19,9 @@ def reset_pv_forecast_state(tmp_path, monkeypatch):
     pf._LAST_FETCH_SOURCE = "api"
     pf._SOURCE_BY_SYSTEM = {}
     monkeypatch.setattr(pf, "_disk_cache_path", lambda: str(tmp_path / pf.DISK_CACHE_FILENAME))
-    # Legacy single system from PV_* keys (id "pv"); tests with several systems patch this.
     monkeypatch.setattr(pf.config, "get_planning_pv_systems", lambda: [])
-    # No manual horizon unless a test sets one (the real Live profile may carry one).
     monkeypatch.setattr(pf, "_live_profile_horizon", lambda: None)
-    # forecast.solar first (the real house file may choose otherwise).
     monkeypatch.setattr(pf, "_primary_pv_source", lambda: pf.SOURCE_FORECAST_SOLAR)
-    # No real Open-Meteo calls: a dark sky unless a test patches its own irradiance.
     monkeypatch.setattr(
         "data.outdoor_forecast.get_hourly_tilted_pv_forecast_inputs",
         lambda **kwargs: ([0.0] * kwargs["horizon"], [0.0] * kwargs["horizon"]),
@@ -34,7 +30,6 @@ def reset_pv_forecast_state(tmp_path, monkeypatch):
 
 
 def _restart_process() -> None:
-    """Drop in-memory state as a daemon restart would (disk cache stays)."""
     pf._LAST_API_CALL_BY_URL = {}
     pf._CACHED_HOURLY_WATTS_BY_URL = {}
     pf._DISK_CACHE_CHECKED_URLS = set()
@@ -95,14 +90,13 @@ def _429_response(*, header: str | None = None, body: dict | None = None) -> Mag
 def test_429_aware_retry_at_does_not_crash_on_naive_now(
     get_mock, _config_mock, _timeout_mock
 ):
-    """forecast.solar often returns offset-aware Retry-At; now() is naive."""
+    """An offset-aware Retry-At is stored naive and blocks the next call without error."""
     from datetime import timezone
 
     retry_at = datetime.now(timezone.utc) + timedelta(hours=1)
     get_mock.return_value = _429_response(header=retry_at.isoformat())
 
     pf.get_hourly_pv_forecast_for_hours(_target_hours())
-    # Second call hits _pre_fetch_cached_or_none(now_naive < retry_aware_normalized)
     get_mock.reset_mock()
     pf.get_hourly_pv_forecast_for_hours(_target_hours())
 
@@ -280,10 +274,7 @@ def test_parse_retry_at_prefers_header():
 def test_cooldown_is_per_system_so_every_system_refreshes(
     get_mock, systems_mock, _config_mock, _timeout_mock
 ):
-    """Regression: a shared cooldown stamp let only one PV system refresh per cycle.
-
-    The other system kept its stale cache (missing the next day) for hours.
-    """
+    """The call cooldown is per PV system, so every system refreshes."""
     systems_mock.return_value = [
         {"id": "south", "pv_kwp": 5.7, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": 26.0},
         {"id": "north", "pv_kwp": 6.8, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": -154.0},
@@ -292,7 +283,6 @@ def test_cooldown_is_per_system_so_every_system_refreshes(
     pf.get_hourly_pv_forecast_by_system_for_hours(_target_hours())
     assert get_mock.call_count == 2
 
-    # Next cycle 15+ min later: both systems must hit the API again.
     _age_last_api_calls(timedelta(minutes=16))
     get_mock.reset_mock()
     get_mock.return_value = _ok_response(
@@ -309,13 +299,11 @@ def test_cooldown_is_per_system_so_every_system_refreshes(
     assert by_system == {"south": [0.55, 0.65, 0.75], "north": [0.55, 0.65, 0.75]}
 
 
-# ---------------------------------------------------------------------------
-# Slot mapping: forecast.solar ``watts`` is the power at the timestamp
-# ---------------------------------------------------------------------------
+# --- Slot mapping: forecast.solar watts
 
 
 def test_hourly_slot_energy_equals_watt_hours_period():
-    """Trapezoid of ``watts`` over the slot = forecast.solar ``watt_hours_period``."""
+    """The hourly slot value matches the energy of the period between two ``watts`` points."""
     watts = {"2026-10-30 12:00:00": 1595, "2026-10-30 13:00:00": 1773}
     hours = [datetime(2026, 10, 30, 12, 0), datetime(2026, 10, 30, 13, 0)]
     vector, ok = pf._map_hourly_data_to_vector(watts, hours)
@@ -338,13 +326,11 @@ def test_sunrise_and_sunset_points_split_their_hour():
 
     vector, ok = pf._map_hourly_data_to_vector(watts, hours[:2])
     assert ok
-    # 07–08: 0 → 590 W over 59 min; 08–09 lies on the 08:00 → 16:00 line.
     assert vector[0] == round(590 / 2 * 59 / 60 / 1000, 3)
     assert vector[1] == round((590 + (590 + 700 / 8)) / 2 / 1000, 3)
 
     vector, ok = pf._map_hourly_data_to_vector(watts, hours[2:])
     assert ok
-    # 16–17: mean of 1290 and 790 W; 17–18: 790 → 0 W within 8 min.
     assert vector == [1.04, round(790 / 2 * 8 / 60 / 1000, 3)]
 
 
@@ -368,9 +354,7 @@ def test_slots_outside_the_points_are_zero_and_not_counted():
     assert vector == [0.0, 0.0]
 
 
-# ---------------------------------------------------------------------------
-# Disk cache across restarts
-# ---------------------------------------------------------------------------
+# --- Disk cache across restarts
 
 
 @patch("data.pv_forecast.config.get_global_timeout", return_value=10)
@@ -381,12 +365,10 @@ def test_disk_cache_bridges_restart_during_rate_limit(get_mock, _config_mock, _t
     pf.get_hourly_pv_forecast_for_hours(_target_hours())
 
     _restart_process()
-    # Restored guard stamp: no forecast.solar call within 15 min after the restart.
     get_mock.reset_mock()
     assert pf.get_hourly_pv_forecast_for_hours(_target_hours()) == [1.5, 2.5, 3.5]
     assert get_mock.call_count == 0
 
-    # Restart 20 min after the last call while forecast.solar answers 429.
     _write_disk_cache(
         {_default_url(): _ok_response().json()["result"]["watts"]},
         datetime.now() - timedelta(minutes=20),
@@ -459,9 +441,7 @@ def test_fresh_disk_cache_is_used_after_api_error(get_mock, _config_mock, _timeo
     assert pf.get_api_status()["source_by_system"] == {"pv": pf.SOURCE_FORECAST_SOLAR}
 
 
-# ---------------------------------------------------------------------------
-# Open-Meteo substitute and hard failure (no synthetic curve)
-# ---------------------------------------------------------------------------
+# --- Open-Meteo substitute and hard failure
 
 
 def test_open_meteo_vector_uses_orientation_and_preceding_hour_mean():
@@ -469,8 +449,6 @@ def test_open_meteo_vector_uses_orientation_and_preceding_hour_mean():
 
     def fake_gti(**kwargs):
         calls.append(kwargs)
-        # Stamps start, start+1h, …: mean of the hour ending at the stamp. −5 °C air is the
-        # STC cell temperature (SUSI P3b), so with no DC loss kW = GTI / 1000 × kWp.
         return [0.0, 500.0, 1000.0, 250.0][: kwargs["horizon"]], [-5.0] * kwargs["horizon"]
 
     base = datetime(2026, 10, 30, 10, 0)
@@ -495,11 +473,9 @@ def test_open_meteo_vector_uses_orientation_and_preceding_hour_mean():
             "latitude": 51.0,
             "longitude": 10.0,
             "start": base,
-            # No horizon: the request stays the one without DNI.
             "shading": None,
         }
     ]
-    # Slot 10:00 ← stamp 11:00 (500 W/m²), QH 10:15 inherits 10:00.
     assert vector == [3.4, 3.4, 6.8, 1.7]
 
 
@@ -552,9 +528,7 @@ def test_open_meteo_only_for_system_without_forecast_solar(systems_mock, _config
     assert status["substituted_systems"] == ["north"]
 
 
-# ---------------------------------------------------------------------------
-# Shadow: forecast.solar feed outlives the per-cycle max age
-# ---------------------------------------------------------------------------
+# --- Shadow: forecast.solar feed
 
 
 def test_shadow_replay_uses_pv_feed_max_age():
@@ -595,15 +569,12 @@ def test_shadow_record_staleness_honours_per_feed_max_age():
     )
 
 
-# ---------------------------------------------------------------------------
-# Manual horizon to forecast.solar (SUSI P3a-2)
-# ---------------------------------------------------------------------------
+# --- Manual horizon to forecast.solar
 
 
 def _east_horizon():
     from data.solar_horizon import HorizonProfile
 
-    # East half blocked up to 60°, west half free (azimuth 0° = south, -90° = east).
     return HorizonProfile(points=((-179.0, 60.0), (-1.0, 60.0), (1.0, 0.0), (179.0, 0.0)))
 
 
@@ -620,11 +591,8 @@ def test_url_with_horizon_carries_the_line_clockwise_from_north():
     assert base == "https://api.forecast.solar/estimate/51.0/10.0/35.0/0.0/6.0"
     values = [int(v) for v in query.removeprefix("horizon=").split(",")]
     assert len(values) == 36
-    # North (index 0) sits between the free west and the blocked east: half way.
     assert values[0] == 30
-    # Bearings 10°…170° (north-east, east, south-east) are blocked …
     assert values[1:18] == [60] * 17
-    # … south is half way again, and the west half is free.
     assert values[18] == 30
     assert values[19:] == [0] * 17
 

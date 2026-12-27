@@ -1,10 +1,4 @@
-"""HA backend: going back to automatic releases a forced ``set_ess_active_power`` (bench L18).
-
-The HA ``number`` for the active power is sticky. Earnie used to return to automatic by
-omitting the active power and publishing ``set_ess_mode = 0``; the old force value stayed in
-the ledger and in HA and the battery kept charging. Decision 2026-10-22 (option a): publish
-``set_ess_active_power = 0`` on automatic (the Huawei force automation releases at |power| < 1).
-"""
+"""HA backend: going back to automatic releases a forced ``set_ess_active_power``."""
 from __future__ import annotations
 
 import pytest
@@ -61,13 +55,13 @@ def test_automatic_after_a_force_publishes_zero_active_power(ha) -> None:
 def test_discharge_block_also_releases_the_force(ha) -> None:
     ha()
     ehal_live.write_ess_setpoints_from_control(1, 2.0)
-    ehal_live.write_ess_setpoints_from_control(2, 0.0)  # MODE_ENTLADESPERRE
+    ehal_live.write_ess_setpoints_from_control(2, 0.0)
     assert load_published()[ACTIVE_QID] == 0.0
 
 
 def test_a_force_is_still_published_as_is(ha) -> None:
     ha()
-    ehal_live.write_ess_setpoints_from_control(3, 1.5)  # force discharge
+    ehal_live.write_ess_setpoints_from_control(3, 1.5)
     assert load_published()[ACTIVE_QID] == pytest.approx(1500.0)
 
 

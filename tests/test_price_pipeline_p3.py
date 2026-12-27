@@ -1,4 +1,4 @@
-"""Tests für 1.26.0 P3 — Live/Backtesting-Preisparität, P3a-Fenster, P3b-Thermal."""
+"""Tests für Live/Backtesting-Preisparität, Simulationsfenster und Thermal-Overlay."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -34,8 +34,6 @@ _AWATTAR_SURCHARGES = {
 
 
 def _write_pack(tmp_path, *, grid_fee_cent: float | None = None) -> dict[str, str]:
-    """Tariff files in Earnie-TarEd format: a quarter-hour spot tariff with aWATTar surcharges and a
-    fixed import tariff; optionally a flat user grid area."""
     import json
 
     from house_config.tared_tariffs import flat_user_grid_area
@@ -117,7 +115,7 @@ def test_enrich_slots_import_prices_matches_matrix(tmp_path):
 
 
 def test_se_chart_strompreis_includes_netznutzung(tmp_path):
-    """SE Chart 1 Preis is k_act; k_act already includes house-profile NNE AP."""
+    """The SE chart price equals k_act including the house-profile grid fee."""
     from optimizer.sim_chart_rows import _chart_price_fields
 
     slots = [datetime(2025, 6, 10, 12, 0)]
@@ -159,7 +157,6 @@ def test_resolve_simulation_window_complete_month_end(monkeypatch):
 
     monkeypatch.setattr(
         "data.profile_manager.get_cons_data_date_bounds",
-        # The plan of the last day looks into the next one, which must be complete as well.
         lambda: (date(2025, 7, 1), date(2026, 7, 2)),
     )
     start, end = resolve_simulation_window()
@@ -276,7 +273,6 @@ def test_thermal_on_off_preserves_weekly_kwh():
 
 
 def test_thermal_hourly_overlay_maps_slots(monkeypatch):
-    # Keep offline: CI sonarcloud hit ReadTimeout on archive-api.open-meteo.com.
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 
     install_open_meteo_climate_mock(monkeypatch)

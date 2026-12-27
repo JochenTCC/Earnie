@@ -1,4 +1,4 @@
-"""HouseSim S2: vendor archetypes (units, vendor sign, split channels, fallbacks)."""
+"""HouseSim vendor archetypes (units, vendor sign, split channels, fallbacks)."""
 from __future__ import annotations
 
 import json
@@ -76,8 +76,8 @@ def test_adapter_reads_physics_in_ehal_units_and_sign(bench):
     physics = replace(
         initial_physics(package),
         pv_kw=4.2,
-        ess_power_w=-1800.0,  # charging
-        grid_power_w=-950.0,  # exporting
+        ess_power_w=-1800.0,
+        grid_power_w=-950.0,
     )
     project_physics_to_store(store, package=package, physics=physics.as_dict())
     telem = adapter.read_telemetry()
@@ -92,7 +92,6 @@ def test_vendor_sign_is_written_inverse_for_huawei():
     store = package.build_store()
     physics = replace(initial_physics(package), ess_power_w=-1800.0, grid_power_w=-950.0)
     project_physics_to_store(store, package=package, physics=physics.as_dict())
-    # Huawei: battery + = charging, meter + = export.
     assert store.numeric_state("sensor.batteries_charge_discharge_power") == pytest.approx(1800.0)
     assert store.numeric_state("sensor.power_meter_active_power") == pytest.approx(950.0)
 
@@ -100,7 +99,6 @@ def test_vendor_sign_is_written_inverse_for_huawei():
 def test_fronius_energy_counters_are_wh():
     package = load_archetype("fronius_de")
     state = initial_physics(package)
-    # Fixture state 18234567 Wh → physics kWh.
     assert state.pv_energy_kwh == pytest.approx(18234.567)
     store = package.build_store()
     nxt = step_physics(state, package=package, setpoints=EssSetpoints(self_consumption=True), dt_h=0.25)
@@ -120,7 +118,6 @@ def test_sma_split_channels_follow_signed_physics():
     assert store.numeric_state(prefix + "metering_power_absorbed") == pytest.approx(0.0)
     assert store.numeric_state(prefix + "battery_power_discharge_total") == pytest.approx(800.0)
     assert store.numeric_state(prefix + "battery_power_charge_total") == pytest.approx(0.0)
-    # Template helper in kW.
     assert store.numeric_state("sensor.netzleistung") == pytest.approx(-1.2)
 
 
@@ -136,7 +133,6 @@ def test_setpoint_in_kw_entity_is_read_as_watts():
 def test_grid_balance_discharge_reduces_import():
     package = load_archetype("evcc_en")
     state = initial_physics(package)
-    # load 1.5 kW, pv tick1 1.2 kW, discharge 1 kW → grid 1.5 - 1.2 - 1.0 = -0.7 kW
     nxt = step_physics(
         state, package=package, setpoints=EssSetpoints(active_power_w=1000.0), dt_h=0.25
     )
@@ -165,9 +161,8 @@ def test_self_consumption_fallback_without_active_setpoint(name):
     nxt = step_physics(state, package=package, setpoints=sp, dt_h=0.25)
     surplus_w = (nxt.pv_kw - nxt.load_kw) * 1000.0
     assert surplus_w > 0
-    assert nxt.ess_power_w < 0  # charging from surplus
+    assert nxt.ess_power_w < 0
     assert nxt.soc_pct > state.soc_pct
-    # Within limits the battery absorbs the whole surplus.
     if -nxt.ess_power_w < surplus_w:
         assert nxt.grid_power_w < 0
     else:

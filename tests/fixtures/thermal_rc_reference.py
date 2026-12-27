@@ -1,11 +1,10 @@
-"""Referenz-thermal_rc-Modelle für Tests (kein NAS-Prod-Row)."""
+"""Referenz-thermal_rc-Modelle für Tests."""
 from __future__ import annotations
 
 from pathlib import Path
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "thermal"
 
-# Bekannte Modellparameter — müssen zu generate_thermal_fixtures passen.
 FREEZER_U_KW_PER_K = 0.003
 FREEZER_VOLUME_L = 350.0
 FREEZER_SETPOINT_C = -18.0

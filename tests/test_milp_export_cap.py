@@ -1,4 +1,4 @@
-"""MILP hard export power cap (2.7.a)."""
+"""MILP hard export power cap."""
 from __future__ import annotations
 
 import pulp
@@ -32,7 +32,6 @@ def _surplus_matrix(*, k_push: float = 20.0, hours: int = 2, p_pv: float = 3.0) 
 
 
 def test_milp_respects_hard_export_cap() -> None:
-    # PV 3 kW − load 0.5 → 2.5 surplus; battery can take 2.5, sell cap 1.0 is feasible.
     matrix = _surplus_matrix(p_pv=3.0)
     model = _build_milp_model(
         matrix,
@@ -70,10 +69,9 @@ def test_milp_pay_to_export_hard_zero_via_optimizer() -> None:
 
 
 def test_milp_pay_to_export_feasible_when_pv_exceeds_charge() -> None:
-    """Export=0 must not make MILP Infeasible if PV > load + max_charge (curtail)."""
+    """With negative feed-in price surplus PV is curtailed, not exported."""
     from optimizer.milp import _solve_milp_to_model
 
-    # PV 8 − load 0.5 − charge 2.5 = 5 kW must be curtailed under pay-to-export.
     matrix = _surplus_matrix(k_push=-5.0, p_pv=8.0, hours=4)
     solved = _solve_milp_to_model(
         matrix,

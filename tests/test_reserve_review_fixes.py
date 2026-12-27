@@ -1,13 +1,4 @@
-"""Review fixes of the Reserve epic (2026-11-22), findings 1 to 5.
-
-Spec: internal doc ``virtual-reserve-price-aware`` (§ 1 Prompt release, § 2 Price-aware floor).
-
-1. P2: the persisted fill basis counts the hold from now (slot 0), not from the fill time.
-2. P1: a run that ends after the tick of a slot it did not plan is followed by a regular run.
-3. P2: a start below ``min_soc`` cannot skip the reserve floor by never setting ``recovered``.
-4. P2: fill-slot times are validated before the model; the basis is persisted after the writes.
-5. P1: failed live reads in the wait-loop check are logged (once per source and wait).
-"""
+"""Virtual reserve: fill basis, release run, start below min_soc, fill-slot times, read errors."""
 from __future__ import annotations
 
 import logging
@@ -55,18 +46,13 @@ def store(tmp_path, monkeypatch):
     return store
 
 
-# --- finding 1: sunk hold time of the fill basis -----------------------------------------------
+# --- hold time of the fill basis
 
-# Review scenario: 15 kWh, eff 0.95, drain 0.15 kW, 1.1 kWh reserve, basis 25 ct, phase 35 ct.
 _DRAIN = {"efficiency": 0.95, "idle_drain_kw": 0.15}
 
 
 def test_long_flat_expensive_phase_keeps_the_floor_over_consecutive_cycles(store) -> None:
-    """Re-plans every 15 min for 4 h of a flat 35-ct phase with the basis read back each cycle.
-
-    Counting the hold from the fill time dropped the floor after about 2 h and cleared the
-    basis; the energy then counted as free in the middle of the phase.
-    """
+    """Over a long flat expensive phase the floor and the fill basis are kept across re-plans."""
     from optimizer.powerstation_live import update_reserve_fill_basis
 
     fill_at = _START
@@ -83,7 +69,6 @@ def test_long_flat_expensive_phase_keeps_the_floor_over_consecutive_cycles(store
         plan = reserve_price_floor(battery, matrix, horizon=16, dt_h=_DT_H)
         assert plan.held_now, f"floor dropped {cycle * 15} min after filling"
         update_reserve_fill_basis(battery, matrix, [reserve], dt_h=_DT_H)
-    # the basis keeps its original fill time (when the energy was bought)
     assert datetime.fromisoformat(store.load_reserve_states()["vps"]["fill_basis_at"]) == fill_at
 
 
@@ -92,21 +77,18 @@ def test_basis_hold_counts_from_slot_0_not_from_the_fill_time() -> None:
     plan = reserve_price_floor(
         _prepared(reserve, **_DRAIN), _matrix([35.0] * 16), horizon=16, dt_h=_DT_H
     )
-    # 6 h of past hold would cost more than 35 ct; from now on the first slots still pay
     assert plan.pays[0]
     assert plan.fill_price[0] == pytest.approx(25.0)
-    # the hold from now still grows: a long horizon stops paying eventually
     assert not all(plan.pays)
 
 
 def test_milp_holds_the_reserve_hours_after_filling_with_drain() -> None:
     reserve = _reserve(basis=(25.0, _START - timedelta(hours=3)))
     schedule = _schedule(_matrix([35.0] * 4), 20.0, _prepared(reserve, **_DRAIN))
-    # The start lies far above the floor: the drain takes free energy, the floor stays.
     assert min(_soc(schedule)) >= _FLOOR_SOC - _SOC_TOL
 
 
-# --- finding 2: release run across the tick ----------------------------------------------------
+# --- release run across the tick
 
 
 def test_release_run_that_ends_after_the_tick_is_followed_at_once() -> None:
@@ -134,11 +116,11 @@ def test_overlong_regular_run_misses_the_next_tick() -> None:
     )
 
 
-# --- finding 3: start below min_soc ------------------------------------------------------------
+# --- start below min_soc
 
 
 def test_start_below_min_soc_still_builds_the_reserve_for_the_paying_slots() -> None:
-    """Without a forced ``recovered`` the solver left the battery at 3 % and skipped the floor."""
+    """With a start below min_soc the reserve is still built before the paying slots."""
     prices = [20.0] * 8 + [35.0] * 8
     schedule = _schedule(_matrix(prices), 3.0, _prepared(_reserve(state="empty")))
     soc = _soc(schedule)
@@ -151,7 +133,7 @@ def test_start_below_min_soc_without_a_paying_slot_is_not_forced_up() -> None:
     assert max(_soc(schedule)) <= _BASE_SOC + _SOC_TOL
 
 
-# --- finding 4: fill-slot times and the order of the basis update --------------------------------
+# --- fill-slot times and the order of the basis update
 
 
 def test_fill_slot_without_a_time_fails_before_the_model() -> None:
@@ -194,7 +176,7 @@ def test_basis_update_failure_comes_after_the_setpoint_writes(monkeypatch) -> No
     assert order == ["writes", "basis"]
 
 
-# --- finding 5: read errors in the wait-loop check ---------------------------------------------
+# --- read errors in the wait-loop check
 
 
 def test_wait_loop_logs_a_failed_config_read_once_per_wait(monkeypatch, caplog) -> None:
@@ -209,7 +191,6 @@ def test_wait_loop_logs_a_failed_config_read_once_per_wait(monkeypatch, caplog) 
             assert powerstation_live.release_virtual_reserves_on_appliance_start(errors) == []
     hits = [r for r in caplog.records if "config unreadable" in r.getMessage()]
     assert len(hits) == 1
-    # the next wait logs it again
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger=powerstation_live.__name__):
         powerstation_live.release_virtual_reserves_on_appliance_start(

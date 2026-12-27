@@ -1,4 +1,4 @@
-"""Import cap report (max-power tariff P6a): slots over the limit, causes, Live store, measured check."""
+"""Import cap report: slots over the limit, causes, Live store, measured check."""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,7 @@ def _report(rows, caps, **kwargs) -> dict:
     return icr.report_from_model(model, rows, caps, remaining)
 
 
-# --- causes from the solved model ----------------------------------------------------------
+# --- causes from the solved model
 
 
 def test_a_plan_that_holds_reports_no_slot():
@@ -54,7 +54,7 @@ def test_load_above_the_limit_with_full_battery_power_is_base_load():
 
 
 def test_a_battery_that_runs_empty_is_battery_energy():
-    """4 kW for an hour over a 2 kW limit: 2 kWh needed, the battery holds 1 kWh above its floor."""
+    """A battery that runs empty is reported with cause battery energy."""
     rows = _rows([4.0] * 4 + [0.5] * 2)
     battery = _battery(battery_capacity_kwh=10.0, min_soc=10.0, max_power_kw=5.0, efficiency=1.0)
     report = _report(rows, _caps(rows, 2.0), battery=battery, soc=20.0)
@@ -106,7 +106,7 @@ def test_not_planned_needs_a_known_reason():
         icr.not_planned_report(_caps(rows, 2.0), rows, "other")
 
 
-# --- milp_optimizer -------------------------------------------------------------------------
+# --- milp_optimizer
 
 
 def test_the_optimizer_plan_carries_the_report():
@@ -147,7 +147,7 @@ def test_trivial_window_and_automatik_say_the_cap_was_not_planned(monkeypatch, t
     assert "import_cap_report" not in milp.EMPTY_MILP_PLAN
 
 
-# --- cycle record --------------------------------------------------------------------------
+# --- cycle record
 
 
 def test_the_cycle_record_keeps_the_report():
@@ -171,7 +171,7 @@ def test_the_cycle_record_keeps_the_report():
     assert "import_cap_report" not in without["outputs"]
 
 
-# --- Live store ----------------------------------------------------------------------------
+# --- Live store
 
 SLOT = datetime(2027, 3, 2, 18, 0)
 CAP = {"import_cap_kw": 5.0, "import_cap_margin_kw": 0.3, "import_cap_mode": "optimize"}
@@ -273,7 +273,7 @@ def test_a_broken_file_fails_loud(tmp_path: Path):
         store.load(str(path))
 
 
-# --- Live cycle hooks ----------------------------------------------------------------------
+# --- Live cycle hooks
 
 
 def _closed(slot: datetime, kw: float) -> dict:
@@ -298,7 +298,7 @@ def test_a_closed_quarter_hour_over_the_cap_is_logged(monkeypatch, caplog, tmp_p
 
 
 def test_the_check_uses_the_peak_before_the_quarter_hour(monkeypatch, tmp_path: Path, capped):
-    """The first quarter hour sets the peak; checked against the cap, not against itself."""
+    """A measured quarter hour is checked against the peak recorded before it."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
     monkeypatch.setattr(main_module.config, "get_resolved_runtime_settings", lambda: capped)
     main_module._record_month_peak(_closed(SLOT, 5.8))
@@ -333,7 +333,7 @@ def test_the_cycle_saves_and_logs_the_plan_report(monkeypatch, caplog, tmp_path:
 
 
 def test_an_inverter_ac_limit_below_the_battery_power_is_battery_power():
-    """5 kW battery behind a 2 kW battery inverter, EV with a target: the inverter binds."""
+    """An inverter AC limit below the battery power is reported as cause battery power."""
     from optimizer.milp import _solve_milp_to_model
 
     rows = _rows([0.5] * 4)
@@ -359,7 +359,7 @@ def test_an_inverter_ac_limit_below_the_battery_power_is_battery_power():
 def test_a_measured_slot_on_a_utc_host_meets_the_plan_in_the_planning_timezone(
     tmp_path: Path, capped, monkeypatch
 ):
-    """Container with TZ=UTC, plant in Vienna: host 17:00 UTC is the plan's 18:00 slot."""
+    """A slot measured on a UTC host matches the plan slot in the planning time zone."""
     from datetime import timezone
 
     import config

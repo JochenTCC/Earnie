@@ -1,4 +1,4 @@
-"""SUSI P3a — horizon shading: profile, sun position, mask, weather requests, house profile."""
+"""Horizon shading: profile, sun position, mask, weather requests, house profile."""
 from __future__ import annotations
 
 import json
@@ -14,10 +14,8 @@ from data import outdoor_forecast as of
 from data import solar_horizon as sh
 from data.solar_horizon import HorizonProfile
 
-# Dornbirn-like site; the sun is due south at about 11:21 UTC (longitude 9.7° E).
 LAT, LON = 47.4, 9.7
 _WALL = HorizonProfile(points=((-180.0, 90.0), (0.0, 90.0)))
-# East half blocked up to 60°, west half free.
 _EAST = HorizonProfile(
     points=((-179.0, 60.0), (-1.0, 60.0), (1.0, 0.0), (179.0, 0.0))
 )
@@ -27,19 +25,17 @@ def _hours_utc(day: date) -> list[datetime]:
     return [datetime(day.year, day.month, day.day) + timedelta(hours=h) for h in range(24)]
 
 
-# ------------------------------------------------------------------ profile
+# --- profile
 
 
 def test_elevation_is_interpolated_between_points_and_across_north():
     horizon = HorizonProfile(points=((-170.0, 10.0), (0.0, 0.0), (170.0, 30.0)))
     assert horizon.elevation_at(-85.0) == pytest.approx(5.0)
     assert horizon.elevation_at(85.0) == pytest.approx(15.0)
-    # 170° → -170° spans 20° across ±180°: 30° falls to 10°.
     assert horizon.elevation_at(180.0) == pytest.approx(20.0)
     assert horizon.elevation_at(-180.0) == pytest.approx(20.0)
     assert horizon.elevation_at(175.0) == pytest.approx(25.0)
     assert horizon.elevation_at(-175.0) == pytest.approx(15.0)
-    # 190° is the same direction as -170°.
     assert horizon.elevation_at(190.0) == pytest.approx(10.0)
 
 
@@ -129,7 +125,7 @@ def test_invalid_horizon_fields_fail_loud(raw, match):
         sh.normalize_horizon_fields(raw, label="p")
 
 
-# ------------------------------------------------------------------ sun position
+# --- sun position
 
 
 def test_sun_position_at_solar_noon_of_the_solstices():
@@ -150,11 +146,10 @@ def test_sun_azimuth_is_negative_in_the_morning_and_positive_in_the_evening():
 def test_cos_incidence_of_horizontal_and_vertical_surfaces():
     assert sh.cos_incidence(30.0, 0.0, tilt_deg=0.0, azimuth_deg=0.0) == pytest.approx(0.5)
     assert sh.cos_incidence(0.0, 0.0, tilt_deg=90.0, azimuth_deg=0.0) == pytest.approx(1.0)
-    # Sun behind a vertical surface.
     assert sh.cos_incidence(30.0, 180.0, tilt_deg=90.0, azimuth_deg=0.0) < 0.0
 
 
-# ------------------------------------------------------------------ mask
+# --- mask
 
 
 def _shade(stamps, gti, dni, horizon, *, tilt=0.0, azimuth=0.0):
@@ -171,7 +166,6 @@ def test_sun_above_the_horizon_leaves_the_irradiance_unchanged():
 
 def test_sun_below_the_horizon_loses_the_beam_on_a_horizontal_surface():
     stamp = datetime(2025, 6, 21, 12, 0)
-    # Hour 11:00–12:00 UTC: the mean of sin(elevation) over the four samples.
     mean_sin = sum(
         math.sin(math.radians(sh.sun_position(LAT, LON, stamp - timedelta(minutes=m))[0]))
         for m in (7.5, 22.5, 37.5, 52.5)
@@ -191,13 +185,11 @@ def test_night_hours_are_unchanged_and_need_no_dni():
 
 
 def test_a_surface_facing_away_from_the_sun_loses_nothing():
-    # North-facing wall at noon: the beam does not reach it anyway.
     stamp = [datetime(2025, 12, 21, 12, 0)]
     assert _shade(stamp, [60.0], [700.0], _WALL, tilt=90.0, azimuth=180.0) == [60.0]
 
 
 def test_the_hour_of_sunrise_counts_only_the_samples_with_the_sun_up():
-    # Sunrise on 2025-03-20 at this site is about 05:28 UTC: part of the hour ending 06:00.
     stamp = datetime(2025, 3, 20, 6, 0)
     elevations = [
         sh.sun_position(LAT, LON, stamp - timedelta(minutes=m))[0] for m in (7.5, 22.5, 37.5, 52.5)
@@ -215,9 +207,9 @@ def test_east_horizon_shades_the_morning_only():
     gti = [500.0] * 24
     dni = [600.0] * 24
     shaded = _shade(stamps, gti, dni, _EAST)
-    assert shaded[8] < 500.0  # 07:00–08:00 UTC, sun in the east below 60°
-    assert shaded[15] == 500.0  # afternoon, sun in the west
-    assert shaded[1] == 500.0  # night
+    assert shaded[8] < 500.0
+    assert shaded[15] == 500.0
+    assert shaded[1] == 500.0
 
 
 def test_missing_values_stay_missing_and_missing_dni_is_not_guessed():
@@ -245,7 +237,7 @@ def test_payload_without_dni_fails_loud():
         )
 
 
-# ------------------------------------------------------------------ archive requests
+# --- archive requests
 
 
 class _Resp:
@@ -322,11 +314,9 @@ def test_archive_with_horizon_asks_for_dni_and_shades_the_local_morning(monkeypa
     calls: list = []
     series = _bundle(monkeypatch, tmp_path, date(2025, 6, 21), _EAST, calls)
     assert "global_tilted_irradiance,direct_normal_irradiance" in [c["hourly"] for c in calls]
-    # Local summer time is UTC+2: 08:00–09:00 local is the hour stamped 07:00 UTC.
     assert series[datetime(2025, 6, 21, 9)] < 500.0
     assert series[datetime(2025, 6, 21, 17)] == 500.0
     assert series[datetime(2025, 6, 21, 2)] == 500.0
-    # A second build needs no new request.
     before = len(calls)
     again = _bundle(monkeypatch, tmp_path, date(2025, 6, 21), _EAST, calls)
     assert len(calls) == before
@@ -334,7 +324,7 @@ def test_archive_with_horizon_asks_for_dni_and_shades_the_local_morning(monkeypa
 
 
 def test_another_horizon_reuses_the_weather_of_the_site(monkeypatch, tmp_path):
-    """The cache file holds the unshaded data, so a changed horizon is masked locally."""
+    """Another horizon of the same site needs no new request; one unshaded cache file exists."""
     calls: list = []
     day = date(2025, 6, 21)
     east = _bundle(monkeypatch, tmp_path, day, _EAST, calls)
@@ -347,7 +337,6 @@ def test_another_horizon_reuses_the_weather_of_the_site(monkeypatch, tmp_path):
     ]
     assert set(flat) == {500.0}
     assert list(wall) != list(east)
-    # A new process (no memory cache) reads the file and gets the same series.
     archive.clear_open_meteo_bundle_mem_cache()
     assert list(_bundle(monkeypatch, tmp_path, day, _EAST, calls)) == list(east)
     assert len(calls) == before
@@ -368,7 +357,7 @@ def test_incomplete_raw_cache_fails_loud(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("day", [date(2025, 3, 30), date(2025, 10, 26)])
 def test_dst_days_keep_the_mask_on_the_real_sun_time(monkeypatch, tmp_path, day):
-    """The mask works on UTC stamps, so the clock change does not move it by an hour."""
+    """On clock-change days the shaded series matches the mask of the matching UTC stamp."""
     calls: list = []
     series = _bundle(monkeypatch, tmp_path, day, _EAST, calls)
     stamps = [datetime(day.year, day.month, day.day) + timedelta(hours=h) for h in range(-2, 24)]
@@ -387,8 +376,6 @@ def test_dst_days_keep_the_mask_on_the_real_sun_time(monkeypatch, tmp_path, day)
             ),
         )
     )
-    # 12:00 local is 10:00 UTC in summer time (after the March change) and 11:00 UTC in
-    # winter time (after the October change).
     noon_utc = datetime(day.year, day.month, day.day, 10 if day.month == 3 else 11)
     assert series[datetime(day.year, day.month, day.day, 12)] == expected_utc[noon_utc]
     assert series[datetime(day.year, day.month, day.day, 12)] < 500.0
@@ -417,7 +404,7 @@ def test_previous_runs_with_horizon_use_the_dni_of_the_same_run(monkeypatch):
     assert series[datetime(2025, 6, 21, 17)] == 500.0
 
 
-# ------------------------------------------------------------------ forecast request
+# --- forecast request
 
 
 @pytest.fixture
@@ -451,15 +438,14 @@ def test_forecast_shades_from_the_same_request(monkeypatch, _clear_forecast_cach
     )
     plain = of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs)
     shaded = of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs, shading=_WALL)
-    assert plain[0] == shaded[0] == 100.0  # midnight UTC: diffuse only
+    assert plain[0] == shaded[0] == 100.0
     assert plain[12] > 200.0
-    assert shaded[12] == 100.0  # sun behind the wall: the diffuse part stays
-    # The unshaded surface is not overwritten, and both come from one request.
+    assert shaded[12] == 100.0
     assert of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs) == plain
     assert len(calls) == 1
 
 
-# ------------------------------------------------------------------ house profile
+# --- house profile
 
 
 def _raw_profile(**extra) -> dict:
@@ -523,7 +509,7 @@ def test_schema_accepts_the_horizon_fields():
         jsonschema.validate(bad, profile_schema)
 
 
-# ------------------------------------------------------------------ wiring
+# --- wiring
 
 
 def test_climate_context_passes_the_profile_horizon_to_the_bundle(monkeypatch):
@@ -598,5 +584,4 @@ def test_thermal_parameters_are_derived_again_for_another_horizon(monkeypatch):
         tp.house_thermal_parameters(thermal, house_profile=profile, reference_year=2025)
     finally:
         THERMAL_PARAMETERS_CACHE.clear()
-    # Without and with horizon are two derivations; the profile's horizon reaches the model.
     assert derived == [None, points]

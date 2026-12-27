@@ -26,19 +26,17 @@ def _labels(now: field.EnergyNow) -> list[str]:
 
 
 @pytest.mark.parametrize("names, expected", [
-    (("Dach Süd", "Dach Nord"), ("Dach Süd", "Dach Nord")),  # they fit: nothing changes
+    (("Dach Süd", "Dach Nord"), ("Dach Süd", "Dach Nord")),
     (("PV-Anlage Dach Süd", "PV-Anlage Dach Nord"), ("Süd", "Nord")),
-    (("Pool / SwimSpa", "Pool-Filter"), ("SwimSpa", "Pool-Filter")),  # only the long one
+    (("Pool / SwimSpa", "Pool-Filter"), ("SwimSpa", "Pool-Filter")),
     (("Südseite Dachfläche", "Nordseite Dachfläche"), ("Südseite", "Nordseite")),
     (("Waschmaschine 1", "Waschmaschine 2"), ("Waschmasch…1", "Waschmasch…2")),
     (("Geschirrspüler", "TV"), ("Geschirrspü…", "TV")),
     (("Wärmepumpe Heizen+WW",), ("Wärmepumpe…",)),
     (("Photovoltaik Garage", "Photovoltaik Garage"), ("Photovoltai…", "Photovoltai…")),
     (("---------------",), ("…",)),
-    # a short word at the start is not repeated at the end
     (("TV Wohnzimmer", "PC Wohnzimmer"), ("TV Wohnzimm…", "PC Wohnzimm…")),
     (("WP Heizstab Keller", "Boiler Heizstab Keller"), ("WP Heizstab", "Boiler")),
-    # different names stay different
     (("Klimaanlage Büro oben", "Klimaanlage Büro unten", "Klimaanlage Bad oben", "Klimaanlage Bad unten"),
      ("Büro oben", "Büro unten", "Bad oben", "Bad unten")),
     (("Waschmaschine1", "Waschmaschine2"), ("Waschmasch…1", "Waschmasch…2")),

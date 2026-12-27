@@ -1,4 +1,4 @@
-"""Binding P5a — required-signal kinds and activation."""
+"""Required-signal kinds and activation."""
 from __future__ import annotations
 
 import pytest
@@ -93,7 +93,6 @@ def test_inverter_requires_pv_when_attached():
 
 
 def test_empty_pv_production_kept_on_activate():
-    # Empty key = push-only activation (see test_pv_push_key_activation.py).
     key = pv_field("dach", "sens_pv_production_active")
     pv = activate_pv_system_required(
         {"id": "dach", "ehal_bindings": {key: "", "other": "x"}}
@@ -166,7 +165,6 @@ def _grid_tied_pack(*, ac_connection: str = "grid_tied") -> tuple[dict, dict]:
 
 
 def test_grid_tied_house_battery_requires_ess_power():
-    # HA testbed F14: plant sens_ess_power is derived from ess.<id>.sens_ess_power.
     assert "sens_ess_power" not in required_kinds_for_battery("read_only", backend="loxone")
     assert "sens_ess_power" in required_kinds_for_battery(
         "read_only", grid_tied_house=True, backend="loxone"
@@ -217,12 +215,7 @@ def test_inverter_change_refreshes_battery_requirement():
     assert ess_field("house", "sens_ess_power") in out[0]["ehal_bindings"]
 
 
-# --- G6: set_ess_mode required on Loxone with control: full (decision 2026-11-21) ---
-
-
 def test_loxone_full_battery_requires_ess_mode():
-    # Loxone Virtual Inputs are sticky: Automatik is set_ess_mode = 0, so the
-    # mode must be part of the required mapping, not only documented as "Pflicht".
     assert "set_ess_mode" in required_kinds_for_battery("full", backend="loxone")
     keys = required_binding_keys(
         component_kind="battery", entity_id="house", control="full", backend="loxone"
@@ -281,14 +274,12 @@ def _full_battery_pack(backend: str | None) -> dict:
 
 
 def test_migration_activates_ess_mode_on_existing_loxone_pack():
-    # A pack that passed dm4 before the decision lacks the mode → migration adds it.
     docs = _full_battery_pack("loxone")
     assert detect(docs) is True
     result = apply(docs, {})
     bindings = result.docs["components.json"]["batteries"][0]["ehal_bindings"]
     assert bindings[ess_field("house", "set_ess_mode")] == ""
     assert detect(result.docs) is False
-    # Empty ehal.backend means Loxone (``normalize_backend``).
     assert detect(_full_battery_pack(None)) is True
 
 
@@ -301,7 +292,7 @@ def test_migration_leaves_ha_and_openems_packs_alone(backend):
     assert detect(docs) is False
     result = apply(docs, {})
     after = result.docs["components.json"]
-    after.pop("earnie_data_model", None)  # apply stamps the model; bindings stay
+    after.pop("earnie_data_model", None)
     assert after == before
     bindings = after["batteries"][0]["ehal_bindings"]
     assert ess_field("house", "set_ess_mode") not in bindings

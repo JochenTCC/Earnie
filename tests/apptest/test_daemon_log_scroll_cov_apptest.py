@@ -1,8 +1,4 @@
-"""AppTest: "Gehe nach Oben" under the service log scrolls back to the log anchor.
-
-The button only sets a pending flag and reruns; the log fragment then injects the
-scroll script once and clears the flag. No lifecycle button is clicked here.
-"""
+"""AppTest: „Gehe nach Oben“ under the service log scrolls back to the log anchor."""
 from __future__ import annotations
 
 from pathlib import Path

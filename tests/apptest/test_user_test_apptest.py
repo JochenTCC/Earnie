@@ -21,7 +21,6 @@ def root(tmp_path, monkeypatch) -> Path:
     from scripts.run_user_test import child_env
 
     path = user_test.prepare_root(tmp_path / "usertest")
-    # Only what the launcher sets: the autouse fixture points EARNIE_* to other files.
     for name in [n for n in os.environ if n.startswith("EARNIE_")]:
         monkeypatch.delenv(name)
     for name, value in child_env(path, "abc1234", {}).items():
@@ -59,7 +58,6 @@ def _start_test(at: AppTest) -> AppTest:
 
 
 def _answered(root: Path) -> AppTest:
-    """The app with all answers given; the person is at the proposal."""
     from setup_assistant.answers import save_answers_document
 
     _start_test(_run(AppTest.from_file(str(_APP))))
@@ -92,7 +90,7 @@ def test_starts_empty_with_consent_then_the_assistant(root):
 
     assert user_test.has_consent(root)
     assert _titles(at) == ["Einrichtung"]
-    assert _titles(_run(AppTest.from_file(str(_APP)))) == ["Einrichtung"]  # page reload
+    assert _titles(_run(AppTest.from_file(str(_APP)))) == ["Einrichtung"]
     profiles = root / "workspace" / "config" / "house_profiles.json"
     assert not json.loads(profiles.read_text(encoding="utf-8")).get("profiles")
 
@@ -103,7 +101,7 @@ def test_result_by_mail_needs_its_own_consent_and_a_valid_address(root):
     assert not at.checkbox(key="user_test_wants_mail").value
     assert not at.text_input
     _run(at.checkbox(key="user_test_wants_mail").check())
-    assert at.button(key="user_test_start").disabled  # the mail wish alone is no consent
+    assert at.button(key="user_test_start").disabled
 
     _run(at.checkbox(key="user_test_consent").check())
     _run(at.text_input(key="user_test_mail").input("test@"))
@@ -123,11 +121,9 @@ def test_from_the_answers_to_the_stored_house_and_the_reset_request(root):
 
     _run(at.button(key="sa_apply").click())
 
-    # Regression 2026-12-21: the page „Konfigurations-Migration“ came up here.
     assert _titles(at) == ["Einrichtung"]
     today = datetime.now(timezone.utc).astimezone().date().isoformat()
     assert user_test.result_ids(root) == [f"Testkandidat-{today}-01"]
-    # At the top of every page and next to the button, where the person is looking.
     assert sum(f"Testkandidat-{today}-01" in s.value for s in at.success) == 2
     (result,) = user_test.list_results(root)
     assert result["calculation"] is None
@@ -150,7 +146,7 @@ def test_no_calculation_can_be_started(root):
     _run(at.button(key="sa_apply").click())
     assert "sa_compute" not in _keys(at)
     assert _pages(at) == {"setup", "house-config"}
-    assert _titles(_run(AppTest.from_file(str(_APP)))) == ["Einrichtung"]  # page reload
+    assert _titles(_run(AppTest.from_file(str(_APP)))) == ["Einrichtung"]
 
 
 def test_a_change_after_applying_is_stored_with_the_reset(root):
@@ -171,7 +167,7 @@ def test_a_change_after_applying_is_stored_with_the_reset(root):
 
 @pytest.mark.parametrize("error", [user_test.UserTestError("invented"), KeyError("invented")])
 def test_failed_storing_is_shown_and_warns_before_the_reset(root, monkeypatch, error):
-    """Also an unexpected error: it must not take the pages and the reset away (2026-12-21)."""
+    """A failed storing is shown with a warning; the page stays and the reset is locked."""
     def broken(*_args, **_kwargs):
         raise error
 

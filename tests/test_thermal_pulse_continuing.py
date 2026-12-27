@@ -55,7 +55,6 @@ def _matrix() -> list[dict]:
 
 
 def _status_with_two_blocks_on(day_offset: int) -> str:
-    """Pin ON-OFF-ON on one day while the device is already running at the plan start."""
     consumer = _consumer()
     matrix = _matrix()
     horizon = len(matrix)
@@ -87,10 +86,8 @@ def _status_with_two_blocks_on(day_offset: int) -> str:
 
 
 def test_continuing_block_on_first_day_is_not_a_new_pulse():
-    # Running at plan start: the first block continues, only the second one is a start.
     assert _status_with_two_blocks_on(day_offset=0) == "Optimal"
 
 
 def test_continuing_flag_does_not_free_a_pulse_on_later_days():
-    # Day 2 starts a new block at its first slot; with 1 pulse/day, two blocks are infeasible.
     assert _status_with_two_blocks_on(day_offset=1) == "Infeasible"

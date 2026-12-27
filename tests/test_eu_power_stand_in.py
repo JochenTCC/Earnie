@@ -1,8 +1,4 @@
-"""Stand-in of a country Energy-Charts publishes no data for (Denmark since 2026-11-04).
-
-Live, a 404 for one country dropped the whole price forecast to the mirror. The sum of the
-other countries is now scaled by the missing country's share; archive and training stay strict.
-"""
+"""Stand-in for a country Energy-Charts publishes no data for."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -77,7 +73,6 @@ def test_country_without_data_is_stood_in_by_its_share(caplog):
             frame, stand_in = fetch_eu_power_hourly_with_stand_in(DAY, DAY + timedelta(days=1), shares)
 
     assert stand_in == ("dk",)
-    # 11 countries x 100 MW, scaled by 1 / (1 - 0.10)
     assert frame["eu_wind_mw"].iloc[0] == pytest.approx(1100.0 / 0.9)
     assert frame["eu_residual_load_mw"].iloc[12] == pytest.approx(1100.0 / 0.9)
     assert len(frame) == 24
@@ -85,8 +80,6 @@ def test_country_without_data_is_stood_in_by_its_share(caplog):
 
 
 def _fetch_with_hours(hours_by_country: dict[str, range]):
-    """Countries listed get only these Vienna hours (a response that just ends early)."""
-
     def _fetch(country: str, start: date, end: date) -> pd.DataFrame:
         del end
         frame = _country_frame(start)
@@ -98,7 +91,7 @@ def _fetch_with_hours(hours_by_country: dict[str, range]):
 
 
 def test_country_data_ending_early_is_stood_in_for_the_missing_hours():
-    """Denmark on 2026-11-04: values until 08:45, then nothing, and no error from the API."""
+    """Hours after a country's data ends early are stood in."""
     shares = _uniform_shares({"dk": 0.10})
     with patch.object(emf, "fetch_country_power_hourly", side_effect=_fetch_with_hours({"dk": range(9)})):
         frame, stand_in = fetch_eu_power_hourly_with_stand_in(DAY, DAY + timedelta(days=1), shares)
@@ -114,7 +107,7 @@ def test_archive_sum_fails_loud_on_a_gap_inside_the_day():
 
 
 def test_hour_outside_the_country_local_day_is_no_gap():
-    """Energy-Charts returns Portugal's local day: 00:00 Vienna is never in it."""
+    """An hour outside a country's local day is no gap."""
     fetch = _fetch_with_hours({"pt": range(1, 24)})
     with patch.object(emf, "fetch_country_power_hourly", side_effect=fetch):
         strict = fetch_eu_power_hourly(DAY, DAY + timedelta(days=1))
@@ -143,7 +136,7 @@ def test_stand_in_above_the_share_limit_fails_loud():
 
 
 def test_rate_limit_is_not_stood_in_and_stops_at_that_country():
-    """429 concerns the host, not the country: no stand-in, no further countries asked."""
+    """A rate limit is not stood in and stops at that country."""
     with patch.object(
         emf, "fetch_country_power_hourly", side_effect=_fetch_without({"de": 429})
     ) as fetch_mock:
@@ -153,7 +146,7 @@ def test_rate_limit_is_not_stood_in_and_stops_at_that_country():
 
 
 def test_archive_sum_stays_strict_on_a_country_without_data():
-    """Archive (backtests, training) must not silently use a stood-in sum."""
+    """The archive sum raises for a country without data."""
     with patch.object(emf, "fetch_country_power_hourly", side_effect=_fetch_without({"dk": 404})):
         with pytest.raises(EuPowerIncompleteError, match="Land dk fehlt"):
             fetch_eu_power_hourly(DAY, DAY + timedelta(days=1))
@@ -178,7 +171,7 @@ def test_compute_country_shares_ratio_of_sums_and_zero_at_night():
     )
     assert shares.share("dk", "wind_mw", 11, 3) == pytest.approx(110.0 / 1210.0, abs=1e-6)
     assert shares.share("de", "load_mw", 6, 12) == pytest.approx(1 / 12, abs=1e-6)
-    assert shares.share("dk", "solar_mw", 1, 2) == 0.0  # night: no ratio
+    assert shares.share("dk", "solar_mw", 1, 2) == 0.0
     assert shares.share("dk", "solar_mw", 1, 12) == pytest.approx(1 / 12, abs=1e-6)
 
 
@@ -200,7 +193,7 @@ def test_country_shares_round_trip(tmp_path: Path):
 
 
 def test_shipped_country_shares_stand_in_denmark():
-    """The shipped shares cover every country; Denmark stays below the stand-in limit."""
+    """Every shipped share of Denmark is within the stand-in limit."""
     shares = load_country_shares()
     for base, _eu in EU_POWER_COLUMNS:
         for month in range(1, 13):
@@ -209,7 +202,6 @@ def test_shipped_country_shares_stand_in_denmark():
 
 
 def _payload(day: date, *, null_from_hour: int | None = None, short_type: str | None = None) -> dict:
-    """Energy-Charts ``public_power`` answer for one Vienna day in quarter hours."""
     stamps = [
         datetime(day.year, day.month, day.day, h, m, tzinfo=VIENNA)
         for h in range(24)
@@ -235,8 +227,7 @@ def _patch_public_power(payload_by_country: dict[str, dict]):
 
 
 def test_null_values_from_energy_charts_are_a_gap_not_zero_mw():
-    """Regression (review 2026-11-28 data 3): nulls became 0 MW (``add(fill_value=0)``),
-    so a country whose values turn null mid-day was neither reported nor stood in."""
+    """Null values count as a gap, not as 0 MW."""
     with patch.object(emf.opendata_session, "session", return_value=None), _patch_public_power(
         {"dk": _payload(DAY, null_from_hour=9)}
     ):
@@ -253,7 +244,7 @@ def test_null_values_from_energy_charts_are_a_gap_not_zero_mw():
 
 
 def test_production_type_of_wrong_length_fails_loud():
-    """Regression (review 2026-11-28 data 3): a series of wrong length was skipped silently."""
+    """A production series of wrong length raises."""
     with patch.object(emf.opendata_session, "session", return_value=None), _patch_public_power(
         {"dk": _payload(DAY, short_type="Load")}
     ):

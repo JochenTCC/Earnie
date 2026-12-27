@@ -1,4 +1,3 @@
-# tests/test_backtesting_time_ranges.py
 """Tests für Backtesting-Zeitraum-Hilfen in der UI."""
 from __future__ import annotations
 

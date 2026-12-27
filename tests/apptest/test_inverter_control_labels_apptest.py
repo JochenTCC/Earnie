@@ -1,8 +1,4 @@
-"""Inverter form: own control labels, type help, and the PV form's hint on hidden battery
-inverters (tester support 2026-11-12, Backlog-Bugfixes "Inverter form: control labels").
-
-All run against the isolated config copy of ``tests/apptest/conftest.py``.
-"""
+"""Inverter form: own control labels, type help, PV form hint on hidden battery inverters."""
 from __future__ import annotations
 
 import json

@@ -1,16 +1,4 @@
-"""AppTest-Smoketest für den Szenario-Explorer (echtes Rendering, headless).
-
-Die Fixture-Config unter tests/fixtures/backtesting/ enthält keinen
-Szenario-Explorer-Log, daher deckt dieser Test den Leerzustand ab (Titel,
-Hinweistext, Run-Controls) — kein Backtesting-Lauf wird ausgelöst.
-Open-Meteo ist für den ganzen AppTest über tests/apptest/conftest.py gemockt
-(cons_data modeled-PV würde sonst archive-api.open-meteo.com anrufen).
-default_timeout=30 statt der AppTest-Vorgabe (3s, zwischenzeitlich 10s):
-unter voller Test-Suite-Last (parallele MILP-/Backtesting-Rechentests) UND
-mit `pytest --cov=.` (Coverage-Instrumentierung verlangsamt den Script-Run
-durch den zusätzlichen Trace-Overhead spürbar) lag das Rendering in CI
-wiederholt über 10s und ließ die Tests spuriös timeouten.
-"""
+"""AppTest-Smoketest für den Szenario-Explorer im Leerzustand, ohne Backtesting-Lauf."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -46,7 +34,6 @@ def test_cancelled_run_of_the_session_shows_the_cancel_notice():
     at = _active_run(130, cancel_requested=True)
     assert not at.exception
     assert any("abgebrochen" in info.value for info in at.info)
-    # The page reruns once the run has ended: no run left, so no cancel button either.
     assert not [b for b in at.button if b.key == "backtesting_cancel_btn"]
     assert "_backtesting_active_run" not in at.session_state
 

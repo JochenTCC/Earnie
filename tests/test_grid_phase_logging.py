@@ -1,4 +1,4 @@
-"""Device detection (NILM stage 0, dev): grid meter per-phase fields, gate, push log, VO."""
+"""Device detection: grid meter per-phase fields, gate, push log, VO."""
 from __future__ import annotations
 
 import json
@@ -53,7 +53,6 @@ def test_role_file_holds_loxone_conversion_for_every_phase_kind() -> None:
     assert [item["field"] for item in doc["ehal_fields"]] == list(GRID_PHASE_KINDS)
     for kind in GRID_PHASE_KINDS:
         assert loxone_spec(kind) is not None, kind
-    # Per-phase power uses the same hub convention as the total (kW, + = import).
     total = loxone_spec("sens_grid_power_active")
     for phase in ("l1", "l2", "l3"):
         spec = loxone_spec(f"sens_grid_power_active_{phase}")

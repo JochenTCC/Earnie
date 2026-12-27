@@ -95,7 +95,6 @@ def test_simulate_virtual_reserve_charge_raises_soc():
             }
         },
     )
-    # 2 kW charge × 0.25 h = 0.5 kWh → 25% of 2 kWh capacity
     after = simulate_virtual_reserve_soc_after_slot(
         battery_plan_kw=2.0,
         dt_h=0.25,
@@ -130,7 +129,7 @@ def test_simulate_virtual_reserve_reaches_standby():
         dt_h=0.25,
         virtual_entries=entries,
     )
-    assert after["virt"] == 50.0  # target 1.0 / capacity 2.0
+    assert after["virt"] == 50.0
     assert entries[0]["state"] == STATE_STANDBY
     assert entries[0]["stored_kwh"] == 1.0
 

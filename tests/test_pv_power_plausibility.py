@@ -128,7 +128,7 @@ def test_form_is_silent_for_a_plausible_plant(monkeypatch):
 
 
 def test_startup_check_reads_the_stored_components_file(tmp_path, monkeypatch, caplog):
-    """The stored document says ``kwp``; the check must not need the normalized ``pv_kwp``."""
+    """The startup check warns from the stored ``kwp`` field of components.json."""
     import json
 
     path = tmp_path / "components.json"

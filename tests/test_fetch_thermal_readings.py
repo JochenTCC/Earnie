@@ -14,7 +14,6 @@ def test_fetch_thermal_readings_ehal_only():
             "get_temperature_water_setpoint": "Soll",
             "get_temperature_tolerance_c": "Tol",
             "sens_heating_active": "Heat",
-            # leftover consumer ambient must not be used
             "sens_temperature_outside": "Outside",
         },
         "thermal_control": {"setpoint_c": 35.0, "tolerance_c": 1.0},

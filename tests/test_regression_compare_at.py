@@ -122,7 +122,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def test_git_calls_ignore_hook_exported_git_dir(repo: Path, tmp_path: Path, monkeypatch):
-    """Inside a git hook GIT_DIR / GIT_INDEX_FILE point at the hook's repo; cwd must win."""
+    """Git calls act on the given repo even with GIT_DIR / GIT_INDEX_FILE set."""
     other = tmp_path / "other"
     other.mkdir()
     _git(other, "init", "-q")
@@ -159,8 +159,7 @@ def test_temp_worktree_refuses_existing_path(repo: Path, tmp_path: Path):
 
 
 def test_trace_capture_passes_metric_keywords_on():
-    """Regression (2026-11-28): the trace wrapper took ``(df, plausibility)`` only, so
-    ``run_l2`` calling it with ``scenario=`` / ``consumers=`` made --compare-at fail on L2 cases."""
+    """The trace wrapper passes the keyword arguments of the metrics function on."""
     from tests.regression.trace import capturing_metrics
 
     calls = []

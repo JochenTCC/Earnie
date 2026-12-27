@@ -1,10 +1,4 @@
-"""Schreibtest: safe setpoints are restored even when the roundtrip aborts.
-
-A forced probe (e.g. ``set_ess_active_power`` -5000 W) must not stay on the plant when the
-dispatch raises after a first publish, or when a Streamlit rerun / stop interrupts the wait
-or the read-back. A bad batch (unknown charger, unbound flex field) fails before anything
-is written.
-"""
+"""Schreibtest: safe setpoints are restored even when the roundtrip aborts."""
 from __future__ import annotations
 
 import logging
@@ -130,7 +124,7 @@ def test_silent_switched_on_before_write_does_not_restore(write_mock, restore_mo
     restore_mock.assert_not_called()
 
 
-# --- Pre-validation in _dispatch_probe_writes (real HA adapter, publish ledger) ---
+# --- Pre-validation in _dispatch_probe_writes (real HA adapter, publish ledger)
 
 
 @pytest.fixture
@@ -193,7 +187,7 @@ def test_rejected_batch_in_roundtrip_writes_nothing_and_does_not_restore(restore
 
 
 def test_batch_error_stays_a_value_error_for_the_ui() -> None:
-    """The Schreibtest UI catches ``ValueError``; the new error must still match."""
+    """``WriteTestBatchError`` is a ``ValueError``."""
     assert issubclass(ewt.WriteTestBatchError, ValueError)
 
 

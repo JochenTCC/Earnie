@@ -1,4 +1,4 @@
-"""2.7.g — advice XOR reserve, powerstation model, virtual carve-out."""
+"""Advice XOR reserve, powerstation model, virtual carve-out."""
 from __future__ import annotations
 
 import pytest
@@ -281,11 +281,11 @@ def test_collect_active_reserves_shares_virtual_pool(monkeypatch, tmp_path):
     )
     assert len(active) == 1
     assert active[0]["appliance_ids"] == ["wm", "dryer"]
-    assert active[0]["target_kwh"] == 3.5  # 2.0 + 1.5
+    assert active[0]["target_kwh"] == 3.5
 
 
 def test_scenario_selectable_batteries_excludes_virtual_and_physical_ps():
-    """Regression: Scenario-Config must not offer powerstations as battery picks."""
+    """Scenario battery picks exclude powerstations and entries without id."""
     items = [
         _house_battery(id="home", label="Home"),
         _powerstation(id="ps_v", label="Virtual PS", backing="virtual"),
@@ -385,7 +385,7 @@ def test_advice_vs_reserve_appliance_split():
 
 
 def test_virtual_floor_marks_the_reserve_and_keeps_min_soc():
-    """Reserve P2: the floor is per slot (MILP); min_soc stays the configured value."""
+    """The virtual reserve floor is marked in the params; min_soc stays unchanged."""
     params = {
         "id": "home",
         "battery_capacity_kwh": 10.0,
@@ -397,7 +397,6 @@ def test_virtual_floor_marks_the_reserve_and_keeps_min_soc():
         "efficiency": 0.95,
     }
     out = apply_virtual_reserve_floor(params, reserve_kwh=3.0)
-    # 10% of 10 kWh = 1 kWh base; +3 → 4 kWh → 40%
     assert out["min_soc"] == pytest.approx(10.0)
     assert out["_virtual_reserve_floor_soc"] == pytest.approx(40.0)
     assert out["_virtual_reserve_base_min_soc"] == pytest.approx(10.0)
@@ -539,7 +538,6 @@ def test_sync_consumers_from_powerstation_attached_detach(monkeypatch, tmp_path)
     monkeypatch.setattr(
         "runtime_store.persist_paths.resolve_house_profiles_json_path", lambda: str(profiles)
     )
-    # The links belong to the live house profile.
     monkeypatch.setattr(entities_io, "resolve_live_profile_id", lambda _doc: "home")
     entities_io.sync_consumers_from_powerstation_attached("ps1", [])
     saved = json.loads(profiles.read_text(encoding="utf-8"))

@@ -1,8 +1,4 @@
-"""Regression (review December 2026): the weather reference year changes on 8 January.
-
-Until then the last days of the old year are provisional values, and the file of a full year is
-kept for good.
-"""
+"""The weather reference year changes on 8 January."""
 from __future__ import annotations
 
 from datetime import date, datetime

@@ -1,8 +1,4 @@
-"""Moving the CSV normalization to profile_csv_normalize must keep the logger name.
-
-Log records of the unit and sign normalization were logged by
-``house_config.consumption_csv`` before the module split (wave 2 review).
-"""
+"""The CSV normalization logs under the logger name of ``house_config.consumption_csv``."""
 
 from __future__ import annotations
 

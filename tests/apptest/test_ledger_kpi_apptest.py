@@ -1,4 +1,4 @@
-"""AppTest: Monitor tile "Mit Earnie gespart" in its states (Ledger P8)."""
+"""AppTest: Monitor tile „Mit Earnie gespart“ in its states."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -86,7 +86,6 @@ def _write_rows(runtime: Path, *savings: float, slots_present: int = 90, incompl
 
 
 def _chart_ledger(*, window_start: datetime = _DAY_START, window_end: datetime = _DAY_END) -> dict:
-    """The dict Chart 2 draws, built from the runtime files as for a snapshot."""
     return load_ledger_chart_savings([], 0, window_start=window_start, window_end=window_end)
 
 

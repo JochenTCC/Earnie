@@ -1,4 +1,4 @@
-"""Signal list rows + export ZIP (2.7.q Q7 / Binding P5b)."""
+"""Signal list rows and export ZIP."""
 from __future__ import annotations
 
 import zipfile
@@ -54,7 +54,6 @@ def _minimal_docs() -> tuple[dict, dict]:
 
 
 def _export_docs() -> tuple[dict, dict]:
-    """``_minimal_docs`` with every required signal activated, as the house config saves it."""
     house, components = _minimal_docs()
     components["batteries"][0]["ehal_bindings"].update(
         {
@@ -146,7 +145,6 @@ def test_heartbeat_earnie_counts_as_published_once_status_json_was_fetched() -> 
 def test_catalog_includes_optional_inactive() -> None:
     house, components = _minimal_docs()
     rows = build_signal_rows(house, components, inbox={}, published={}, fetched_at=None, backend="loxone")
-    # Optional ESS limits are in the role catalog but not activated in fixtures.
     opt = next(
         (r for r in rows if r.ehal_id.endswith("get_ess_soc_max")),
         None,
@@ -155,7 +153,6 @@ def test_catalog_includes_optional_inactive() -> None:
     assert opt.is_required is False
     assert opt.is_activated is False
     assert opt.match_kind == "inactive"
-    # Grid-tied house battery: plant ESS power is derived from it (HA testbed F14).
     power = next(r for r in rows if r.ehal_id.endswith("sens_ess_power"))
     assert power.is_required is True
     assert power.is_activated is False
@@ -165,7 +162,6 @@ def test_catalog_includes_optional_inactive() -> None:
 
 
 def test_ess_mode_is_required_for_a_full_battery_on_loxone_only() -> None:
-    # G6: EHAL-Com must not call a Loxone mapping complete without the Steuerbefehl.
     house, components = _minimal_docs()
     components["batteries"][0]["control"] = "full"
 
@@ -220,7 +216,7 @@ def test_export_mode_all_includes_inactive() -> None:
 
 
 def test_needed_export_fails_loud_for_a_required_signal_that_is_not_activated() -> None:
-    """Bug: the template was exported without it, with no hint (e.g. after a backend switch)."""
+    """The export of needed signals raises when a required signal is not activated."""
     house, components = _export_docs()
     components["batteries"][0]["ehal_bindings"].pop("ess.15_kwh_speicher.sens_ess_soc")
 
@@ -353,7 +349,6 @@ def _ev_house(bindings: dict[str, str]) -> dict:
 
 
 def test_flat_and_qualified_consumer_key_are_one_signal() -> None:
-    # The dm4 migration keeps the flat key and adds the qualified twin next to it.
     from ehal.push_signals import write_signals_from_docs
 
     house = _ev_house({"set_evcs_max_current": "", "evcs.e_auto.set_evcs_max_current": ""})
@@ -380,7 +375,6 @@ def test_duplicate_signal_keeps_the_loxone_name_of_either_spelling() -> None:
     ],
 )
 def test_normalize_export_host_strips_pasted_scheme(raw: str, expected: str) -> None:
-    # Reporter pasted the browser address; the VO/VI Address got the scheme twice.
     assert normalize_export_host(raw) == expected
 
 
@@ -410,7 +404,7 @@ def test_export_includes_the_plant_energy_counters_live_read_expects() -> None:
     reads, _writes = signals_for_export(house, components, mode="needed", backend="loxone")
     needed = {s.ehal_id for s in reads}
     assert "sens_pv_energy" in needed
-    assert "grid.meter.sens_grid_energy_import" not in needed  # optional, not activated
+    assert "grid.meter.sens_grid_energy_import" not in needed
     reads_all, _ = signals_for_export(house, components, mode="all", backend="loxone")
     assert {
         "sens_pv_energy",
@@ -420,7 +414,7 @@ def test_export_includes_the_plant_energy_counters_live_read_expects() -> None:
 
 
 def test_every_plant_live_read_field_is_in_the_export() -> None:
-    """Live-Lesen and the export must cover the same plant reads (regression: energy counters)."""
+    """Every plant Live-Lesen field is in the export."""
     from ehal.qualified_ids import field_kind
     from integrations.ehal_debug_fields import PLANT_HOUSE_LIVE_READ_FIELDS
 
@@ -430,7 +424,6 @@ def test_every_plant_live_read_field_is_in_the_export() -> None:
     assert set(PLANT_HOUSE_LIVE_READ_FIELDS) <= exported_kinds
 
 
-# Signal list of a real setup (Live-Lesen, 2026-10-31); IDs depend on the entity ids.
 _SETUP_LIVE_READ_IDS = {
     "grid.meter.sens_grid_power_active",
     "sens_power_consumers",
@@ -510,7 +503,7 @@ def test_export_covers_every_live_read_signal_of_a_real_setup() -> None:
 
 
 def test_export_reads_match_live_read_fields(monkeypatch) -> None:
-    """Export and Live-Lesen derive from the same entities, so they list the same reads."""
+    """The export lists the same reads as Live-Lesen."""
     from ehal.push_signals import HEARTBEAT_ID, REQUEST_OPTIMIZE_ID
     from integrations import ehal_debug_mapping as m
 
@@ -554,11 +547,9 @@ def _catalog_entry(house: dict, components: dict, kind: str):
 def test_heat_store_kind_uses_the_mapping_spelling_and_sees_the_bare_key() -> None:
     house, components = _heatpump_docs({"sens_temperature_heat_storage": ""})
     entry = _catalog_entry(house, components, "sens_temperature_heat_storage")
-    # The mapping UI stores heat kinds bare; the exchange ID stays qualified.
     assert entry.binding_key == "sens_temperature_heat_storage"
     assert entry.ehal_id == "heatpump.waermepumpe.sens_temperature_heat_storage"
     assert entry.is_activated
-    # A key left by an older signal list counts as activated too.
     old_house, _ = _heatpump_docs({"heatpump.waermepumpe.sens_temperature_heat_storage_low": ""})
     assert _catalog_entry(old_house, components, "sens_temperature_heat_storage_low").is_activated
 

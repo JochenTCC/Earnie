@@ -1,4 +1,4 @@
-"""Heat pump starts and run lengths per day (HeatControl § 8.7, item *starts per day*)."""
+"""Heat pump starts and run lengths per day."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -21,7 +21,6 @@ def _book_day(powers: list[float], day: str = DAY, entry=None):
 
 
 def test_starts_and_runs_of_a_synthetic_day():
-    # Runs of 1, 3 and 2 slots; 0.4 kW is below the threshold (standby, not a run).
     entry, _ = _book_day([0, 1.9, 0, 0.4, 1.3, 1.9, 1.9, 0, 0, 1.9, 1.9, 0])
     summary = runs.day_summary(entry, 15.0)
     assert summary.starts == 3
@@ -31,13 +30,12 @@ def test_starts_and_runs_of_a_synthetic_day():
 
 
 def test_a_new_day_closes_the_old_one_and_a_run_over_midnight_starts_once():
-    entry, _ = _book_day([0, 1.9, 0, 1.9, 1.9])  # second run still going at midnight
+    entry, _ = _book_day([0, 1.9, 0, 1.9, 1.9])
     entry, closed = runs.book_closed_slot(entry, NEXT, 1.9, 15.0)
     assert closed is not None
     assert (closed.day, closed.starts, closed.run_minutes) == (DAY, 2, (15.0,))
     entry, _ = runs.book_closed_slot(entry, NEXT, 0.0, 15.0)
     today = runs.day_summary(entry, 15.0)
-    # Not a start of the new day; its length (2 + 1 slots) is booked on the day it ends.
     assert (today.starts, today.run_minutes) == (0, (45.0,))
 
 
@@ -49,12 +47,12 @@ def test_a_slot_of_an_earlier_day_fails_loud():
 
 def test_plan_inputs_count_a_run_not_yet_closed_and_hold_the_sent_target():
     now = datetime(2026, 12, 10, 8, 14)
-    entry, _ = _book_day([0, 1.9, 0])  # one start in the closed slots, last slot off
+    entry, _ = _book_day([0, 1.9, 0])
     entry = runs.record_sent_target(entry, DAY, 38.0)
     entry = runs.mark_cycle_start(entry, DAY, 1.8, datetime(2026, 12, 10, 7, 59))
     inputs = runs.plan_run_inputs(entry, DAY, now)
     assert inputs.running_now
-    assert inputs.starts_today == 2  # the run seen at the cycle start is today's second
+    assert inputs.starts_today == 2
     assert inputs.held_target_c == 38.0
     assert inputs.held_minutes == pytest.approx(15.0)
 
@@ -101,8 +99,7 @@ def test_store_skips_a_heat_pump_without_a_measurement(tmp_path):
 
 
 def test_an_open_run_of_the_old_day_is_no_start_of_the_new_day():
-    """Review finding: an early start at 23:59 plans the new day while the run started in the
-    old day's last slot, which closes only later and is booked on the old day."""
+    """A run still open from the old day does not count as a start of the new day."""
     entry = None
     for minute, kw in ((15, 0.0), (30, 0.0)):
         entry, _ = runs.book_closed_slot(
@@ -112,7 +109,6 @@ def test_an_open_run_of_the_old_day_is_no_start_of_the_new_day():
     inputs = runs.plan_run_inputs(entry, NEXT, datetime(2026, 12, 11, 0, 0))
     assert inputs.running_now
     assert inputs.starts_today == 0
-    # The same open run in a slot of today is a start of today.
     entry, _ = runs.book_closed_slot(
         entry, NEXT, 0.0, 15.0, slot_end=datetime(2026, 12, 11, 0, 15)
     )

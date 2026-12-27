@@ -1,9 +1,4 @@
-"""Config-pack import must not leave a config behind that does not load.
-
-Regression for the online-demo hang: a pack whose content fails config
-validation used to be written anyway; the following Streamlit rerun then hit
-``SystemExit`` in ``app.py`` and the browser spun forever.
-"""
+"""A config-pack import leaves no config behind that does not load."""
 from __future__ import annotations
 
 import io
@@ -73,17 +68,12 @@ def _live_files(session: Path) -> dict[str, bytes]:
 
 
 def _break_live_export_tariff(docs: dict[str, dict]) -> None:
-    """Point the live scenario at an export tariff that does not exist."""
     live = docs["backtesting_scenarios.json"]["scenarios"][0]
     assert live["id"] == "live"
     live["settings"]["export_tariff_id"] = "does_not_exist"
 
 
 def _example_pack_bytes(mutate=None) -> bytes:
-    """Pack of the six ``share/config/*.example.json`` files, data model 4.
-
-    ``mutate`` may change the documents (keyed by pack name) before zipping.
-    """
     docs: dict[str, dict] = {}
     for arcname, _resolver in PACK_JSON_FILES:
         src = _SHARE_CONFIG / arcname.replace(".json", ".example.json")
@@ -128,7 +118,6 @@ def test_unloadable_pack_is_rejected_and_previous_config_kept(cloud_session):
         import_config_pack_bytes(_example_pack_bytes(_break_live_export_tariff))
 
     assert _live_files(cloud_session) == before
-    # The active config object is rebuilt from the restored files and still works.
     assert config.CONFIG.config_path.startswith(str(cloud_session))
     assert config.CONFIG.get_live_scenario_id() == live_before
     config.reinit_config()
@@ -156,7 +145,6 @@ def test_valid_exported_pack_still_imports(cloud_session):
     import config
 
     payload = build_config_pack_bytes()
-    # Change a live file so the import has something to restore.
     config_json = cloud_session / "config" / "config.json"
     exported = json.loads(
         zipfile.ZipFile(io.BytesIO(payload)).read("config.json").decode("utf-8")

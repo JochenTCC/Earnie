@@ -1,4 +1,4 @@
-"""Status sentence of the Cockpit (Cockpit P2): one test per rule, priority, no-plan cases."""
+"""Status sentence of the Cockpit: one test per rule, priority, no-plan cases."""
 from __future__ import annotations
 
 import re
@@ -61,7 +61,7 @@ def _plain(status) -> None:
     assert not _FORBIDDEN.search(text), text
 
 
-# --- state rules ----------------------------------------------------------------------------
+# --- state rules
 
 
 def test_connection_lost():
@@ -96,11 +96,11 @@ def test_absent():
     _plain(status)
 
 
-# --- device rules ---------------------------------------------------------------------------
+# --- device rules
 
 
 def test_battery_grid_cites_later_peak():
-    later = {16: {"price_ct": 34.0}}  # 17:00
+    later = {16: {"price_ct": 34.0}}
     status = _status(_plan(_slot(price_ct=12.0, battery_kw=3.0, grid_kw=3.5), later))
     assert status.rule == "battery_grid"
     assert status.reason == "Jetzt kostet der Strom 12 ct, ab 17 Uhr 34 ct."
@@ -121,8 +121,7 @@ def test_ev_charging_with_sun():
 
 @pytest.mark.parametrize("pv", [6.0, 0.0])
 def test_ev_charging_while_unplugged_says_it_must_be_plugged_in(pv):
-    """Fix review: the plan puts charging into the current slot from the arrival forecast;
-    „Das Auto lädt gerade.“ contradicted the card „nicht angeschlossen“."""
+    """Planned charging of an unplugged car is told as charging once it is plugged in."""
     slot = _slot(pv_kw=pv, ev_kw=4.0, grid_kw=0.0 if pv else 4.5)
     status = cockpit_status(replace(_facts(_plan(slot)), ev_unplugged=True))
     assert status.rule == "ev_charging"
@@ -151,8 +150,7 @@ def test_heat_pump_with_sun():
 
 @pytest.mark.parametrize("kind", ["heat_kw", "ev_kw"])
 def test_battery_power_is_no_sun_surplus(kind):
-    """Review bug: little sun plus a discharging battery and no grid purchase was told as
-    „mit Sonnenstrom“ / „Die Sonne liefert mehr, als das Haus braucht“."""
+    """Battery discharge is not described as sun power."""
     status = _status(_plan(_slot(pv_kw=0.3, battery_kw=-1.8, grid_kw=0.0, **{kind: 1.6})))
     assert "Sonne" not in f"{status.sentence} {status.reason}"
 
@@ -206,7 +204,7 @@ def test_battery_supplies():
 
 
 def test_ev_waiting_for_cheaper_power_tomorrow_night():
-    later = {48: {"ev_kw": 11.0, "price_ct": 9.0}}  # 13:00 + 12 h = 1:00 next day
+    later = {48: {"ev_kw": 11.0, "price_ct": 9.0}}
     status = _status(_plan(_slot(price_ct=25.0), later, n=60))
     assert status.rule == "ev_waiting"
     assert status.sentence == "Das Auto lädt ab morgen 1 Uhr."
@@ -222,8 +220,7 @@ def test_ev_waiting_for_sun():
 
 
 def test_ev_waiting_while_unplugged_says_it_must_be_plugged_in():
-    """Review risk: the plan charges from the arrival forecast; „Das Auto lädt ab 14 Uhr“
-    while the EV card says „nicht angeschlossen“ read as a contradiction."""
+    """A later planned charge of an unplugged car says it must be plugged in."""
     later = {4: {"ev_kw": 4.0, "pv_kw": 6.0, "grid_kw": 0.0, "price_ct": 20.0}}
     facts = replace(_facts(_plan(_slot(price_ct=20.0), later)), ev_unplugged=True)
     status = cockpit_status(facts)
@@ -231,7 +228,7 @@ def test_ev_waiting_while_unplugged_says_it_must_be_plugged_in():
 
 
 def test_ev_waiting_beyond_lookahead_is_ignored():
-    later = {100: {"ev_kw": 11.0, "price_ct": 5.0}}  # 25 h ahead
+    later = {100: {"ev_kw": 11.0, "price_ct": 5.0}}
     status = _status(_plan(_slot(), later, n=110))
     assert status.rule == "grid_supplies"
 
@@ -257,7 +254,7 @@ def test_grid_supplies():
 
 
 def test_time_with_minutes():
-    later = {17: {"price_ct": 34.0}}  # 17:15
+    later = {17: {"price_ct": 34.0}}
     status = _status(_plan(_slot(price_ct=12.0, battery_kw=3.0, grid_kw=3.5), later))
     assert status.reason == "Jetzt kostet der Strom 12 ct, ab 17:15 Uhr 34 ct."
 
@@ -268,7 +265,7 @@ def test_small_price_difference_is_no_reason():
     assert status.reason == "Den Strom braucht das Haus später dringender."
 
 
-# --- priority -------------------------------------------------------------------------------
+# --- priority
 
 
 def test_connection_lost_wins_over_no_plan_and_absence():
@@ -317,7 +314,7 @@ def test_facts_without_slots_and_without_no_plan_are_an_error():
         _status(())
 
 
-# --- measured power -------------------------------------------------------------------------
+# --- measured power
 
 
 def _live(first: PlanSlot, power: tuple[float, float, float], *, ev=None, heat=None, unplugged=False):
@@ -328,7 +325,7 @@ def _live(first: PlanSlot, power: tuple[float, float, float], *, ev=None, heat=N
 
 
 def test_grid_purchase_measured_beats_the_planned_sun():
-    """Found on the live site: the plan had no grid purchase, the picture showed 0.2 kW of it."""
+    """A measured grid purchase overrides a planned sun-only status."""
     planned = _slot(pv_kw=0.6, grid_kw=0.0)
     assert _status(_plan(planned)).rule == "sun_covers"
     assert _live(planned, (0.4, 0.2, 0.0)).rule == "grid_supplies"
@@ -336,7 +333,7 @@ def test_grid_purchase_measured_beats_the_planned_sun():
 
 @pytest.mark.parametrize("power, rule", [
     ((5.0, 0.0, -3.0), "battery_pv"),
-    ((5.0, 0.2, -3.0), "battery_pv"),  # the inverter's control lets a little grid power in
+    ((5.0, 0.2, -3.0), "battery_pv"),
     ((0.0, 3.5, -3.0), "battery_unplanned"),
     ((0.0, 0.0, 1.5), "battery_supplies"),
 ])
@@ -345,7 +342,7 @@ def test_battery_sentence_follows_the_measured_power(power, rule):
 
 
 def test_only_planned_grid_charging_is_named_as_earnies_choice():
-    """A load peak while the inverter still charges: not Earnie's doing, and not cheap."""
+    """Unplanned battery charging is not called cheap; planned grid charging has its own rule."""
     status = _live(_slot(price_ct=45.0), (2.0, 2.0, -1.8))
     assert status.rule == "battery_unplanned"
     assert "günstig" not in status.sentence + status.reason
@@ -364,7 +361,7 @@ def test_a_discharging_battery_is_not_held():
 def test_planned_devices_that_do_not_run_are_not_named():
     planned = _slot(ev_kw=4.0, heat_kw=2.0, grid_kw=6.5)
     assert _live(planned, (0.0, 0.5, 0.0), ev=0.0, heat=0.0).rule == "grid_supplies"
-    assert _live(planned, (0.0, 2.5, 0.0), ev=0.0).rule == "heat_pump"  # no reading: the plan
+    assert _live(planned, (0.0, 2.5, 0.0), ev=0.0).rule == "heat_pump"
     assert _live(planned, (0.0, 0.5, 0.0), ev=0.0, unplugged=True).rule == "ev_charging"
 
 
@@ -374,7 +371,7 @@ def test_live_power_without_a_plan_changes_nothing():
     assert with_live_power(facts, power, ev_kw=None, heat_kw=None) == facts
 
 
-# --- snapshot adapter -----------------------------------------------------------------------
+# --- snapshot adapter
 
 _CONSUMERS = [
     {"id": "e_auto", "name": "Auto", "type": "ev"},
@@ -433,7 +430,7 @@ def test_adapter_passes_no_plan_reason():
         (None, True),
         ({"simulation_rows": [_row(0)]}, False),
         ({"simulation_rows": []}, True),
-        ({"simulation_rows": [_row(8)]}, True),  # plan starts in two hours: no slot for now
+        ({"simulation_rows": [_row(8)]}, True),
     ],
 )
 def test_adapter_missing_plan(snapshot, fresh):

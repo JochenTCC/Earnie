@@ -1,4 +1,4 @@
-"""HeatControl P3: store charge target from the planned energy."""
+"""Store charge target from the planned energy."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -44,7 +44,6 @@ def test_no_run_now_means_no_target():
 
 
 def test_target_is_the_planned_level_at_the_end_of_the_run():
-    # Band minimum 31 °C, C = 1 kWh/K: a level of 8 kWh is 39 °C.
     assert store_charge_target_c(_plan(), 4, 8.0) == pytest.approx(39.0)
 
 
@@ -55,7 +54,6 @@ def test_a_run_without_its_level_fails_loud():
 
 def test_target_stays_inside_setpoint_and_setpoint_plus_boost():
     assert store_charge_target_c(_plan(), 40, 40.0) == pytest.approx(55.0)
-    # A run that does not even reach the setpoint still asks for the setpoint.
     assert store_charge_target_c(_plan(), 4, 0.5) == 33.0
 
 
@@ -89,11 +87,11 @@ def test_live_headroom_respects_the_reported_maximum():
     assert len(capped.draw_kw_by_hour) == 24
 
 
-# --- HouseSim -----------------------------------------------------------------------
+# --- HouseSim
 
 
 def test_house_sim_partial_charge_ends_at_the_target():
-    """P3 done criterion: a partial charge ends at the planned target, not at the boost."""
+    """A partial charge in HouseSim ends at the store target, not at the boost."""
     params = HeatPumpStoreParams(
         capacity_kwh_per_k=1.0, heat_loss_kw_per_k=0.0, heat_power_kw=8.0, cop=4.0,
         setpoint_c=33.0, tolerance_c=2.0, boost_k=22.0, max_c=55.0,
@@ -121,7 +119,7 @@ def test_house_sim_target_zero_alone_is_normal_operation():
     assert state.temp_c == pytest.approx(33.0)
 
 
-# --- writes ---------------------------------------------------------------------------
+# --- writes
 
 
 def _hp(bindings: dict) -> dict:
@@ -174,7 +172,7 @@ def test_ha_watchdog_sets_target_zero():
     assert "value: 0" in text
 
 
-# --- milp + deviation -----------------------------------------------------------------
+# --- milp + deviation
 
 
 def test_targets_from_model_read_the_level_after_the_run():
@@ -195,7 +193,6 @@ def test_targets_from_model_read_the_level_after_the_run():
         live_store_plans={"waermepumpe": _plan()},
         live_store_levels={"waermepumpe": (None, levels)},
     )
-    # The run ends at 39 °C; the controller ends a charge at its value + tolerance (2 K).
     assert heat_storage_targets(model) == {"waermepumpe": pytest.approx(37.0)}
 
 
@@ -212,8 +209,8 @@ def test_the_controller_gets_the_end_of_the_run_minus_its_tolerance():
         (True, 4, "locked"),
         (True, 6, "fault"),
         (True, 1, None),
-        (True, 2, None),  # hot water during a planned charge only moves heat
-        (False, 1, None),  # the controller's own run
+        (True, 2, None),
+        (False, 1, None),
         (True, None, None),
     ],
 )

@@ -1,4 +1,4 @@
-"""Tests für Backtesting-Fenster-Snapshots (1.25.f)."""
+"""Tests für Backtesting-Fenster-Snapshots."""
 from __future__ import annotations
 
 import json

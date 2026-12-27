@@ -1,9 +1,4 @@
-"""SE window view: the baselines use the window's own consumers, not the Live profile's.
-
-A scenario on another house profile can have consumers Live does not know (multi-EV: a
-second car). The baselines took the Live list, so the second car was missing from the
-"same energy" baseline and the window showed Earnie more expensive than the baseline.
-"""
+"""SE window view: the baselines use the window's own consumers, not the Live profile's."""
 from __future__ import annotations
 
 from optimizer.simulation import (

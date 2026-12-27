@@ -1,4 +1,4 @@
-"""Inverter P5: curtail-only AC limit math, gating, adapter writes."""
+"""Curtail-only inverter AC limits: allocation, gating and adapter writes."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -39,7 +39,6 @@ def _inv(
         "type": inv_type,
         "control": control,
         "ac_connection": ac,
-        # 1.0 so curtail allocation tests isolate weights/caps from η_inv.
         "efficiency": 1.0,
     }
     if max_ac is not None:
@@ -93,7 +92,6 @@ def test_curtail_proportional_to_pv() -> None:
         planned_discharge_by_inverter={},
         planned_charge_by_inverter={},
     )
-    # weights 6:3 → allocate 2 + 1; usable 4 and 2
     assert limits["wr_a"] == pytest.approx(4.0)
     assert limits["wr_b"] == pytest.approx(2.0)
 
@@ -111,7 +109,6 @@ def test_hybrid_keeps_discharge_headroom() -> None:
         planned_discharge_by_inverter={"wr_a": 1.5},
         planned_charge_by_inverter={},
     )
-    # usable PV 3 + discharge 1.5
     assert limits["wr_a"] == pytest.approx(4.5)
 
 

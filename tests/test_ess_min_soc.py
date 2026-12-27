@@ -1,8 +1,4 @@
-"""Device minimum SoC (``set_ess_min_soc``) holds the virtual reserve floor.
-
-Design: internal doc ``ess-min-soc-reserve-hold``. Example battery: 15 kWh, ``min_soc`` 5 %,
-virtual reserves A 0.6 kWh and B 0.5 kWh (full floor 12.33 % → 12.4 % on the device).
-"""
+"""Device minimum SoC (``set_ess_min_soc``) holds the virtual reserve floor; internal doc ess-min-soc-reserve-hold."""
 from __future__ import annotations
 
 import json
@@ -63,7 +59,7 @@ def _target(reserves: list[dict], soc: float = 40.0, hold: dict | None = None):
     )
 
 
-# --- field registration ----------------------------------------------------------------------
+# --- field registration
 
 
 def test_field_is_registered_as_optional_ess_setpoint() -> None:
@@ -113,29 +109,26 @@ def test_fail_safe_never_writes_the_device_min_soc() -> None:
     ]
 
 
-# --- value -----------------------------------------------------------------------------------
+# --- value
 
 
 def test_full_reserves_give_the_full_floor_rounded_up() -> None:
     target = _target([_res("A", "standby", 0.6), _res("B", "standby", 0.5)])
-    assert target.pct == pytest.approx(12.4)  # 5 + 1.1 / 15 = 12.333 → 12.4
+    assert target.pct == pytest.approx(12.4)
 
 
 def test_start_releases_only_the_running_reserves_share() -> None:
     target = _target([_res("A", "discharging", 0.6, 0.6), _res("B", "standby", 0.5)])
-    assert target.pct == pytest.approx(8.4)  # 5 + 0.5 / 15 = 8.33 → 8.4
+    assert target.pct == pytest.approx(8.4)
 
 
 def test_stop_latches_the_current_reading_at_most_the_target() -> None:
-    # after A's run the reading is 9 %: 9 % of 15 kWh = 1.35 kWh, base 0.75, B 0.5 → A holds 0.1
     target = _target([_res("A", "empty", 0.6, 0.1), _res("B", "standby", 0.5)], soc=9.6)
     assert target.hold_kwh == {"A": pytest.approx(0.1)}
     assert target.pct == pytest.approx(9.0)
-    # the latch stays while the reading rises during the refill
     later = _target([_res("A", "charging", 0.6, 0.4), _res("B", "standby", 0.5)], soc=11.0,
                     hold=target.hold_kwh)
     assert later.pct == pytest.approx(9.0)
-    # a high reading never latches more than the reserve's target
     high = _target([_res("A", "empty", 0.6, 0.6), _res("B", "standby", 0.5)], soc=60.0)
     assert high.hold_kwh["A"] == pytest.approx(0.6)
     assert high.pct == pytest.approx(12.4)
@@ -171,7 +164,7 @@ def test_reason_names_the_state_change() -> None:
     assert change_reason({"A": "discharging", "B": "standby"}, stopped) == "Reserve A gehalten"
 
 
-# --- write decision --------------------------------------------------------------------------
+# --- write decision
 
 
 def test_no_write_without_change() -> None:
@@ -184,7 +177,6 @@ def test_drift_below_half_a_percent_is_bundled() -> None:
     big = decide_write(target_pct=12.9, last_pct=12.4, step_reason=None, writes_today=0, cap=6)
     assert not small.write and small.held_pct == 12.4
     assert big.write and big.reason == "Drift"
-    # the raise is relied on from the next cycle (the write goes out after the solve)
     assert big.held_pct == 12.4
 
 
@@ -209,7 +201,7 @@ def test_cap_below_one_fails_loud() -> None:
         decide_write(target_pct=8.4, last_pct=12.4, step_reason=None, writes_today=0, cap=0)
 
 
-# --- live cycle (state file, cap counter) ----------------------------------------------------
+# --- live cycle (state file, cap counter)
 
 
 _BAT = {
@@ -251,13 +243,13 @@ def test_run_sequence_writes_three_times_and_persists(channel) -> None:
     full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]
     first = _cycle(full)
     assert first.write_pct == pytest.approx(12.4)
-    assert _cycle(full).write_pct is None  # unchanged: no write
+    assert _cycle(full).write_pct is None
     start = _cycle([_res("A", "discharging", 0.6), _res("B", "standby", 0.5)])
     assert start.write_pct == pytest.approx(8.4)
     stop = _cycle([_res("A", "empty", 0.6, 0.1), _res("B", "standby", 0.5)], soc=9.0)
     assert stop.write_pct == pytest.approx(9.0)
     refill = _cycle([_res("A", "charging", 0.6, 0.5), _res("B", "standby", 0.5)], soc=12.0)
-    assert refill.write_pct is None  # latched while refilling
+    assert refill.write_pct is None
     done = _cycle(full, soc=13.0)
     assert done.write_pct == pytest.approx(12.4)
     entry = load_min_soc_entry("house")
@@ -290,8 +282,7 @@ def test_cap_warns_once_keeps_value_and_keeps_the_change_pending(channel, caplog
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1 and "Tageslimit 1/1" in warnings[0].getMessage()
     entry = load_min_soc_entry("house")
-    assert entry["reserve_states"]["A"] == "standby"  # change still pending
-    # next local day: the pending change is written as a state change
+    assert entry["reserve_states"]["A"] == "standby"
     next_day = _START + timedelta(days=1)
     later = _cycle(running, now=next_day)
     assert later.write_pct == pytest.approx(8.4)
@@ -326,7 +317,7 @@ def test_read_back_mismatch_warns_once(channel, caplog) -> None:
     full = [_res("A", "standby", 0.6)]
     _cycle(full)
     tel = {"ess.house.get_ess_soc_min": 20.0}
-    later = _START + timedelta(minutes=25)  # past the confirm window
+    later = _START + timedelta(minutes=25)
     with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
         for _ in range(2):
             cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=tel, now=later)
@@ -383,7 +374,6 @@ def test_loxone_publish_writes_the_entity_scoped_field(channel, monkeypatch) -> 
     rows = mod.publish_loxone(cycle)
     assert sent == [("ess.house.set_ess_min_soc", pytest.approx(9.0))]
     assert rows and rows[0]["success"] is True
-    # unchanged next cycle: nothing published
     cycle = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 0.6)], 40.0, now=_START)
     assert mod.publish_loxone(cycle) == [] and len(sent) == 1
 
@@ -400,7 +390,7 @@ def test_ha_result_is_taken_from_the_setpoint_rows(channel) -> None:
     assert load_min_soc_entry("house")["last_written_pct"] is None
 
 
-# --- read-back loop: get_ess_soc_min must not raise min_soc ------------------------------------
+# --- read-back loop: get_ess_soc_min must not raise min_soc
 
 
 def test_live_soc_min_is_ignored_when_earnie_writes_it(monkeypatch) -> None:
@@ -432,7 +422,7 @@ def mapped_primary(monkeypatch):
 
 
 def test_live_limit_stays_a_limit_where_earnie_does_not_write(mapped_primary, monkeypatch) -> None:
-    """Review 2026-11-29 (5): silent, shadow, read_only, OpenEMS or another battery keep the limit."""
+    """Where Earnie does not write the minimum SoC, the live value stays a limit."""
     from settings import ess_limits_resolve as res
 
     mod = mapped_primary
@@ -442,7 +432,7 @@ def test_live_limit_stays_a_limit_where_earnie_does_not_write(mapped_primary, mo
     def min_soc(b=bat):
         return res.resolve_effective_ess_limits(b, telemetry=tel)["min_soc"]
 
-    assert min_soc() == pytest.approx(_BASE)  # channel active: read-back only
+    assert min_soc() == pytest.approx(_BASE)
     assert min_soc(dict(bat, control="read_only")) == pytest.approx(12.4)
     other = dict(bat, id="garage")
     assert res._writes_device_min_soc("garage", other) is False
@@ -458,7 +448,7 @@ def test_live_limit_stays_a_limit_where_earnie_does_not_write(mapped_primary, mo
 
 
 def test_shadow_and_silent_switch_the_channel_off(mapped_primary, monkeypatch) -> None:
-    """Review 2026-11-29 (1): no plan marking, no publish, no write count in shadow / silent."""
+    """Shadow and silent mode: no plan marking, no publish, no write count."""
     import main
     from runtime_store.ess_min_soc_state import load_min_soc_entry
 
@@ -478,7 +468,7 @@ def test_shadow_and_silent_switch_the_channel_off(mapped_primary, monkeypatch) -
     assert load_min_soc_entry("house")["writes"] == []
 
 
-# --- plan: the device floor binds, the hold goes out as Automatik ------------------------------
+# --- plan: the device floor binds, the hold goes out as Automatik
 
 
 def _matrix(prices: list[float], *, load_kw: float = 0.4) -> list[dict]:
@@ -525,9 +515,9 @@ def _socs(battery: dict, soc: float, prices: list[float]) -> tuple[list[float], 
 
 
 def test_cheap_phase_plan_keeps_the_device_floor() -> None:
-    """P2 lets the plan use a full reserve in a cheap phase; the device would refuse it."""
+    """With a device floor the plan stays at or above it and does not charge."""
     without, _ = _socs(_held_battery(None), 12.4, [20.0] * 16)
-    assert min(without) < 12.33 - _SOC_TOL  # today's behaviour (no device floor)
+    assert min(without) < 12.33 - _SOC_TOL
     with_device, charge = _socs(_held_battery(12.4), 12.4, [20.0] * 16)
     assert min(with_device) >= 12.4 - _SOC_TOL
     assert max(charge) <= _KW_TOL
@@ -540,15 +530,10 @@ def test_start_below_the_device_floor_is_not_forced_up() -> None:
 
 
 def test_start_one_step_above_the_device_floor_may_be_used() -> None:
-    """The P3 band holds a start one reading step above the floor; the device floor does not.
-
-    Without a device floor the plan keeps 13.0 % (no Automatik release one step above the
-    floor). With the device holding 12.4 % the energy above it is free: the plan covers the
-    expensive load from it down to the device floor.
-    """
+    """With a device floor the plan may discharge down to it."""
     prices = [45.0] * 16
     without, _ = _socs(_held_battery(None), 13.0, prices)
-    assert min(without) >= 13.0 - _SOC_TOL  # P3 hold without a device floor
+    assert min(without) >= 13.0 - _SOC_TOL
     with_device, charge = _socs(_held_battery(12.4), 13.0, prices)
     assert min(with_device) <= 12.4 + _SOC_TOL
     assert min(with_device) >= 12.4 - _SOC_TOL
@@ -559,14 +544,14 @@ def test_start_one_step_above_the_device_floor_may_be_used() -> None:
 def test_band_hold_stays_without_a_covering_device_floor_or_at_the_floor(
     device_pct: float, soc: float
 ) -> None:
-    """Device floor below the reserve floor, or a start at the device floor: nothing released."""
+    """Without a covering device floor, or starting at it, the start SoC is held."""
     socs, charge = _socs(_held_battery(device_pct), soc, [45.0] * 16)
     assert min(socs) >= soc - _SOC_TOL
     assert max(charge) <= _KW_TOL
 
 
 def test_device_floor_without_reserve_bounds_the_plan() -> None:
-    """Cap blocked a release: the device still holds 12.4 % although no reserve is held."""
+    """A device floor without a held reserve still bounds the plan."""
     bat = apply_device_min_soc(dict(_BAT), 12.4)
     socs, _ = _socs(bat, 30.0, [40.0] * 16)
     assert min(socs) >= 12.4 - _SOC_TOL
@@ -581,7 +566,6 @@ def test_automatik_cap_is_off_when_the_device_holds_the_floor() -> None:
         pytest.approx(0.0)
     )
     assert reserve_floor_discharge_cap_kw(_held_battery(12.4), 13.0, dt_h=0.25, matrix=matrix) is None
-    # device below the reserve floor (refill pending / cap): the cap stays
     assert reserve_floor_discharge_cap_kw(_held_battery(9.0), 13.0, dt_h=0.25, matrix=matrix) == (
         pytest.approx(0.0)
     )
@@ -594,17 +578,14 @@ def test_hold_at_the_device_floor_goes_out_as_automatik() -> None:
         hold, soc_reading=13.0, battery_params=_held_battery(12.4), matrix=matrix, dt_h=0.25
     )
     assert converted and out == (0, 0.0, 99.0)
-    # above the band: a price-driven hold stays Entladesperre
     out, converted = hold_mode_with_device_floor(
         hold, soc_reading=40.0, battery_params=_held_battery(12.4), matrix=matrix, dt_h=0.25
     )
     assert not converted and out == hold
-    # device below the reserve floor: Entladesperre holds the gap
     out, converted = hold_mode_with_device_floor(
         hold, soc_reading=10.0, battery_params=_held_battery(9.5), matrix=matrix, dt_h=0.25
     )
     assert not converted
-    # without the channel nothing changes
     out, converted = hold_mode_with_device_floor(
         hold, soc_reading=13.0, battery_params=_held_battery(None), matrix=matrix, dt_h=0.25
     )
@@ -620,7 +601,7 @@ def test_forced_modes_are_never_converted() -> None:
         assert not converted and out == control
 
 
-# --- HA write path ---------------------------------------------------------------------------
+# --- HA write path
 
 
 @pytest.fixture
@@ -676,7 +657,7 @@ def test_ha_skips_the_min_soc_when_not_mapped(ha) -> None:
     assert not any(r["field"] == "set_ess_min_soc" and r.get("success") for r in rows)
 
 
-# --- main.py: decision before the solve ------------------------------------------------------
+# --- main.py: decision before the solve
 
 
 def test_cycle_decision_marks_the_battery_params(channel, monkeypatch) -> None:
@@ -686,7 +667,6 @@ def test_cycle_decision_marks_the_battery_params(channel, monkeypatch) -> None:
     reserves = [_res("A", "standby", 0.6)]
     cycle, params = main._plan_device_min_soc(dict(_BAT), reserves, 40.0, None)
     assert cycle is not None and cycle.write_pct == pytest.approx(9.0)
-    # nothing written yet: the plan keeps the old reserve hold in this cycle
     assert DEVICE_MIN_SOC_KEY not in params
     mod.finish_cycle(cycle, success=True)
     cycle, params = main._plan_device_min_soc(dict(_BAT), reserves, 40.0, None)
@@ -694,7 +674,7 @@ def test_cycle_decision_marks_the_battery_params(channel, monkeypatch) -> None:
     assert params[DEVICE_MIN_SOC_KEY] == pytest.approx(9.0)
 
 
-# --- review 2026-11-29 (2): the plan relies only on what the device surely holds ------------
+# --- the plan relies only on what the device surely holds
 
 
 def test_plan_relies_on_the_lower_value_in_a_write_cycle(channel) -> None:
@@ -704,9 +684,9 @@ def test_plan_relies_on_the_lower_value_in_a_write_cycle(channel) -> None:
     assert release.write_pct == pytest.approx(8.4) and release.held_pct == pytest.approx(8.4)
     raise_ = _cycle(full, success=False)
     assert raise_.write_pct == pytest.approx(12.4)
-    assert raise_.held_pct == pytest.approx(8.4)  # write may fail: the old value is sure
+    assert raise_.held_pct == pytest.approx(8.4)
     retry = _cycle(full)
-    assert retry.held_pct == pytest.approx(8.4)  # the failed write left 8.4 on the device
+    assert retry.held_pct == pytest.approx(8.4)
     after = _cycle(full)
     assert after.write_pct is None and after.held_pct == pytest.approx(12.4)
 
@@ -714,25 +694,24 @@ def test_plan_relies_on_the_lower_value_in_a_write_cycle(channel) -> None:
 def test_refused_value_is_planned_with_the_read_back(channel, caplog) -> None:
     from integrations import ehal_live_ess_min_soc as mod
 
-    big = [_res("A", "standby", 4.5)]  # 5 % + 30 % → 35 %: outside a 0–20 % cutoff range
+    big = [_res("A", "standby", 4.5)]
     _cycle(big)
     tel = {"ess.house.get_ess_soc_min": 20.0}
-    later = _START + timedelta(minutes=25)  # past the confirm window
+    later = _START + timedelta(minutes=25)
     with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
         for _ in range(2):
             cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
-            assert cycle.write_pct is None  # no rewrite of the refused value
+            assert cycle.write_pct is None
             assert cycle.held_pct == pytest.approx(20.0)
             mod.finish_cycle(cycle, success=None, now=later)
     assert len([r for r in caplog.records if "Gerät meldet Min-SoC" in r.getMessage()]) == 1
-    # the device below the reserve floor: the old mechanism holds the rest
     from optimizer.ess_min_soc import device_holds_floor
 
     bat = apply_device_min_soc(dict(_BAT), cycle.held_pct)
     assert not device_holds_floor(bat, 0.35 * _CAP)
 
 
-# --- review 2026-11-29 (3): HA package writes the field only on a new value --------------------
+# --- HA package writes the field only on a new value
 
 
 def test_ha_package_never_reasserts_the_device_min_soc() -> None:
@@ -750,7 +729,7 @@ def test_ha_package_never_reasserts_the_device_min_soc() -> None:
     assert "time_pattern" in limit and "event: start" in limit
 
 
-# --- review 2026-11-29 (4): the min-SoC write never stops the other writes --------------------
+# --- the min-SoC write never stops the other writes
 
 
 def test_loxone_publish_error_is_logged_not_raised(channel, monkeypatch, caplog) -> None:
@@ -779,14 +758,12 @@ def test_unsaved_state_switches_the_channel_off(mapped_primary, monkeypatch, cap
     monkeypatch.setattr(ess_min_soc_state, "save_min_soc_entry", broken)
     cycle = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 0.6)], 40.0, now=_START)
     with caplog.at_level(logging.ERROR, logger="integrations.ehal_live_ess_min_soc"):
-        mod.finish_cycle(cycle, success=True, now=_START)  # does not raise
+        mod.finish_cycle(cycle, success=True, now=_START)
         assert mod.channel_binding() == ""
         assert mod.plan_cycle(dict(_BAT), [_res("A", "standby", 0.6)], 40.0, now=_START) is None
         mod.channel_binding()
     off = [r for r in caplog.records if "Zustandsdatei nicht speicherbar" in r.getMessage()]
-    assert len(off) == 1  # logged once, not on every call
-    # re-review N1: the device still holds Earnie's floor, so the live minimum (same register)
-    # must not become the base min_soc while the channel is off
+    assert len(off) == 1
     from settings import ess_limits_resolve as res
 
     bat = dict(_BAT, limits_from_live=True)
@@ -800,7 +777,7 @@ def test_value_missing_from_the_ha_document_is_not_counted(channel, caplog) -> N
 
     cycle = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 0.6)], 40.0, now=_START)
     with caplog.at_level(logging.ERROR, logger="integrations.ehal_live_ess_min_soc"):
-        mod.finish_from_ha_records(cycle, [])  # does not raise
+        mod.finish_from_ha_records(cycle, [])
     assert load_min_soc_entry("house")["writes"] == []
     assert any("nicht im HA-Sollwertdokument" in r.getMessage() for r in caplog.records)
 
@@ -842,13 +819,7 @@ def test_startup_writes_once_and_not_again_after_a_restart(channel, monkeypatch)
 
 
 def test_startup_leaves_a_changed_reserve_state_to_the_first_cycle(channel, monkeypatch) -> None:
-    """Production 2026-11-30: a restart during an appliance run wrote a hold and a release.
-
-    The last cycle saw the reserve released (``discharging``, triggers synced from telemetry);
-    the slot advance then booked it empty. The startup reads the stored state without the
-    trigger sync, so it saw ``empty`` and latched a hold (5.7 → 7.0 %), and the first cycle,
-    with the appliance still running, released it again (7.0 → 5.7 %): two writes for nothing.
-    """
+    """The startup plans no write when the stored reserve state differs from the last cycle."""
     from integrations import ehal_live_ess_min_soc as mod
 
     released = _cycle([_res("A", "discharging", 0.6, stored=0.3)], soc=30.0)
@@ -888,7 +859,7 @@ def test_mapping_on_a_secondary_battery_warns(monkeypatch, caplog) -> None:
     assert len(hits) == 1
 
 
-# --- live page 2026-11-29: written value vs. device value ---------------------------------------
+# --- written value vs. device value
 
 
 def _written_then_read_back(read_back: float):
@@ -896,7 +867,7 @@ def _written_then_read_back(read_back: float):
 
     big = [_res("A", "standby", 4.5)]
     first = _cycle(big)
-    later = _START + timedelta(minutes=25)  # past the confirm window
+    later = _START + timedelta(minutes=25)
     tel = {"ess.house.get_ess_soc_min": read_back}
     cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
     mod.finish_cycle(cycle, success=None, now=later)
@@ -905,7 +876,6 @@ def _written_then_read_back(read_back: float):
 
 def test_status_names_a_device_value_that_differs_from_the_written_one(channel, monkeypatch) -> None:
     mod, written = _written_then_read_back(20.0)
-    # The writes were counted on the test's day; "today" must be that day, not the real one.
     test_day = mod.local_today(_START + timedelta(minutes=15))
     monkeypatch.setattr(mod, "local_today", lambda now=None: test_day)
     text = mod.status_text("house")
@@ -934,7 +904,7 @@ def test_hold_note_for_the_write_table_when_nothing_was_written(channel) -> None
     note = mod.min_soc_hold_note("house")
     assert note.startswith("Kein Schreiben nötig")
     assert f"Sollwert {written:.1f} %" in note
-    assert "zuletzt geschrieben 01:00" in note  # 00:00 UTC = 01:00 Vienna
+    assert "zuletzt geschrieben 01:00" in note
     assert "Gerät meldet 20.0 %" in note
 
 
@@ -950,7 +920,7 @@ def test_write_table_uses_the_hold_note_for_set_ess_min_soc(monkeypatch) -> None
 
 
 def test_status_right_after_a_new_write_waits_for_the_device(channel) -> None:
-    """A read-back from before this cycle's write is no answer to the new value."""
+    """Right after a new write the status says no read-back yet, not rejected."""
     from integrations import ehal_live_ess_min_soc as mod
 
     old = _cycle([_res("A", "standby", 4.5)]).write_pct
@@ -992,17 +962,16 @@ def test_held_device_min_soc_right_after_a_write_is_the_written_value(channel) -
     assert mod.held_device_min_soc_pct("house") == pytest.approx(written)
 
 
-# --- live 2026-12-01: the inverter takes a new value only after minutes -----------------------
+# --- slow or lost device write
 
 
 def test_slow_device_is_planned_with_its_read_back_without_a_warning(channel, caplog) -> None:
-    """NAS log 2026-12-02: 47082 took a new value 11 min after the write. Until the device
-    confirms, the plan uses what it reports (the old value), and nothing warns."""
+    """A slow device is planned with its read-back value and no warning."""
     from integrations import ehal_live_ess_min_soc as mod
 
     full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]
     written = _cycle(full).write_pct
-    tel = {"ess.house.get_ess_soc_min": 5.0}  # still the old value
+    tel = {"ess.house.get_ess_soc_min": 5.0}
     with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
         for minutes in (1, 5, 11):
             now = _START + timedelta(minutes=minutes)
@@ -1019,8 +988,7 @@ def test_slow_device_is_planned_with_its_read_back_without_a_warning(channel, ca
 
 
 def test_lost_write_warns_after_the_confirm_window(channel, caplog) -> None:
-    """NAS log 2026-12-01 21:45: the hub sends only on a change, the write was lost and the
-    device kept 5.0 %. The warning comes once the confirm window has passed."""
+    """A lost write warns once, after the confirm window."""
     from integrations import ehal_live_ess_min_soc as mod
 
     full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]

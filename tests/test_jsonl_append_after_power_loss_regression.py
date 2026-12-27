@@ -1,9 +1,4 @@
-"""Regression: the first entry after a power loss was lost.
-
-Found 2026-12-19 on the lab Raspberry Pi 5: the power cut left 396 NUL bytes without a line
-end at the end of ``optimization_history.jsonl``. The next cycle was appended to that same
-line, so its valid entry could not be read. ``cycle_stats.jsonl`` had the same damage.
-"""
+"""A JSONL entry appended after a torn last line (power loss) stays readable."""
 from __future__ import annotations
 
 import json
@@ -18,7 +13,6 @@ from runtime_store import capacity_peak_store, cycle_duration_stats, cycle_timin
 from runtime_store import optimization_history as oh
 from runtime_store import savings_ledger_store
 
-# What a power cut leaves behind: allocated but never written, or cut off in the middle.
 TORN_TAILS = [b"\0" * 396, b'{"schema_version": 1, "written_at": "2026-12-19T1']
 TICK = datetime(2026, 12, 19, 16, 0)
 

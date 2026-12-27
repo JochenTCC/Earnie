@@ -35,7 +35,6 @@ def _base_thermal() -> dict:
 
 
 def _heat_storage() -> dict:
-    """Solar only offsets WP when heat_storage volume > 0 (Thermals P2 topology)."""
     return {
         "volume_liters": 800.0,
         "heat_loss_kw_per_k": 0.02,
@@ -203,7 +202,7 @@ def test_climate_fixture_has_radiation():
 
 
 def test_climate_fixture_resolves_committed_path(tmp_path, monkeypatch):
-    """Docker/CI has no data/cache/; committed data/fixtures/ must still load."""
+    """The climate data loads from the committed data/fixtures/ file when there is no cache file."""
     from data import heating_need
 
     cache = tmp_path / "cache" / "heating_climate_default.json"

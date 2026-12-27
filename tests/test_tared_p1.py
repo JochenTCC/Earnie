@@ -1,4 +1,4 @@
-"""Earnie-TarEd P1: tariff files load through ``tared.api`` (prices since P3b via Earnie-TarEd too)."""
+"""Tariff files load through ``tared.api``."""
 from __future__ import annotations
 
 import io
@@ -98,7 +98,7 @@ def _write_user(directory: Path, imports: list[dict], exports: list[dict] | None
     return path
 
 
-# --- Done clause: catalog and grid areas load through Earnie-TarEd --------------------------
+# --- catalog and grid areas load through Earnie-TarEd
 
 
 def test_catalog_counts_through_tared() -> None:
@@ -131,7 +131,7 @@ def test_tared_and_earnie_see_the_same_catalog_ids() -> None:
     assert set(tared.exports) == set(earnie["export_tariffs"])
 
 
-# --- user_tariffs.json in Earnie's read path ----------------------------------------------
+# --- user_tariffs.json in Earnie's read path
 
 
 def test_without_user_file_document_is_catalog_only(catalog_dir: Path) -> None:
@@ -145,12 +145,11 @@ def test_user_tariffs_are_merged_with_origin(catalog_dir: Path) -> None:
     assert doc["import_tariffs"]["user_my_fixed"][ORIGIN_KEY] == "user"
     assert doc["import_tariffs"]["user_my_fixed"]["fix_cent_kwh"] == 24.5
     assert doc["export_tariffs"]["user_my_feed_in"]["k_push_cent"] == 7.5
-    # catalog entries keep their exact shape (no origin key)
     assert all(ORIGIN_KEY not in t for i, t in doc["import_tariffs"].items() if not i.startswith("user_"))
 
 
 def test_rule_user_tariff_is_listed_like_any_user_tariff(catalog_dir: Path) -> None:
-    """Since P3b Earnie-TarEd prices rules too: no 'erst ab Engine-Umstellung' marker any more."""
+    """A user tariff with rules is labelled „Benutzertarif“ like any user tariff."""
     _write_user(catalog_dir, [USER_DAY_NIGHT])
     doc = load_tariffs_document(str(catalog_dir / "tariffs.json"))
     tariff = doc["import_tariffs"]["user_day_night"]
@@ -178,7 +177,7 @@ def test_bad_user_file_fails_loud(catalog_dir: Path, entry: dict, code: str) -> 
 
 
 def test_load_error_survives_pickling(catalog_dir: Path) -> None:
-    """Backtesting workers return the error through a process pool."""
+    """A ``TaredLoadError`` keeps message, code and params through pickling."""
     _write_user(catalog_dir, [USER_FIXED, USER_FIXED])
     with pytest.raises(TaredLoadError) as info:
         load_tariffs_document(str(catalog_dir / "tariffs.json"))
@@ -201,7 +200,7 @@ def test_user_tariff_without_land_fails_loud(catalog_dir: Path) -> None:
         load_tariffs_document(str(catalog_dir / "tariffs.json"))
 
 
-# --- Plausibility, readiness ---------------------------------------------------------------
+# --- Plausibility, readiness
 
 
 def _scenarios(path: Path, import_id: str, export_id: str = "") -> Path:
@@ -220,7 +219,7 @@ def _scenarios(path: Path, import_id: str, export_id: str = "") -> Path:
 
 
 def test_plausibility_accepts_scenarios_on_user_tariffs(catalog_dir: Path) -> None:
-    """Since P3b a user tariff with rules is priceable: no plausibility error."""
+    """Scenarios on user tariffs give no plausibility errors."""
     from house_config.tariff_plausibility import collect_tariff_plausibility_errors
 
     _write_user(catalog_dir, [USER_FIXED, USER_DAY_NIGHT])
@@ -249,7 +248,7 @@ def test_readiness_accepts_user_tariff_ids(catalog_dir: Path) -> None:
     assert missing == []
 
 
-# --- House profile region and pricing context ---------------------------------------------
+# --- House profile region and pricing context
 
 
 def test_pricing_context_with_region() -> None:
@@ -308,7 +307,7 @@ def test_house_profiles_schema_accepts_region() -> None:
     jsonschema.validate(example, schema)
 
 
-# --- Persistence: tariff track, config pack --------------------------------------------
+# --- Persistence: tariff track, config pack
 
 
 def test_user_tariffs_path_is_next_to_tariffs(monkeypatch, tmp_path: Path) -> None:
@@ -335,14 +334,11 @@ def test_config_pack_carries_user_tariffs_unstamped(monkeypatch, tmp_path: Path)
         "EARNIE_DEVIATION_RULES_PATH",
     ):  # fmt: skip
         monkeypatch.delenv(key, raising=False)
-    # Default sidecar paths are relative to the cwd (earnie_env/config): keep them in tmp_path,
-    # never on the developer's real site config.
     monkeypatch.chdir(tmp_path)
     src = tmp_path / "src"
     src.mkdir()
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(src))
     (src / "config.json").write_text(json.dumps({"earnie_data_model": 5}), encoding="utf-8")
-    # user_tariffs.json follows tariffs.json, so the config dir has both (as every install does).
     shutil.copy(CATALOG, src / "tariffs.json")
     user_doc = {"tariff_format": 1, "import_tariffs": [USER_FIXED], "export_tariffs": []}
     (src / "user_tariffs.json").write_text(json.dumps(user_doc), encoding="utf-8")
@@ -356,8 +352,6 @@ def test_config_pack_carries_user_tariffs_unstamped(monkeypatch, tmp_path: Path)
     (dest / "config.json").write_text("{}", encoding="utf-8")
     shutil.copy(CATALOG, dest / "tariffs.json")
     monkeypatch.setenv("EARNIE_CONFIG_PATH", str(dest))
-    # Pack mechanics only; the minimal docs are not a loadable config.
-    # Load validation: tests/test_config_pack_load_validation.py.
     from runtime_store import config_pack
 
     monkeypatch.setattr(config_pack, "_reload_live_config", lambda: None)

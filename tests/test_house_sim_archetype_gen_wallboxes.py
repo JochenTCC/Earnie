@@ -1,9 +1,4 @@
-"""Archetype generator with ``components.wallboxes`` (data model 6): wallbox / EV model.
-
-Every wallbox with activated ``evcs.<id>.*`` signals and every EV runs on the HouseSim
-wallbox model, so the HA testbed can plug cars in (``car_arrives``) and charge them by
-Earnie's current setpoint per wallbox (multi-EV M3/M4).
-"""
+"""Archetype generator with ``components.wallboxes``: wallbox / EV model."""
 from __future__ import annotations
 
 import re
@@ -79,7 +74,6 @@ def test_every_wallbox_and_ev_is_in_the_model():
         "plugged": arch.placeholders["ev.car_b.sens_ev_connected"],
         "power": arch.placeholders["ev.car_b.sens_ev_charge_power"],
     }
-    # The flat single-wallbox power is gone; model signals are not static.
     assert "sens_evcs_active_power" not in arch.ehal_entities["entities"]
     static = {s["ehal_id"] for s in arch.meta["static_signals"]}
     assert static.isdisjoint(arch.meta["physical_wallboxes"])
@@ -101,7 +95,6 @@ def test_plugged_car_charges_by_the_wallbox_setpoint(tmp_path):
     def value(ehal_id):
         return store.get(ph[ehal_id])["state"]
 
-    # 10 A × 230 V × 3 phases; car_b charges on its single phase.
     assert float(value("evcs.wb_a.sens_evcs_active_power")) == pytest.approx(6900.0)
     assert float(value("evcs.wb_b.sens_evcs_active_power")) == pytest.approx(2300.0)
     assert value("evcs.wb_a.sens_evcs_connected") == "on"

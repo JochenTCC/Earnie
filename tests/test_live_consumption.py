@@ -39,7 +39,7 @@ def test_is_dead_telemetry_snapshot_allows_normal_reading():
 
 
 def test_reject_live_matrix_snapshot_negative_house():
-    """Dump 20261011_082448: house_kw=-0.04 must not zero matrix baseload."""
+    """A live matrix snapshot with negative house power is rejected as ``negative_house``."""
     snapshot = {
         "house_kw": -0.04,
         "baseload_kw": 0.0,
@@ -162,7 +162,7 @@ def test_filter_contexts_for_ui_uses_config_fallback_without_main_state():
 
 
 def test_chart_debug_dump_replay_filter_attribution():
-    """Replay chart_debug_20260709_120500: 0,15 kW am Gesamtzähler → Filter, nicht SwimSpa."""
+    """A low shared-meter reading is assigned to the pool filter, not the SwimSpa."""
     from integrations import loxone_client as lox
 
     consumers = [

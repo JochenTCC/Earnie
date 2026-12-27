@@ -1,4 +1,4 @@
-"""Tests for HA entity-scoped migrate / aggregate (Binding P5e: empty activation)."""
+"""Tests for HA entity-scoped migrate / aggregate (empty activation)."""
 from __future__ import annotations
 
 from ehal.ess_fields import ess_field
@@ -21,7 +21,6 @@ def test_migrate_ha_entities_to_plant_without_ev_consumer():
     assert plant["set_evcs_max_current"] == ""
     aggregated = aggregate_ha_entities(house)
     assert aggregated["ess.house.sens_ess_soc"] == ""
-    # Multi-EV M2: charger keys come from the EV ↔ wallbox pairs only, not from the plant.
     assert not any("evcs" in key for key in aggregated)
 
 
@@ -48,9 +47,6 @@ def test_migrate_ha_entities_ev_to_consumer():
     ev = house["profiles"]["live"]["consumers"][0]["ehal_bindings"]
     assert ev["sens_evcs_active_power"] == ""
     assert ev["set_evcs_max_current"] == ""
-    # The result is a pre-dm6 EV: dm6.wallboxes moves these keys to the wallbox, and the
-    # charger keys are aggregated from the loader view (multi-EV M4,
-    # test_wallbox_dynamic_assignment.test_fixed_pair_uses_the_wallbox_kennung_as_charger).
 
 
 def test_aggregate_activates_the_charger_keys_of_every_ev():
@@ -58,7 +54,6 @@ def test_aggregate_activates_the_charger_keys_of_every_ev():
         "profiles": {
             "live": {
                 "consumers": [
-                    # Loader views of fixed pairs: charger = the wallbox (M4).
                     {
                         "id": "auto_a",
                         "type": "ev",

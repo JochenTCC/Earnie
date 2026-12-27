@@ -42,10 +42,7 @@ _ENV_KEYS = (
 def activate_backtesting_fixture_env(
     overrides: Mapping[str, Path] | None = None,
 ) -> Iterator[Any]:
-    """Bind config to ``tests/fixtures/backtesting/`` without pytest monkeypatch.
-
-    ``overrides``: env var → patched copy of a fixture file (``l2_case_inputs``).
-    """
+    """Yield ``config`` bound to the backtesting fixtures (``overrides``: env var → file), then restore."""
     import config as config_module
 
     unknown = sorted(set(overrides or {}) - set(_ENV_KEYS))
@@ -63,7 +60,6 @@ def activate_backtesting_fixture_env(
     for key, path in (overrides or {}).items():
         os.environ[key] = str(path)
     try:
-        # Climate (PV irradiance, temperature) comes from the committed fixture only.
         with frozen_climate_fixture():
             config_module.reinit_config()
             yield config_module
@@ -86,8 +82,6 @@ def _tared_case_pricing(
     work_dir: Path,
     capacity_charges: list[dict] | None = None,
 ) -> None:
-    """The case's inline tariff and flat grid fee as tariff-track files plus a pricing
-    reference, so Earnie-TarEd prices exactly these inputs."""
     from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference
     from house_config.tared_tariffs import TARED_TARIFF_FORMAT, flat_user_grid_area
 
@@ -118,7 +112,6 @@ def _tared_case_pricing(
         )
         profile["netznutzung"] = {"area_id": _CASE_GRID_AREA, "quarter_hour_meter": True}
     if tariff is not None:
-        # The case tariff lives in its own file; the export tariff stays the scenario's.
         export_id = ref.get("export_tariff_id")
         if export_id:
             source = json.loads(Path(ref["tariffs_path"]).read_text(encoding="utf-8"))
@@ -139,11 +132,6 @@ def _tared_case_pricing(
 
 
 def _apply_case_pricing(scenario: dict, case_inputs: dict[str, Any], work_dir: Path) -> dict:
-    """Optional pricing overrides: ``import_tariff`` (spec), ``grid_fee_base_cent_kwh`` and
-    ``grid_capacity_charges`` (capacity charges of that flat grid area).
-
-    Without them the fixture scenario keeps its own tariffs.
-    """
     tariff = case_inputs.get("import_tariff")
     fee = case_inputs.get("grid_fee_base_cent_kwh")
     if tariff is None and fee is None:
@@ -210,7 +198,6 @@ def _simulate(
         start - pd.Timedelta(days=1),
         end + pd.Timedelta(days=1),
     )
-    # Inject a negative-price hour when requested (synthetic stress).
     if inputs.get("force_negative_price"):
         prices = prices.copy()
         mid = prices.index[len(prices.index) // 2]
@@ -238,14 +225,7 @@ def metrics_from_l2_frame(
     consumers: tuple[str, ...] = (),
     priced_consumers: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """Compared L2 metrics. The compare reads only the keys a golden lists, so a metric added
-    here leaves older goldens untouched.
-
-    ``scenario``: the resolved params of the run; adds ``capacity_charge_eur`` (0 without a
-    capacity charge in the grid area). ``consumers``: IDs whose energy becomes
-    ``consumer_kwh_<id>``; ``priced_consumers``: IDs whose energy-weighted import price
-    (``k_act``, ct/kWh) becomes ``consumer_price_ct_<id>``. A missing result column raises.
-    """
+    """The compared L2 metrics dict (energy [kWh], cost [EUR], peak, optional consumer values)."""
     import_kwh = float(df["import_kwh"].fillna(0).sum()) if "import_kwh" in df else 0.0
     export_kwh = float(df["export_kwh"].fillna(0).sum()) if "export_kwh" in df else 0.0
     cost = float(df["sim_cost"].fillna(0).sum()) if "sim_cost" in df else 0.0
@@ -286,11 +266,6 @@ def metrics_from_l2_frame(
 
 
 def _consumer_price_ct(df: pd.DataFrame, consumer_id: str) -> float:
-    """Import price (``k_act``, ct/kWh) weighted by the consumer's energy per slot.
-
-    Shows when a consumer runs: a store that can hold its heat longer moves the run into cheaper
-    slots. A consumer without energy in the window raises (no price to weigh).
-    """
     column = f"{consumer_id}_kw"
     for needed in (column, "k_act"):
         if needed not in df.columns:
@@ -306,16 +281,11 @@ def _consumer_price_ct(df: pd.DataFrame, consumer_id: str) -> float:
     return float((energy * pd.to_numeric(df["k_act"], errors="raise")).sum()) / total
 
 
-# Booked import above the slot's limit by more than this counts as over (kW; rounding of rows).
+# [kW]
 _CAP_OVER_TOLERANCE_KW = 0.02
 
 
 def _slots_over_without_cause(df: pd.DataFrame) -> float:
-    """Slots whose booked import exceeds the import limit although the plan names no cause.
-
-    The plan sets ``import_cap_cause`` wherever it goes over the limit; a booked slot over it
-    without a cause means the control did not follow the plan.
-    """
     limit = pd.to_numeric(df["import_cap_limit"], errors="raise")
     import_kw = df["import_kwh"].fillna(0) / _DT_H
     cause = df["import_cap_cause"] if "import_cap_cause" in df.columns else pd.Series(None, index=df.index)
@@ -324,7 +294,6 @@ def _slots_over_without_cause(df: pd.DataFrame) -> float:
 
 
 def _peak_import_kw(df: pd.DataFrame) -> float:
-    """Highest 15-minute grid import of the window, in kW."""
     if "import_kwh" not in df or df.empty:
         return 0.0
     return float(df["import_kwh"].fillna(0).clip(lower=0).max()) / _DT_H

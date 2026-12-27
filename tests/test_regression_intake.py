@@ -1,4 +1,4 @@
-"""Regression P2: private-root discovery, intake, case-local recorder."""
+"""Regression private-root discovery, intake, case-local recorder."""
 from __future__ import annotations
 
 import gzip
@@ -107,8 +107,6 @@ def test_resolve_private_cases_dir_missing(monkeypatch, tmp_path):
 
 
 def test_report_private_sha_and_skipped(tmp_path, monkeypatch):
-    # Inside a git hook GIT_DIR / GIT_INDEX_FILE point at the real repo; without
-    # this the git calls below would act on it instead of the tmp repo.
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
     repo = tmp_path / "priv"
@@ -226,7 +224,7 @@ def test_intake_rejects_bad_id(tmp_path, case_id):
 
 
 def test_intake_accepts_own_plant_id(tmp_path):
-    """REG-O-<slug> (maintainer's own plant, no issue) is a private case with source own."""
+    """A REG-O-<slug> id is accepted as a private case with source own and no issue."""
     zip_path = _make_dump_zip(tmp_path)
     cases = tmp_path / "cases"
     cases.mkdir()

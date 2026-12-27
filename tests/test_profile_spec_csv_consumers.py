@@ -97,7 +97,6 @@ def test_csv_thermal_rc_in_overlay_not_milp_flex(tmp_path: Path) -> None:
     flex = collect_planning_flex_consumers(profile)
     flex_ids = {c["id"] for c in flex}
     assert "swimspa" not in flex_ids
-    # CSV SwimSpa meter already includes filter; do not add bridge filter flex.
     assert "pool_filter" not in flex_ids
 
     slots = _qh_slots(start)

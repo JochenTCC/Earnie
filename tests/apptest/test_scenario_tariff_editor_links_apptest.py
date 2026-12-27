@@ -1,4 +1,4 @@
-"""Szenarienkonfigurator → Tarife-Seite (Earnie-TarEd P7 S3): Vorschau über Earnie-TarEd, Editor-Links."""
+"""Szenarienkonfigurator → Tarife-Seite: Vorschau über Earnie-TarEd, Editor-Links."""
 from __future__ import annotations
 
 import json

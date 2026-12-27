@@ -1,4 +1,4 @@
-"""Refuse planning without own ESS SoC (2.7.n-1 / Backlog-Bugfixes)."""
+"""ESS SoC by battery id: no planning value without the battery's own SoC."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -55,7 +55,7 @@ def test_read_ess_soc_by_id_no_plant_alias_for_primary():
 
 
 def test_read_ess_soc_error_names_concrete_primary_id(caplog):
-    """Regression: log must name ess.<id>.sens_ess_soc, not literal {id}."""
+    """The error log names ess.<id>.sens_ess_soc with the concrete battery id."""
     ehal_live._soc_missing_warned.clear()
     batteries = [
         {"id": "15_kwh_speicher", "type": "house", "ehal_bindings": {}},

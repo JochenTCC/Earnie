@@ -1,4 +1,4 @@
-"""Tests for SE monthly standing charges and fee breakdown (2.3.1)."""
+"""SE monthly standing charges and fee breakdown."""
 from __future__ import annotations
 
 import pandas as pd
@@ -68,7 +68,7 @@ def test_household_fees_once_from_import() -> None:
         },
     )
     assert breakdown.supplier_monthly_eur == pytest.approx(4.0)
-    assert breakdown.grid_monthly_eur == 0.0  # a tariff carries no grid fee
+    assert breakdown.grid_monthly_eur == 0.0
     assert breakdown.metering_monthly_eur == pytest.approx(2.5)
     assert breakdown.other_monthly_eur == pytest.approx(1.0)
     assert breakdown.total_monthly_eur == pytest.approx(7.5)
@@ -153,7 +153,6 @@ def test_net_tariff_fees_get_the_tariffs_vat() -> None:
             "monthly_fee_eur": 4.79,
             "metering_monthly_fee_eur": 1.0,
         },
-        # Same supplier, as the catalog has it: the export tariff has 0 % VAT, the higher gross fee counts
         {
             "supplier_id": "awattar_at",
             "prices_include_vat": False,
@@ -399,7 +398,6 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
     assert "SUNNY SPOT" in text
     assert "Netznutzung Arbeitspreis" in text or "netznutzung_arbeitspreis" in text
     assert "Leistungsabhängiges Netzentgelt" in text
-    # 12*1.0 import - 12*0.5 export + 5.5 fees = 11.50
     assert "11.50 €" in text
     body = render_scenario_invoice_markdown(
         scenario_id="live",
@@ -421,7 +419,7 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
         booked_consumption={"consumption_kwh": 48.0, "standby_kwh": 0.0},
     )
     assert "Energiebezug" in body
-    assert "| Energiebezug |" in body  # no split when AP=0
+    assert "| Energiebezug |" in body
     assert "## Netznutzung" not in body
     assert "Einspeiseerlös" in body
     assert "Verbrauch (Info)" in body
@@ -453,9 +451,7 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
     assert "## Einspeisung" in body
     assert "| Monat | Bezug kWh | Bezug € | Ø Tarif Cent/kWh | Ø Ist Cent/kWh |" in body
     assert "| Monat | Einspeisung kWh | Einspeisung € | Ø Tarif Cent/kWh | Ø Ist Cent/kWh |" in body
-    # Ø Tarif Bezug = (12*20 + 12*10)/24 = 15; Ø Ist = 12€/120kWh*100 = 10
     assert "| 2025-01 | 120.0 | 12.00 | 15.00 | 10.00 |" in body
-    # Ø Tarif Einspeisung = (12*5 + 12*8)/24 = 6.5; Ø Ist = 6€/60kWh*100 = 10
     assert "| 2025-01 | 60.0 | 6.00 | 6.50 | 10.00 |" in body
     assert "| **Jahr** | **120.0** | **12.00** | **15.00** | **10.00** |" in body
     assert "## Katalogparameter Bezug" in body
@@ -465,13 +461,13 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
 
 
 def test_invoice_netznutzung_ap_split_from_energiebezug() -> None:
-    """AP breakout: Lieferant + Netznutzung = original Energiebezug; Gesamt unchanged."""
+    """The invoice splits the grid work price out of the energy cost; the total stays the same."""
     idx = pd.date_range("2025-01-01", periods=10, freq="h")
     df = pd.DataFrame(
         {
-            "import_cost_eur": [1.2] * 10,  # 12 € total
+            "import_cost_eur": [1.2] * 10,
             "export_earn_eur": [0.0] * 10,
-            "import_kwh": [10.0] * 10,  # 100 kWh
+            "import_kwh": [10.0] * 10,
             "export_kwh": [0.0] * 10,
             "consumption_kw": [5.0] * 10,
             "k_act": [12.0] * 10,
@@ -480,7 +476,6 @@ def test_invoice_netznutzung_ap_split_from_energiebezug() -> None:
         index=idx,
     )
     fees = ScenarioFeeBreakdown(supplier_monthly_eur=0.0, grid_monthly_eur=2.0)
-    # 5 ct/kWh net grid fee, 20 % VAT on top even though the supplier price is gross
     body = render_scenario_invoice_markdown(
         scenario_id="live",
         label="Live",
@@ -500,11 +495,9 @@ def test_invoice_netznutzung_ap_split_from_energiebezug() -> None:
     assert "## Netznutzung" in body
     assert "| Energiebezug (Lieferant) | 6.00 € (100.0 kWh) |" in body
     assert "| Netznutzung Arbeitspreis | 6.00 € |" in body
-    # 12 import - 0 export + 2 grid = 14
     assert "| **Gesamt** | **14.00 €** |" in body
     assert "| Arbeitspreis (Jahr) | 6.00 € |" in body
 
-    # With VAT on net AP: 5 * 1.2 = 6 ct → 6 €
     body_vat = render_scenario_invoice_markdown(
         scenario_id="live",
         label="Live",
@@ -525,7 +518,6 @@ def test_invoice_netznutzung_ap_split_from_energiebezug() -> None:
     assert "| Energiebezug (Lieferant) | 6.00 € (100.0 kWh) |" in body_vat
     assert "| **Gesamt** | **14.00 €** |" in body_vat
 
-    # Grid loss 1 ct net: 1.20 € gross out of the supplier line, same total
     with_parts = InvoiceGridFee(
         base_cent_kwh=5.0,
         rule_labels={},

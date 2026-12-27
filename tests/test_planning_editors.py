@@ -1,4 +1,4 @@
-"""Tests für Planungs-Editoren und ID-Generierung (1.24.e)."""
+"""Tests für Planungs-Editoren und ID-Generierung."""
 from __future__ import annotations
 
 from tests.fixtures.heating_catalog import save_inline_house, write_inline_house
@@ -705,7 +705,6 @@ def test_default_consumer_is_thermal():
     consumer = _default_consumer()
     assert consumer["type"] == "thermal_annual"
     assert consumer["label"] == "Haus Wärme"
-    # Building fields live in the house section „Gebäude / Wärmebedarf“.
     assert "living_area_m2" not in consumer
 
 
@@ -767,7 +766,7 @@ def test_consumer_expander_title_uses_live_type_from_session():
 
 
 def test_live_consumer_for_annual_injects_thermal_rc_geo_from_profile():
-    """Form sync drops thermal_rc lat/lon; expander preview must re-inject Standort."""
+    """The live preview of a thermal_rc consumer gets latitude, longitude and timezone of the site."""
     class _Session(dict):
         pass
 
@@ -866,7 +865,7 @@ def test_seed_ev_defaults_skips_existing_ev_consumer():
 
 
 def test_consumer_widget_gen_bump_changes_scoped_hc_keys():
-    """Entfernen must invalidate index-keyed widgets so stale labels cannot stick."""
+    """Bumping the widget generation removes the old consumer keys and gives new scoped keys."""
     class _Session(dict):
         pass
 
@@ -999,7 +998,6 @@ def test_flatten_consumer_for_edit_merges_thermal_without_building_fields():
             },
         }
     )
-    # The building fields belong to the house section, the collector to the consumer.
     for key in ("living_area_m2", "building_class", "hwb_kwh_m2", "persons"):
         assert key not in flattened
     assert flattened["solar_thermal_area_m2"] == 6.0
@@ -1644,7 +1642,7 @@ def test_new_battery_template_deepcopies_wear():
 
 
 def test_new_battery_template_from_powerstation_coerces_house_powers():
-    """Regression: PS charge-only must not crash Hausbatterie new-draft seed."""
+    """A battery draft from a charge-only powerstation gets equal charge and discharge power."""
     from house_config.entity_resolution import split_battery_max_power_kw
     from ui.planning_battery_form import new_battery_template
 
@@ -1668,7 +1666,6 @@ def test_new_battery_template_from_powerstation_coerces_house_powers():
     assert "type" not in template
     assert template["battery_max_charge_power_kw"] == 5.0
     assert template["battery_max_discharge_power_kw"] == 5.0
-    # Seed path calls split without type — must accept house draft.
     charge, discharge = split_battery_max_power_kw(template, battery_id="template")
     assert charge == 5.0
     assert discharge == 5.0
@@ -1725,15 +1722,12 @@ def test_upsert_thermal_profile_roundtrip(tmp_path, monkeypatch):
 
 def test_upsert_two_consumers_roundtrip(tmp_path, monkeypatch):
     config_dir = _bind_paths(tmp_path, monkeypatch)
-    # The EV's new wallbox is saved to components.json; no config.json to reload here.
     monkeypatch.setattr(config, "reinit_config", lambda: None)
     path = config_dir / "house_profiles.json"
     upsert_house_profile(
         {
             "id": "home",
             "label": "Test",
-            # Σ consumers ≈ 14.5 MWh (EV dominates); must stay below annual_kwh
-            # since over-allocation now fails loud on save.
             "annual_kwh": 20000.0,
             "netznutzung": {"area_id": "user_no_grid_fee"},
             "consumers": [
@@ -1748,7 +1742,6 @@ def test_upsert_two_consumers_roundtrip(tmp_path, monkeypatch):
                     "id": "ev",
                     "label": "E-Auto",
                     "type": "ev",
-                    # Form shape (data model 6): pair limits as current + wallbox voltage.
                     "phases": 1,
                     "min_current_a": 6.0,
                     "max_current_a": 16.0,

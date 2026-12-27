@@ -1,8 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits of group A1 (pure refactor).
-
-Each test pins today's output of a branch the existing tests did not cover, so the
-splits of the functions in internal doc ``complexity-gate-15`` (wave 3) keep behaviour.
-"""
+"""Characterization tests of ``ui`` panels, charts and dialogs; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -79,7 +75,7 @@ class FakeSt:
         self._rec("rerun")
 
 
-# --- ui/capacity_charge_panel.py: _render_cap, _render_report -------------------------
+# --- ui/capacity_charge_panel.py: _render_cap, _render_report
 
 
 def _peak(kw: float) -> MonthPeak:
@@ -209,7 +205,7 @@ def test_render_report_calls(fake_cap_st: FakeSt, overrides: dict, snapshot_call
     snapshot_calls(fake_cap_st.log)
 
 
-# --- snapshot helper -------------------------------------------------------------------
+# --- snapshot helper
 
 @pytest.fixture
 def snapshot_calls(request):
@@ -225,7 +221,7 @@ def snapshot_calls(request):
     return check
 
 
-# --- ui/chart_account_render.py: _add_ledger_labels ------------------------------------
+# --- ui/chart_account_render.py: _add_ledger_labels
 
 
 def _times() -> list[datetime]:
@@ -303,7 +299,7 @@ def test_add_ledger_labels(ledger, view, period, count) -> None:
         assert soc[0]["xanchor"] == ("left" if has_future else "right")
 
 
-# --- ui/chart_context.py: align_hourly_increments_to_display_slots ---------------------
+# --- ui/chart_context.py: align_hourly_increments_to_display_slots
 
 
 def test_align_increments_skips_rows_without_values_or_slot_and_drops_uncovered_rows() -> None:
@@ -314,11 +310,11 @@ def test_align_increments_skips_rows_without_values_or_slot_and_drops_uncovered_
     q = timedelta(minutes=15)
     chart = SimpleNamespace(slot_datetimes=(t0,), start=t0, end=t0 + 8 * q)
     matrix = [
-        {"slot_datetime": t0 + q},  # covers no display start, not inside [t0, t0+15)
+        {"slot_datetime": t0 + q},
         {"slot_datetime": t0},
-        {"Uhrzeit": "x"},  # no slot
-        {"slot_datetime": t0 - q},  # before the window
-        {"slot_datetime": t0 + 2 * q},  # index beyond the values
+        {"Uhrzeit": "x"},
+        {"slot_datetime": t0 - q},
+        {"slot_datetime": t0 + 2 * q},
     ]
     assert align_hourly_increments_to_display_slots([5.0, 2.0, 7.0, 9.0], matrix, chart, (t0,)) == [2.0]
     assert align_hourly_increments_to_display_slots([], matrix, chart, (t0,)) == [0.0]
@@ -340,7 +336,7 @@ def test_align_increments_coarse_display_takes_whole_rows() -> None:
     assert out == [10.0, 26.0]
 
 
-# --- ui/chart_flow_traces.py: flow_balance_plotly_trace_specs (slot start) -----------
+# --- ui/chart_flow_traces.py: flow_balance_plotly_trace_specs (slot start)
 
 
 def test_flow_balance_slot_start_fallbacks(monkeypatch) -> None:
@@ -396,7 +392,7 @@ def test_flow_balance_slot_start_fallbacks(monkeypatch) -> None:
     assert seen == [("s0", "x0", "u0", False, 0.0, plain)]
 
 
-# --- ui/consumption_display/adapters.py -------------------------------------------------
+# --- ui/consumption_display/adapters.py
 
 
 def _pv(pv_id: str) -> dict:
@@ -519,7 +515,7 @@ def test_with_modeled_pv_from_all_scenarios(monkeypatch) -> None:
     assert list(out.pv_by_config.values()) == [[1.0, 2.0]]
 
 
-# --- ui/consumption_display/heat_content_history.py -----------------------------------
+# --- ui/consumption_display/heat_content_history.py
 
 
 def test_measured_heat_content_for_timestamps(monkeypatch) -> None:
@@ -546,7 +542,7 @@ def test_measured_heat_content_for_timestamps(monkeypatch) -> None:
     assert windows == [(h12, datetime(2027, 3, 15, 13, 59, 59, 999999))]
 
 
-# --- ui/ehal_write_test.py: _execute_pending -------------------------------------------
+# --- ui/ehal_write_test.py: _execute_pending
 
 
 @pytest.fixture
@@ -643,7 +639,7 @@ def test_execute_pending_roundtrip_and_errors(ewt, monkeypatch) -> None:
         mod._execute_pending()
 
 
-# --- ui/house_config_io.py: _scenario_ids_using_house_profile ---------------------------
+# --- ui/house_config_io.py: _scenario_ids_using_house_profile
 
 
 def test_scenario_ids_using_house_profile(monkeypatch) -> None:
@@ -672,7 +668,7 @@ def test_scenario_ids_using_house_profile(monkeypatch) -> None:
     assert mod._scenario_ids_using_house_profile("h1") == ([], False)
 
 
-# --- ui/backtesting_run.py: _warn_if_house_profile_imports_short_for_se ----------------
+# --- ui/backtesting_run.py: _warn_if_house_profile_imports_short_for_se
 
 
 @pytest.fixture
@@ -746,33 +742,22 @@ def test_warn_short_imports_no_scenarios(warn_env) -> None:
 @pytest.mark.parametrize(
     ("scenarios", "live", "profiles", "adequate", "rows", "span", "expected", "loaded"),
     [
-        # inline profile of the Live scenario, both paths, long enough
         ({"live": {"_house_profile": {"total_profile_csv": " v.csv ", "pv_profile_csv": "p.csv"}}},
          "live", {}, {}, {}, 8760, [], ["v.csv", "p.csv"]),
-        # short shared span
         ({"live": {"_house_profile": {"total_profile_csv": "v.csv"}}},
          "live", {}, {}, {}, 8759, [("caption", (_SHORT_CSV,), {})], ["v.csv"]),
-        # PV path too short for SE
         ({"live": {"_house_profile": {"total_profile_csv": "v.csv", "pv_profile_csv": "p.csv"}}},
          "live", {}, {"p.csv": False}, {}, 9000, [("caption", (_SHORT_PV,), {})], []),
-        # only a PV path, adequate -> nothing
         ({"live": {"_house_profile": {"pv_profile_csv": "p.csv"}}},
          "live", {}, {}, {}, 9000, [], []),
-        # no paths
         ({"live": {"_house_profile": {"total_profile_csv": " "}}},
          "live", {}, {}, {}, 9000, [], []),
-        # profile looked up by id (live id missing -> first scenario)
         ({"a": {"house_profile_id": " h1 "}}, "nope",
          {"h1": {"total_profile_csv": "v.csv"}}, {}, {}, 100, [("caption", (_SHORT_CSV,), {})], ["v.csv"]),
-        # id unknown -> empty dict -> no paths
         ({"a": {"house_profile_id": "hx"}}, "a", {"h1": {"total_profile_csv": "v.csv"}}, {}, {}, 1, [], []),
-        # no id -> {}
         ({"a": {"house_profile_id": None}}, "a", {"": {"total_profile_csv": "v.csv"}}, {}, {}, 1, [], []),
-        # profile entry is not a dict
         ({"a": {"house_profile_id": "h1"}}, "a", {"h1": "junk"}, {}, {}, 1, [], []),
-        # live is falsy -> profile looked up with an empty id
         ({"a": {}}, "a", {"": {"total_profile_csv": "v.csv"}}, {}, {}, 1, [], []),
-        # unreadable CSV
         ({"live": {"_house_profile": {"total_profile_csv": "v.csv", "pv_profile_csv": "p.csv"}}},
          "live", {}, {}, {"p.csv": ValueError("bad")}, 1,
          [("warning", ("Hausprofil-CSV-Import nicht lesbar: bad",), {})], ["v.csv", "p.csv"]),
@@ -792,7 +777,7 @@ def test_warn_short_imports(warn_env, scenarios, live, profiles, adequate, rows,
         assert env["span_args"] == (["v.csv"], ["p.csv"] if "p.csv" in loaded else None)
 
 
-# --- expectations for the Streamlit call logs (recorded on the unchanged code) --------
+# --- expectations for the Streamlit call logs
 
 _EXPECTED: dict[str, list] = {'test_render_cap_calls[overrides0]': [('info',
                                         ('Beobachtungsmodus: Earnie plant und steuert ohne die '

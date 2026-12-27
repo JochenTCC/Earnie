@@ -1,4 +1,4 @@
-"""Anonymous session counter of the cloud demo (earnie-server Dashboard P6)."""
+"""Anonymous session counter of the cloud demo."""
 from __future__ import annotations
 
 import json

@@ -1,10 +1,4 @@
-"""Ebene 1 (T1, T3, T5, L3): Loxone-Import (Greenfield) in Smarthome-Backend.
-
-``ui/ehal_greenfield_import.py::render_greenfield_import_section``: Der Button liest
-``LoxAPP3.json`` (hier die Datei ``tests/fixtures/loxapp3_greenfield.json`` statt eines
-Miniservers), setzt ``ehal.backend`` in ``config.json`` und schreibt Verbraucher und Bindings
-in ``house_profiles.json``. Es gibt keinen Netzwerkzugriff.
-"""
+"""Loxone-Import (Greenfield) in Smarthome-Backend, ohne Netzwerkzugriff."""
 from __future__ import annotations
 
 import json
@@ -82,7 +76,7 @@ def _snapshots() -> tuple[bytes | None, bytes | None]:
     return file_snapshot(house), file_snapshot(config)
 
 
-# --- Zugriffstest steuert den Button -----------------------------------------------------
+# --- Zugriffstest steuert den Button
 
 
 def test_button_is_disabled_with_hint_without_credentials(loxapp3) -> None:
@@ -124,7 +118,7 @@ def test_access_check_is_cached_per_credentials(monkeypatch, loxapp3) -> None:
 
     at = _run()
     at.run(timeout=_TIMEOUT_S)
-    assert probes == ["10.0.0.2|testuser"]  # zweiter Lauf: aus dem Session-State
+    assert probes == ["10.0.0.2|testuser"]
 
     monkeypatch.setenv("LOXONE_IP", "10.0.0.3")
     _reinit_config_offline()
@@ -132,7 +126,7 @@ def test_access_check_is_cached_per_credentials(monkeypatch, loxapp3) -> None:
     assert probes == ["10.0.0.2|testuser", "10.0.0.3|testuser"]
 
 
-# --- Import: Erfolg ----------------------------------------------------------------------
+# --- Import: Erfolg
 
 
 def test_import_writes_consumers_and_backend_and_survives_new_session(
@@ -148,7 +142,7 @@ def test_import_writes_consumers_and_backend_and_survives_new_session(
     assert not at.error
     assert len(loxapp3) == 1 and loxapp3[0]["host"] == "10.0.0.2"
     assert {"waschmaschine", "trockner", "e_auto"} <= _consumer_ids()
-    assert before <= _consumer_ids()  # vorhandene Verbraucher bleiben
+    assert before <= _consumer_ids()
     assert _backend() == "loxone"
     fresh = _run()
     assert not fresh.success and "Treffer" not in " ".join(messages(fresh)["caption"])
@@ -162,7 +156,7 @@ def test_l3_success_message_and_report_are_visible_once_after_import(
     assert any(_FLASH_FRAGMENT in text for text in messages(at)["success"])
     assert any("Treffer: " in text and "Verbraucher angelegt" in text for text in messages(at)["caption"])
 
-    at.run(timeout=_TIMEOUT_S)  # nächster Lauf: Meldung weg, Bericht bleibt in der Session
+    at.run(timeout=_TIMEOUT_S)
     assert not at.success
     assert any("Treffer: " in text for text in messages(at)["caption"])
 
@@ -183,7 +177,7 @@ def test_second_import_changes_nothing(loxone_credentials, loxapp3) -> None:
     assert _snapshots() == after_first
 
 
-# --- Import: Fehlerpfade (T3) ------------------------------------------------------------
+# --- Import: Fehlerpfade
 
 
 def test_t3_click_without_credentials_shows_error_and_writes_nothing(monkeypatch, loxapp3) -> None:
@@ -235,7 +229,7 @@ def test_t5_failing_import_leaves_config_untouched_and_shows_error(
 
 
 def test_t5_failing_save_is_shown_as_message(loxone_credentials, loxapp3, monkeypatch) -> None:
-    """Regression (2026-12-25): the save ran outside the try block, the page showed a traceback."""
+    """A failing save shows an error message and changes no file."""
 
     def failing_save(_doc):
         raise ValueError("Heizleistung fehlt")
@@ -253,7 +247,7 @@ def test_t5_failing_save_is_shown_as_message(loxone_credentials, loxapp3, monkey
     assert _snapshots() == before
 
 
-# --- Neue Wärmepumpe: Heizleistung ist Pflicht ---------------------------------------------
+# --- Neue Wärmepumpe: Heizleistung ist Pflicht
 
 
 def _drop_heating_consumers() -> None:
@@ -279,7 +273,7 @@ def test_new_heat_pump_asks_for_heating_power_before_saving(loxone_credentials, 
 
     assert_clean(at)
     assert _snapshots() == before
-    assert at.number_input(key=_POWER).value is None  # no preset
+    assert at.number_input(key=_POWER).value is None
     assert any("noch nichts gespeichert" in w for w in messages(at)["warning"])
 
     at.number_input(key=_POWER).set_value(8.0).run(timeout=_TIMEOUT_S)
@@ -293,7 +287,7 @@ def test_new_heat_pump_asks_for_heating_power_before_saving(loxone_credentials, 
     assert _POWER not in {n.key for n in at.number_input}
 
 
-# --- Erstsetup-Hinweis -------------------------------------------------------------------
+# --- Erstsetup-Hinweis
 
 
 @pytest.fixture
@@ -327,7 +321,7 @@ def test_first_setup_import_completes_the_wizard(onboarding, loxone_credentials,
     assert at.button(key=_BUTTON).proto.type == "secondary"
 
 
-# --- Import ohne Hausprofil: Netzbereich ist Pflicht (Datenmodell 5) ---------------------
+# --- Import ohne Hausprofil: Netzbereich ist Pflicht (Datenmodell 5)
 
 _GRID_AREA = "hk_loxone_import_grid_area"
 
@@ -359,7 +353,7 @@ def test_new_profile_needs_grid_area_before_import(
 
     at.selectbox(key=_GRID_AREA).set_value("AT-VBG").run(timeout=_TIMEOUT_S)
     assert not at.button(key=_BUTTON).disabled
-    at = _click(at)  # the new house has no heating yet: the heat pump needs its power
+    at = _click(at)
     at.number_input(key=_POWER).set_value(8.0).run(timeout=_TIMEOUT_S)
     at = _click(at)
 

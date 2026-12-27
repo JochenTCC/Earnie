@@ -1,10 +1,4 @@
-"""Characterization tests (complexity wave 2, group B1): pin today's behaviour.
-
-Covers the branches of the functions split for the cognitive complexity gate
-(internal doc ``complexity-gate-15`` § 3.4) in ``house_config`` (baseload, battery_normalize,
-consumption_csv, entity_resolution, ha_ehal_bindings, heating_systems). Inputs → current
-output; no behaviour is asserted beyond what the code did before the split.
-"""
+"""Characterization tests of ``house_config`` functions; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import shutil
@@ -19,7 +13,7 @@ from house_config import heating_systems as hs
 from house_config.battery_normalize import split_battery_max_power_kw
 
 
-# --- baseload.consumer_annual_kwh --------------------------------------------------------
+# --- baseload.consumer_annual_kwh
 
 
 def test_annual_kwh_profile_csv_stored_value_wins():
@@ -111,7 +105,7 @@ def test_annual_kwh_thermal_rc_climate_guard_raises(monkeypatch):
         bl.consumer_annual_kwh({"type": "thermal_rc", "id": "rc", "latitude": 1, "longitude": 2})
 
 
-# --- battery_normalize.split_battery_max_power_kw ----------------------------------------
+# --- battery_normalize.split_battery_max_power_kw
 
 
 @pytest.mark.parametrize(
@@ -172,7 +166,7 @@ def test_split_battery_power_nan_passes_through():
     assert out[0] != out[0] and out[1] != out[1]
 
 
-# --- consumption_csv.replace_files_together ---------------------------------------------
+# --- consumption_csv.replace_files_together
 
 
 def _pair(tmp_path, name, new, old=None):
@@ -283,7 +277,7 @@ def test_replace_together_partial_without_backups(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.upload-bak.csv"))
 
 
-# --- entity_resolution.resolve_inverters_into_settings -----------------------------------
+# --- entity_resolution.resolve_inverters_into_settings
 
 
 def test_resolve_inverters_order_dedup_and_copy(monkeypatch):
@@ -311,7 +305,7 @@ def test_resolve_inverters_empty_and_unknown(monkeypatch):
         )
 
 
-# --- ha_ehal_bindings ---------------------------------------------------------------------
+# --- ha_ehal_bindings
 
 
 def _ev_house(ev_bindings=None, plant_bindings=None):
@@ -360,7 +354,6 @@ def test_migrate_ha_entities_with_ev_and_unchanged():
 
 
 def test_migrate_ha_entities_normalizes_existing_maps():
-    # Key-only canonicalization of an existing map counts as a change (non-dict plant too).
     house = {"plant": "x", "profiles": [{"consumers": [{"type": "ev", "ehal_bindings": {"": "a"}}]}]}
     out, changed = hb.migrate_ha_entities_to_house(house, {"sens_grid_power": "1"})
     assert changed is True
@@ -434,7 +427,7 @@ def test_ev_charger_entities_dynamic_charger_ids(monkeypatch):
     assert hb._ev_charger_entities({}, hb._activation_map) == {"evcs.wb9.sens_evcs_active_power": ""}
 
 
-# --- heating_systems ----------------------------------------------------------------------
+# --- heating_systems
 
 
 def test_reference_ids_by_profile():

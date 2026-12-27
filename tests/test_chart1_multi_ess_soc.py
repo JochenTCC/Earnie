@@ -207,19 +207,14 @@ def test_add_optimized_soc_traces_legacy_uses_primary_capacity():
 def _y_at(trace, needle: str) -> float | None:
     for x_val, y_val in zip(trace.x, trace.y):
         if needle in str(x_val):
-            if y_val != y_val:  # NaN
+            if y_val != y_val:
                 return None
             return round(float(y_val), 2)
     return None
 
 
 def test_powerstation_soc_ramps_stay_on_own_series_not_house():
-    """Regression: PS SoC must not snap to house SoC at Jetzt or hour-end.
-
-    Chart1 per-ESS ramps previously anchored every line to primary
-    ``Simulierter SoC (%)``, causing a V-dip on physical/virtual PS at Jetzt
-    and again at the next hour boundary when ``chart_now`` is in the last QH.
-    """
+    """Powerstation SoC lines stay on their own values, not on the house SoC."""
     start = datetime(2026, 10, 14, 13, 0, tzinfo=_TZ)
     chart_now = datetime(2026, 10, 14, 14, 39, tzinfo=_TZ)
     rows = []

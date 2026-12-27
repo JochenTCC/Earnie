@@ -167,7 +167,7 @@ def test_resolve_explicit_role():
 
 
 def test_split_planning_treats_manual_as_milp_flex():
-    """manual is MILP-flex in SE (like Gesteuert); Live uses user day-plans only."""
+    """The planning split puts a consumer with role manual among the flex consumers."""
     profile = {
         "consumers": [
             {

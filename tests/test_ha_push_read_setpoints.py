@@ -1,4 +1,4 @@
-"""Entity-scoped setpoint keys reach the HA push adapter (HA testbed F3)."""
+"""Entity-scoped setpoint keys reach the HA push adapter."""
 from __future__ import annotations
 
 from integrations.ha_push_read import resolve_setpoint_qid, setpoint_qualified_ids

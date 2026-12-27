@@ -1,4 +1,4 @@
-"""Tests für Soll/Ist-Marker in Chart 1 (Epic Soll-Ist P3)."""
+"""Tests für Soll/Ist-Marker in Chart 1."""
 from __future__ import annotations
 
 import os

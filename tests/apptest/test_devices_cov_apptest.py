@@ -1,10 +1,4 @@
-"""AppTest: Manuelle Geräte with appliances, a planning snapshot and reserve devices.
-
-The page smoke (test_page_devices_apptest.py) only covers the empty state. Here
-``config.get_appliances`` and the persisted main.py snapshot are replaced so the
-recommendation table, the plan checkbox and the reserve trigger buttons render.
-Schedules and reserve states are written to the isolated runtime dir (conftest).
-"""
+"""AppTest: Manuelle Geräte with appliances, a planning snapshot and reserve devices."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -55,7 +49,6 @@ def _matrix_start() -> datetime:
 
 
 def _matrix(slots: int = 24) -> list[dict]:
-    """Quarter-hour matrix from the current full hour; slots 8..11 (+2 h) are cheap."""
     start = _matrix_start()
     return [
         {
@@ -70,7 +63,6 @@ def _matrix(slots: int = 24) -> list[dict]:
 
 
 def _snapshot(*, age: timedelta = timedelta(minutes=5), matrix: list | None = None) -> dict:
-    # Naive local time, as runtime_store.live_optimization_debug writes it.
     completed = datetime.now() - age
     return {
         "completed_at": completed.isoformat(timespec="seconds"),
@@ -85,7 +77,6 @@ def page(monkeypatch):
     def _set(appliances: list[dict], snapshot: dict | None = None) -> AppTest:
         monkeypatch.setattr(page_devices.config, "get_appliances", lambda: list(appliances))
         monkeypatch.setattr(page_devices, "load_live_display_snapshot", lambda: snapshot)
-        # The matrix starts at the full hour: keep the page in its first slot.
         monkeypatch.setattr(page_devices, "planning_now", lambda tz=None: _matrix_start())
         return AppTest.from_file(str(_SCRIPT), default_timeout=_TIMEOUT).run()
 
@@ -135,17 +126,14 @@ def test_recommendation_renders_cheapest_start_table_and_captions(page):
     cheapest = (_matrix_start() + timedelta(hours=2)).strftime("%H:%M")
     caption = next(m for m in md if m.startswith("Günstigste Startzeit"))
     assert f"**{cheapest} Uhr**" in caption
-    # Immediate start is more expensive than the cheapest → red (positive) delta.
     assert "Delta (sofort)" in caption and "+" in caption
 
-    # Table: header + one row per half-hour start in the 4 h horizon (8 starts).
     assert "**Startzeit**" in md and "**Ranking**" in md and "**Delta**" in md
     plan_boxes = [c for c in at.checkbox if str(c.key).startswith("appliance_plan_wm_")]
     assert len(plan_boxes) == 8
     assert not any(c.value for c in plan_boxes)
     assert f"**{cheapest}**" in md
     assert any(m.startswith("★★★★★") for m in md)
-    # Layout CSS for the table is injected once per table.
     css = [m for m in md if m.lstrip().startswith("<style>")]
     assert css and "st-key-appliance_rec_table_" in css[0]
 
@@ -158,13 +146,12 @@ def test_plan_checkbox_saves_and_unticking_removes_schedule(page):
         1.0,
         horizon_h=4,
     )
-    target_index = 4  # start = +2 h, the cheapest option
+    target_index = 4
     at.checkbox(key=f"appliance_plan_wm_{target_index}").check().run()
     assert_clean(at)
     stored = appliance_schedules.load_schedules()["wm"]
     assert datetime.fromisoformat(stored["start_at"]) == rec.options[target_index].start_datetime
     assert stored["power_kw"] == 2.0
-    # Stored schedule is the truth: exactly the matching option stays ticked.
     ticked = [c.key for c in at.checkbox if c.value]
     assert ticked == [f"appliance_plan_wm_{target_index}"]
     assert any("Aktiver Optimierungsplan bis" in c for c in messages(at)["caption"])
@@ -181,7 +168,6 @@ def test_invalid_power_and_too_long_runtime_and_skipped_starts(page):
     warnings = messages(at)["warning"]
     assert any("Keine gültige Leistung" in w for w in warnings)
     assert any("keine Empfehlung möglich" in w for w in warnings)
-    # Spüler: default horizon 6 h over a 6 h matrix → last start cannot finish.
     assert any("1 spätere Startstunde(n) entfallen" in c for c in messages(at)["caption"])
     assert any("Empfehlungshorizont: **6 h**" in c for c in messages(at)["caption"])
 
@@ -201,7 +187,6 @@ def test_reserve_appliance_status_and_trigger_buttons(page):
     assert any("Nachladen preisoptimal" in c for c in captions)
     assert any("Leistungsmerker: `PS_Power`" in c for c in captions)
     assert any("Keine Powerstation verknüpft" in e for e in messages(at)["error"])
-    # Device without powerstation has no trigger buttons.
     keys = {b.key for b in at.button}
     assert "reserve_trigger_on_tool" in keys and "reserve_trigger_on_lamp" not in keys
     assert at.button(key="reserve_trigger_off_tool").disabled
@@ -224,7 +209,7 @@ def test_reserve_appliance_status_and_trigger_buttons(page):
 
 @pytest.mark.parametrize("state", ["standby", "charging"])
 def test_reset_is_disabled_for_a_full_or_charging_reserve(page, state):
-    """The reset clears only a released reserve; elsewhere the button did nothing."""
+    """A full or charging reserve disables the reset button; the stored energy stays."""
     from runtime_store.powerstation_reserves import get_or_init_state, save_reserve_states
 
     states = load_reserve_states()

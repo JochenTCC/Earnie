@@ -48,7 +48,7 @@ def test_startup_strict_exits_on_auth_failure(monkeypatch):
 
 
 def test_startup_clears_stale_auth_error_when_probe_succeeds(monkeypatch):
-    """Credentials fixed in .env outside the UI: the banner must not stay forever."""
+    """A successful startup probe clears a stored auth error."""
     monkeypatch.delenv("EARNIE_SKIP_LOXONE_VERIFY", raising=False)
     monkeypatch.delenv("EARNIE_STRICT_LOXONE_VERIFY", raising=False)
     with (
@@ -68,9 +68,7 @@ def test_startup_clears_stale_auth_error_when_probe_succeeds(monkeypatch):
 
 
 def test_main_loop_has_no_loxone_credential_gates():
-    """Loxone is push-only (VO inbox, VI status.json): the daemon must not wait on
-    missing or rejected LOXONE_* credentials (both blocked every cycle in 2.7.0).
-    """
+    """main.py contains no wait on missing or rejected Loxone credentials."""
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")

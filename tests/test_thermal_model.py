@@ -106,7 +106,7 @@ def test_freezer_reference_band_below_ambient():
 
 
 def test_plan_at_band_max_uses_wall_hours_not_qh_slot_count():
-    """Dump 20260816_140828: Ist 35.5 at band max; 162 QH ≠ 162 hourly steps."""
+    """At band maximum the required heating depends on the forecast length in hours."""
     band = ThermalBand(setpoint_c=34.0, tolerance_c=1.5)
     capacity = capacity_kwh_per_k_from_volume(5900)
     kwargs = dict(

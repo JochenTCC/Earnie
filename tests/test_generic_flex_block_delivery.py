@@ -1,10 +1,4 @@
-"""A generic flex consumer delivers in whole blocks: slots that cannot host one are no capacity.
-
-Found in the viability study (packs_stufe1d_app): the first SE book ran 00:00 to 08:00, the
-dishwasher's CSV run started 07:00 (2.5 h), so the book target was 0.36 kWh with only four
-eligible slots for a ten-slot block. The strict solve was infeasible and the whole step fell
-back to the automatic mode.
-"""
+"""A generic flex consumer delivers in whole blocks; slots that cannot host one are no capacity."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -46,7 +40,7 @@ def test_block_slots_need_a_contiguous_run_of_one_block():
 
 
 def test_deliverable_indices_respect_book_and_blocks():
-    eligible = list(range(28, 60))  # 07:00 to 14:45 of a day that starts at index 0
+    eligible = list(range(28, 60))
     assert deliverable_indices(DISHWASHER, eligible, book_indices=list(range(32))) == []
     assert deliverable_indices(DISHWASHER, eligible, book_indices=list(range(48))) == list(range(28, 48))
     assert deliverable_indices(DISHWASHER, eligible) == eligible
@@ -55,7 +49,7 @@ def test_deliverable_indices_respect_book_and_blocks():
 
 
 def test_first_book_until_eight_cannot_host_the_dishwasher_block():
-    matrix = _quarter_hour_matrix(datetime(2025, 1, 1, 0, 0), 32)  # 00:00 .. 07:45
+    matrix = _quarter_hour_matrix(datetime(2025, 1, 1, 0, 0), 32)
     diagnostics = delivery_constraint_diagnostics(
         matrix, {"geschirrspueler": 0.36}, list(range(32)), {}, [DISHWASHER]
     )
@@ -67,12 +61,11 @@ def test_first_book_until_eight_cannot_host_the_dishwasher_block():
 
 
 def test_a_full_day_hosts_the_block_and_keeps_the_target():
-    matrix = _quarter_hour_matrix(datetime(2025, 1, 2, 8, 0), 96)  # 08:00 .. 07:45 next day
+    matrix = _quarter_hour_matrix(datetime(2025, 1, 2, 8, 0), 96)
     diagnostics = delivery_constraint_diagnostics(
         matrix, {"geschirrspueler": 0.36}, list(range(96)), {}, [DISHWASHER]
     )
     entry = diagnostics["geschirrspueler"]
-    # 08:00 .. 23:45 = 64 slots in one run; the 07:00 .. 07:45 run of the next morning is too short.
     assert entry["eligible_count"] == 68
     assert entry["deliverable_count"] == 64
     assert entry["effective_target_kwh"] == 0.36

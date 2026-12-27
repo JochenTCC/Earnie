@@ -1,9 +1,4 @@
-# tests/test_cons_data_pv_surfaces_regression.py
-"""Synthetic cons_data model every PV system on its own roof surface.
-
-Regression (found 2026-12-20): ``generate_cons_data`` booked the whole kWp on the house profile's
-default tilt and azimuth, so a north roof yielded as much per kWp as the south roof.
-"""
+"""Synthetic cons_data models every PV system on its own roof surface."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -45,7 +40,6 @@ def _system(pv_id: str, surface: TiltedSurface, kwp: float, loss: float) -> dict
 
 
 def _generated_pv_kw(monkeypatch, systems: list[dict]) -> float:
-    """PV kW at noon of a day with constant irradiance per surface."""
     from scripts import generate_cons_data as gcd
 
     index = pd.date_range("2025-06-01", "2025-06-03", freq="h")
@@ -81,7 +75,7 @@ def test_single_system_does_not_take_the_profile_default_surface(monkeypatch):
 
 
 def test_no_pv_system_gives_no_pv(monkeypatch):
-    """Before: an invented 6 kWp on the profile's roof."""
+    """Without a PV system the generated PV power is 0 kW."""
     assert _generated_pv_kw(monkeypatch, []) == 0.0
 
 
@@ -89,7 +83,7 @@ def test_no_pv_system_gives_no_pv(monkeypatch):
     "field, value", [("pv_azimuth", 100.0), ("pv_tilt", 35.0), ("dc_loss_fraction", 0.2)]
 )
 def test_changed_pv_system_marks_the_data_as_stale(monkeypatch, field, value):
-    """Same total kWp, other surface or losses: the stored fingerprint must not match any more."""
+    """Changing a value of one PV system changes the data fingerprint."""
     from data import cons_data_house_profile as module
 
     systems = [_system("south", SOUTH, 5.0, 0.1), _system("north", NORTH, 7.0, 0.1)]
@@ -113,7 +107,7 @@ def test_changed_horizon_marks_the_data_as_stale():
 
 
 def test_int_and_float_spelling_of_a_pv_system_is_the_same_data():
-    """30 and 30.0 in the config must not ask for new consumption data."""
+    """int and float spelling of a PV system give the same fingerprint."""
     from data.cons_data_house_profile import house_profile_cons_data_fingerprint
 
     as_int = {"pv_kwp": 5, "pv_tilt": 30, "pv_azimuth": 0, "dc_loss_fraction": None}

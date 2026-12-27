@@ -1,4 +1,4 @@
-"""Monitor block "Leistungspreis" (max-power tariff P6b): what the block holds per case."""
+"""Monitor block „Leistungspreis“: what the block holds per case."""
 from __future__ import annotations
 
 from datetime import datetime

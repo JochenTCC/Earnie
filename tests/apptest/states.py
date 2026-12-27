@@ -1,19 +1,14 @@
-"""Zustandstabellen für die Logiktests (analog zu ``fields.py``).
-
-Ein neuer Zustand ist eine neue Zeile, kein neuer Test.
-"""
+"""Zustandstabellen für die Logiktests (analog zu ``fields.py``)."""
 from __future__ import annotations
 
-# --- Optimierer-Dienst (ui/pages/page_daemon.py) ---------------------------------------
-# Zustand, Status-Text, PID-Text, Start frei, Stop frei, Neustart frei.
-# "unknown" lässt alle drei Aktionen zu (gewollt: der Nutzer soll den Zustand auflösen können).
+# Zustand, Status-Text, PID-Text, Start frei, Stop frei, Neustart frei
 DAEMON_STATES = [
     ("running", "läuft", "4242", False, True, True),
     ("stopped", "gestoppt", "—", True, False, True),
     ("unknown", "unbekannt", "—", True, True, True),
 ]
 
-# Aktion: Button-Key, Zustand davor, aufgerufene Funktion, Zustand danach, Status-Text danach.
+# Button-Key, Zustand davor, aufgerufene Funktion, Zustand danach, Status-Text danach
 DAEMON_ACTIONS = [
     ("daemon_start", "stopped", "start", "running", "läuft"),
     ("daemon_stop", "running", "stop", "stopped", "gestoppt"),
@@ -21,14 +16,12 @@ DAEMON_ACTIONS = [
     ("daemon_restart", "stopped", "restart", "running", "läuft"),
 ]
 
-# Bestätigungstext je Aktion (heute vom folgenden st.rerun() verworfen, siehe Backlog-Bugfixes).
 DAEMON_SUCCESS_TEXT = {
     "start": "main.py gestartet.",
     "stop": "main.py gestoppt.",
     "restart": "main.py neu gestartet.",
 }
 
-# Logdatei mit gemischten Levels; zwei Zeilen (Traceback) tragen kein [LEVEL].
 MIXED_LOG = "\n".join(
     [
         "2026-10-22 10:00:00 [DEBUG] debug eins",
@@ -43,11 +36,7 @@ MIXED_LOG = "\n".join(
 )
 
 
-# --- Navigation (ui/navigation.py::build_page_specs), N1 ---------------------------------
-# Eingaben: UI-Modi, Setup-Zustand. Erwartung: url_paths in Reihenfolge, Startseite.
-# Setup-Schlüssel: restricted (is_setup_navigation_restricted), betrieb (is_betrieb_unlocked),
-# planning (is_planning_ready), editor (is_scenario_editor_unlocked), sb_setup (needs_sb_setup),
-# cloud_demo (is_cloud_demo), profile (has_house_profile).
+# --- Navigation (ui/navigation.py::build_page_specs)
 _S2S, _EXPLORER, _LIVE, _PRICE = "sunset2sunset", "scenario_explorer", "live_environment", "price_forecast"
 _READY = dict(
     restricted=False, betrieb=True, planning=True, editor=True, sb_setup=False, cloud_demo=False,
@@ -93,7 +82,6 @@ NAV_CASES = [
      "house-config"),
     ("restricted-explorer-only-cloud-demo", [_EXPLORER], {"restricted": True, "cloud_demo": True},
      ["setup", "house-config", "scenario-editor", "tariffs"], "house-config"),
-    # No house profile yet: a planning setup starts in the setup assistant („Einrichtung“).
     ("restricted-explorer-only-no-profile", [_EXPLORER], {"restricted": True, "profile": False},
      ["setup", "house-config", "scenario-editor", "tariffs", "smarthome-backend", "ehal-com",
       "optimizer-daemon"], "setup"),
@@ -110,7 +98,7 @@ NAV_CASES = [
 
 NAV_READY = _READY
 
-# Abschnitt je url_path (Menüstruktur)
+# Abschnitt je url_path
 NAV_SECTIONS = {
     "cockpit": "Betrieb",
     "monitor": "Betrieb",
@@ -127,7 +115,7 @@ NAV_SECTIONS = {
     "optimizer-daemon": "Daemon Control",
 }
 
-# EARNIE_UI_MODES (N2): Wert, erwartete Modus-Schlüssel, Sidebar-info-Fragmente, warning-Fragmente
+# EARNIE_UI_MODES: Wert, Modus-Schlüssel, Sidebar-info-Fragmente, warning-Fragmente
 UI_MODES_ENV_CASES = [
     ("sunset2sunset", ["sunset2sunset"], [], False),
     ("scenario_explorer,live_environment", ["scenario_explorer", "live_environment"], [], False),

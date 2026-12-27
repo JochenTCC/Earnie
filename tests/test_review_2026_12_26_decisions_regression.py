@@ -1,4 +1,4 @@
-"""Regression tests for the review findings the maintainer decided on 2026-12-26."""
+"""Analyse captions and Scenario Explorer window notes."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -13,7 +13,7 @@ from ui.consumption_display.period import PeriodKind, TimeWindow
 _TZ = ZoneInfo("Europe/Vienna")
 
 
-# --- Analyse: past appliance energy does not depend on today's start plans --------------------
+# --- Analyse: past appliance energy does not depend on today's start plans
 
 
 def _finished_hour(monkeypatch, schedules: dict, flex_kw: dict | None = None):
@@ -55,7 +55,7 @@ def test_metered_appliance_stays_visible(monkeypatch):
     assert shares == {"wm": pytest.approx(0.5), "baseload": pytest.approx(0.25)}
 
 
-# --- Analyse: no efficiency / standby recommendation with several house batteries -------------
+# --- Analyse: no efficiency / standby recommendation with several house batteries
 
 
 def _battery_caption(monkeypatch, batteries: list[dict]) -> str:
@@ -127,7 +127,7 @@ def test_one_battery_keeps_its_recommendation(monkeypatch):
     assert "Empfehlung für HK" in text and "Keine Empfehlung" not in text
 
 
-# --- Scenario Explorer: a window computed after the run says so -------------------------------
+# --- Scenario Explorer: a window computed after the run says so
 
 
 @pytest.mark.parametrize("kind", ["on_demand", "strict_slow"])
@@ -170,5 +170,4 @@ def test_recalculated_window_shows_a_note(monkeypatch, kind):
     assert bool(notes) is (kind == "on_demand")
     if notes:
         assert notes[0].startswith("Nachrechnung:")
-        # Also shown when the run stored a plan without the SoC per battery (replace_stale).
         assert "keinen Plan gespeichert" not in notes[0]

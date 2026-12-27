@@ -1,4 +1,4 @@
-"""SupportUpload P1: packed recorder (config snapshots, xz cycle segments) and the history window of debug dumps."""
+"""Debug dumps: packed recorder (config snapshots, xz cycle segments) and history window."""
 from __future__ import annotations
 
 import gzip
@@ -36,7 +36,6 @@ def _cons_csv(rows: int) -> str:
 def _write_snapshot(configs: Path, name: str, files: dict[str, str]) -> Path:
     configs.mkdir(parents=True, exist_ok=True)
     path = configs / f"{name}.json"
-    # Same writer as cycle_recorder._ensure_config_snapshot.
     with path.open("w", encoding="utf-8") as handle:
         json.dump({"schema": 1, "files": files}, handle, ensure_ascii=False)
     return path
@@ -118,7 +117,7 @@ def test_config_pack_rejects_unknown_format(tmp_path):
 
 
 def test_config_pack_rejects_snapshot_name_that_leaves_configs(tmp_path):
-    """A dump is foreign input: a snapshot name with path parts must not become a file path."""
+    """A snapshot name with path parts is rejected and nothing is written outside."""
     import hashlib
 
     recorder = tmp_path / "dump" / "recorder"
@@ -230,12 +229,10 @@ def _write_runtime_history(tmp_path: Path) -> None:
         + _history_line("2026-11-18T08:00:00", 3),
         encoding="utf-8",
     )
-    # Month file the window reaches into (window starts 2026-11-12 for 7 days).
     (runtime / "optimization_history.jsonl.2026-11-12_00-00-00").write_text(
         _history_line("2026-11-11T23:00:00", 4) + _history_line("2026-11-12T00:00:00", 5),
         encoding="utf-8",
     )
-    # Month file entirely before the window.
     (runtime / "optimization_history.jsonl.2026-10-01_00-00-00").write_text(
         _history_line("2026-10-15T08:00:00", 6),
         encoding="utf-8",
@@ -310,7 +307,6 @@ def test_history_window_start_follows_recorder_retention(monkeypatch):
 
 
 def _dump_with_packed_recorder(tmp_path: Path) -> tuple[Path, dict[str, bytes]]:
-    """Dump folder in the new layout: one cycle + packed snapshot ``abc123``."""
     from tests.test_regression_intake import _minimal_cycle, _write_recorder_segment
 
     root = tmp_path / "dump_src"
@@ -370,6 +366,5 @@ def test_intake_from_dump_folder_expands_packed_configs(tmp_path):
     assert not (case_dir / "recorder" / PACK_FILENAME).exists()
     assert (case_dir / "recorder" / "cycles_2026-07-16.jsonl.gz").is_file()
     assert not (case_dir / "recorder" / "cycles_2026-07-16.jsonl.xz").exists()
-    # The source folder is left as it was.
     assert (root / "recorder" / PACK_FILENAME).is_file()
     assert (root / "recorder" / "cycles_2026-07-16.jsonl.xz").is_file()

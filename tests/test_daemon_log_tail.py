@@ -39,7 +39,6 @@ def test_tail_keeps_last_lines_only(tmp_path: Path) -> None:
 
 def test_byte_window_drops_partial_first_line(tmp_path: Path) -> None:
     path = tmp_path / "earnie.log"
-    # Seek into the middle of "AAAA\nBBBB\nCCCC" → drop partial A line.
     path.write_bytes(b"AAAA\nBBBB\nCCCC\n")
     text, err = read_earnie_log_tail(path, max_lines=10, max_bytes=10)
     assert err is None

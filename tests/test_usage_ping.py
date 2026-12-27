@@ -1,4 +1,4 @@
-"""UsagePing P1/P2 — consent, payload, daemon spawn, milestones, mock server."""
+"""UsagePing: consent, payload, daemon spawn, milestones, mock server."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,6 @@ from runtime_store import usage_ping as up
 from runtime_store.server_endpoints import PATH_PING, url_for
 from version import __version__
 
-# Captured before fixtures stub spawn (HTTPS SERVER_BASE is reachable).
 _REAL_SPAWN_MAYBE_SEND_PING = up.spawn_maybe_send_ping
 
 
@@ -26,8 +25,6 @@ def runtime_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("EARNIE_INSTALL_CONTEXT", raising=False)
     monkeypatch.delenv("EARNIE_SHADOW", raising=False)
     monkeypatch.delenv("EARNIE_CLOUD_DEMO", raising=False)
-    # set_consent → refresh_points would otherwise spawn a real POST to SERVER_BASE
-    # (now a live HTTPS host) and race with tests that call maybe_send_ping next.
     monkeypatch.setattr(up, "spawn_maybe_send_ping", lambda: False)
     up.reset_send_in_flight_for_tests()
     return tmp_path / "runtime"
@@ -252,7 +249,6 @@ def test_payload_v2_when_live_with_points(runtime_dir: Path) -> None:
 
 def test_payload_v1_without_points_or_before_live(runtime_dir: Path) -> None:
     live = up.set_consent("on", now=_now())
-    # Strip any points from consent-time refresh (local plant may be resolvable).
     live["stage"] = "live"
     live.pop("points", None)
     live.pop("points_v", None)
@@ -398,7 +394,6 @@ def test_note_live_cycle_success_skips_shadow(
 def test_spawn_maybe_send_ping_single_flight(
     runtime_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Avoid consent-time points refresh; restore real spawn (fixture stubs it).
     monkeypatch.setattr("runtime_store.usage_points.refresh_points", lambda: False)
     up.set_consent("on", now=_now())
     monkeypatch.setattr(up, "spawn_maybe_send_ping", _REAL_SPAWN_MAYBE_SEND_PING)

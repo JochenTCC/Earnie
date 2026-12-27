@@ -1,4 +1,4 @@
-"""HouseSim wallbox write-back W2: vendor entities in, telemetry out (S1–S3 store)."""
+"""HouseSim wallbox write-back: vendor entities in, telemetry out."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -28,7 +28,7 @@ def _tick(package, store, overlay=None, n_ticks=1, physics=None):
     )
 
 
-# --- evcc: max_current + enable switch, plug, vehicle name, car SoC ----------------
+# --- evcc: max_current + enable switch, plug, vehicle name, car SoC
 
 
 def test_evcc_written_current_drives_power_sensor_and_grid():
@@ -42,7 +42,6 @@ def test_evcc_written_current_drives_power_sensor_and_grid():
     power_w = 10.0 * 230.0 * 3
     assert state.evcs_power_w == pytest.approx(power_w)
     assert store.numeric_state("sensor.evcc_loadpoint_1_charge_power") == pytest.approx(power_w)
-    # Grid sensor follows the wallbox load in the same tick (base 1.5 kW, PV 1.2 kW).
     assert store.numeric_state("sensor.evcc_grid_power") == pytest.approx(
         (1.5 + power_w / 1000.0 - 1.2) * 1000.0
     )
@@ -57,7 +56,6 @@ def test_evcc_plug_vehicle_and_car_soc_entities():
     state = _tick(package, store, _arrive("lp1"))
     assert store.text_state("binary_sensor.evcc_loadpoint_1_connected") == "on"
     assert store.text_state("sensor.evcc_loadpoint_1_vehicle_name") == "Car A"
-    # Fixture current 16 A, car limit 16 A, 3 phases → 11.04 kW for 0.25 h into 60 kWh.
     expected_soc = 45.0 + 11.04 * 0.25 / 60.0 * 100.0
     assert state.evcs.ev_soc_pct["car_a"] == pytest.approx(expected_soc)
     assert store.numeric_state("sensor.evcc_car_a_soc") == pytest.approx(expected_soc, abs=1e-6)
@@ -93,19 +91,19 @@ def test_unplug_clears_plug_sensor_and_power():
     assert store.numeric_state("sensor.evcc_loadpoint_1_charge_power") == 0.0
 
 
-# --- go-e / Wattpilot: amp + frc, car status ---------------------------------------
+# --- go-e / Wattpilot: amp + frc, car status
 
 
 def test_wattpilot_amp_and_car_status():
     package = load_archetype("fronius_de")
     store = package.build_store()
     _tick(package, store)
-    assert store.text_state("sensor.goe_91234567_car") == "1"  # no car
+    assert store.text_state("sensor.goe_91234567_car") == "1"
     store.apply_service("number", "set_value", {"entity_id": "number.goe_91234567_amp", "value": 8})
     state = _tick(package, store, _arrive("wattpilot"))
     assert state.evcs_power_w == pytest.approx(8.0 * 230.0 * 3)
     assert store.numeric_state("sensor.goe_91234567_nrg_11") == pytest.approx(8.0 * 230.0 * 3)
-    assert store.text_state("sensor.goe_91234567_car") == "2"  # charging
+    assert store.text_state("sensor.goe_91234567_car") == "2"
 
 
 def test_wattpilot_frc_off_stops_charging_and_status_is_connected():
@@ -117,7 +115,7 @@ def test_wattpilot_frc_off_stops_charging_and_status_is_connected():
     assert status == 200
     state = _tick(package, store, _arrive("wattpilot"))
     assert state.evcs_power_w == 0.0
-    assert store.text_state("sensor.goe_91234567_car") == "3"  # plugged, waiting
+    assert store.text_state("sensor.goe_91234567_car") == "3"
     store.apply_service(
         "select", "select_option", {"entity_id": "select.goe_91234567_frc", "option": "2"}
     )
@@ -142,7 +140,7 @@ def test_goe_one_phase_car_charges_on_one_phase():
     assert store.numeric_state("sensor.goe_204711_nrg_11") == pytest.approx(32.0 * 230.0)
 
 
-# --- KEBA read-only: ignores writes, kW sensor, energy counter ---------------------
+# --- KEBA read-only: ignores writes, kW sensor, energy counter
 
 
 def test_keba_read_only_charges_at_pair_maximum_with_kw_sensor_and_counter():
@@ -158,7 +156,7 @@ def test_keba_read_only_charges_at_pair_maximum_with_kw_sensor_and_counter():
     )
 
 
-# --- configuration checks ----------------------------------------------------------
+# --- configuration checks
 
 
 def test_writable_wallbox_without_current_value_raises_when_car_charges():
@@ -213,7 +211,7 @@ def test_read_only_wallbox_rejects_setpoint_entities():
         parse_wallboxes(params)
 
 
-# --- S4 persistence helper ---------------------------------------------------------
+# --- persistence helper
 
 
 def test_evcs_state_round_trip_and_mismatch():

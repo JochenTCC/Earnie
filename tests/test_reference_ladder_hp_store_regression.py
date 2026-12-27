@@ -1,11 +1,4 @@
-"""L2: a heat pump's rules stay inside the store the MILP plans L3 with (spec § 4.8).
-
-Regression: the rules moved a heat pump's energy without any thermal bound. A study house
-(615 l store, ±2 kWh of electricity around the store's middle) let L2 pull 8.8 kWh forward
-into the PV surplus and hold 7 kWh back in a lock, while L3 stayed inside the store. That broke
-the fairness rule "same windows and constraints" (§ 3.2) and made L2 − L3 too small for every
-house with a heat pump and a store.
-"""
+"""Regression: L2 rules keep a heat pump inside the store that L3 is planned with."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -66,7 +59,6 @@ def _prices(special: dict[int, float] | None = None) -> dict[datetime, float]:
 
 
 def _balance(capacity_kwh: float = 4.0, start_kwh: float = 2.0) -> HpStoreBalance:
-    """The year model's heat follows the planned profile, so the L1 timing keeps the level."""
     drain = PLANNED_KW * DEFAULT_DT_H * COP
     return HpStoreBalance(
         capacity_kwh=capacity_kwh,
@@ -93,7 +85,6 @@ def _build(matrix, prices, store: RuleHpStore | None):
 
 
 def _levels(balance: HpStoreBalance, kw: list[float]) -> list[float]:
-    """Level after each slot without the clamp, so an overfill or a run-dry shows."""
     level = balance.start_kwh
     out = []
     for t, power in enumerate(kw):
@@ -113,7 +104,7 @@ def _kw(result) -> list[float]:
 
 
 def test_without_a_store_the_surplus_takes_the_whole_day():
-    """The unbounded rule the bug ran on: kept for heat sources without the SE's store."""
+    """Without a store the PV surplus takes the whole day's energy."""
     result = _build(_matrix(pv={t: 10.0 for t in range(16)}), _prices(), None)
     assert sum(_kw(result)[:16]) * DEFAULT_DT_H == pytest.approx(TARGET_KWH)
 
@@ -125,12 +116,11 @@ def test_the_surplus_fills_the_store_only_up_to_its_capacity():
     kw = _kw(result)
     assert max(_levels(balance, kw)) <= balance.capacity_kwh + EPS
     assert energy_kwh_from_kw(kw) == pytest.approx(TARGET_KWH)
-    # It still uses the surplus as far as the store has room.
     assert sum(kw[:16]) * DEFAULT_DT_H > PLANNED_KW * 16 * DEFAULT_DT_H
 
 
 def test_an_empty_store_runs_the_pump_through_the_lock():
-    """A long morning lock: the store runs dry, so the pump runs anyway, like SG-Ready."""
+    """With the store running empty the pump runs inside the lock."""
     balance = _balance(start_kwh=0.5)
     store = RuleHpStore(balance=balance, level_kwh=balance.start_kwh)
     locked = {t: 80.0 for t in range(40)}
@@ -152,7 +142,7 @@ def test_the_store_level_follows_every_booked_slot():
 
 
 def test_the_leak_counts_in_the_bound():
-    """A leak toward a low reference empties the store: the bound must let less heat in."""
+    """The leak of the store counts in the power bounds."""
     tight = HpStoreBalance(
         capacity_kwh=4.0, start_kwh=4.0, cop=[COP] * SLOTS, drain_kwh=[0.0] * SLOTS,
         leak_per_slot=0.5, leak_ref_kwh=0.0,
@@ -166,7 +156,6 @@ LADDER_PUMP = {"id": "wp", "daily_target_source": "thermal_annual", "nominal_pow
 
 
 def _pump_ctx(balance: HpStoreBalance, day_target_kwh: float) -> dict:
-    """An SE context as ``thermal_flex_context`` builds it: slot-aligned year-model electricity."""
     return {
         HP_STORE_CONTEXT_KEY: balance,
         "daily_targets": {DAY.date(): day_target_kwh},
@@ -212,12 +201,7 @@ def _ladder_store(monkeypatch, day_target_kwh: float) -> RuleHpStore:
 
 
 def test_the_window_bound_scales_the_days_heat_to_its_target_like_l3(monkeypatch):
-    """Review 2026-12-13: L3 scales each day's heat to the day's target; L2 must use the same.
-
-    Half the year model's electricity as the day's target: unscaled, the store would run dry and
-    force the pump through every lock; scaled, a pump that delivers the target ends the day where
-    it started.
-    """
+    """The window bound scales the day's heat to the day's target."""
     store = _ladder_store(monkeypatch, TARGET_KWH / 2)
     assert sum(store.balance.drain_kwh) == pytest.approx(TARGET_KWH / 2 * COP)
     half_kw = PLANNED_KW / 2
@@ -227,7 +211,7 @@ def test_the_window_bound_scales_the_days_heat_to_its_target_like_l3(monkeypatch
 
 
 def test_the_next_window_starts_from_the_unscaled_level_like_l3(monkeypatch):
-    """L3 carries the level with the unscaled balance (``hp_store_levels_after_window``)."""
+    """The next window starts from the level of the unscaled balance."""
     store = _ladder_store(monkeypatch, TARGET_KWH / 2)
     expected = store.carry_balance.start_kwh
     for t in range(SLOTS):
@@ -274,7 +258,7 @@ def test_the_ladder_hands_each_window_the_store_level_of_the_one_before(monkeypa
     assert started_with == [{}, {"wp": 1.0}, {"wp": 2.0}]
 
 
-# --- review 2026-12-13: the day's heat comes from the book's part of the day, like L3 --------
+# --- day heat from the book's part of the day, like L3
 
 
 def _two_day_matrix() -> list[dict]:
@@ -311,7 +295,7 @@ def _real_pump_context(matrix):
 
 
 def test_l2_scales_with_the_same_day_energy_as_l3_on_a_book_that_cuts_both_days():
-    """A sunrise-like book (12:00 to 12:00): each date's target counts only its book slots."""
+    """On a book cutting two days L2 and L3 use the same day energy."""
     from optimizer.milp_horizon import _build_milp_model
     from optimizer.thermal_flex_milp import (
         _add_one_thermal_flex_consumer,
@@ -335,12 +319,11 @@ def test_l2_scales_with_the_same_day_energy_as_l3_on_a_book_that_cuts_both_days(
     for day, kwh in l2.items():
         book_part = sum(ctx["slot_energy_kwh"][t] for t in book if matrix[t]["date"] == day)
         assert kwh == pytest.approx(book_part, abs=1e-3)
-        # The whole date's target is what the first fix wrongly scaled to.
         assert kwh < ctx["daily_targets"][day] - 1e-3
 
 
 def test_the_ladder_store_on_a_cut_book_keeps_a_pump_that_follows_the_model_level(monkeypatch):
-    """With the right day energy, a pump that runs like the year model ends where it started."""
+    """On a cut book a pump following the model ends at the start level."""
     matrix = _two_day_matrix()
     book = list(range(12, 36))
     consumer, ctx = _real_pump_context(matrix)

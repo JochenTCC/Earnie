@@ -1,4 +1,4 @@
-"""Tests for ehal.profiles — device roles, hardware outlines, Loxone recipes (2.4.g)."""
+"""Tests for ehal.profiles: device roles, hardware outlines, Loxone recipes."""
 
 from __future__ import annotations
 

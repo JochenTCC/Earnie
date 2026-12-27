@@ -1,4 +1,4 @@
-"""Ledger P8: Monitor tile figures and the wording of savings without a sign."""
+"""Savings ledger: Monitor tile figures and the wording of savings without a sign."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -136,11 +136,7 @@ def test_running_day_stays_out_of_the_total():
 
 
 def test_tile_and_chart2_read_the_same_figures_of_the_current_sa_day():
-    """Same dict, same words: the today line and Chart 2 cannot show different amounts.
-
-    Chart 2's "Bisher" over a window that starts at the open day is the sum of the
-    ledger's slots; its SoC label reads the same ``soc_correction_euro``.
-    """
+    """The today line and the Chart 2 ledger show the same saving and SoC correction."""
     state = _two_slot_state()
     window_slots = [datetime.fromisoformat(slot["slot_start"]) for slot in state.slots]
     ledger = _chart_ledger(state, slots=window_slots)
@@ -156,7 +152,7 @@ def test_tile_and_chart2_read_the_same_figures_of_the_current_sa_day():
 
 
 def test_open_day_figures_do_not_depend_on_the_paged_window():
-    """Paging Chart 2 back builds the dict for another window; the today line stays."""
+    """The open day figures are the same for every paged Chart 2 window."""
     state = _two_slot_state()
     closed = {
         **_row(0.7),
@@ -223,12 +219,11 @@ def test_help_states_the_counterfactual_limits_and_incomplete_days():
         assert part in text
     assert "Unvollständige Tage: keine" in tile_help(_help_kpi(0))
     assert "Ohne eigenen Zähler" not in text and "OpenEMS" not in text
-    # The Standard-Regeln comparison is a hidden dev switch, the tile does not point to it.
     assert "Standard-Regeln" not in text
 
 
 def test_help_names_consumers_without_their_own_meter():
-    """P10b: the newest closed day's ``logged_no_meter`` consumers, by their configured name."""
+    """The tile help names the consumers without their own meter by their configured name."""
     rows = [
         {**_row(1.0), "flex_timing": {"trockner": "logged_no_meter", "wp": "profile"}},
         {**_row(0.5), "flex_timing": {"trockner": "logged_no_meter", "alt": "logged_no_meter", "wp": "profile"}},
@@ -252,7 +247,7 @@ def test_chain_switch_note_shows_in_the_first_week_of_a_new_version():
 
 
 def test_without_a_battery_the_tile_is_not_a_notice(tmp_path, monkeypatch):
-    """D3: the ledger runs without a house battery; no "ruht" notice any more."""
+    """Without a house battery the tile loads as „not running“ notice."""
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     monkeypatch.setattr("config.get_battery_params_list", lambda: [])
 

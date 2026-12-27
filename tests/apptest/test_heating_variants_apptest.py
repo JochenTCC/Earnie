@@ -1,9 +1,4 @@
-"""Heating-system variants: scenario select box (Szenarienkonfigurator) and variants editor
-(Hauskonfigurator, area "Heizsysteme").
-
-The fixture house ``test_home`` has the thermal_annual consumer ``wp`` with its reference
-system ``heating_test_home``; each test adds a gas variant to the isolated components.json.
-"""
+"""Heating-system variants: scenario select box and variants editor (area „Heizsysteme“)."""
 from __future__ import annotations
 
 import json
@@ -173,7 +168,7 @@ def _field_key(at: AppTest, widgets, suffix: str) -> str:
 
 
 def test_editor_offers_no_new_variant_option_besides_copy() -> None:
-    """A new variant is created only by copying an entry; there is no second, equal path."""
+    """The editor has no „neue Variante“ option; copying an entry creates the variant."""
     at = _editor_session()
     assert all("neue Variante" not in o for o in at.selectbox(key="hsv_select").options)
     assert not [sb for sb in at.selectbox if sb.key == "hsv_new_source"]
@@ -232,7 +227,6 @@ def test_variant_edit_and_delete_guard() -> None:
     assert not at.exception
     assert _gas()["label"] == "Gas neu"
 
-    # Referenced by a scenario → delete refused, entry stays.
     _session().selectbox(key=_PICK_KEY).set_value("Gas neu").run(timeout=_TIMEOUT_S)
     at = _editor_session()
     at.selectbox(key="hsv_select").set_value("Gas neu").run(timeout=_TIMEOUT_S)

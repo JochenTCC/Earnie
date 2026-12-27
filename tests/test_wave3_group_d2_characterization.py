@@ -1,10 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits, group D2 (internal doc complexity-gate-15).
-
-They pin today's behaviour of the split optimizer helpers: inverter AC limit allocation, planned
-discharge per inverter, feasible-consumer filter, MILP plan extraction, reserve grouping and
-runtime specs, virtual reserve SoC step, powerstation cycle fields, Chart1 SoC advance, booking
-rows and the house heat-loss calibration.
-"""
+"""Characterization tests of optimizer helpers; internal doc ``complexity-gate-15``."""
 from __future__ import annotations
 
 import logging
@@ -22,7 +16,7 @@ from optimizer import sim_horizon_chart_soc as hcs
 from optimizer import sim_horizon_run as hrun
 from optimizer import thermal_house_rc as thr
 
-# --- scenarios (each returns today's output; shared with the scratch snapshot script) --------
+# --- scenarios
 
 
 def scenario_allocate_limits(mp, curtail: float):
@@ -337,7 +331,7 @@ def scenario_booking(start: int, hours):
     return hrun._booking_rows(raw, prepared, actual, options)
 
 
-# --- tests -------------------------------------------------------------------------------------
+# --- tests
 
 
 @pytest.mark.parametrize(
@@ -1086,7 +1080,7 @@ def test_calibrate_house_heat_loss_returns_low_bound(monkeypatch):
 
 
 def test_calibrate_house_heat_loss_never_converges(monkeypatch):
-    """A flat step curve: 60 iterations, then the bracket midpoint."""
+    """A step heat curve that is never met returns the recorded midpoint value."""
     monkeypatch.setattr(
         thr, "ideal_space_heat_kwh", lambda h, *_a, **_k: 0.0 if h < 0.7 else 1000.0
     )

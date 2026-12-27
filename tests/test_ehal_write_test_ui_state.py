@@ -1,15 +1,10 @@
-"""EHAL-Com Schreibtest keeps its expander open and its ticked rows across reruns (bench B2).
-
-The expander has no state of its own, so a remount (the page above it changed between two
-runs) used to collapse it. Working in it now renders it ``expanded`` from ``session_state``.
-"""
+"""EHAL-Com Schreibtest keeps its expander open and its ticked rows across reruns."""
 from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
 _FIELD = "ess.house.set_ess_charge_power_limit"
-# AppTest defaults to 3 s per run. The first run in a worker imports ``ui.ehal_write_test``
-# cold, which took longer than that under full-suite xdist load and failed spuriously.
+# [s] AppTest timeout
 _TIMEOUT = 30
 
 
@@ -34,7 +29,6 @@ def _script() -> None:
 
 
 def _script_incomplete_scenario() -> None:
-    """Like ``_script`` but the live scenario has no battery maximum (HA testbed F20)."""
     from unittest.mock import patch
 
     from ui import ehal_write_test as ui
@@ -77,7 +71,7 @@ def test_working_in_the_expander_keeps_it_open_on_later_runs() -> None:
     at = AppTest.from_function(_script, default_timeout=_TIMEOUT).run()
     at.checkbox(key=f"ehal_write_test_incl_{_FIELD}").check().run()
     assert _expanded(at)
-    at.run()  # a refresh / rerun without interaction
+    at.run()
     assert _expanded(at)
 
 

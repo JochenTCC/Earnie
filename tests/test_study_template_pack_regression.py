@@ -1,10 +1,4 @@
-"""The viability study's pack template loads with the current code.
-
-Regression: since data model 6 (2026-11-09) the template's wallbox carried
-``set_evcs_max_current`` next to ``evcs.ev.set_evcs_max_current``; the refusal of two keys of
-one charger kind (2026-11-30) then stopped every study build (``make_houses``) at import, before
-a single house was made.
-"""
+"""The viability study's pack template loads with the current code."""
 from __future__ import annotations
 
 import json

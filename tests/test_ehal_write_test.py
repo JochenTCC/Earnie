@@ -282,7 +282,7 @@ def test_restore_calls_network_push(ehal_live_mock, loud_mode):
 
 @patch("integrations.ehal_write_test.mapped_write_targets")
 def test_allowed_probe_fields_lists_active_power_without_force(mapped_mock):
-    """Active power stays in the Schreibtest table; Force only unlocks sending."""
+    """Active power fields are listed in the Schreibtest without Force."""
     mapped_mock.return_value = {
         "set_ess_active_power": "number.ess",
         "ess.ecoflow_delta_3.set_ess_active_power": "Earnie_Delta3_Sollleistung",
@@ -352,7 +352,6 @@ def test_publish_id_for_probe_qualifies_export_limit() -> None:
 
 
 def test_power_limit_notice_names_the_live_scenario():
-    # HA testbed F20: a 0 W maximum must be explained, not just shown as invalid.
     from ui.ehal_write_test import power_limit_unknown_notice
 
     text = power_limit_unknown_notice()

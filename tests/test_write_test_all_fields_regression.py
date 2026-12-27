@@ -1,10 +1,4 @@
-"""Regression: the Schreibtest offers and sends every activated write field.
-
-Backlog: "Bugfix — the Schreibtest cannot send the heat pump's store target and other
-setpoints" (found 2026-12-23). The heat pump's temperature, offset and SG-Ready setpoints were
-missing from the table and had no publish path, the target SoC had no value field, and
-„Sicher wiederherstellen“ left them (on HA also ``set_enable``) on the plant.
-"""
+"""Regression: the Schreibtest offers and sends every activated write field."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -164,7 +158,7 @@ def test_sg_ready_allows_only_the_states_earnie_sends(value: float) -> None:
 
 
 def test_device_min_soc_is_locked_with_a_reason() -> None:
-    """Flash-stored on the device, with a daily write budget only the daemon keeps."""
+    """The device minimum SoC has no bounds and writing it raises, naming the „Tageslimit“."""
     low, high, reason = _bounds(MIN_SOC)
     assert (low, high) == (None, None)
     assert "Tageslimit" in reason
@@ -173,7 +167,7 @@ def test_device_min_soc_is_locked_with_a_reason() -> None:
 
 
 def test_target_soc_is_locked_on_openems(monkeypatch) -> None:
-    """OpenEMS has no channel for it: the write would report success and do nothing."""
+    """On OpenEMS the target SoC is refused with a reason."""
     monkeypatch.setattr(ehal_live, "is_openems_backend", lambda: True)
     assert "OpenEMS" in _bounds(TARGET_SOC)[2]
     with pytest.raises(ewt.WriteTestClampError, match="OpenEMS"):
@@ -201,7 +195,7 @@ def test_restore_publishes_no_field_earnie_never_sent() -> None:
 
 @pytest.mark.parametrize(("field", "sent", "echo"), [(SG_READY, 3, 2.0), (OFFSET, 0.5, -0.4)])
 def test_roundtrip_detects_a_small_mismatch(field: str, sent: float, echo: float) -> None:
-    """The W tolerance (±1) would call SG-Ready 3 and an echo of 2 a match."""
+    """A small read-back mismatch of ``field`` is reported as FAIL."""
     with patch.object(ewt, "read_back", return_value=echo):
         _echo, result = ewt._roundtrip_read_back(field, sent)
     assert result.status == ewt.RoundtripStatus.FAIL
@@ -209,7 +203,7 @@ def test_roundtrip_detects_a_small_mismatch(field: str, sent: float, echo: float
 
 @pytest.mark.usefixtures("loxone")
 def test_qualified_export_limit_reaches_the_loxone_adapter(monkeypatch) -> None:
-    """Loxone lists the feed-in limit as ``grid.meter.*``; it had no value field either."""
+    """The qualified feed-in limit reaches the Loxone adapter write."""
     from unittest.mock import MagicMock
 
     adapter = MagicMock()
@@ -223,10 +217,7 @@ def test_qualified_export_limit_reaches_the_loxone_adapter(monkeypatch) -> None:
 
 @pytest.mark.parametrize("marker", ["", "Earnie_WP_Ladeziel"])
 def test_activated_heat_setpoints_are_in_the_loxone_write_mapping(monkeypatch, marker) -> None:
-    """The real mapping, not a stub: it only knew the heat pump's ``set_enable``.
-
-    An empty address is the activation flag (publish only), found in the browser check.
-    """
+    """Activated heat pump setpoints are in the real Loxone write mapping, also with an empty address."""
     from integrations import ehal_debug_mapping as mapping
 
     consumer = _heat_pump() | {"ehal_bindings": {ENABLE: "", TARGET: marker}}
@@ -242,7 +233,7 @@ def test_activated_heat_setpoints_are_in_the_loxone_write_mapping(monkeypatch, m
 
 
 def test_store_target_finds_a_consumer_named_after_its_meter(monkeypatch) -> None:
-    """The Kennung drops the ``zaehler_`` prefix of the consumer id."""
+    """Store target bounds are found for a consumer whose id starts with ``zaehler_``."""
     monkeypatch.setattr(
         "integrations.ehal_debug_mapping._all_live_consumers",
         lambda: [_heat_pump() | {"id": "zaehler_waermepumpe"}],

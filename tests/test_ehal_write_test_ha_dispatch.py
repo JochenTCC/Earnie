@@ -1,10 +1,4 @@
-"""HA backend: the Schreibtest publishes every ticked row (bench finding B2 / F16-F20).
-
-The UI reported ``Schreiben OK (published)`` for the inverter AC limit and the flex
-``set_enable`` although nothing reached the publish ledger (and so never ``status.json``):
-the inverter key was handed to the ESS/EVCS-only ``write_setpoints`` and the flex path was a
-no-op on every network backend.
-"""
+"""HA backend: the Schreibtest publishes every ticked row."""
 from __future__ import annotations
 
 import pytest
@@ -85,7 +79,7 @@ def test_an_unmapped_flex_row_fails_loudly(ha_adapter: HaAdapter) -> None:
 
 
 def test_charger_current_is_published_for_its_ev(ha_adapter: HaAdapter) -> None:
-    """Multi-EV M2: the EVCS probe goes through write_evcs_setpoints of its charger."""
+    """A wallbox current probe is published under its charger ID."""
     error, _ = write_probes({EVCS_QID: 6.0}, max_power_kw=10.0, ev_nominal_a=16.0)
     assert error is None
     assert load_published()[EVCS_QID] == pytest.approx(6.0)

@@ -134,7 +134,6 @@ def _compare_inputs(
     actual_engine: dict[str, Any] | None,
     metrics_failed: bool,
 ) -> TierResult:
-    """Informational: which inputs moved, plus a verdict when metrics failed."""
     messages: list[str] = []
     exp_version = (expected.get("engine") or {}).get("earnie_version")
     act_version = (actual_engine or {}).get("earnie_version")

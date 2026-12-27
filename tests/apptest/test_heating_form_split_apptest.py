@@ -1,10 +1,4 @@
-"""House configurator: building demand at house level, heating system in „Haus Wärme“.
-
-The fixture house ``test_home`` has the thermal_annual consumer ``wp`` with its reference
-system ``heating_test_home``. The building fields sit in the house section „Gebäude /
-Wärmebedarf“; the generation fields (heat source, power, min-on time, storage, rod) sit under
-the „Heizsystem“ heading of the consumer and are saved into that catalog entry.
-"""
+"""House configurator: building demand at house level, heating system in „Haus Wärme“."""
 from __future__ import annotations
 
 import json
@@ -31,7 +25,6 @@ def _isolated(_isolated_backtesting_config):
 
     path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
     house = json.loads(path.read_text(encoding="utf-8"))
-    # Room for the baseload check, as in test_persist_consumers_apptest.
     house["profiles"][0]["annual_kwh"] = 200000.0
     path.write_text(json.dumps(house, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
@@ -55,12 +48,10 @@ def _session() -> AppTest:
 
 def test_form_shows_building_and_heating_system_sections() -> None:
     at = _session()
-    # Building fields live in the house group „Heizung“ (layout doc, stage 1).
     assert any(e.label.startswith("**Heizung**") for e in at.expander)
     texts = [m.value for m in at.markdown]
     assert "**Gebäude / Wärmebedarf**" not in texts
     assert f"**Heizsystem (Referenzsystem: {_reference()['label']})**" in texts
-    # The consumer form has no building fields of its own.
     keys = {w.key for w in at.number_input}
     assert "test_home__house_thermal_area" in keys
     assert not any(k.endswith("_area_0") and "solar" not in k for k in keys)
@@ -71,7 +62,6 @@ _HEAT_METRIC = "Geschätzter Wärmebedarf (kWh_th/a)"
 
 
 def _metrics(at: AppTest) -> dict[str, float]:
-    """Heating metrics of the „Haus Wärme“ form (the page shows other metrics too)."""
     labels = [m.label for m in at.metric]
     start = labels.index(_HEAT_METRIC)
     return {m.label: float(m.value) for m in list(at.metric)[start : start + 2]}
@@ -87,7 +77,6 @@ def test_heat_demand_kwh_th_is_the_main_figure() -> None:
     heat = metrics["Geschätzter Wärmebedarf (kWh_th/a)"]
     electric = metrics["Strombedarf mit diesem Heizsystem (kWh/a)"]
     assert heat > 0.0
-    # Heat pump luft, default JAZ 3.5: electricity = heat / JAZ.
     assert electric == pytest.approx(heat / 3.5, abs=1.0)
 
 
@@ -100,11 +89,7 @@ def test_heat_demand_stays_with_a_fuel_source() -> None:
     assert "Strombedarf mit diesem Heizsystem (kWh/a)" not in metrics
     fuel = metrics["Brennstoffbedarf mit diesem Heizsystem (kWh/a Endenergie)"]
     heat = metrics["Geschätzter Wärmebedarf (kWh_th/a)"]
-    # Same heating power and no storage: the delivered heat hardly depends on the source. The
-    # heat pump's heat output follows its COP by temperature (SUSI P7), so in the coldest hours
-    # it delivers a little less than the gas boiler.
     assert heat == pytest.approx(heat_pump, rel=0.02)
-    # Gas, default Nutzungsgrad 0.95: fuel = heat / 0.95.
     assert fuel == pytest.approx(heat / 0.95, abs=1.0)
 
 

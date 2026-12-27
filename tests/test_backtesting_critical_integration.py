@@ -76,7 +76,6 @@ def test_critical_high_eauto_window_completes(
         cache=fixture_cache,
         scenario_id="fixture_5kwh_fixed",
     )
-    # One calendar day = two abutting sunrise books (SA(d−1)→SA(d)→SA(d+1)).
     from optimizer.slot_duration import slots_for_wall_hours
 
     step = slots_for_wall_hours(24)
@@ -85,7 +84,6 @@ def test_critical_high_eauto_window_completes(
     assert df["sim_cost"].notna().all()
     assert df["sim_soc"].between(0.0, 100.0).all()
     assert isinstance(cbc_events, list)
-    # Plausibilität kann bei schweren E-Auto-Fenstern scheitern – Lauf selbst ist die Aussage.
     assert len(plausibility.results) == 2
 
 

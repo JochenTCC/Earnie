@@ -1,4 +1,4 @@
-"""Pilot (spike/vo-push-pilot): VO template generator."""
+"""VO template generator."""
 from __future__ import annotations
 
 import json
@@ -117,7 +117,7 @@ def test_collect_only_reads_and_valid_ids(tmp_path: Path) -> None:
     assert signals["sens_absent_mode"].title == "Push_sens_absent_mode"
 
 
-# Attribute order of a Cmd as exported by Loxone Config (2026-10-07, analog / digital).
+# Attribute order of a Cmd as exported by Loxone Config (analog / digital).
 ANALOG_ATTRS = [
     "Title", "Comment", "CmdOnMethod", "CmdOffMethod", "CmdOn", "CmdOnHTTP", "CmdOnPost", "CmdOff",
     "CmdOffHTTP", "CmdOffPost", "CmdAnswer", "Analog", "Repeat", "RepeatRate",
@@ -143,8 +143,8 @@ def test_template_matches_the_loxone_config_export_shape(tmp_path: Path) -> None
     by_title = {c.get("Title"): c for c in cmds}
     assert list(by_title["Push_grid_meter_sens_grid_power_active"].attrib) == ANALOG_ATTRS
     assert list(by_title["Push_sens_absent_mode"].attrib) == DIGITAL_ATTRS
-    assert "/>" in text and " />" not in text  # self-closing like the export
-    assert chr(9) + "<VirtualOutCmd" in text  # tab indent
+    assert "/>" in text and " />" not in text
+    assert chr(9) + "<VirtualOutCmd" in text
 
 
 def test_template_values_placeholder_repeat_and_digital(tmp_path: Path) -> None:
@@ -174,8 +174,8 @@ def test_template_values_placeholder_repeat_and_digital(tmp_path: Path) -> None:
         ("ess.haus.sens_ess_soc", "<v.1>"),
         ("consumer.trockner.sens_power_act", "<v.3>"),
         ("sens_temperature_outside", "<v.1>"),
-        ("ev.e_auto.get_evcs_ready_by_time", "<v>"),  # text
-        ("heartbeat_smarthome", "<v>"),  # counter
+        ("ev.e_auto.get_evcs_ready_by_time", "<v>"),
+        ("heartbeat_smarthome", "<v>"),
     ],
 )
 def test_value_placeholder_decimals_per_field(ehal_id: str, placeholder: str) -> None:
@@ -188,14 +188,14 @@ def test_every_loxone_unit_has_decimals_and_loxone_substitutes_them() -> None:
     units = {spec.unit for spec in _loxone_specs().values()}
     assert units <= set(gen._DECIMALS_BY_UNIT), units - set(gen._DECIMALS_BY_UNIT)
     digits = list(gen._DECIMALS_BY_UNIT.values()) + list(gen._DECIMALS_BY_KIND.values())
-    assert all(1 <= n <= 3 for n in digits)  # Loxone leaves <v.4> unsubstituted
+    assert all(1 <= n <= 3 for n in digits)
 
 
 def test_write_template_has_bom(tmp_path: Path) -> None:
     out = tmp_path / "t.xml"
     gen.write_template(out, "<a/>")
     assert out.read_bytes().startswith(bytes([0xEF, 0xBB, 0xBF]))
-    ET.parse(out)  # Python's parser tolerates the BOM like Loxone does
+    ET.parse(out)
 
 
 @pytest.mark.parametrize("token", ["", "short", "has space 12345", "a&b=12345678", "q?uery12345"])
@@ -220,12 +220,11 @@ def test_heartbeat_template_has_no_off_command() -> None:
     assert cmd.get("Title") == "Push_Earnie_Heartbeat"
     assert cmd.get("CmdOn") == "/ehal/telemetry/heartbeat_smarthome/<v>?t=abcd1234efgh"
     assert cmd.get("Analog") == "true"
-    assert cmd.get("CmdOff") == ""  # a 0 heartbeat is not a link signal
+    assert cmd.get("CmdOff") == ""
     assert (cmd.get("Repeat"), cmd.get("RepeatRate")) == ("10", "10")
 
 
 def test_all_collected_analog_commands_push_an_explicit_zero(tmp_path: Path) -> None:
-    # Without an Off command nothing arrives at 0: a limit of 0 or 0.0 °C would be unreadable.
     sigs = [s for s in gen.collect_read_signals(_config(tmp_path)) if not s.digital]
     assert sigs
     root = ET.fromstring(gen.render_template("X", sigs, host="h", port=1, token="abcd1234").encode("utf-8"))

@@ -1,4 +1,4 @@
-"""Pilot (spike/vo-push-pilot): Virtual Output push inbox + telemetry endpoint."""
+"""Virtual Output push inbox and telemetry endpoint."""
 from __future__ import annotations
 
 import threading
@@ -34,7 +34,7 @@ def _runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "get_ess_max_charge_power",
         "sens_absent_mode",
         "ess.ecoflow_delta_3.sens_ess_soc",
-        "flex.waschmaschine.sens_power_act",  # legacy alias
+        "flex.waschmaschine.sens_power_act",
         "consumer.waschmaschine.sens_power_act",
         "heatpump.waermepumpe.sens_temperature_heat_storage",
         "pool.pool_swimspa.sens_temperature_water",
@@ -53,10 +53,10 @@ def test_valid_ids(ehal_id: str) -> None:
     "ehal_id",
     [
         "",
-        "sens_ess_soc",  # plant-flat SoC retired (flat SoC retired)
-        "set_ess_charge_power_limit",  # setpoints are never pushed from Loxone
+        "sens_ess_soc",
+        "set_ess_charge_power_limit",
         "ess.x.set_ess_mode",
-        "heartbeat",  # renamed to heartbeat_smarthome
+        "heartbeat",
         "../etc/passwd",
         "ess.Bad Slug.sens_ess_soc",
         "sens_ess_soc/extra",
@@ -118,22 +118,21 @@ def test_record_push_rejects_bad_input_and_caps_ids(monkeypatch: pytest.MonkeyPa
     assert inbox.record_push("sens_a", "1") == "new"
     assert inbox.record_push("sens_b", "1") == "new"
     assert inbox.record_push("sens_c", "1") == "full"
-    assert inbox.record_push("sens_a", "2") == "ok"  # existing IDs keep updating
+    assert inbox.record_push("sens_a", "2") == "ok"
     assert set(inbox.memory_snapshot()) == {"sens_a", "sens_b"}
 
 
 def test_staleness_uses_configured_repeat_not_smoothed_gap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(inbox.REPEAT_ENV, raising=False)
     t0 = datetime(2026, 10, 7, 12, 0, 0, tzinfo=timezone.utc)
-    # Bursts of changes (7 s, 15 s gaps) pull the smoothed interval far below the repeat.
     for offset in (0, 7, 22, 37):
         inbox.record_push("ess.house.sens_ess_soc", "55", now=t0 + timedelta(seconds=offset))
     row = inbox.memory_snapshot()["ess.house.sens_ess_soc"]
     assert row["interval_ema_s"] < 20
     last = t0 + timedelta(seconds=37)
-    assert not inbox.is_stale(row, now=last + timedelta(seconds=10))  # next repeat is due
+    assert not inbox.is_stale(row, now=last + timedelta(seconds=10))
     assert not inbox.is_stale(row, now=last + timedelta(seconds=25))
-    assert inbox.is_stale(row, now=last + timedelta(seconds=35))  # > 3 x 10 s
+    assert inbox.is_stale(row, now=last + timedelta(seconds=35))
 
 
 def test_staleness_respects_repeat_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,7 +156,6 @@ def test_record_push_debounces_disk_flush(monkeypatch: pytest.MonkeyPatch) -> No
         real_write(rows, path)
 
     monkeypatch.setattr(inbox, "_write_inbox", counting_write)
-    # Prevent the Timer(0) from racing the assert; flush explicitly.
     monkeypatch.setattr(inbox, "_schedule_flush_unlocked", lambda: None)
 
     t0 = datetime(2026, 10, 7, 12, 0, 0, tzinfo=timezone.utc)
@@ -218,7 +216,7 @@ def test_endpoint_token_validation_and_storage(monkeypatch: pytest.MonkeyPatch) 
     assert _get(port, base + "sens_pv_production_active/2.5?t=s3cret") == 204
     assert _get(port, "/ehal/loxone/telemetry/sens_pv_production_active/2.5?t=s3cret") == 404
     assert _get(port, base + "set_ess_mode/1?t=s3cret") == 400
-    assert _get(port, base + "ess.house.sens_ess_soc?t=s3cret") == 400  # no value
+    assert _get(port, base + "ess.house.sens_ess_soc?t=s3cret") == 400
     inbox.flush_inbox_now()
     rows = inbox.load_inbox()
     assert rows["ess.house.sens_ess_soc"]["value"] == 55.0
@@ -235,7 +233,7 @@ def test_existing_endpoints_unaffected(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _get(port, "/nope") == 404
 
 
-# --- derived value state -------------------------------------------------------------------
+# --- derived value state
 def _now():
     from datetime import datetime, timezone
 
@@ -252,14 +250,13 @@ def _row(value: float | None, age_s: float, *, parse_ok: bool = True) -> dict:
 def test_link_alive_from_fresh_nonzero_analog_or_heartbeat() -> None:
     assert inbox.link_alive({"heartbeat_smarthome": _row(1.0, 5)}, now=_now())
     assert inbox.link_alive({"ess.house.sens_ess_soc": _row(55.0, 20)}, now=_now())
-    assert not inbox.link_alive({"ess.house.sens_ess_soc": _row(55.0, 35)}, now=_now())  # older than 3 x 10 s
-    assert not inbox.link_alive({"sens_grid_power_active": _row(0.0, 5)}, now=_now())  # zero is no proof
-    assert not inbox.link_alive({"sens_absent_mode": _row(1.0, 5)}, now=_now())  # digital is edge-based
+    assert not inbox.link_alive({"ess.house.sens_ess_soc": _row(55.0, 35)}, now=_now())
+    assert not inbox.link_alive({"sens_grid_power_active": _row(0.0, 5)}, now=_now())
+    assert not inbox.link_alive({"sens_absent_mode": _row(1.0, 5)}, now=_now())
     assert not inbox.link_alive({}, now=_now())
 
 
 def test_derive_state_non_power_analog_is_never_assumed_zero() -> None:
-    # Same rule as the optimizer read path: a silent SoC, limit or temperature has no value.
     for ehal_id in (
         "ess.house.sens_ess_soc",
         "get_grid_export_power_limit",
@@ -272,7 +269,7 @@ def test_derive_state_non_power_analog_is_never_assumed_zero() -> None:
         assert d(_row(55.0, 20), True) == (inbox.STATE_OK, 55.0)
         assert d(_row(55.0, 200), True) == (inbox.STATE_READ_ERROR, None)
         assert d(None, True) == (inbox.STATE_UNKNOWN, None)
-        assert d(_row(0.0, 500), True) == (inbox.STATE_ZERO_HELD, 0.0)  # explicit 0 (Off command)
+        assert d(_row(0.0, 500), True) == (inbox.STATE_ZERO_HELD, 0.0)
 
 
 def test_derive_state_analog() -> None:
@@ -294,7 +291,7 @@ def test_derive_state_digital_is_held_until_next_edge() -> None:
         return inbox.derive_state("sens_evcs_connected", row, link=link, now=_now())
 
     assert d(_row(1.0, 20), True) == (inbox.STATE_OK, 1.0)
-    assert d(_row(1.0, 900), True) == (inbox.STATE_DIGITAL_HELD, 1.0)  # no repeat needed
+    assert d(_row(1.0, 900), True) == (inbox.STATE_DIGITAL_HELD, 1.0)
     assert d(_row(1.0, 900), False) == (inbox.STATE_DIGITAL_HELD, 1.0)
     assert d(_row(0.0, 900), True) == (inbox.STATE_ZERO_HELD, 0.0)
 
@@ -325,9 +322,7 @@ def test_read_push_counter_fresh_and_stale() -> None:
 
 
 def test_clear_inbox_waits_for_flush_in_flight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Regression: a timer flush that already took its snapshot must not rewrite the
-    file after ``clear_inbox`` deleted it (made ``test_read_push_counter_fresh_and_stale``
-    flaky under xdist load)."""
+    """A flush in flight does not rewrite the inbox file that ``clear_inbox`` deletes."""
     entered = threading.Event()
     release = threading.Event()
     written = threading.Event()
@@ -347,7 +342,7 @@ def test_clear_inbox_waits_for_flush_in_flight(monkeypatch: pytest.MonkeyPatch) 
 
     clearer = threading.Thread(target=inbox.clear_inbox, daemon=True)
     clearer.start()
-    clearer.join(timeout=0.5)  # unfixed code: clear finishes here, before the write
+    clearer.join(timeout=0.5)
     release.set()
     assert written.wait(5), "timer flush did not finish"
     clearer.join(timeout=5)
@@ -380,7 +375,7 @@ def test_read_push_ready_by_time_stale_holds_past_numeric_only_briefly() -> None
     assert inbox.read_push_ready_by_time(eid, now=t0) is None
 
 
-# --- token as address prefix: http://host:8541/t/<token> + command /ehal/telemetry/... ----
+# --- token as address prefix: http://host:8541/t/<token> + command /ehal/telemetry/...
 def test_split_token_prefix() -> None:
     split = http_mod.split_token_prefix
     assert split("/t/abc123/ehal/telemetry/sens_ess_soc/5") == (
@@ -404,10 +399,9 @@ def test_endpoint_accepts_token_in_address_prefix(monkeypatch: pytest.MonkeyPatc
     assert _get(port, "/t/s3cret-token" + base + "ess.house.sens_ess_soc/56") == 204
     assert _get(port, "/t/s3cret-token/ehal/loxone/telemetry/ess.house.sens_ess_soc/56") == 404
     assert _get(port, "/t/wrong" + base + "ess.house.sens_ess_soc/57") == 401
-    assert _get(port, "/t/s3cret-token" + base + "set_ess_mode/1") == 400  # setpoints never accepted
-    assert _get(port, "/t/s3cret-token/ehal/loxone/status.json") == 404  # other routes not via prefix
+    assert _get(port, "/t/s3cret-token" + base + "set_ess_mode/1") == 400
+    assert _get(port, "/t/s3cret-token/ehal/loxone/status.json") == 404
     assert _get(port, "/t/s3cret-token/ehal/loxone/alive") == 404
-    # query / header variants still work
     assert _get(port, base + "sens_pv_production_active/1?t=s3cret-token") == 204
     assert (
         _get(
@@ -468,5 +462,4 @@ def test_hub_write_failure_age_reports_recent_failures_only() -> None:
     assert inbox.hub_write_failure_age_s(now=t0) is None
     assert inbox.record_push(HUB_WRITE_FAILED_ID, "1", now=t0) in ("ok", "new")
     assert inbox.hub_write_failure_age_s(now=t0 + timedelta(seconds=12)) == pytest.approx(12.0)
-    # 3 x the default 10 s repeat: older reports no longer count as active
     assert inbox.hub_write_failure_age_s(now=t0 + timedelta(seconds=31)) is None

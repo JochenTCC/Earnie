@@ -1,4 +1,4 @@
-"""Ledger P4: SA-day close, SoC correction, state and ledger files (spec savings-ledger.md § 3, § 4)."""
+"""Savings ledger: SA-day close, SoC correction, state and ledger files (internal doc ``savings-ledger``)."""
 
 from __future__ import annotations
 
@@ -66,11 +66,6 @@ def _slots(day_start, n=96):
 
 
 def _two_day_log():
-    """Day 1: Earnie holds the battery at 50 %; day 2: it discharges to 10 %.
-
-    The shadow discharges on day 1 (to min_soc after 16 slots) and has nothing
-    left on day 2. Prices are flat 30 ct, so holding energy for a day is worth nothing.
-    """
     day1 = [_inp(s, _closed()) for s in _slots(DAY1)]
     day2 = []
     soc = 50.0
@@ -96,7 +91,6 @@ def test_day_rows_and_correction_reversed_next_day():
     assert day1["soc_shadow_end_pct"] == pytest.approx(10.0)
     assert day1["p_ref_basis"] == sl.P_REF_IMPORT_WEIGHTED
     assert day1["p_ref_cent"] == pytest.approx(30.0)
-    # 40 % of 10 kWh at 30 ct
     assert day1["soc_correction_eur"] == pytest.approx(1.2)
     assert day1["soc_correction_prev_eur"] == 0.0
     assert day1["saving_adjusted_eur"] == pytest.approx(0.0)
@@ -111,7 +105,6 @@ def test_day_rows_and_correction_reversed_next_day():
     assert "chain_start_reason" not in day2
 
     total = sl.lifetime_summary(rows, state.chain_start)
-    # telescoping: Σ adjusted = Σ saving + correction of the last day
     assert total["saving_adjusted_eur"] == pytest.approx(
         day1["saving_eur"] + day2["saving_eur"] + day2["soc_correction_eur"]
     )
@@ -119,7 +112,7 @@ def test_day_rows_and_correction_reversed_next_day():
 
 
 def test_lifetime_total_does_not_depend_on_the_evening_soc():
-    """Day 1 shown before and after its correction: the evening reserve only moves euros between days."""
+    """The SoC correction of a day is reversed the next day; only the last one remains in the total."""
     _, rows = _run(_two_day_log())
     without_correction = rows[0]["saving_eur"] + rows[1]["saving_eur"]
     with_correction = sum(r["saving_adjusted_eur"] for r in rows)
@@ -146,10 +139,10 @@ def test_incomplete_day_is_flagged_and_counted():
 
 
 def test_unbooked_slots_are_skipped_before_chain_or_without_cycle():
-    """Live row 2026-11-02: slots before the chain start and quarter hours without a cycle left no trace."""
+    """Slots before the chain start and without a cycle are counted as skipped."""
     slots = _slots(DAY1)
-    chain_start = 24  # chain starts at 13:00
-    gaps = {34, 38}  # 15:30 and 16:30 without a completed cycle
+    chain_start = 24
+    gaps = {34, 38}
     inputs = [_inp(s, _closed()) for i, s in enumerate(slots) if i >= chain_start and i not in gaps]
     inputs.append(_inp(DAY1 + timedelta(days=1), _closed()))
     _, rows = _run(inputs)
@@ -175,7 +168,6 @@ def test_missing_tail_of_the_day_counts_as_no_cycle():
 def test_day_without_import_uses_the_time_mean():
     inputs = []
     for i, s in enumerate(_slots(DAY1)):
-        # PV covers the house and exports; actual battery idle at 50 %
         inputs.append(_inp(s, _closed(pv=2.0, house=1.0, grid=-1.0), price=20.0 if i % 2 else 40.0))
     inputs.append(_inp(DAY1 + timedelta(days=1), _closed()))
     _, rows = _run(inputs)
@@ -319,7 +311,7 @@ def test_log_entries_pair_prices_of_the_slot_with_its_closed_interval(monkeypatc
 
 
 def test_rebuild_on_a_utc_host_matches_the_live_ledger(monkeypatch):
-    """HA add-on: log and sampler times are naive UTC; the rebuild keys slots like the live hook."""
+    """A rebuild on a UTC host keys slots and prices in the planning time zone."""
     from datetime import timezone
 
     from runtime_store import capacity_peak_store

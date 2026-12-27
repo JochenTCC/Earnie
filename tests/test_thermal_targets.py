@@ -1,4 +1,4 @@
-"""Tests für thermische Observability (Phase 0)."""
+"""Tests für thermische Observability."""
 from __future__ import annotations
 
 from unittest.mock import patch

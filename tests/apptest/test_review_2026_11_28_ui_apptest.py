@@ -1,8 +1,4 @@
-"""ui/ review 2026-11-28 (internal doc code-review-2026-11-28/ui): widget-state and save-path fixes.
-
-Each test names its finding number. All run against the isolated config copy of
-``tests/apptest/conftest.py``.
-"""
+"""UI widget-state and save paths (internal doc code-review-2026-11-28/ui)."""
 from __future__ import annotations
 
 import json
@@ -76,7 +72,7 @@ def _counting(monkeypatch, module, name: str) -> list:
     return calls
 
 
-# --- 1: removing the CSV data unticks the meter checkbox in the browser ------------------
+# --- 1: removing the CSV data unticks the meter checkbox in the browser
 
 
 def _remove_csv_app() -> None:
@@ -106,12 +102,11 @@ def test_1_remove_csv_data_sends_unchecked_meter_box_to_the_browser() -> None:
     assert not at.exception
     box = at.checkbox(key="s__hc_use_profile_csv_0")
     assert box.value is False
-    # A popped key re-creates the widget from Python only; the browser kept the tick.
     assert box.proto.set_value
     assert not at.warning, [w.value for w in at.warning]
 
 
-# --- 2: a missing live scenario is not taken as "first house profile" --------------------
+# --- 2: a missing live scenario is not taken as „first house profile“
 
 
 def test_2_missing_live_scenario_resolves_no_house_profile() -> None:
@@ -139,7 +134,7 @@ def test_2_present_live_scenario_is_not_flagged_missing() -> None:
     assert refs["house_profile_id"] == "test_home"
 
 
-# --- 3: zero wallboxes / inverters: opening the tab writes nothing -----------------------
+# --- 3: zero wallboxes / inverters: opening the tab writes nothing
 
 
 def test_3_opening_wallboxes_without_any_writes_no_default_wallbox() -> None:
@@ -167,7 +162,6 @@ def test_3_opening_inverters_without_any_writes_no_default_inverter() -> None:
     original = _components_path().read_bytes()
     doc = json.loads(original)
     doc.update(inverters=[], batteries=[], pv_systems=[])
-    # No reinit: the live scenario still names the removed battery; the tab reads the file.
     _components_path().write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
     try:
@@ -180,7 +174,7 @@ def test_3_opening_inverters_without_any_writes_no_default_inverter() -> None:
         clear_components_doc_cache()
 
 
-# --- 4: heating variant edit + copy in one run --------------------------------------------
+# --- 4: heating variant edit + copy in one run
 
 _GAS = {
     "id": "gas_variante",
@@ -223,7 +217,7 @@ def test_4_edit_and_copy_in_one_run_keeps_the_edit_and_copies_it() -> None:
     assert copy["heating_power_kw"] == 12.5
 
 
-# --- 5: own grid-fee price missing in the catalog -----------------------------------------
+# --- 5: own grid-fee price missing in the catalog
 
 
 def test_5_missing_own_grid_fee_price_is_an_error_not_zero(monkeypatch) -> None:
@@ -241,7 +235,7 @@ def test_5_missing_own_grid_fee_price_is_an_error_not_zero(monkeypatch) -> None:
     assert _house_path().read_bytes() == before
 
 
-# --- 6: EV fixed wallbox without a valid stored id ----------------------------------------
+# --- 6: EV fixed wallbox without a valid stored id
 
 _EV_INDEX = 1
 _EV_PREFIX = "test_home__hc_g0_"
@@ -295,7 +289,7 @@ def test_6_switch_dynamic_to_fixed_does_not_pick_the_first_wallbox() -> None:
     assert _stored_ev()["wallbox_assignment"] == {"mode": "fixed", "wallbox_id": "wb_b"}
 
 
-# --- 7: battery / inverter: open writes nothing, stored values outside old bounds survive -
+# --- 7: battery / inverter: open writes nothing, stored values outside old bounds survive
 
 
 def test_7_opening_the_battery_tab_writes_nothing(monkeypatch) -> None:
@@ -345,7 +339,7 @@ def test_7_low_inverter_efficiency_survives_an_unrelated_edit() -> None:
     assert inverter["efficiency"] == pytest.approx(0.45)
 
 
-# --- 8 / 9: inverter id change activates the PV key; saves keep the list order ------------
+# --- 8 / 9: inverter id change activates the PV key; saves keep the list order
 
 
 def test_8_inverter_id_change_activates_the_pv_power_key() -> None:
@@ -373,7 +367,7 @@ def test_9_saving_a_pv_system_keeps_its_place_in_the_list() -> None:
     assert [p["id"] for p in _raw_components()["pv_systems"]] == ["test_pv", "pv_two"]
 
 
-# --- 10: Shadow read-only on delete / copy paths -------------------------------------------
+# --- 10: Shadow read-only on delete / copy paths
 
 
 @pytest.fixture
@@ -441,7 +435,6 @@ def test_10_ecoflow_preset_in_shadow_read_only(_read_only) -> None:
 
 
 def test_10_id_from_label_in_shadow_read_only(_read_only) -> None:
-    # Read-only: the label edit is not saved, so the button tries the save itself.
     at = _tab("Wechselrichter")
     at.text_input(key="wr_main__planning_inv_label").set_value("Anders").run(timeout=_TIMEOUT_S)
     at.button(key="planning_inv_id_from_label").click().run(timeout=_TIMEOUT_S)
@@ -449,7 +442,7 @@ def test_10_id_from_label_in_shadow_read_only(_read_only) -> None:
     assert [i["id"] for i in _raw_components()["inverters"]] == ["wr_main"]
 
 
-# --- 11: EcoFlow preset with a taken id does not overwrite the other inverter -------------
+# --- 11: EcoFlow preset with a taken id does not overwrite the other inverter
 
 
 def _ecoflow(at: AppTest) -> AppTest:
@@ -486,7 +479,7 @@ def test_11_second_ecoflow_preset_owns_its_own_inverter() -> None:
     assert new_inv["max_ac_power_kw"] == pytest.approx(1.8)
 
 
-# --- 12: house profile load error in the Powerstation consumer list -----------------------
+# --- 12: house profile load error in the Powerstation consumer list
 
 
 def _manual_consumers_app() -> None:
@@ -507,7 +500,7 @@ def test_12_house_profile_load_error_is_shown(monkeypatch) -> None:
     assert any("house_profiles.json kaputt" in e.value for e in at.error)
 
 
-# --- 14: stored inverter not offered is not replaced by the first option ------------------
+# --- 14: stored inverter not offered is not replaced by the first option
 
 
 def _battery_inverter_select_app() -> None:

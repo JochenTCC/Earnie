@@ -1,13 +1,4 @@
-"""Earnie-TarEd P5: OLS forecast through ``OlsForecaster`` (an Earnie-TarEd forecaster) equals the pre-P5 output.
-
-The golden ``tests/fixtures/tared_forecast/expected.json`` was recorded with the pre-P5
-``resolve_market_slots`` on recorded EU features and Day-Ahead prices (``scripts.ols_forecast_golden``).
-Re-recorded 2026-11-21 for the DST slot grid: the live-bias lookback is now 48 real hours (before:
-48 wall-clock hours, 47 / 49 real ones across the change), which moves only the ``bias_on`` cases.
-Re-recorded 2026-11-28 for the price seam: the bias window now ends at the first predicted slot
-and the first slot starts at the residual of the last two known hours (decay 8 h); only the
-``bias_on`` / ``bias_capped`` cases moved (mean 0.0–0.7 ct, at most 2.6 ct per slot).
-"""
+"""OLS forecast through ``OlsForecaster`` matches ``tests/fixtures/tared_forecast/expected.json``."""
 from __future__ import annotations
 
 import json
@@ -61,7 +52,6 @@ def _forecaster(inputs, **kwargs) -> OlsForecaster:
 
 
 def _run(forecaster: api.Forecaster, start: datetime, end: datetime):
-    """Called through Earnie-TarEd's interface type, as Earnie-TarEd would."""
     return forecaster.forecast({}, start, end)
 
 

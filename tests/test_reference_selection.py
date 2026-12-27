@@ -45,7 +45,6 @@ def scenarios(monkeypatch):
         live = fixture_scenario_params()
         yield {
             "live": live,
-            # Same house, PV and battery as Live, other tariff: shares Live's flows.
             "dyn": {**live, **fixture_tariff_params("awattar_at", "fixed_37ct")},
             "big_pv": {**live, "pv_kwp": 12.0},
         }
@@ -111,6 +110,5 @@ def test_rule_reference_runs_l2_per_tariff_with_l0_and_l1(scenarios):
     assert plan.references == ("l0", "l1")
     assert plan.ladder_by_scenario["dyn"] == {"l1": "l1:dyn", "l2": "l2:dyn"}
     computed = [spec.ref_id for spec in plan.computed_ladder_specs]
-    # L2 curtails and locks on price: never shared across tariffs.
     assert {"l2:live", "l2:dyn", "l2:big_pv"} <= set(computed)
     assert "l1:dyn" not in computed

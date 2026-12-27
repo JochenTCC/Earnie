@@ -1,4 +1,4 @@
-"""Regression: with ``limits_from_live`` Earnie could plan with its own written battery limit."""
+"""Regression: with ``limits_from_live``, detection of a read-back of Earnie's own battery limit."""
 from __future__ import annotations
 
 import logging
@@ -43,7 +43,7 @@ def test_read_limit_following_the_written_one_is_reported_and_logged_once(caplog
 
 
 def test_stuck_at_zero_after_one_change_is_reported():
-    """The read-back 0 caps the plan at 0, so the value may never change again."""
+    """A read-back stuck at 0 after one change is reported for discharge."""
     written = [5.0, 5.0, 0.0, 0.0, 0.0, 0.0]
     assert _run([5.0, *written[:-1]], written)[-1] == ["discharge"]
 
@@ -53,7 +53,7 @@ def test_static_device_limit_is_never_reported():
 
 
 def test_device_derating_that_caps_the_written_limit_is_not_reported():
-    """The device lowers its limit first; Earnie's setpoint follows it, not the reverse."""
+    """A device derating that Earnie's setpoint follows is not reported."""
     reads = [5.0, 5.0, 4.0, 4.0, 3.0, 3.0, 2.0, 2.0, 2.0]
     assert not any(_run(reads, reads))
 
@@ -77,7 +77,7 @@ def test_live_cycle_compares_telemetry_with_the_sent_setpoint(monkeypatch):
     for cap in (5.0, 3.0, 3.0, 2.0, 2.0, 2.0):
         telemetry = {"ess.haus.get_ess_max_discharge_power": read_w}
         found = echo.note_cycle(_control(cap), telemetry, setpoints_sent=True)
-        read_w = cap * 1000.0  # the smarthome returns what Earnie has just written
+        read_w = cap * 1000.0
     assert found == ["discharge"]
 
 

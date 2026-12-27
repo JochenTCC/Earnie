@@ -15,7 +15,6 @@ _WR_MAIN_PV = inv_field("wr_main", "sens_inv_power_pv")
 
 
 def _live_telemetry(**extra) -> dict:
-    """Plant telemetry for Live power tests (entity-scoped inv PV, no bare plant PV)."""
     doc = {
         "schema_version": EHAL_SCHEMA_VERSION,
         "ts": "2026-07-28T12:00:00Z",
@@ -30,7 +29,6 @@ def _live_telemetry(**extra) -> dict:
 
 @pytest.fixture(autouse=True)
 def _isolate_live_pv_components(monkeypatch):
-    """η=1 and no hub re-reads — unit tests supply inv PV on the mock telemetry."""
     components = {
         "inverters": [
             {
@@ -45,7 +43,6 @@ def _isolate_live_pv_components(monkeypatch):
         ],
         "batteries": [],
     }
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
@@ -120,7 +117,6 @@ def test_read_live_power_kw_sign(config_mock, adapter_factory):
     assert power["pv"] == 2.0
     assert power["grid"] == 1.0
     assert power["battery"] == 0.5
-    # PV 2 + import 1 + discharge 0.5
     assert power["house"] == pytest.approx(3.5)
 
 
@@ -184,7 +180,6 @@ def test_push_safe_setpoints_on_startup_network(config_mock, ess_mock, evcs_mock
 @patch("integrations.ehal_live.write_ess_setpoints_from_control")
 @patch("integrations.ehal_live.config")
 def test_push_safe_setpoints_on_startup_logs_and_reraises(config_mock, ess_mock, caplog):
-    # HA testbed F2: a startup crash must reach earnie.log, not only stderr.
     ehal_live.reset_adapter_cache()
     config_mock.is_loxone_silent_mode.return_value = False
     config_mock.get.side_effect = lambda key, default=None: {
@@ -341,8 +336,6 @@ def test_read_absent_mode_unbound():
 
 @patch("integrations.ehal_live.config")
 def test_get_ha_adapter_needs_no_url_or_token(config_mock, monkeypatch):
-    # HA testbed F1: push-only HA never calls the HA API; the adapter must build
-    # without EHAL_HA_BASE_URL / EHAL_HA_TOKEN instead of killing main.py at start.
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     monkeypatch.delenv("EARNIE_INSTALL_CONTEXT", raising=False)
     config_mock.get.side_effect = lambda key, default=None: {

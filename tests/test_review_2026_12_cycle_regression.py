@@ -1,4 +1,4 @@
-"""Regression tests for the findings of the December 2026 review in the daemon's cycle."""
+"""The daemon cycle: clock change, aborted cycles, outages, lock probe and battery setpoints."""
 from __future__ import annotations
 
 import json
@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 needs_tzset = pytest.mark.skipif(not hasattr(time, "tzset"), reason="time zone per process")
 
 
-# --- CYCLE-2: the night with 25 hours ---
+# --- the night with 25 hours
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_cycle2_the_interval_before_the_change_is_closed(vienna, monkeypatch) ->
     assert closed[0].astimezone(UTC) == datetime(2027, 10, 31, 0, 45, tzinfo=UTC)
 
 
-# --- CYCLE-8: retry after an aborted cycle ---
+# --- retry after an aborted cycle
 
 
 @needs_tzset
@@ -109,7 +109,7 @@ def test_cycle8_the_retry_plans_for_the_same_slot(tmp_path) -> None:
     assert f"{rows[1]['written']:%H:%M:%S}" == "09:15:00"
 
 
-# --- STORE-7: the measured quarter hour of an aborted cycle ---
+# --- the measured quarter hour of an aborted cycle
 
 
 def test_store7_the_retry_stores_what_the_aborted_cycle_closed(monkeypatch) -> None:
@@ -129,7 +129,7 @@ def test_store7_the_retry_stores_what_the_aborted_cycle_closed(monkeypatch) -> N
     monkeypatch.setattr(main, "_record_month_peak", booked.append)
     monkeypatch.setattr(main.heat_pump_runs, "book_closed_interval", booked.append)
 
-    assert main._finalize_previous_interval() == closed  # this cycle is then aborted
+    assert main._finalize_previous_interval() == closed
     assert main._finalize_previous_interval() == closed
     assert booked == [closed, closed], "month peak and heat pump run booked once each"
     main._interval_stored()
@@ -140,7 +140,7 @@ def test_store7_the_retry_stores_what_the_aborted_cycle_closed(monkeypatch) -> N
     assert main._finalize_previous_interval() is None, "another quarter hour"
 
 
-# --- CYCLE-5: state of charge after an outage ---
+# --- state of charge after an outage
 
 
 @pytest.mark.parametrize(("age_min", "used"), [(14, True), (29, True), (45, False), (72 * 60, False)])
@@ -151,7 +151,7 @@ def test_cycle5_an_old_state_of_charge_is_not_compared(monkeypatch, age_min, use
     assert inputs._load_soc_history() == ((80.0, [row]) if used else (None, []))
 
 
-# --- CYCLE-9: the UI looks at the lock while the daemon starts ---
+# --- the UI looks at the lock while the daemon starts
 
 
 def test_cycle9_a_probe_does_not_stop_the_daemon(tmp_path, monkeypatch) -> None:
@@ -162,7 +162,7 @@ def test_cycle9_a_probe_does_not_stop_the_daemon(tmp_path, monkeypatch) -> None:
         single_instance.ensure_single_instance("main").release()
 
 
-# --- LOX-4: a battery that Earnie no longer controls ---
+# --- a battery that Earnie no longer controls
 
 MODE, POWER = "ess.house.set_ess_mode", "ess.house.set_ess_active_power"
 DISCHARGE = "ess.house.set_ess_discharge_power_limit"
@@ -222,7 +222,7 @@ def test_lox4_the_cycle_releases_after_its_writes(ledger, monkeypatch) -> None:
     assert load_published() == {MODE: 0.0}
 
 
-# --- HAOE-5: more batteries in the catalogue than in the plant ---
+# --- more batteries in the catalogue than in the plant
 
 KINDS = ("set_ess_mode", "set_ess_active_power", "set_ess_charge_power_limit", "set_ess_discharge_power_limit")
 

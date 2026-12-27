@@ -1,4 +1,3 @@
-# tests/test_setup_readiness.py
 """Tests für Greenfield-Onboarding und UI-Freischaltung."""
 from __future__ import annotations
 
@@ -95,7 +94,7 @@ def test_missing_house_config_items_lists_gaps(tmp_path, monkeypatch):
 
 
 def test_house_without_battery_is_house_config_ready(tmp_path, monkeypatch):
-    """A plant without battery is valid (SetupAssistant P1): no battery gap is listed."""
+    """A plant without battery lists no battery gap."""
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     _write(config_dir / "config.json", _minimal_config())
     _write(config_dir / "components.json", _empty_components())
@@ -346,7 +345,7 @@ def test_needs_planning_onboarding_false_for_migrated_profile_loxone():
 
 
 def test_needs_planning_onboarding_false_for_ehal_bindings_consumers():
-    """Binding P5: live stack uses ehal_bindings without legacy loxone_inputs."""
+    """Consumers with ehal_bindings and no loxone_inputs need no planning onboarding."""
     profiles_doc = {
         "profiles": [
             {
@@ -510,8 +509,6 @@ def test_sb_configured_with_ha_backend_credentials(tmp_path, monkeypatch):
 
 
 def test_sb_configured_with_ha_backend_without_url_or_token(tmp_path, monkeypatch):
-    # HA testbed F1: HA is push-only (Home Assistant calls Earnie), so selecting the
-    # backend is enough — no HA URL / token may be required.
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     monkeypatch.delenv("EHAL_HA_BASE_URL", raising=False)
     monkeypatch.delenv("EHAL_HA_TOKEN", raising=False)
@@ -527,7 +524,7 @@ def test_sb_configured_with_ha_backend_without_url_or_token(tmp_path, monkeypatc
 
 
 def test_live_profile_items_flag_a_deleted_profile():
-    """A live scenario pointing to a deleted profile is not ready (UI review 4d)."""
+    """A live scenario pointing to a deleted profile is listed as not ready."""
     profiles_doc = {"profiles": [{"id": "other", "netznutzung": {"area_id": "x"}}]}
     items = setup_readiness._missing_live_profile_items(  # noqa: SLF001
         {"house_profile_id": "gone"}, profiles_doc
@@ -542,9 +539,8 @@ def test_broken_json_is_an_error_not_an_empty_setup(tmp_path):
         setup_readiness._read_json_document(str(broken))  # noqa: SLF001
 
 
-# --- G6: Loxone live readiness follows the per-control required ESS signals ---
+# --- Loxone live readiness and required ESS signals
 
-# The house battery sits on a grid-tied inverter, so sens_ess_power is required too.
 _READ_KINDS = ("sens_ess_soc", "sens_ess_power")
 _LIMITS_KINDS = _READ_KINDS + ("set_ess_charge_power_limit", "set_ess_discharge_power_limit")
 
@@ -595,8 +591,6 @@ def _loxone_live_pack(config_dir: Path, *, control: str, kinds: tuple[str, ...])
 def test_loxone_battery_below_full_is_ready_without_ess_mode(
     tmp_path, monkeypatch, control, kinds
 ):
-    # The signal list marks set_ess_mode (and below limits_only the setpoints)
-    # optional, so onboarding must not wait for them.
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     _loxone_live_pack(config_dir, control=control, kinds=kinds)
     assert setup_readiness._required_plant_live_bindings_present() is True  # noqa: SLF001

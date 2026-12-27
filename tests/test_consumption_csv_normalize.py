@@ -19,9 +19,9 @@ from house_config.consumption_csv import (
     write_canonical_hourly_csv,
 )
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# wall-clock zone of the test CSVs
 TZ = "Europe/Vienna"
-# 8760 naive hours from 2023-01-01 include 2023-03-26 02:00, which does not exist in TZ.
+# [h] naive local hours of a year without the spring DST gap
 FULL_YEAR_LOCAL_ROWS = MIN_HOURS_FULL_YEAR - 1
 
 
@@ -62,17 +62,15 @@ def test_normalize_15min_energy_conserved() -> None:
     start = datetime(2023, 1, 1)
     powers = [2.0, 4.0, 6.0, 8.0]
     idx = [start + timedelta(minutes=15 * i) for i in range(4)]
-    # Close the hour so ZOH covers :45–:59 (same pattern as continuous meter logs).
     idx.append(start + timedelta(hours=1))
     series = pd.Series(powers + [powers[-1]], index=pd.DatetimeIndex(idx))
     hourly = resample_to_hourly_zoh(series, timezone_name=TZ)
     assert hourly.loc[start] == pytest.approx(sum(powers) / 4.0)
-    # Mean kW over 1 h equals ∫P·dt for that hour (kWh).
     assert float(hourly.loc[start]) == pytest.approx(sum(p * 0.25 for p in powers))
 
 
 def test_normalize_irregular_pulse_zoh_energy() -> None:
-    """Event log: 10 min at 3.5 kW then off → hour mean = 3.5 * 10/60, not 1.75."""
+    """A short pulse in an event log counts in the hourly mean by its duration."""
     from data.loxone_csv_timeseries import resample_to_hourly_zoh
 
     idx = pd.to_datetime(
@@ -89,7 +87,6 @@ def test_normalize_sparse_zoh_holds(tmp_path: Path) -> None:
     path = tmp_path / "sparse.csv"
     start = datetime(2023, 1, 1)
     lines = ["timestamp;power_kw"]
-    # every 2 hours for a full year+ → ZOH fills intervening hours at 2.0
     for i in range((MIN_HOURS_FULL_YEAR // 2) + 2):
         ts = start + timedelta(hours=2 * i)
         lines.append(f"{ts.strftime('%Y-%m-%d %H:%M:%S')};2.0")
@@ -158,7 +155,6 @@ def test_import_span_adequate_for_se_helpers(tmp_path: Path) -> None:
     assert profile_span_hours(full_rows) >= MIN_HOURS_FULL_YEAR
     assert not import_span_adequate_for_se(short_rows, None)
     assert import_span_adequate_for_se(full_rows, None)
-    # Intersection of full + short overlapping start is short.
     assert shared_import_span_hours(full_rows, short_rows) == 100
     assert not import_span_adequate_for_se(full_rows, short_rows)
 
@@ -237,7 +233,6 @@ def test_serialize_consumer_keeps_use_profile_csv_false() -> None:
             "ev",
             {
                 "min_power_kw": 1.0,
-                # Normalized EV: stored current fields next to the pair view (data model 6).
                 "phases": 1,
                 "min_current_a": 1.0 * 1000.0 / 230.0,
                 "max_current_a": 1.0 * 1000.0 / 230.0,
@@ -297,8 +292,6 @@ def test_estimate_annual_kwh_uses_latest_12_whole_months(tmp_path: Path) -> None
     )
 
     path = tmp_path / "dense.csv"
-    # 2023-12-15 .. 2025-03-20 at 1 kW: whole months Jan 2024 .. Feb 2025 (14),
-    # latest 12 = Mar 2024 .. Feb 2025 = 365 days.
     rows = _hourly_rows("2023-12-15 00:00:00", hours=(463) * 24)
     write_canonical_hourly_csv(str(path), rows)
     start, end = latest_full_12_month_window(load_hourly_profile_csv(str(path)))
@@ -310,11 +303,9 @@ def test_estimate_annual_kwh_sparse_log_counts_missing_hours_as_zero(tmp_path: P
     from house_config.consumption_csv import estimate_annual_kwh_from_profile_csv
 
     path = tmp_path / "sparse.csv"
-    rows = [("2024-01-01 00:00:00", 0.0), ("2025-02-28 23:00:00", 0.0)]  # span only
-    rows += [(f"2024-07-01 {i:02d}:00:00", 2.0) for i in range(10)]  # 20 kWh
+    rows = [("2024-01-01 00:00:00", 0.0), ("2025-02-28 23:00:00", 0.0)]
+    rows += [(f"2024-07-01 {i:02d}:00:00", 2.0) for i in range(10)]
     write_canonical_hourly_csv(str(path), sorted(rows))
-    # Span 2024-01-01 .. 2025-02-28 23:00 = whole months Jan 2024 .. Feb 2025;
-    # latest 12 = Mar 2024 .. Feb 2025 contains the July burst only.
     assert estimate_annual_kwh_from_profile_csv(str(path)) == pytest.approx(20.0)
 
 
@@ -404,8 +395,7 @@ def test_normalize_profile_csv_file_rewrites_scaled(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("power_header", ["leistung_kw", "leistung"])
 def test_canonical_iso_csv_with_leistung_header_keeps_day_and_month(tmp_path: Path, power_header: str) -> None:
-    """Regression (review 2026-11-28 house_config C1): ``timestamp;leistung[_kw]`` with ISO
-    stamps went the Loxone path (dayfirst): 2024-01-02 became 1 Feb, days > 12 were dropped."""
+    """ISO timestamps under a leistung header keep day and month."""
     from house_config.consumption_csv import detect_and_load_raw_series
 
     start = datetime(2024, 1, 1)

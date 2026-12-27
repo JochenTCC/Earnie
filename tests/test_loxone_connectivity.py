@@ -99,7 +99,6 @@ class TestReadCheckValidation:
 class TestCollectReadChecks:
     @pytest.fixture(autouse=True)
     def _empty_components(self):
-        """No batteries — ESS rows come only from entity-scoped battery checks."""
         with patch(
             "runtime_store.persist_paths.resolve_components_json_path",
             return_value=None,
@@ -212,7 +211,7 @@ class TestCollectReadChecks:
         )
 
     def test_empty_grid_activation_collects_qualified_io(self):
-        """Q8 empty Merker → Live-Lesen io_name is grid.meter.* (not bare)."""
+        """Empty grid Merker activation yields ``grid.meter.*`` io names in the read checks."""
         house = {
             "plant": {
                 "ehal_bindings": {
@@ -341,7 +340,7 @@ class TestCollectReadChecks:
         assert "evcs.ev.sens_evcs_connected" in labels
 
     def test_house_profile_ehal_bindings_preferred_over_stripped_flex(self):
-        """Greenfield: EV bindings on profile; flex bridge often drops ehal_bindings."""
+        """EV bindings come from the house profile when the flex consumer carries none."""
         flex = [
             {
                 "id": "ev",
@@ -615,7 +614,7 @@ class TestReadCheckPushState:
         assert "kein Mapping" in result.detail or "Hub-Poll entfernt" in result.detail
 
     def test_read_check_activated_ehal_id_never_received_is_warning(self):
-        """Binding Lx2: empty-activated qualified ID without VO → warning + export hint."""
+        """An activated, never received ID is a warning that points to the Signalliste."""
         with patch(
             "ehal.loxone_push_source.resolve_push_binding",
             return_value=None,

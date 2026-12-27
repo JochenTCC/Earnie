@@ -11,13 +11,11 @@ SOURCE_UPDATE_GOLDEN = "update-golden"
 SOURCE_GIT_LOG_BACKFILL = "git-log-backfill"
 BASELINE_SOURCES = frozenset({SOURCE_UPDATE_GOLDEN, SOURCE_GIT_LOG_BACKFILL})
 
-# Paths whose changes can move optimizer results (for the drift count).
+# Repo paths counted as code drift.
 CODE_PATHS = ("optimizer", "simulation", "runtime_store", "tests/fixtures", "config.py")
 _CASES_PATHSPEC = ":(exclude)tests/regression/cases"
 
 
-# Set by git for hooks (pre-commit / pre-push); they would override ``cwd`` and point
-# every git call at the hook's repository / index.
 GIT_LOCATION_ENV = (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -30,11 +28,11 @@ GIT_LOCATION_ENV = (
 
 
 class DirtyWorktreeError(RuntimeError):
-    """Uncommitted code changes would make the golden's baseline SHA unreproducible."""
+    """Uncommitted code changes block recording a golden."""
 
 
 def git_env() -> dict[str, str]:
-    """Process env without hook-exported repo locations: git resolves the repo from cwd."""
+    """The process env without the git location variables."""
     return {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
 
 
@@ -50,7 +48,6 @@ def _git(repo: Path, *args: str) -> str:
 
 def dirty_paths(repo: Path) -> list[str]:
     """Uncommitted / untracked paths outside the case folders (gitignored excluded)."""
-    # Unstripped: porcelain lines start with a status column that may be a space.
     out = _git_raw(repo, "status", "--porcelain=v1", "--", ".", _CASES_PATHSPEC)
     return [line[3:] for line in out.splitlines() if line.strip()]
 
@@ -76,7 +73,7 @@ def baseline_for_update(repo: Path) -> dict[str, Any]:
 
 
 def backfill_baseline(repo: Path, expected_path: Path) -> dict[str, Any] | None:
-    """Last commit that touched ``expected.json`` (None when never committed)."""
+    """Baseline dict from the last commit that touched ``expected.json``; None when never committed."""
     rel = expected_path.resolve().relative_to(repo.resolve()).as_posix()
     out = _git(repo, "log", "-1", "--format=%H %cI", "--", rel)
     if not out:

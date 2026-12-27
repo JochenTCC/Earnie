@@ -62,7 +62,7 @@ def _hour_matrix(start: datetime, hours: int = 24) -> list:
 class TestAbsentAvailability:
   def test_next_scheduled_weekday_before_arrival(self):
       consumer = _eauto_consumer()
-      horizon = datetime(2026, 6, 22, 17, 0)  # Montag
+      horizon = datetime(2026, 6, 22, 17, 0)
       assert cc.next_scheduled_availability(horizon, consumer) == datetime(2026, 6, 22, 19, 0)
 
   def test_resolve_absent_same_day_past_slot_uses_next_scheduled(self):
@@ -75,26 +75,26 @@ class TestAbsentAvailability:
 
   def test_resolve_absent_overnight_window_still_returns_horizon(self):
       consumer = _eauto_consumer()
-      horizon = datetime(2026, 6, 23, 6, 0)  # Dienstag vor ready_by_hour, Fenster von Montag noch offen
+      horizon = datetime(2026, 6, 23, 6, 0)
       with patch.object(cc, "_loxone_ready_raw", return_value=None):
           assert cc.resolve_absent_availability(horizon, consumer) == horizon
 
   def test_resolve_absent_after_overnight_ready_by_uses_next_scheduled(self):
       consumer = _eauto_consumer()
-      horizon = datetime(2026, 6, 23, 9, 0)  # nach ready_by_hour 7
+      horizon = datetime(2026, 6, 23, 9, 0)
       with patch.object(cc, "_loxone_ready_raw", return_value="Morgen, 11:00"):
           assert cc.resolve_absent_availability(
               horizon, consumer
           ) == cc.next_scheduled_availability(horizon, consumer)
 
   def test_resolve_absent_keeps_open_cycle_after_brief_unplug(self):
-      """Dump 20260808: short unplug before same-day FertigUm must not jump to next evening."""
+      """A brief unplug before the open ready-by time keeps the car available from the horizon start."""
       consumer = _eauto_consumer()
       consumer["charging_schedule"]["weekday"]["car_available_from_hour"] = 18
       consumer["charging_schedule"]["weekend"]["car_available_from_hour"] = 20
       consumer["charging_schedule"]["weekday"]["ready_by_hour"] = 7
       consumer["charging_schedule"]["weekend"]["ready_by_hour"] = 12
-      horizon = datetime(2026, 8, 8, 10, 0)  # Saturday after weekday ready_by 07:00
+      horizon = datetime(2026, 8, 8, 10, 0)
       open_deadline = datetime(2026, 8, 8, 13, 0)
       with patch.object(cc, "_loxone_ready_raw", return_value=None):
           assert (
@@ -108,7 +108,7 @@ class TestAbsentAvailability:
           )
 
   def test_resolve_absent_ignores_open_cycle_when_fertig_um_next_day(self):
-      """Prod 2026-09-29: next-morning FertigUm latch must not plan EV charge midday."""
+      """With FertigUm on the next day the car is available only from its arrival time."""
       consumer = _eauto_consumer()
       consumer["charging_schedule"]["weekday"]["car_available_from_hour"] = 18
       consumer["charging_schedule"]["weekday"]["ready_by_hour"] = 7
@@ -204,7 +204,6 @@ class TestLateReturnAvailableFrom:
       horizon = datetime(2026, 6, 23, 14, 0)
       scheduled = datetime(2026, 6, 23, 19, 0)
       deadline = datetime(2026, 6, 23, 16, 0)
-      # Large energy need → last possible before horizon → clamp to now.
       assert (
           cc.late_return_available_from(
               horizon,
@@ -318,7 +317,6 @@ class TestLoxoneAbsentForecast:
       ), _patch_eauto_capacity():
           ctx = cc.fetch_loxone_charging_context(consumer, horizon)
 
-      # Next config arrival is after FertigUm → last-possible connect, stay active.
       assert ctx["active"] is True
       assert ctx["anticipated"] is True
       assert ctx["plugged_in"] is False
@@ -347,7 +345,6 @@ class TestLoxoneAbsentForecast:
       assert ctx["connect_phase"] == cc.PHASE_LATE_RETURN
       assert ctx["ready_at_source"] == cc.READY_AT_CONFIG
       deadline = ctx["deadline"]
-      # Friday, departure on Saturday: the weekend time counts.
       assert deadline == datetime(2026, 7, 11, 10, 0)
       expected = cc.latest_start_datetime(
           deadline, ctx["target_kwh"], consumer["nominal_power_kw"]
@@ -370,7 +367,7 @@ class TestLoxoneAbsentForecast:
       assert ctx["available_from"] > horizon
 
   def test_absent_after_overnight_ready_by_waits_for_next_arrival(self):
-      """Dump 091219: FertigUm 'Morgen' must not keep overnight open all morning."""
+      """After the ready-by hour a „Morgen“ FertigUm plans from the next arrival time."""
       consumer = _eauto_consumer()
       consumer["charging_schedule"]["weekday"]["car_available_from_hour"] = 18
       consumer["charging_schedule"]["weekend"]["car_available_from_hour"] = 18
@@ -411,7 +408,6 @@ class TestLoxoneAbsentForecast:
           deadline, ctx["target_kwh"], consumer["nominal_power_kw"]
       ) - timedelta(hours=cc.LATE_RETURN_CONNECT_BUFFER_H)
       assert ctx["available_from"] == max(horizon, expected)
-      # Must not jump to the next calendar car_available_from.
       assert ctx["available_from"] != datetime(2026, 7, 11, 10, 0)
 
   def test_forecast_disabled_when_unplugged(self):
@@ -519,7 +515,6 @@ class TestPluggedInChargeComplete:
               consumer, matrix, None, logged_simulation=False
           )
 
-      # From 99%→100% @ 16 kWh / 0.9 eff ≈ 0.178 kWh; daily_rest 20% would be ~14 kWh
       assert ctx["plugged_in"] is True
       assert ctx["active"] is True
       assert ctx["target_kwh"] == pytest.approx(0.178, abs=0.01)
@@ -815,7 +810,6 @@ class TestParseLoxoneReadyByTime:
     def test_unix_float_from_special_state10(self):
         from integrations.loxone_client import LOXONE_EPOCH_TO_UNIX
 
-        # Live Ladewecker sample: SpecialState10=555135300 → 2026-08-05 06:15 local
         unix = 555135300.0 + LOXONE_EPOCH_TO_UNIX
         from_dt = datetime(2026, 8, 4, 17, 0)
         assert cc.parse_loxone_ready_by_time(unix, from_dt) == datetime(2026, 8, 5, 6, 15)

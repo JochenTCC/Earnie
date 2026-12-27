@@ -1,8 +1,4 @@
-"""Exported VO / VI templates keep the structure Loxone Config exports (2026-10-07).
-
-The templates are generated per configuration from the Signal list
-(``ehal.signal_export.build_export_zip``); there are no static library templates.
-"""
+"""Exported VO / VI templates keep the structure of Loxone Config exports."""
 from __future__ import annotations
 
 import csv
@@ -31,7 +27,6 @@ _VI_CMD_ATTRS = [
 
 
 def _docs() -> tuple[dict, dict]:
-    """One entity of every exported group (plant, battery, generic, heat pump, pool, EV)."""
     house = {
         "plant": {"ehal_bindings": {"sens_grid_power_active": ""}},
         "profiles": {
@@ -68,7 +63,6 @@ def _cmds(export: dict[str, bytes], name: str) -> dict[str, ET.Element]:
 
 
 def _cmd_on(export: dict[str, bytes], name: str) -> dict[str, str]:
-    # Drop the push token query so assertions read like the wire path.
     return {t: (c.get("CmdOn") or "").split("?", 1)[0] for t, c in _cmds(export, name).items()}
 
 
@@ -86,7 +80,7 @@ def test_export_has_one_template_per_group(export: dict[str, bytes]) -> None:
 def test_vo_export_structure(export: dict[str, bytes]) -> None:
     for name in _names(export, "VO_Earnie_"):
         raw = export[name]
-        assert raw.startswith(bytes([0xEF, 0xBB, 0xBF])), name  # BOM like Config
+        assert raw.startswith(bytes([0xEF, 0xBB, 0xBF])), name
         root = _parse(raw)
         assert root.tag == "VirtualOut"
         assert list(root.attrib) == _ROOT_ATTRS
@@ -97,7 +91,6 @@ def test_vo_export_structure(export: dict[str, bytes]) -> None:
             assert cmd.tag == "VirtualOutCmd"
             expected = _DIGITAL_ATTRS if cmd.get("Analog") == "false" else _ANALOG_ATTRS
             assert list(cmd.attrib) == expected, (name, cmd.get("Title"))
-            # In a Virtual Output command the VI-style escape arrives as the control character 0x0B.
             assert _BACKSLASH_V not in (cmd.get("CmdOn") or ""), (name, cmd.get("Title"))
 
 
@@ -106,7 +99,7 @@ def test_vo_titles_match_push_ehal_ids(export: dict[str, bytes]) -> None:
 
     for name in _names(export, "VO_Earnie_"):
         if name == "VO_Earnie_Status.xml":
-            continue  # POST control command, see test_status_template_request_optimize
+            continue
         for title, cmd_on in _cmd_on(export, name).items():
             parts = cmd_on.strip("/").split("/")
             assert len(parts) >= 3 and parts[:2] == ["ehal", "telemetry"], (name, title)
@@ -143,7 +136,7 @@ def test_status_template_request_optimize(export: dict[str, bytes]) -> None:
     assert list(cmds) == ["Earnie_Request_Optimize"]
     cmd = cmds["Earnie_Request_Optimize"]
     assert cmd.get("CmdOnMethod") == "POST"
-    assert cmd.get("CmdOn") == "/ehal/loxone/request_optimize"  # no push token on this route
+    assert cmd.get("CmdOn") == "/ehal/loxone/request_optimize"
     assert cmd.get("CmdOnHTTP") == "Content-Type: application/json"
     assert cmd.get("CmdOnPost") == "{}"
     assert cmd.get("Repeat") == "0"
@@ -177,7 +170,6 @@ def test_ev_template_includes_fertigum_and_soc_min_immediate(export: dict[str, b
     cmds = _cmds(export, "VO_Earnie_EV.xml")
     fertig = cmds["Push_ev_e_auto_get_evcs_ready_by_time"]
     assert fertig.get("Analog") == "true"
-    # ElementTree unescapes &lt;v&gt; in the attribute value.
     assert (fertig.get("CmdOn") or "").split("?", 1)[0] == (
         "/ehal/telemetry/ev.e_auto.get_evcs_ready_by_time/<v>"
     )
@@ -197,7 +189,6 @@ def test_vi_export_structure(export: dict[str, bytes]) -> None:
         for cmd in cmds:
             assert cmd.tag == "VirtualInHttpCmd"
             assert list(cmd.attrib) == _VI_CMD_ATTRS, (name, cmd.get("Title"))
-            # A Virtual Input extracts the value with the escape (unlike a Virtual Output command).
             assert cmd.get("Check", "").endswith(chr(58) + _BACKSLASH_V), (name, cmd.get("Title"))
 
 

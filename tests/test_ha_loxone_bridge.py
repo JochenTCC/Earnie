@@ -1,4 +1,4 @@
-"""tools.ha_loxone_bridge: mapping validation, HA package, Loxone VO template (POC EcoFlow Delta 3)."""
+"""tools.ha_loxone_bridge: mapping validation, HA package, Loxone VO template."""
 from __future__ import annotations
 
 import ast
@@ -67,7 +67,7 @@ def _automation(package: dict, name: str) -> dict:
     return next(a for a in package["automation"] if a["id"] == f"ha_loxone_bridge_{name}")
 
 
-# --- mapping validation ---------------------------------------------------------------
+# --- mapping validation
 
 
 def test_example_mapping_needs_real_webhook_ids() -> None:
@@ -109,7 +109,7 @@ def test_invalid_mapping_fails_loud(mutate, message: str) -> None:
         parse_mapping(raw)
 
 
-# --- HA package -----------------------------------------------------------------------
+# --- HA package
 
 
 def test_package_is_valid_yaml_with_expected_blocks() -> None:
@@ -120,7 +120,6 @@ def test_package_is_valid_yaml_with_expected_blocks() -> None:
         "username": "<secret:loxone_user>",
         "password": "<secret:loxone_pass>",
     }
-    # Loxone -> HA points never get a rest_command: there is no Virtual Input on that path.
     assert set(package["rest_command"]) == {
         "loxone_push_ess_soc", "loxone_push_ess_power", "loxone_push_ess_soc_max", "loxone_push_ess_soc_min",
     }
@@ -163,10 +162,9 @@ def test_derived_net_power_and_availability() -> None:
     sensor = _load_package(render_package(_mapping()))["template"][0]["sensor"][0]
     assert sensor["unique_id"] == "ecoflow_ess_power_ehal"
     states = {"sensor.delta_3_total_out_power": "120", "sensor.delta_3_total_in_power": "800"}
-    assert float(_render(sensor["state"], states)) == -680.0  # EHAL sign: + discharge, - charge
+    assert float(_render(sensor["state"], states)) == -680.0
     assert _render(sensor["availability"], states) == "True"
     states["sensor.delta_3_total_in_power"] = "unavailable"
-    # No silent 0: the sensor turns unavailable and the push automation's guard blocks it.
     assert _render(sensor["availability"], states) == "False"
 
 
@@ -185,7 +183,7 @@ def test_webhook_automation_for_number_clamps_and_rounds() -> None:
     def evaluate(v: str) -> float:
         return float(_render(target, trigger={"query": {"v": v}}))
 
-    assert evaluate("812.000") == 800.0  # Loxone <v> sends three decimals
+    assert evaluate("812.000") == 800.0
     assert evaluate("830") == 850.0
     assert evaluate("20") == 100.0
     assert evaluate("9999") == 1500.0
@@ -212,13 +210,12 @@ def test_switch_off_after_defaults_to_three_repeats() -> None:
     del raw["points"][5]["off_after_seconds"]
     raw["points"][5]["repeat_seconds"] = 10
     point = _mapping(raw).points[5]
-    assert point.off_after_seconds == 30  # like Earnie's push freshness: 3 x repeat
-    assert _mapping().points[4].off_after_seconds is None  # numbers have no off timer
+    assert point.off_after_seconds == 30
+    assert _mapping().points[4].off_after_seconds is None
 
 
 def test_switch_automation_restarts_on_every_on_and_times_out() -> None:
     auto = _automation(_load_package(render_package(_mapping())), "grid_bypass")
-    # Every On (repeated by Loxone) restarts the run and with it the off timer.
     assert auto["mode"] == "restart"
     assert "max" not in auto
     assert [t.get("id") for t in auto["triggers"]] == ["webhook", "start"]
@@ -243,7 +240,6 @@ def test_switch_automation_restarts_on_every_on_and_times_out() -> None:
     start_timer = timer["if"][0]["value_template"]
     assert _render(start_timer, want_on=True, trigger={"id": "webhook"}) == "True"
     assert _render(start_timer, want_on=False, trigger={"id": "start"}) == "True"
-    # Off from Loxone (v=0): no timer, straight to the final turn_off step.
     assert _render(start_timer, want_on=False, trigger={"id": "webhook"}) == "False"
     assert timer["then"][0] == {"delay": {"seconds": 30}}
     assert timer["then"][1]["then"][0]["action"] == "system_log.write"
@@ -260,7 +256,7 @@ def test_webhook_local_only_can_be_disabled() -> None:
     assert auto["triggers"][0]["local_only"] is False
 
 
-# --- Loxone Virtual Output template ---------------------------------------------------
+# --- Loxone Virtual Output template
 
 _ROOT_ATTRS = ["HintText", "Title", "Comment", "Address", "CmdInit", "CloseAfterSend", "CmdSep"]
 _ANALOG_ATTRS = [
@@ -273,7 +269,7 @@ _DIGITAL_ATTRS = [a for a in _ANALOG_ATTRS if not a.startswith(("SourceVal", "De
 
 def test_virtual_out_has_loxone_export_shape_and_webhook_commands() -> None:
     text = render_virtual_out(_mapping())
-    assert "\r\n" in text and "\n" not in text.replace("\r\n", "")  # CRLF like the Config export
+    assert "\r\n" in text and "\n" not in text.replace("\r\n", "")
     root = ET.fromstring(text)
     assert root.tag == "VirtualOut"
     assert list(root.attrib) == _ROOT_ATTRS
@@ -299,7 +295,6 @@ def test_virtual_out_has_loxone_export_shape_and_webhook_commands() -> None:
     assert (digital.get("Repeat"), digital.get("RepeatRate")) == ("10", "10")
 
     for cmd in cmds:
-        # In a Virtual Output command the VI-style escape arrives as the control character 0x0B.
         assert _BACKSLASH_V not in (cmd.get("CmdOn") or "")
 
 
@@ -309,7 +304,7 @@ def test_virtual_out_address_omits_port_80() -> None:
     assert ET.fromstring(render_virtual_out(_mapping(raw))).get("Address") == "http://192.168.178.20"
 
 
-# --- checklist and CLI ----------------------------------------------------------------
+# --- checklist and CLI
 
 
 def test_checklist_lists_inputs_and_commands_without_webhook_ids() -> None:

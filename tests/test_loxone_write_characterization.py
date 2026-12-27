@@ -1,13 +1,4 @@
-"""2.7.q Q1 gate: pin today's Loxone write decisions and status.json keys.
-
-Thin characterization so Q8 qualified-only status.json keys cannot silently
-change ESS modes, flex enable, EV current/mode, powerstation wire/status keys,
-or the mixed legacy status.json payload shape.
-
-Deferred (Shadow future undecided; minimize q.A):
-- Shadow would-write old-vs-new comparison (``shadow_writes.jsonl``)
-- Silent publish gate so planned setpoints never actuate via status.json
-"""
+"""Characterization of the Loxone write decisions and status.json keys."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -26,13 +17,10 @@ from optimizer.powerstation_live import _loxone_ps_wire_value, _status_key
 
 @pytest.fixture(autouse=True)
 def _loud_mode(monkeypatch) -> None:
-    """The payload of Loud mode; the config of the tests is in Silent mode."""
     monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: False)
 
 
-# ---------------------------------------------------------------------------
-# ESS modes
-# ---------------------------------------------------------------------------
+# --- ESS modes
 
 
 @pytest.mark.parametrize(
@@ -42,7 +30,6 @@ def _loud_mode(monkeypatch) -> None:
         (1, 2.5, 5.0, 5.0, -2.5, 5.0, 0.0, 1),
         (2, 1.0, 5.0, 5.0, None, 5.0, 0.0, 1),
         (3, 1.8, 5.0, 5.0, 1.8, 0.0, 5.0, 2),
-        # asymmetric charge ≠ discharge (2.7.j)
         (0, 1.0, 5.0, 3.0, None, 5.0, 3.0, 0),
         (3, 2.0, 5.0, 3.0, 2.0, 0.0, 3.0, 2),
     ],
@@ -97,9 +84,7 @@ def test_char_ess_active_sticky_zero_when_none() -> None:
     assert snap["Earnie_Steuerbefehl"] == 0.0
 
 
-# ---------------------------------------------------------------------------
-# Flex enable
-# ---------------------------------------------------------------------------
+# --- Flex enable
 
 
 def _flex_consumer() -> dict:
@@ -155,7 +140,6 @@ def test_char_flex_enable_status_key_shape() -> None:
         plant_io_index={},
         now_ts=50.0,
     )
-    # Q8: qualified Check keys only (legacy peers removed)
     assert "flex.waschmaschine.Earnie_Verbraucher_Freigabe" not in payload
     assert "Earnie_Pool_Freigabe" not in payload
     assert payload["consumer.waschmaschine.set_enable"] == 1.0
@@ -163,9 +147,7 @@ def test_char_flex_enable_status_key_shape() -> None:
     assert payload["pool.pool_filter.set_enable"] == 0.0
 
 
-# ---------------------------------------------------------------------------
-# EV current / mode
-# ---------------------------------------------------------------------------
+# --- EV current / mode
 
 
 def _ev_consumer() -> dict:
@@ -186,7 +168,7 @@ def test_char_ev_charging_amps_and_mode_now() -> None:
         _ev_consumer(), {"garage": 2.5}, {}, {"garage": 0}
     )
     assert values["Earnie_EAuto_Soll_A"] == pytest.approx(2.5 * 1000.0 / 230.0, abs=1e-3)
-    assert values["Earnie_EAuto_Modus"] == 2.0  # now
+    assert values["Earnie_EAuto_Modus"] == 2.0
 
 
 def test_char_ev_pv_follow_pmax_amps_and_mode_pv() -> None:
@@ -194,7 +176,7 @@ def test_char_ev_pv_follow_pmax_amps_and_mode_pv() -> None:
         _ev_consumer(), {"garage": 2.1}, {}, {"garage": 1}
     )
     assert values["Earnie_EAuto_Soll_A"] == pytest.approx(3.5 * 1000.0 / 230.0, abs=1e-3)
-    assert values["Earnie_EAuto_Modus"] == 1.0  # pv
+    assert values["Earnie_EAuto_Modus"] == 1.0
 
 
 def test_char_ev_off_when_no_power() -> None:
@@ -202,7 +184,7 @@ def test_char_ev_off_when_no_power() -> None:
         _ev_consumer(), {"garage": 0.0}, {}, {"garage": 0}
     )
     assert values["Earnie_EAuto_Soll_A"] == pytest.approx(0.0)
-    assert values["Earnie_EAuto_Modus"] == 0.0  # off
+    assert values["Earnie_EAuto_Modus"] == 0.0
 
 
 def test_char_ev_sofort_mode_only() -> None:
@@ -236,9 +218,7 @@ def test_char_ev_status_keys() -> None:
     assert payload["evcs.garage.set_evcs_mode"] == 1.0
 
 
-# ---------------------------------------------------------------------------
-# Powerstation
-# ---------------------------------------------------------------------------
+# --- Powerstation
 
 
 @pytest.mark.parametrize(
@@ -288,9 +268,7 @@ def test_char_ps_status_does_not_overwrite_house_flat() -> None:
     assert payload["ess.ecoflow_delta_3.set_ess_mode"] == 1.0
 
 
-# ---------------------------------------------------------------------------
-# status.json frozen snapshot (legacy mixed keys)
-# ---------------------------------------------------------------------------
+# --- status.json frozen snapshot (legacy mixed keys)
 
 
 def test_char_status_json_legacy_payload_snapshot(monkeypatch) -> None:
@@ -350,7 +328,7 @@ def test_char_status_json_legacy_payload_snapshot(monkeypatch) -> None:
     assert payload["set_ess_charge_power_limit"] == 5.0
     assert payload["set_ess_discharge_power_limit"] == 4.0
     assert payload["set_ess_mode"] == 1.0
-    assert payload["grid.meter.set_grid_export_power_limit"] == 15.0  # unconstrained ≠ 0
+    assert payload["grid.meter.set_grid_export_power_limit"] == 15.0
     assert "set_grid_export_power_limit" not in payload
     assert "ev.garage.Earnie_EAuto_Soll_A" not in payload
     assert "flex.waschmaschine.Earnie_Verbraucher_Freigabe" not in payload
@@ -361,9 +339,7 @@ def test_char_status_json_legacy_payload_snapshot(monkeypatch) -> None:
     assert payload["consumer.waschmaschine.set_enable"] == 1.0
 
 
-# ---------------------------------------------------------------------------
-# Silent / Shadow × status.json (current behaviour only; no new gate)
-# ---------------------------------------------------------------------------
+# --- Silent / Shadow x status.json
 
 
 def test_char_shadow_does_not_start_status_listener(monkeypatch) -> None:

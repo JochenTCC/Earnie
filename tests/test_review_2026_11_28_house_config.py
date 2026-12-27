@@ -1,7 +1,4 @@
-"""Regression tests for the house_config/ code review of 2026-11-28 (Medium and Low findings).
-
-One block per finding id (see internal doc ``code-review-2026-11-28/house_config``).
-"""
+"""Tests of the house_config/ package (internal doc ``code-review-2026-11-28/house_config``)."""
 from __future__ import annotations
 
 import json
@@ -11,10 +8,10 @@ from datetime import datetime
 import pytest
 from pathlib import Path
 
-# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+# time zone of the test CSVs
 TZ = "Europe/Vienna"
 
-# --- E1: one predicate for "virtual powerstation" (missing backing = virtual) ---------------
+# --- virtual powerstation
 
 
 def test_e1_powerstation_without_backing_needs_no_inverter_id():
@@ -44,7 +41,7 @@ def test_e1_lifecycle_predicate_matches_powerstation_module():
     assert is_physical_powerstation({"type": "powerstation", "backing": "physical"}) is True
 
 
-# --- B1: ensure_migrated keeps empty-string activation keys ----------------------------------
+# --- ensure_migrated keeps empty-string activation keys
 
 
 def test_b1_ensure_migrated_keeps_empty_plant_and_consumer_activation_keys():
@@ -82,7 +79,7 @@ def test_b1_legacy_address_fills_an_empty_activation_key():
     assert bindings == {"x": "Merker"}
 
 
-# --- B2: clean_entity_ids rewrites consumers, owned_by and pv bindings -----------------------
+# --- clean_entity_ids rewrites consumers, owned_by and pv bindings
 
 
 def _b2_components(old_bat: str, old_pv: str) -> dict:
@@ -127,7 +124,7 @@ def test_b2_rewrites_inverter_owned_by_and_pv_bindings():
     assert comp_out["pv_systems"][0]["ehal_bindings"] == {"pv.dach.sens_pv_power": "PV"}
 
 
-# --- B3 / B4: unreadable components.json fails loud ------------------------------------------
+# --- unreadable components.json
 
 
 @pytest.fixture
@@ -171,7 +168,7 @@ def test_b4_mappable_batteries_reraises_component_load_errors(broken_components)
         mappable_batteries()
 
 
-# --- B5: JSON null is no "None" address / label ----------------------------------------------
+# --- JSON null is no "None" address / label
 
 
 def _pv_raw(**fields) -> dict:
@@ -213,7 +210,7 @@ def test_b5_battery_null_label_and_binding():
     assert out["ehal_bindings"] == {"ess.haus.sens_ess_soc": ""}
 
 
-# --- B6: ha_ess_force duration 0 is a range error ---------------------------------------------
+# --- ha_ess_force duration 0 is a range error
 
 
 def test_b6_force_duration_zero_is_rejected():
@@ -224,7 +221,7 @@ def test_b6_force_duration_zero_is_rejected():
     assert normalize_ha_ess_force({"driver": "huawei_solar", "device_id": "d"})["duration_min"] == 20
 
 
-# --- B7: unknown control level raises ---------------------------------------------------------
+# --- unknown control level raises
 
 
 def test_b7_unknown_control_level_raises():
@@ -236,7 +233,7 @@ def test_b7_unknown_control_level_raises():
     assert control_from_battery_params(None) == "full"
 
 
-# --- E2: SoC window and capacity ranges ------------------------------------------------------
+# --- SoC window and capacity ranges
 
 
 @pytest.mark.parametrize(
@@ -255,7 +252,7 @@ def test_e2_battery_ranges(fields, match):
         normalize_battery(_battery_raw(**fields), 0)
 
 
-# --- E3: owned island inverter never takes over a foreign inverter ----------------------------
+# --- owned island inverter never takes over a foreign inverter
 
 
 @pytest.mark.parametrize("owner", [None, "other_battery"])
@@ -278,7 +275,7 @@ def test_e3_own_island_inverter_is_kept():
     assert invs[0]["owned_by"] == "pack"
 
 
-# --- A1: one charger binding per kind --------------------------------------------------------
+# --- one charger binding per kind
 
 
 def _wallbox(**fields) -> dict:
@@ -295,8 +292,7 @@ def _wallbox(**fields) -> dict:
 
 
 def test_a1_load_refuses_two_keys_of_one_kind():
-    """Second half of A1: a wallbox with the bare and the qualified key of one kind fails
-    loud at load (the readers took whichever came first) and points to the migration."""
+    """A wallbox with the bare and the qualified binding key of one kind raises at load."""
     from house_config.wallboxes import normalize_wallbox
 
     raw = _wallbox(
@@ -316,8 +312,7 @@ def test_a1_one_key_per_kind_still_loads():
 
 
 def test_a1_recorder_snapshot_of_the_same_model_gets_the_charger_key_merge(tmp_path):
-    """Recorder snapshots (data model 6) with both spellings must still replay: the snapshot
-    migration runs ``dm6.wallbox_charger_keys`` although it is a same-model step."""
+    """A recorder snapshot of the same data model gets the wallbox charger key migration."""
     import json
     import shutil
 
@@ -355,7 +350,7 @@ def test_a1_route_replaces_stored_bare_key_of_same_kind():
     assert bindings["evcs.W.set_evcs_max_current"] == "new"
 
 
-# --- A2 / A9: wallbox ranges ----------------------------------------------------------------
+# --- wallbox ranges
 
 
 @pytest.mark.parametrize(
@@ -381,7 +376,7 @@ def test_a9_heating_power_nan_raises():
         _heating_power(float("nan"), label="Heizsystem 'x'")
 
 
-# --- A3: heating rod without power -----------------------------------------------------------
+# --- heating rod without power
 
 
 def test_a3_rod_without_power_has_labeled_error():
@@ -394,7 +389,7 @@ def test_a3_rod_without_power_has_labeled_error():
         )
 
 
-# --- A4 / A5: house thermal block -----------------------------------------------------------
+# --- house thermal block
 
 
 @pytest.mark.parametrize(
@@ -423,7 +418,7 @@ def test_a5_house_thermal_bool_kept():
     assert out["absent_mode_enabled"] is True
 
 
-# --- A6: EV target SoC ----------------------------------------------------------------------
+# --- EV target SoC
 
 
 def _ev_schedule(**fields) -> dict:
@@ -442,7 +437,7 @@ def test_a6_target_soc_zero_is_kept_and_range_checked():
             normalize_ev_charging_schedule(_ev_schedule(target_soc_percent=bad))
 
 
-# --- A7: min_on_quarterhours ----------------------------------------------------------------
+# --- min_on_quarterhours
 
 
 @pytest.mark.parametrize("value", [0, -2])
@@ -460,13 +455,12 @@ def test_a7_min_on_below_one_raises(value):
         normalize_heating_system(raw, 0)
 
 
-# --- A8: scenario heating variant re-checks the cooling ---------------------------------------
+# --- scenario heating variant and cooling
 
 
 @pytest.mark.parametrize("cooling_enabled", [True, False])
 def test_a8_gas_variant_with_heat_pump_cooling_raises(cooling_enabled):
-    """A gas variant refuses heat-pump cooling; a switched-off cooling block is not checked
-    (maintainer decision 2026-11-30, review of 77f6d981)."""
+    """A gas heating variant raises with enabled heat-pump cooling; disabled cooling is accepted."""
     from house_config.heating_systems import (
         apply_scenario_heating_systems,
         heating_systems_by_id,
@@ -519,7 +513,7 @@ def test_a8_gas_variant_with_heat_pump_cooling_raises(cooling_enabled):
         apply_scenario_heating_systems(profile, {"waermepumpe": "gas"}, catalog, label="t")
 
 
-# --- C2: PV sign in the balance import -------------------------------------------------------
+# --- PV sign in the balance import
 
 
 def _write_canonical(path, values, header="power_kw") -> str:
@@ -530,7 +524,7 @@ def _write_canonical(path, values, header="power_kw") -> str:
     return str(path)
 
 
-# --- C3 / C4: generic schedule ----------------------------------------------------------------
+# --- generic schedule
 
 
 @pytest.mark.parametrize(
@@ -558,7 +552,7 @@ def test_c3_run_ending_at_midnight_and_continuous_load_are_allowed():
     assert normalize_generic_schedule({"runs_per_week": 7, "duration_h": 24.0, "start_hour": 12})
 
 
-# --- C5: generic annual_kwh -----------------------------------------------------------------
+# --- generic annual_kwh
 
 
 def test_c5_generic_without_schedule_keeps_annual_kwh():
@@ -568,7 +562,7 @@ def test_c5_generic_without_schedule_keeps_annual_kwh():
     assert spec["annual_kwh"] == 500.0
 
 
-# --- C6: unit from the header ---------------------------------------------------------------
+# --- unit from the header
 
 
 def test_c6_watt_header_is_converted(tmp_path):
@@ -594,7 +588,7 @@ def test_c6_watt_header_with_implausible_values_fails_loud(tmp_path):
         load_and_normalize_profile_csv(path, min_hours=1, timezone_name=TZ)
 
 
-# --- C7: baseload_distribution -------------------------------------------------------------
+# --- baseload_distribution
 
 
 def test_c7_unknown_baseload_distribution_raises():
@@ -606,7 +600,7 @@ def test_c7_unknown_baseload_distribution_raises():
     assert normalize_baseload_distribution("Monthly") == "monthly"
 
 
-# --- C8: known peel never exceeds the forecast ----------------------------------------------
+# --- known peel never exceeds the forecast
 
 
 def test_c8_peel_is_capped_at_the_remaining_baseload(monkeypatch):
@@ -625,7 +619,7 @@ def test_c8_peel_is_capped_at_the_remaining_baseload(monkeypatch):
     assert row["Verbrauch-Prognose (kW)"] == 0.0
 
 
-# --- C9: canonical CSV header and line numbers ---------------------------------------------
+# --- canonical CSV header and line numbers
 
 
 def test_c9_headerless_line_numbers_start_at_one(tmp_path):
@@ -645,7 +639,7 @@ def test_c9_unknown_power_header_raises(tmp_path):
         load_hourly_profile_csv(path)
 
 
-# --- D1: reference fingerprint includes the house profile ---------------------------------
+# --- reference fingerprint includes the house profile
 
 
 def _d1_params(profile_id: str, *, land: str = "AT", area: str = "AT-VBG", vat: float = 20.0):
@@ -680,7 +674,7 @@ def test_d1_reference_fingerprint_separates_house_profiles(other):
     assert reference_fingerprint(_d1_params("a")) == reference_fingerprint(_d1_params("a"))
 
 
-# --- D2 / D3: pool filter / thermal_rc converters ---------------------------------------------
+# --- pool filter / thermal_rc converters
 
 
 def test_d2_pool_filter_default_keeps_explicit_zero():
@@ -732,7 +726,7 @@ def test_d3_pool_filter_zero_power_raises():
         planning_pool_filter_to_milp({"id": "pool_filter", "nominal_power_kw": 0.0})
 
 
-# --- D4: atomic JSON write -----------------------------------------------------------------
+# --- atomic JSON write
 
 
 def test_d4_failed_write_keeps_the_old_file(tmp_path, monkeypatch):
@@ -744,7 +738,6 @@ def test_d4_failed_write_keeps_the_old_file(tmp_path, monkeypatch):
     def boom(*_args, **_kwargs):
         raise OSError("disk full")
 
-    # The disk is full when the temp file is written out, before the replace.
     monkeypatch.setattr(json_io.os, "fsync", boom)
     with pytest.raises(OSError, match="disk full"):
         json_io.write_json_dict(str(path), {"new": 2})
@@ -761,7 +754,7 @@ def test_d4_write_replaces_the_file(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8")) == {"new": 2}
 
 
-# --- D6: message names the real key ---------------------------------------------------------
+# --- message names the real key
 
 
 def test_d6_missing_fix_cent_message_names_the_key():
@@ -771,12 +764,11 @@ def test_d6_missing_fix_cent_message_names_the_key():
         _import_tariff_spec({"id": "t", "type": "fixed_cent", "land": "AT"}, 0)
 
 
-# --- review of b8426d67 (2026-11-30) ---------------------------------------------------------
+# --- pool filter default power
 
 
 def test_d3_missing_power_of_a_loaded_pool_filter_plans_with_the_documented_default():
-    """Bug: normalization stored 0.0 for a missing nominal_power_kw, so the documented
-    default (0.18 kW) never reached the plan and the planning raised."""
+    """A loaded pool filter without nominal_power_kw plans with the documented default."""
     from house_config.planning_flex_converters import planning_pool_filter_to_milp
     from house_config.profiles_consumers import _normalize_consumer
 
@@ -802,7 +794,6 @@ def test_d3_missing_power_of_a_loaded_thermal_rc_takes_the_documented_default():
     consumer = _normalize_consumer({"id": "pool", "type": "thermal_rc", "thermal_rc": rc}, 0, "p")
 
     assert consumer["nominal_power_kw"] == pytest.approx(2.8)
-    # An explicit 0 stays 0, so the planning refuses it.
     zero = _normalize_consumer(
         {"id": "pool", "type": "thermal_rc", "thermal_rc": rc, "nominal_power_kw": 0}, 0, "p"
     )
@@ -810,8 +801,7 @@ def test_d3_missing_power_of_a_loaded_thermal_rc_takes_the_documented_default():
 
 
 def test_d4_replace_waits_for_a_reader_that_has_the_file_open(tmp_path, monkeypatch):
-    """Bug: on Windows os.replace fails with PermissionError while a reader holds the file;
-    the save failed at once instead of retrying briefly."""
+    """A JSON save retries while the replace raises PermissionError."""
     import settings.json_io as json_io
 
     path = tmp_path / "tariffs.json"
@@ -853,8 +843,7 @@ def test_d4_replace_gives_up_after_the_retries(tmp_path, monkeypatch):
 
 
 def test_c3_pool_filter_may_run_past_midnight():
-    """Maintainer decision 2026-11-30: the pool filter plans through its own window, which
-    handles runs past midnight; the midnight rule applies to the other generics."""
+    """The pool filter may run past midnight; the other generic consumers may not."""
     from house_config.profiles_consumers import _normalize_consumer
 
     schedule = {"runs_per_week": 7, "start_hour": 22, "duration_h": 6}
@@ -873,9 +862,7 @@ def test_c3_pool_filter_may_run_past_midnight():
 
 
 def test_d3_documented_default_power_is_not_written_into_the_file():
-    """Maintainer decision 2026-11-30: a nominal_power_kw the file lacked stays out of the
-    saved file while unchanged. Its annual energy is default power x schedule, as planned
-    (revised 2026-11-30: an entered annual_kwh no longer wins over the planned runs)."""
+    """The default power of a pool filter is not saved unless the user sets a value."""
     from house_config.generic_schedule import generic_annual_kwh
     from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
 
@@ -890,14 +877,12 @@ def test_d3_documented_default_power_is_not_written_into_the_file():
     assert consumer["nominal_power_kw"] == pytest.approx(0.18)
     assert "nominal_power_kw" not in _serialize_consumer(consumer)
     assert generic_annual_kwh(consumer) == pytest.approx(0.18 * 4 * 7 * 52)
-    # A value the user sets is written.
     changed = {**consumer, "nominal_power_kw": 0.25}
     assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
 
 
 def test_d4_house_profile_save_waits_for_a_reader_too(tmp_path, monkeypatch):
-    """Review 2026-11-30: the replace retry was only in write_json_dict; the house profile
-    save (the UI's most frequent write) failed at once while a reader held the file."""
+    """A house profile save retries while a reader holds the file."""
     import settings.json_io as json_io
     from house_config import profiles_store
 
@@ -932,9 +917,7 @@ _POOL_FILTER_WITHOUT_POWER = {
 
 
 def test_d3_default_power_stays_out_of_the_file_after_load_and_save():
-    """Review of 77f6d981: every save normalizes the already loaded profile again. Then
-    nominal_power_kw was present, the marker was lost, 0.18 kW went into the file and the
-    annual energy was recomputed (300 -> 393.12 kWh)."""
+    """The default power stays out of the file after loading and saving again."""
     from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
 
     loaded = _normalize_consumer(dict(_POOL_FILTER_WITHOUT_POWER), 0, "p")
@@ -942,15 +925,13 @@ def test_d3_default_power_stays_out_of_the_file_after_load_and_save():
 
     assert "nominal_power_kw" not in saved
     assert saved["annual_kwh"] == pytest.approx(0.18 * 6 * 7 * 52)
-    # A value the user sets after loading is written and drives the annual energy.
     changed = _normalize_consumer({**loaded, "nominal_power_kw": 0.25}, 0, "p")
     assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
     assert changed["annual_kwh"] == pytest.approx(0.25 * 6 * 7 * 52)
 
 
 def test_d3_pool_filter_without_annual_energy_uses_the_default_power():
-    """Review of 77f6d981: without annual_kwh and nominal_power_kw the pool filter had 0 kWh
-    a year, so the base load no longer took out the filter the planning still runs."""
+    """A pool filter without annual_kwh and power gets its annual energy from the default power."""
     from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
 
     raw = {k: v for k, v in _POOL_FILTER_WITHOUT_POWER.items() if k != "annual_kwh"}
@@ -989,8 +970,7 @@ def _pool_filter_form_app():
 
 
 def test_d3_consumer_form_keeps_the_default_power_out_of_the_file():
-    """Review of 77f6d981: the house configurator form rebuilt the consumer without the
-    default marker, so saving the form wrote the 0.18 kW default into the file."""
+    """Saving the consumer form leaves the default power out of the file."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
@@ -1005,8 +985,7 @@ def test_d3_consumer_form_keeps_the_default_power_out_of_the_file():
 
 
 def test_d3_default_marker_does_not_survive_a_type_switch():
-    """Review of 964a23da: a thermal_rc without power (default 2.8 kW) switched to generic in
-    the form kept the marker, so the 2.8 kW shown was not written and reloaded as 0 kW."""
+    """After a type switch in the form, the old type's default power marker no longer applies."""
     from house_config.profiles_consumers import (
         NOMINAL_POWER_DEFAULT_KEY,
         _documented_default_power_kw,
@@ -1023,7 +1002,6 @@ def test_d3_default_marker_does_not_survive_a_type_switch():
     }
     saved = _serialize_consumer(_normalize_consumer(switched, 0, "p"))
     assert saved["nominal_power_kw"] == pytest.approx(2.8)
-    # The other way round: the pool filter's 0.18 marker is no default of a thermal_rc.
     raw = {"nominal_power_kw": 0.18, NOMINAL_POWER_DEFAULT_KEY: 0.18}
     assert _documented_default_power_kw(raw, "thermal_rc", "pool_filter") is None
 
@@ -1045,7 +1023,6 @@ def _pool_filter_edit_app():
 
 
 def _form_round(at, label: str, value: float) -> dict:
-    """Sets one number field, reruns, and feeds the item back as the next run's consumer."""
     (field,) = [w for w in at.number_input if w.label == label]
     field.set_value(value)
     at.run(timeout=30)
@@ -1063,8 +1040,7 @@ def _saved_after_reload(item: dict) -> tuple[dict, dict]:
 
 
 def test_d3_form_power_set_back_to_the_default_follows_the_power():
-    """Review of 964a23da: 0.18 -> 0.25 -> 0.18 kW in the form left the default out of the
-    file but kept the annual energy of 0.25 kW (546 kWh)."""
+    """Form power changed and set back to the default: the annual energy follows the power."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer
@@ -1085,8 +1061,7 @@ def test_d3_form_power_set_back_to_the_default_follows_the_power():
 
 
 def test_d3_form_derived_annual_energy_follows_the_schedule():
-    """Review of 964a23da: a pool filter with the default power froze 393.12 kWh; a longer
-    run (6 -> 12 h) kept it instead of 786.24 kWh."""
+    """Annual energy derived from the default power follows a changed run duration."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer
@@ -1106,8 +1081,7 @@ def test_d3_form_derived_annual_energy_follows_the_schedule():
 
 
 def test_d3_form_zero_runs_save_zero_annual_energy():
-    """Review of 228443fe: runs per week 0 on a pool filter with the default power showed
-    0 kWh but saved the remembered 300 kWh, which the base load kept taking out."""
+    """Zero runs per week in the form save zero annual energy."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer

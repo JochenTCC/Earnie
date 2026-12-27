@@ -1,5 +1,4 @@
-"""Pure logic of the Szenario-Explorer result view (deviation list, calendar, display bundle,
-run helpers). Render paths are covered in tests/apptest/test_backtesting_results_cov_apptest.py."""
+"""Pure logic of the Szenario-Explorer result view: deviations, calendar, bundle, run helpers."""
 from __future__ import annotations
 
 import sys
@@ -21,8 +20,6 @@ from ui.backtesting_deviation_calendar import (
 
 
 class _FakeSt:
-    """Stand-in for ``streamlit`` in pure helpers that only use session state / spinner."""
-
     def __init__(self) -> None:
         self.session_state: dict = {}
 
@@ -31,7 +28,7 @@ class _FakeSt:
         return nullcontext()
 
 
-# --- deviation list formatting ----------------------------------------------------
+# --- deviation list formatting
 
 
 @pytest.mark.parametrize(
@@ -91,7 +88,7 @@ def test_run_anchors_cache_key_covers_period_run_and_fingerprint():
     assert dl._run_anchors_cache_key({}) == ("None", "None", "None", "", "")
 
 
-# --- run anchors (session cached) ----------------------------------------------------
+# --- run anchors (session cached)
 
 
 def _hourly(start: str, hours: int, scenario_id: str = "live") -> pd.DataFrame:
@@ -122,15 +119,12 @@ def test_run_anchors_from_stored_anchors_are_cached_in_session(fake_st):
         },
         "created_at": "run-1",
     }
-    # Only the first window has booked rows in its 24 h.
     hourly = _hourly("2026-06-24", 24)
     anchors = dl._run_anchors_for_meta(meta, hourly)
     assert anchors == [datetime(2026, 6, 25)]
     cached = fake_st.session_state[dl._SESSION_RUN_ANCHORS_KEY]
     assert cached["key"] == dl._run_anchors_cache_key(meta)
-    # Same run: the cached list wins even with another series.
     assert dl._run_anchors_for_meta(meta, _hourly("2026-06-24", 48)) == [datetime(2026, 6, 25)]
-    # Another run (created_at) recomputes.
     meta2 = {**meta, "created_at": "run-2"}
     assert dl._run_anchors_for_meta(meta2, _hourly("2026-06-24", 48)) == [
         datetime(2026, 6, 25),
@@ -158,7 +152,6 @@ def test_run_anchors_fall_back_to_cons_data_scan(fake_st, monkeypatch):
     monkeypatch.setattr(dl, "HistoricalDataCache", lambda: "cache")
     monkeypatch.setattr(dl, "list_simulation_anchors", _list)
     meta = {"period": {"start": "2026-06-24", "end": "2026-06-24"}}
-    # Only reference rows: the hourly series cannot tell the run's windows.
     hourly = _hourly("2026-06-24", 24, scenario_id="historical_reference")
     assert dl._run_anchors_for_meta(meta, hourly) == [datetime(2026, 6, 25)]
     assert calls == [(pd.Timestamp("2026-06-24 00:00:00"), pd.Timestamp("2026-06-24 23:59:59"))]
@@ -168,17 +161,17 @@ def test_run_anchors_via_cons_data_without_period_is_empty():
     assert dl._run_anchors_via_cons_data({}) == []
 
 
-# --- calendar helpers -----------------------------------------------------------------
+# --- calendar helpers
 
 
 def test_month_grid_weeks_pads_to_full_weeks():
-    june = _month_grid_weeks(2026, 6)  # 1 June 2026 is a Monday
+    june = _month_grid_weeks(2026, 6)
     assert june[0] == [1, 2, 3, 4, 5, 6, 7]
     assert june[-1] == [29, 30, None, None, None, None, None]
     assert all(len(week) == 7 for week in june)
-    feb = _month_grid_weeks(2021, 2)  # Monday 1st, 28 days: exactly four weeks
+    feb = _month_grid_weeks(2021, 2)
     assert len(feb) == 4 and feb[-1][-1] == 28
-    nov = _month_grid_weeks(2025, 11)  # Saturday 1st
+    nov = _month_grid_weeks(2025, 11)
     assert nov[0] == [None, None, None, None, None, 1, 2]
 
 
@@ -200,7 +193,6 @@ def test_default_calendar_date_prefers_first_deviation_day():
         date(2026, 6, 1): _cell(date(2026, 6, 1), in_run=True),
         date(2026, 6, 5): _cell(date(2026, 6, 5), in_run=True, cases={"live": {}}),
         date(2026, 6, 3): _cell(date(2026, 6, 3), in_run=True, cases={"live": {}}),
-        # Out of run deviations do not count.
         date(2026, 5, 1): _cell(date(2026, 5, 1), in_run=False, cases={"live": {}}),
     }
     assert default_calendar_date(index) == date(2026, 6, 3)
@@ -217,7 +209,7 @@ def test_default_calendar_date_without_deviation_and_without_run_days():
     assert default_calendar_date({}) is None
 
 
-# --- results helpers ------------------------------------------------------------------
+# --- results helpers
 
 
 def test_hourly_timestamps_for_scenario_filters_scenario_and_bounds():
@@ -265,7 +257,7 @@ def test_format_config_error_adds_tariff_hint_only_for_tariff_ids():
     assert _format_config_error("anderer Fehler") == "anderer Fehler"
 
 
-# --- window diagnosis subprocess ------------------------------------------------------
+# --- window diagnosis subprocess
 
 
 def test_run_diag_single_window_returns_exit_code_and_joined_output():
@@ -283,7 +275,7 @@ def test_run_diag_single_window_returns_exit_code_and_joined_output():
     assert output.replace("\r\n", "\n") == "aus stdout\naus stderr"
 
 
-# --- display bundle -------------------------------------------------------------------
+# --- display bundle
 
 
 def test_scenario_expects_multi_ess_soc(monkeypatch):
@@ -311,7 +303,6 @@ def test_snapshot_missing_multi_ess_soc():
     missing = bundle_mod._snapshot_missing_multi_ess_soc
     assert missing({}) is True
     assert missing({"chart_rows_24h": [{"Simulierter SoC (%)": 50.0}]}) is True
-    # chart_rows_full wins over chart_rows_24h.
     assert missing(
         {
             "chart_rows_full": [{"Simulierter SoC Haus (%)": 40.0, "Simulierter SoC Garage (%)": 60.0}],
@@ -395,7 +386,6 @@ def test_resolve_uses_stored_snapshot_and_caches_bundle(bundle_env):
 def test_resolve_simulates_missing_window_once_and_appends_it(bundle_env):
     rec, _state, fake = bundle_env
     assert _resolve() == "bundle-of-on-demand"
-    # Another view of the same window: new bundle, but the simulated window is reused.
     assert _resolve(view_mode=bundle_mod.VIEW_MODE_SUNRISE, segment_index=1) == "bundle-of-on-demand"
     assert rec.calls == [
         ("simulate", "live", 42.0, "fixed_24h"),

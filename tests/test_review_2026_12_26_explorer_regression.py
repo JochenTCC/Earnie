@@ -1,8 +1,4 @@
-"""Regression: invoices and monthly costs of the Scenario Explorer belong to a scenario id.
-
-Two labels could give one file name, invoices of deleted scenarios stayed, and two scenarios
-with the same label shared one bar in the monthly chart.
-"""
+"""Invoices and monthly costs of the Scenario Explorer belong to a scenario id."""
 from __future__ import annotations
 
 import pandas as pd
@@ -21,7 +17,6 @@ def _frame(cost: float = 1.0) -> pd.DataFrame:
 
 
 def _write(folder, labels: dict[str, str]) -> dict[str, str]:
-    """Run ``write_se_invoices``; returns file name → first line."""
     paths = invoices.write_se_invoices(
         log_dir=str(folder),
         results={sid: _frame() for sid in labels},
@@ -58,7 +53,7 @@ def test_a_run_removes_the_invoices_of_earlier_runs_only(tmp_path):
 
 @pytest.mark.parametrize(("old", "new"), [("haus", "Haus"), ("Maß", "Mass")])
 def test_a_label_changed_in_case_only_leaves_one_invoice(tmp_path, old, new):
-    """Case matters on Linux, not on Windows; "ß" and "ss" are different names on both."""
+    """A label changed in case (or ß/ss) leaves one invoice carrying the new label."""
     _write(tmp_path, {"a": old})
     (first_line,) = _write(tmp_path, {"a": new}).values()
     assert new in first_line

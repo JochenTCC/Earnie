@@ -79,7 +79,6 @@ def test_switch_off_keeps_consumer_and_block_out_of_planning():
     assert [c["id"] for c in profile["consumers"]] == ["herd"]
     assert [c["id"] for c in profile["inactive_consumers"]] == ["wp"]
     assert profile["thermal"]["living_area_m2"] == 140.0
-    # The reference system stays protected while the switch is off.
     assert reference_ids_by_profile({"profiles": {"home": profile}}) == {
         "home": {"wp": "heating_home"}
     }
@@ -111,7 +110,7 @@ def test_save_round_trip_keeps_every_value(enabled: bool):
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_normalized_profile_saves_through_the_catalog_merge(enabled: bool):
-    """Pages that save the loaded document: inline generation goes back to the catalog."""
+    """Saving a loaded profile returns inline heat generation to the catalog, content unchanged."""
     from house_config.heating_systems import merge_inline_reference_systems
 
     profile = _load(_raw(heating_enabled=enabled))

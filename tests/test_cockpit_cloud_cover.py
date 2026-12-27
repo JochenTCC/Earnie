@@ -25,7 +25,7 @@ def test_no_value_nearby_is_not_known(by_hour, now):
 
 @pytest.mark.parametrize("snapshot, expected", [
     ({"cloud_cover_pct": _BY_HOUR, "simulation_rows": []}, 90.0),
-    ({"simulation_rows": []}, None),  # snapshot of an older version
+    ({"simulation_rows": []}, None),
     (None, None),
 ])
 def test_facts_carry_the_cloud_cover(snapshot, expected):

@@ -1,4 +1,4 @@
-"""Plausibility bounds for pushed power values (HA testbed F21)."""
+"""Plausibility bounds for pushed power values."""
 from __future__ import annotations
 
 import pytest
@@ -16,8 +16,8 @@ from runtime_store import loxone_push_inbox as inbox
 
 
 def test_check_accepts_values_within_the_bound():
-    check_power_w("inv.wr.sens_inv_power_pv", 12_000.0, 10.0, what="x")  # 1.2 x
-    check_power_w("inv.wr.sens_inv_power_pv", 29_999.0, 10.0, what="x")  # < 3 x
+    check_power_w("inv.wr.sens_inv_power_pv", 12_000.0, 10.0, what="x")
+    check_power_w("inv.wr.sens_inv_power_pv", 29_999.0, 10.0, what="x")
 
 
 def test_check_rejects_kw_sent_as_w_with_a_helpful_message():
@@ -58,7 +58,6 @@ def _reset_inbox():
 def _adapter(monkeypatch: pytest.MonkeyPatch, components: dict, table: dict[str, float]) -> HaAdapter:
     house = {"plant": {"ehal_bindings": {"sens_grid_power_active": ""}}, "profiles": {}}
     monkeypatch.setattr("integrations.pv_attribution.load_house_for_attribution", lambda: house)
-    # The made-up components do not belong to the Live scenario of the test config.
     monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution", lambda: components

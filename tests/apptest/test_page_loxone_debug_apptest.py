@@ -1,11 +1,4 @@
-"""AppTest-Smoketest für EHAL-Com / Loxone-Debug (echtes Rendering, headless).
-
-Die Live-Lesen-Sektion läuft als autouse-Fragment und würde bei gesetzten
-LOXONE_IP/USER/PASS echte Miniserver-Reads auslösen (aus einer lokalen
-.env geladen, unabhängig von der Fixture-Config) — deshalb werden die
-Zugangsdaten hier explizit entfernt, damit der Test offline und ohne
-Netzwerkzugriff bleibt (Hinweistext "Zugangsdaten fehlen" statt Live-Read).
-"""
+"""AppTest-Smoketest für EHAL-Com / Loxone-Debug, offline ohne Zugangsdaten."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +14,6 @@ def _no_loxone_credentials(monkeypatch):
     monkeypatch.delenv("LOXONE_IP", raising=False)
     monkeypatch.delenv("LOXONE_USER", raising=False)
     monkeypatch.delenv("LOXONE_PASS", raising=False)
-    # Developer .env may still make loxone_env_configured() true — force offline.
     monkeypatch.setattr(
         "ui.loxone_debug.loxone_env_configured", lambda: False
     )
@@ -41,7 +33,7 @@ def test_title_and_missing_credentials_notice():
 
 
 def test_backend_selector_moved_to_smarthome_backend_page():
-    """Backend choice now lives on Smarthome-Backend (see M5) — no selectbox here."""
+    """No backend selectbox here; a caption points to Smarthome-Backend."""
     at = AppTest.from_file(str(_SCRIPT)).run()
     assert not any(sb.label == "Smarthome-Backend" for sb in at.selectbox)
     assert any(
@@ -51,7 +43,7 @@ def test_backend_selector_moved_to_smarthome_backend_page():
 
 
 def test_signal_list_replaces_mapping_chapter():
-    """Q7: Loxone mapping chapter retired; Signalliste is the contract UI."""
+    """The page shows Signalliste and no Loxone mapping chapter."""
     at = AppTest.from_file(str(_SCRIPT)).run()
     assert not any(sh.value == "Loxone Struktur → EHAL Mapping" for sh in at.subheader)
     assert any(sh.value == "Signalliste" for sh in at.subheader)

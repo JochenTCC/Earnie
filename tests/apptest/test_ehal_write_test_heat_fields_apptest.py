@@ -1,8 +1,4 @@
-"""AppTest: the Schreibtest table shows value fields for the heat pump and SoC setpoints.
-
-Backlog: "Bugfix — the Schreibtest cannot send the heat pump's store target and other
-setpoints" (found 2026-12-23). Nothing reaches a hub: ``write_probes`` is patched.
-"""
+"""AppTest: the Schreibtest table shows value fields for the heat pump and SoC setpoints."""
 from __future__ import annotations
 
 import pytest

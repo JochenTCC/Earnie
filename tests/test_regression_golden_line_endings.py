@@ -1,8 +1,4 @@
-"""Golden writer: ``expected.json`` is written with LF on every OS (Bugfix 2026-11-23).
-
-``write_text`` without ``newline`` translates ``\n`` to ``os.linesep``, so ``--update-golden``
-and ``--backfill-baseline`` wrote CRLF on Windows (the repository keeps LF, ``.gitattributes``).
-"""
+"""Golden writer: ``expected.json`` is written with LF on every OS."""
 from __future__ import annotations
 
 import json

@@ -10,7 +10,7 @@ from data import outdoor_forecast as of
 
 
 class FixedSurfaceWeather(of.SiteWeather):
-    """Every surface gets the site's GHI series: for tests that are not about the transposition."""
+    """Site weather where every surface gets the GHI series."""
 
     def tilted_wm2(self, tilt, azimuth, shading):
         return self.series[of.HOURLY_GHI_VAR]

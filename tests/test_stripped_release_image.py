@@ -1,9 +1,4 @@
-"""Release image without dev-only replay tools and the Shadow client.
-
-``.dockerignore`` leaves out the offline replay / regression tools and the Shadow
-client (``runtime_store/shadow/hooks.py`` ``CLIENT_FILES``). These tests check
-that the shipped code does not import them and that Prod starts without them.
-"""
+"""Release image without dev-only replay tools and the Shadow client: imports and Prod start."""
 from __future__ import annotations
 
 import ast
@@ -16,7 +11,6 @@ from runtime_store.shadow.hooks import CLIENT_FILES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# Leaf modules only imported by scripts and tests.
 DEV_TOOL_FILES = (
     "runtime_store/recorder_replay.py",
     "runtime_store/recorder_replay_env.py",
@@ -27,7 +21,6 @@ DEV_TOOL_FILES = (
 )
 EXCLUDED_FILES = DEV_TOOL_FILES + CLIENT_FILES
 
-# Directories and files that docker/Dockerfile copies into the image.
 IMAGE_DIRS = (
     "optimizer",
     "data",
@@ -46,9 +39,6 @@ IMAGE_DIRS = (
 )
 IMAGE_TOP_FILES = ("logger_config.py", "app.py", "main.py", "config.py", "version.py")
 
-# Dev scripts under scripts/ that import repo packages left out of the image
-# (offline tools; never run by the app or the daemon). Named one by one, so a
-# runtime script gaining such an import still fails the check.
 DEV_SCRIPT_IMPORTS_OUTSIDE_IMAGE = {
     "scripts/ab_se_commit_hours.py": {"tests"},
     "scripts/ab_se_trivial_fast_path.py": {"tests"},
@@ -58,7 +48,6 @@ DEV_SCRIPT_IMPORTS_OUTSIDE_IMAGE = {
     "scripts/validate_tariffs.py": {"tools"},
 }
 
-# Shadow-only UI module: may be imported lazily inside an ``is_shadow_mode()`` branch.
 LAZY_ONLY = {"ui.shadow_banner"}
 
 
@@ -86,7 +75,6 @@ def _shipped_files() -> list[str]:
 
 
 def _imported_modules(tree: ast.AST) -> list[tuple[str, bool]]:
-    """(module, is_module_level) for every import; ``from a import b`` yields a and a.b."""
     found: list[tuple[str, bool]] = []
     top_level = {id(node) for node in getattr(tree, "body", [])}
     for node in ast.walk(tree):
@@ -101,7 +89,6 @@ def _imported_modules(tree: ast.AST) -> list[tuple[str, bool]]:
 
 
 def _dockerfile_copied_dirs() -> set[str]:
-    """Top-level directories that ``COPY <dir>/ <dir>/`` puts into the image."""
     text = (REPO_ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
     dirs: set[str] = set()
     for line in text.splitlines():
@@ -112,7 +99,6 @@ def _dockerfile_copied_dirs() -> set[str]:
 
 
 def _local_top_level(module: str) -> str | None:
-    """Top-level name of ``module`` when it is a package or module of this repo."""
     top = module.split(".", 1)[0]
     if (REPO_ROOT / top).is_dir() and any((REPO_ROOT / top).glob("*.py")):
         return top
@@ -122,16 +108,12 @@ def _local_top_level(module: str) -> str | None:
 
 
 def test_image_dirs_match_dockerfile_copies():
-    """IMAGE_DIRS is the list the import checks walk; it must be what the image holds."""
+    """Every entry of ``IMAGE_DIRS`` is copied by docker/Dockerfile."""
     assert set(IMAGE_DIRS) <= _dockerfile_copied_dirs()
 
 
 def test_shipped_code_imports_only_packages_in_the_image():
-    """A new top-level package must be copied by docker/Dockerfile.
-
-    Seen 2026-12-11: ``setup_assistant/`` was missing in the COPY list, and the
-    2.9.0-dev.1 image failed at app start with ``ModuleNotFoundError``.
-    """
+    """Shipped code imports only repo packages that docker/Dockerfile copies."""
     shipped_tops = set(_dockerfile_copied_dirs()) | {f[: -len(".py")] for f in IMAGE_TOP_FILES}
     shipped = set(_shipped_files())
     missing: list[str] = []
@@ -158,7 +140,7 @@ def test_excluded_files_exist_and_are_in_dockerignore():
 
 
 def test_push_read_replay_stays_in_image():
-    """The live push inbox uses its capture."""
+    """``.dockerignore`` does not exclude ``runtime_store/push_read_replay.py``."""
     assert "runtime_store/push_read_replay.py" not in _dockerignore_lines()
 
 

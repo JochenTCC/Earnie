@@ -1,4 +1,4 @@
-"""HeatControl P5: COP by temperature (design § 8.2): curve, sink segments, band, state 4."""
+"""COP by temperature: curve, sink segments, band, SG-Ready state 4."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -33,14 +33,14 @@ def _curve(points=POINTS) -> CopCurve:
     return cop_curve_from_points(points, label="test")
 
 
-# --- curve ----------------------------------------------------------------------------
+# --- curve
 
 
 def test_curve_returns_the_points_and_interpolates_between_them():
     curve = _curve()
     assert curve.cop_at(0, 35) == pytest.approx(4.4)
     assert curve.cop_at(10, 55) == pytest.approx(3.6)
-    assert curve.cop_at(0, 45) == pytest.approx(3.6)  # halfway between 4.4 and 2.8
+    assert curve.cop_at(0, 45) == pytest.approx(3.6)
     assert curve.cop_at(5, 35) == pytest.approx(5.0)
     assert curve.cop_at(5, 45) == pytest.approx((4.4 + 2.8 + 5.6 + 3.6) / 4)
 
@@ -59,7 +59,7 @@ def test_one_source_temperature_means_no_source_dependence():
 
 
 def test_a_two_segment_curve_over_the_source_is_reproduced():
-    """SUSI P7 form: two linear pieces over the outside temperature, constant above 12 °C."""
+    """A curve of two linear pieces over the source temperature, constant above the last point."""
     points = [
         {"source_c": -7, "sink_c": 35, "cop": 3.4},
         {"source_c": 2, "sink_c": 35, "cop": 4.0},
@@ -126,7 +126,7 @@ def test_schema_accepts_cop_points():
         jsonschema.validate({**ok, "cop_points": [{"source_c": 0, "sink_c": 35}]}, heat_source)
 
 
-# --- sink segments on a toy problem -----------------------------------------------------
+# --- sink segments on a toy problem
 
 
 def _segments(n: int, cops=(4.0, 2.0), caps=(5.0, 5.0)) -> tuple[StoreSegment, ...]:
@@ -134,7 +134,6 @@ def _segments(n: int, cops=(4.0, 2.0), caps=(5.0, 5.0)) -> tuple[StoreSegment, .
 
 
 def _toy(prices: list[float], store: StoreLevelModel, max_kwh: float = 10.0):
-    """Buy generator electricity per slot at ``prices``; heat by segment."""
     prob = pulp.LpProblem("toy", pulp.LpMinimize)
     power = [pulp.LpVariable(f"e_{t}", 0.0, max_kwh) for t in range(len(prices))]
     prob += pulp.lpSum(p * e for p, e in zip(prices, power))
@@ -154,9 +153,8 @@ def _store(n: int, **kw) -> StoreLevelModel:
 
 
 def test_segments_fill_in_the_order_of_their_cop():
-    """Done criterion: the efficient segment first, the hot one only for what is left."""
+    """The store segment with the better COP fills first."""
     power, level = _toy([1.0], _store(1, terminal_min_kwh=7.0))
-    # 5 kWh at COP 4 and 2 kWh at COP 2.
     assert level.segment_charge_kwh(0) == [pytest.approx(1.25), pytest.approx(1.0)]
     assert power[0] == pytest.approx(2.25)
     assert level.level_kwh(0) == pytest.approx(7.0)
@@ -168,11 +166,10 @@ def test_a_partial_charge_stays_in_the_efficient_segment():
 
 
 def test_charging_hotter_only_pays_with_a_large_price_spread():
-    """Cheap slot 0, demand in slot 1: the hot segment's COP is half, so it needs half the price."""
+    """The hot segment is charged in the cheap slot only with a large price spread."""
     drain = [0.0, 8.0]
     spread_small, _ = _toy([6.0, 10.0], _store(2, drain_kwh=drain))
     spread_large, _ = _toy([4.0, 10.0], _store(2, drain_kwh=drain))
-    # 6 ct at COP 2 = 3 ct/kWh heat, dearer than 10 ct at COP 4 = 2.5 ct/kWh in slot 1.
     assert spread_small[0] == pytest.approx(5.0 / 4.0)
     assert spread_small[1] == pytest.approx(3.0 / 4.0)
     assert spread_large[0] == pytest.approx(5.0 / 4.0 + 3.0 / 2.0)
@@ -180,12 +177,11 @@ def test_charging_hotter_only_pays_with_a_large_price_spread():
 
 
 def test_a_hot_store_is_not_recharged_at_the_cop_of_the_cold_segment():
-    """Full store, 5 kWh drawn and recharged in one slot: physically all of it in the hot
-    segment (COP 2). The fill order bounds the plan to half of it at the better COP."""
+    """A full store is not recharged entirely at the COP of the cold segment."""
     store = _store(1, start_kwh=10.0, drain_kwh=[5.0], terminal_min_kwh=10.0)
     power, level = _toy([1.0], store)
     assert level.segment_charge_kwh(0) == [pytest.approx(2.5 / 4.0), pytest.approx(2.5 / 2.0)]
-    assert power[0] > 5.0 / 4.0 + 0.5  # not all at COP 4
+    assert power[0] > 5.0 / 4.0 + 0.5
 
 
 def test_segment_levels_follow_drain_and_leak():
@@ -241,7 +237,7 @@ def test_charge_limit_keeps_the_generator_below_the_reserved_room():
     assert level.slack_kwh() == pytest.approx(0.0)
 
 
-# --- Live plan: efficiency, band, segments ------------------------------------------------
+# --- Live plan: efficiency, band, segments
 
 
 def _consumer(points=POINTS, bindings: dict | None = None) -> dict:
@@ -285,12 +281,12 @@ def _cop_plan(start_c: float = 44.0, **changes):
 
 
 def test_band_above_the_setpoint_stays_off_without_cop_points():
-    """Done criterion: the reported maximum releases the band only with COP points."""
+    """The band up to the reported store maximum is released only with COP points."""
     jaz = replace(_plan(44.0), boost_k=0.0, store_max_c=60.0, target_mapped=True)
     assert jaz.charge_max_c == pytest.approx(_BAND.setpoint_c)
     assert not jaz.band_released
     with_boost = replace(jaz, boost_k=5.0)
-    assert with_boost.charge_max_c == pytest.approx(_BAND.setpoint_c + 5.0)  # as before P5
+    assert with_boost.charge_max_c == pytest.approx(_BAND.setpoint_c + 5.0)
     curve = _cop_plan(boost_k=0.0, store_max_c=60.0, target_mapped=True)
     assert curve.band_released and curve.charge_max_c == pytest.approx(60.0)
 
@@ -316,7 +312,6 @@ def test_segment_edges_split_the_band_in_at_most_four_parts():
     assert segment_edges_c(42.0, 47.0, 47.0) == [42.0, 47.0]
     assert segment_edges_c(42.0, 47.0, 57.0) == [42.0, 47.0, 52.0, 57.0]
     assert segment_edges_c(42.0, 47.0, 54.0) == [42.0, 47.0, 50.5, 54.0]
-    # 20 K above the setpoint would be four steps of 5 K: three wider ones instead.
     wide = segment_edges_c(42.0, 47.0, 67.0)
     assert len(wide) == 5 and wide[-1] == pytest.approx(67.0)
     assert segment_edges_c(47.0, 47.0, 57.0) == [47.0, 52.0, 57.0]
@@ -330,7 +325,6 @@ def test_live_level_model_gets_segments_with_the_cop_of_their_upper_edge():
     plan = _cop_plan()
     store = live_store_level_model(_matrix(), plan, 0.25)
     curve = plan.efficiency.curve
-    # Band 42–47 °C, boost 10 K: edges 42 / 47 / 52 / 57 °C, C = 2 kWh/K.
     assert [segment.capacity_kwh for segment in store.segments] == [pytest.approx(10.0)] * 3
     for segment, upper in zip(store.segments, (47.0, 52.0, 57.0)):
         assert segment.cop == [pytest.approx(curve.cop_at(5.0, upper))] * 96
@@ -362,7 +356,6 @@ def test_live_plans_the_store_with_the_cop_curve():
         parts = levels.segment_charge_kwh(slot)
         assert sum(parts) == pytest.approx(_power(model, slot) * 0.25, abs=1e-6)
         heat += sum(seg.cop[slot] * part for seg, part in zip(store.segments, parts))
-    # Loss-free store: heat in = heat drawn + change of the level.
     drawn = sum(store.drain_kwh[: len(matrix)])
     assert heat == pytest.approx(drawn + levels.level_kwh(len(matrix) - 1) - store.start_kwh, abs=1e-4)
 
@@ -389,13 +382,12 @@ def test_a_steep_curve_keeps_the_plan_out_of_the_hot_segments():
         return _BAND.min_c + max(levels.level_kwh(t) for t in range(len(matrix))) / _C
 
     steep_top = top_c(steep)
-    # The pump runs at fixed power, so the last quarter hour of a run may end a little above.
     assert steep_top <= _BAND.setpoint_c + 1.0
     assert top_c(flat) > steep_top + 2.0
 
 
 def test_a_charge_limit_at_the_capacity_is_none():
-    """Start above the band: the limit applies below the capacity only, not to the drifted bound."""
+    """A charge limit at the capacity adds no constraint."""
     prob = pulp.LpProblem("toy", pulp.LpMinimize)
     on = pulp.LpVariable("on", cat=pulp.LpBinary)
     store = StoreLevelModel(
@@ -411,7 +403,6 @@ def test_a_charge_limit_at_the_capacity_is_none():
 
 
 def _collector_plan(collector_kw: float, hours: int = 24):
-    """Collector heat from 10:00 to 14:00 beside a draw of 1 kW (net draw = draw − collector)."""
     collector = [0.0] * 10 + [collector_kw] * 4 + [0.0] * (hours - 14)
     return replace(
         _plan(44.0, hours),
@@ -423,17 +414,14 @@ def _collector_plan(collector_kw: float, hours: int = 24):
 def test_collector_surplus_closes_the_band_above_the_setpoint_for_the_generator():
     from optimizer.thermal_live_store import live_store_level_model
 
-    plan = _collector_plan(4.0)  # 3 kW beyond the draw for 4 h: 12 kWh surplus
+    plan = _collector_plan(4.0)
     store = live_store_level_model(_matrix(), plan, 0.25)
     capacity = store.capacity_kwh
     assert capacity == pytest.approx(_C * 15.0)
-    # 00:00: the house draws 9.75 kWh before the collector heat comes, 2.25 kWh need room.
     assert store.charge_limit_kwh[0] == pytest.approx(capacity - 2.25)
-    # 09:45: the whole surplus lies ahead. 11:45: half of it.
     assert store.charge_limit_kwh[4 * 10 - 1] == pytest.approx(capacity - 12.0)
     assert store.charge_limit_kwh[4 * 12 - 1] == pytest.approx(capacity - 6.0)
     assert store.charge_limit_kwh[4 * 14] == pytest.approx(capacity)
-    # In the MILP: no generator run ends above the limit before the collector heat.
     model, matrix = _solve_live(plan)
     _store_model, levels = model.live_store_levels[_CID]
     assert any(_power(model, slot) > 1e-3 for slot in range(4 * 10))
@@ -445,7 +433,7 @@ def test_collector_surplus_closes_the_band_above_the_setpoint_for_the_generator(
 def test_the_limit_never_goes_below_the_setpoint():
     from optimizer.thermal_live_store import live_store_level_model
 
-    store = live_store_level_model(_matrix(), _collector_plan(12.0), 0.25)  # 44 kWh surplus
+    store = live_store_level_model(_matrix(), _collector_plan(12.0), 0.25)
     normal = _C * (_BAND.setpoint_c - _BAND.min_c)
     assert store.charge_limit_kwh[4 * 10 - 1] == pytest.approx(normal)
 
@@ -458,7 +446,7 @@ def test_collector_heat_the_house_uses_up_needs_no_room():
 
 
 def test_the_terminal_level_does_not_ask_for_more_than_the_last_limit():
-    """Book to 10:00, surplus right after: normal operation's mean level lies above the limit."""
+    """The terminal minimum level equals the last charge limit of the booked slots."""
     from optimizer.thermal_live_store import live_store_terminal_kwh
 
     plan = replace(_collector_plan(4.0), store_temp_c=[53.0] * 24)
@@ -470,7 +458,7 @@ def test_the_terminal_level_does_not_ask_for_more_than_the_last_limit():
     assert store.terminal_min_kwh == pytest.approx(limit)
 
 
-# --- forced charge (SG-Ready state 4) ---------------------------------------------------
+# --- forced charge (SG-Ready state 4)
 
 
 def test_state_4_only_for_a_forced_run():
@@ -501,8 +489,8 @@ def _run_model(plan, powers=(2.0, 2.0, 0.0)):
         (-1.0, 0.0, (2.0, 2.0, 0.0), True, [_CID]),
         (12.0, 1.5, (2.0, 2.0, 0.0), True, [_CID]),
         (12.0, 0.0, (2.0, 2.0, 0.0), True, []),
-        (-1.0, 0.0, (0.0, 2.0, 2.0), True, []),  # not running now
-        (-1.0, 0.0, (2.0, 2.0, 0.0), False, []),  # JAZ: the energy above the setpoint is not priced
+        (-1.0, 0.0, (0.0, 2.0, 2.0), True, []),
+        (-1.0, 0.0, (2.0, 2.0, 0.0), False, []),
     ],
 )
 def test_forced_charge_on_negative_price_or_curtailed_surplus(
@@ -520,7 +508,6 @@ def test_forced_charge_targets_the_upper_end_of_the_band():
 
     plan = _cop_plan(store_max_c=60.0, target_mapped=True)
     model = _run_model(plan)
-    # The controller gets the end of the run minus the band's tolerance (design § 8.7).
     tolerance = _BAND.tolerance_c
     assert heat_storage_targets(model)[_CID] == pytest.approx(_BAND.setpoint_c - tolerance)
     assert heat_storage_targets(model, [_CID])[_CID] == pytest.approx(60.0 - tolerance)

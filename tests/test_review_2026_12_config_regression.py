@@ -1,11 +1,4 @@
-"""Regression tests for the config and migration findings of the review of December 2026.
-
-CONF-1 / 9: a killed migration or pack import is undone at the next start.
-CONF-3: filter start at midnight. CONF-4: file mode and fsync. CONF-5: plant bindings.
-CONF-6: text for a battery efficiency above 0.97. CONF-7: change of the hub.
-CONF-8: EV without charging power. CONF-10: import on the error page.
-CONF-2: ``tests/apptest/test_pool_filter_choice_apptest.py`` and the Loxone import here.
-"""
+"""Interrupted writes, pack import, config validation, migration and the change of the hub."""
 from __future__ import annotations
 
 import json
@@ -35,7 +28,6 @@ def _read(path: Path) -> dict:
 
 
 def _answers(docs: dict) -> dict:
-    """Any valid answer for every question of the chain."""
     answers: dict = {}
     for _round in range(5):
         chain = apply_chain(docs, answers, STEPS)
@@ -76,7 +68,7 @@ def _python(code: str, config: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-# Kills its own process right after the live file argv[2] was replaced.
+# argv[2]: the live file after whose replacement the process kills itself
 _KILL_PATCH = """
 import json, os, signal, sys
 from pathlib import Path
@@ -94,7 +86,7 @@ run_migration(root, json.loads(sys.argv[3]))
 """
 
 
-# --- CONF-1 -------------------------------------------------------------------------------
+# --- killed migration
 
 
 @posix_only
@@ -108,7 +100,6 @@ def test_conf1_killed_migration_is_undone_and_can_run_again(tmp_path, fixture):
     expected_dir = _workspace(tmp_path / "expected", fixture)
     report = run_migration(expected_dir, answers)
     expected = load_pack_docs(expected_dir)
-    # Every position in the write order but the last leaves a mixed set; three show it.
     names = list(report.written_files)
     for name in {names[0], names[len(names) // 2], names[-2]}:
         config = _workspace(tmp_path / f"kill_{name}", fixture)
@@ -138,7 +129,6 @@ def test_conf1_process_start_restores_before_the_gate(tmp_path):
         "from runtime_store.config_load import load_config_or_exit; load_config_or_exit()", config
     )
 
-    # The normal migration is offered again, not a blocker about a half-written set.
     assert start.returncode == 1
     assert "Konfiguration muss zuerst migriert werden" in start.stderr
     assert "Blocker" not in start.stderr
@@ -159,7 +149,7 @@ def test_conf1_incomplete_backup_stops_the_start(tmp_path):
 
 
 def test_conf1_running_write_is_not_undone(tmp_path, monkeypatch):
-    """A marker with the lock held belongs to a live writer (UI writes, daemon starts)."""
+    """A write whose lock is still held is not undone."""
     config = tmp_path / "config"
     config.mkdir()
     (config / "config.json").write_text('{"old": 1}', encoding="utf-8")
@@ -193,7 +183,7 @@ def test_conf1_error_puts_the_old_files_back(tmp_path):
     assert not (config / config_write.MARKER_NAME).exists()
 
 
-# --- CONF-9 -------------------------------------------------------------------------------
+# --- killed pack import
 
 
 @posix_only
@@ -216,7 +206,6 @@ def test_conf9_killed_import_is_undone_and_backs_up_first(tmp_path):
     pack = tmp_path / "pack.zip"
     done = _python(prepare, config, str(pack))
     assert done.returncode == 0, done.stderr
-    # A live value that the pack does not have.
     doc = _read(config / "components.json") | {"note": "live"}
     (config / "components.json").write_text(json.dumps(doc), encoding="utf-8")
     before = {p.name: p.read_bytes() for p in config.glob("*.json")}
@@ -240,7 +229,7 @@ import_config_pack_bytes(Path(sys.argv[3]).read_bytes())
     assert next(newest.rglob("load.csv")).read_text() == "live"
 
 
-# --- CONF-10 ------------------------------------------------------------------------------
+# --- import on the error page
 
 
 @pytest.mark.parametrize(
@@ -273,7 +262,7 @@ def test_conf10_error_page_can_import_a_pack(tmp_path, name, content):
     assert "UPLOADERS 1" in page.stdout
 
 
-# --- CONF-8 -------------------------------------------------------------------------------
+# --- EV without charging power
 
 
 def _pack_with_ev_power(tmp_path: Path, power) -> Path:
@@ -331,7 +320,7 @@ def test_conf8_validation_reads_the_wallboxes():
         validate_migrated_docs(docs)
 
 
-# --- CONF-3, 4, 5, 6 ----------------------------------------------------------------------
+# --- filter start, file mode, plant bindings, battery efficiency
 
 
 @pytest.mark.parametrize(("schedule", "start", "duration"), [
@@ -407,7 +396,7 @@ def test_conf6_todo_names_a_lower_efficiency(old, same):
     assert ("rechnet jetzt mit 0,970 statt 0,980" in text) is not same
 
 
-# --- CONF-7, CONF-2 (Loxone import) -------------------------------------------------------
+# --- change of the hub, Loxone import
 
 
 def test_conf7_change_to_loxone_leaves_nothing_pending(monkeypatch):

@@ -1,10 +1,4 @@
-"""AppTest: a failing Open-Meteo archive stops only the cons_data chart, not the page.
-
-The cons_data panel models PV from the Open-Meteo archive. A timeout (or an HTTP error after
-the last retry) there used to end the
-whole Scenario Explorer page in a traceback: no run buttons, and a consent answer clicked in
-the same rerun was lost.
-"""
+"""AppTest: a failing Open-Meteo archive stops only the cons_data chart, not the page."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +15,6 @@ _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
 
 _TIMEOUT = ApiUnreachableError(f"API nicht erreichbar ({_ARCHIVE_URL}): ReadTimeout")
-# What the session raises once every retry of a rate-limited request is used up.
 _RATE_LIMITED = requests.HTTPError(f"429 for url: {_ARCHIVE_URL}")
 
 
@@ -34,7 +27,6 @@ def archive_times_out(request, monkeypatch, tmp_path):
 
     monkeypatch.setattr(archive, "_fetch_hourly_archive_chunk", _timeout)
     monkeypatch.setattr(archive, "_fetch_archive_payload", _timeout)
-    # A climate bundle cached by an earlier test (disk or memory) would hide the call.
     monkeypatch.setenv("EARNIE_OPEN_METEO_CACHE_PATH", str(tmp_path / "open_meteo_empty"))
     archive.clear_open_meteo_bundle_mem_cache()
     yield request.param

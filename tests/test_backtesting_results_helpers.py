@@ -1,5 +1,4 @@
-# tests/test_backtesting_results_helpers.py
-"""Tests für Backtesting-Ergebnis-Hilfsfunktionen (1.25.c)."""
+"""Tests für Backtesting-Ergebnis-Hilfsfunktionen."""
 from __future__ import annotations
 
 from ui.backtesting_baseline import SeBaseline
@@ -182,7 +181,6 @@ def test_build_annual_cost_rows_delta_always_vs_live_reference():
     by_label = {row["Szenario"]: row for row in rows}
     assert by_label[fixed_ref_label]["Δ vs Referenz ohne Speicher von Live [€]"] == "—"
     assert by_label[fixed_ref_label]["Jahres Verbrauch [kWh]"] == "5100,0"
-    # Delta vs Live Referenz (1100), not vs Fixed Full's own ref (1050)
     assert by_label["Fixed Full"]["Δ vs Referenz ohne Speicher von Live [€]"] == "-120,00 €"
     assert by_label["Fixed Full"]["Jahres Verbrauch [kWh]"] == "4950,0"
     assert by_label["Live"]["Δ vs Referenz ohne Speicher von Live [€]"] == "-100,00 €"
@@ -212,7 +210,6 @@ def test_ordered_monthly_chart_labels_matches_gesamtkosten():
             },
         },
     }
-    # Alphabetical would put Fixed Full before Historisch / Referenz
     present = ["Fixed Full", "Live", live_ref_label, "Historisch (ohne Optimierung)"]
     assert ordered_monthly_chart_labels(meta, present) == [
         "Historisch (ohne Optimierung)",
@@ -229,7 +226,6 @@ def test_ordered_monthly_chart_labels_other_ref_before_live_optimized():
     other_ref_id = scenario_reference_id("pv_sued")
     live_ref_label = scenario_reference_label("Live")
     other_ref_label = scenario_reference_label("PV Süd")
-    # Completion-shuffled scenario_ids: other ref before live ref, optimized before live
     meta = {
         "reference_id": HISTORICAL_REFERENCE_ID,
         "live_scenario_id": "live",
@@ -399,8 +395,8 @@ def test_build_scenario_consumption_rows_optimized_only_with_constant_refs():
 
 
 def test_exceeds_live_reference_rel_threshold():
-    assert exceeds_live_reference_rel(520.0, 500.0) is False  # 4%
-    assert exceeds_live_reference_rel(525.1, 500.0) is True  # >5%
+    assert exceeds_live_reference_rel(520.0, 500.0) is False
+    assert exceeds_live_reference_rel(525.1, 500.0) is True
     assert exceeds_live_reference_rel(474.9, 500.0) is True
     assert exceeds_live_reference_rel(None, 500.0) is False
     assert exceeds_live_reference_rel(10.0, 0.0) is True
@@ -596,7 +592,6 @@ def test_annual_cost_rows_flag_duplicate_and_reference_slot_differences():
 
 
 def _heating_variant_meta() -> dict:
-    """Live (heat pump) beside a gas variant, a gas + rod variant and a same-system run."""
     live_ref_id = "ref:live"
     ids = ["live", "gas", "gas_rod", "same_hp"]
     gas_ref_id = "ref:gas"
@@ -649,10 +644,9 @@ def _heating_block(system_id: str, *, rod_kwh: float = 0.0) -> dict:
 
 def test_annual_cost_rows_heating_variant_has_no_live_deviation_hint():
     rows = {row["Szenario"]: row for row in build_annual_cost_rows(_heating_variant_meta(), LIVE_L0)}
-    assert rows["gas"]["Hinweis"] == "—"  # heat pump → gas: −42 % electricity on purpose
+    assert rows["gas"]["Hinweis"] == "—"
     assert rows["gas_rod"]["Hinweis"] == "—"
     assert rows["live"]["Hinweis"] == "—"
-    # Same heating system as the Live reference, +15 %: still a simulation problem.
     assert "Live-Referenz" in rows["same_hp"]["Hinweis"]
 
 
@@ -665,12 +659,12 @@ def test_annual_cost_rows_rod_electricity_comes_off_before_the_check():
     meta["booked_consumption"]["same_hp"]["consumption_kwh"] = 6000.0 + 900.0
     meta["heat_fuel"]["same_hp"]["rod_kwh"] = 200.0
     rows = {row["Szenario"]: row for row in build_annual_cost_rows(meta, LIVE_L0)}
-    assert rows["live"]["Hinweis"] == "—"  # +15 % is all rod electricity
-    assert "Live-Referenz" in rows["same_hp"]["Hinweis"]  # +11.7 % without the rod
+    assert rows["live"]["Hinweis"] == "—"
+    assert "Live-Referenz" in rows["same_hp"]["Hinweis"]
 
 
 def test_annual_cost_rows_booked_loss_triggers_live_reference_hint():
-    """Booked series below the Live reference (>5 %) is no longer hidden behind targets."""
+    """A booked consumption clearly below the Live reference gets the Live-reference hint."""
     booked = {
         HISTORICAL_REFERENCE_ID: {"consumption_kwh": 12950.2, "standby_kwh": 0.0},
         "ref:live": {"consumption_kwh": 12950.2, "standby_kwh": 0.0},
@@ -707,9 +701,7 @@ def test_consumption_totals_from_report_adds_booked_series():
 
 
 def test_scenario_overlay_keeps_the_air_conditioning_column(monkeypatch):
-    """Review 2026-11-28 data 18 follow-up: ids and labels came from the profile consumers
-    only, so the scenario overlay dropped the ``<heating>_cooling`` column of the synthesis
-    and the baseline overlay showed it without a label."""
+    """The scenario overlay keeps the ``<heating>_cooling`` column and labels it."""
     from ui import backtesting_scenario_consumption as bsc
 
     profile = {

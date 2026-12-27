@@ -1,4 +1,3 @@
-# tests/test_historical_24h_consistency.py
 """Konsistenz der 24h-Optimierung an historischen Loxone-Log-Tagen."""
 from __future__ import annotations
 
@@ -26,10 +25,8 @@ from tests.historical_case_selection import (
     select_monthly_pv_extreme_cases,
 )
 
-# Offline: keine Loxone-API beim Import von config
 os.environ.setdefault("EARNIE_OFFLINE", "1")
 
-# Real MILP over historical days — keep case count small for pre-commit.
 pytestmark = pytest.mark.slow
 
 
@@ -37,9 +34,7 @@ pytestmark = pytest.mark.slow
 def _offline_open_meteo(monkeypatch):
     install_open_meteo_climate_mock(monkeypatch)
 
-# Parametrized solves: last 2 calendar months × high/low PV (≈4 CBC runs).
 _MILP_MONTHS_BACK = 2
-# Catalog coverage check still expects a full year in the fixture file.
 _CATALOG_MONTHS_BACK = 12
 
 

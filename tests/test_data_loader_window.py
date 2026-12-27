@@ -29,8 +29,7 @@ def test_last_complete_month_end_mid_month():
     ],
 )
 def test_last_complete_month_end_on_first_of_month(data_max, expected):
-    """Regression (review 2026-11-28 data 2): ``- MonthBegin(1)`` on the 1st rolled
-    back a whole month (2026-03-01 -> 2026-01-31)."""
+    """The end of the last complete month, also for data ending around the 1st."""
     assert dl.last_complete_month_end(pd.Timestamp(data_max)) == pd.Timestamp(expected)
 
 

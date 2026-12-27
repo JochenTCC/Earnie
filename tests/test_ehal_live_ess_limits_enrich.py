@@ -49,7 +49,7 @@ def test_enrich_skips_when_limits_from_live_off():
 
 
 def test_ha_negative_max_charge_power_reads_as_zero_like_the_plant_path(monkeypatch):
-    """Per-battery HA read uses the plant path's lower bound for device max powers."""
+    """A negative max charge or discharge power reads as 0 per battery; the SoC minimum does not."""
     from types import SimpleNamespace
 
     from integrations import ehal_live_ess_limits as limits

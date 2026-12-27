@@ -1,8 +1,4 @@
-"""AppTest: optimization result display (Chart 1 + 2, S-2 nav).
-
-Synthetic MILP rows for segment SA1->SA2, no optimizer run. Script:
-``scripts/run_cov_optimization_display.py``.
-"""
+"""AppTest: optimization result display (Chart 1 + 2, S-2 nav) on synthetic rows."""
 from __future__ import annotations
 
 import base64
@@ -36,7 +32,6 @@ def _trace_names(figure: dict) -> list[str]:
 
 
 def _values(raw) -> list:
-    """Plotly packs numeric arrays as ``{"dtype", "bdata"}`` (base64)."""
     if isinstance(raw, dict) and "bdata" in raw:
         return np.frombuffer(base64.b64decode(raw["bdata"]), dtype=raw["dtype"]).tolist()
     return list(raw)
@@ -45,11 +40,10 @@ def _values(raw) -> list:
 def test_results_render_chart1_and_chart2() -> None:
     at = _run("results")
     figures = _figures(at)
-    assert len(figures) >= 2  # Chart 1 (power/SoC) and Chart 2 (account)
+    assert len(figures) >= 2
     chart1 = figures[0]
     names = _trace_names(chart1)
     assert any("SoC" in name for name in names), names
-    # The PV forecast of the rows is drawn with its values.
     pv = [t for t in chart1["data"] if t.get("name") == "PV"]
     assert pv, names
     values = [float(v) for v in _values(pv[0]["y"]) if v is not None and v == v]
@@ -59,12 +53,11 @@ def test_results_render_chart1_and_chart2() -> None:
 def test_results_s2_navigation_forward_then_today() -> None:
     at = AppTest.from_file(str(_SCRIPT), default_timeout=_TIMEOUT)
     at.session_state["cov_mode"] = "results"
-    at.session_state["s2_span_override"] = "segment"  # phone layout: 24 h segments
+    at.session_state["s2_span_override"] = "segment"
     at.run()
     assert_clean(at)
     keys = {b.key for b in at.button}
     assert {"s2_nav_back", "s2_nav_today", "s2_nav_forward"} <= keys
-    # Live window: "Heute" is disabled, "vor" leads to SA1->SA2.
     assert at.button(key="s2_nav_today").disabled
     assert not at.button(key="s2_nav_forward").disabled
     at.button(key="s2_nav_forward").click().run()
@@ -80,16 +73,14 @@ def test_results_s2_navigation_forward_then_today() -> None:
 def test_snapshot_bundle_renders_chart1_and_the_data_basis_expander() -> None:
     at = _run("snapshot")
     assert at.session_state["cov_bundle_none"] is False
-    # Hourly MILP rows are spread over the quarter-hour chart slots.
     assert at.session_state["cov_bundle_rows"] == at.session_state["cov_chart_slot_count"]
     assert at.session_state["cov_bundle_rows"] > at.session_state["cov_row_count"]
     assert at.session_state["cov_bundle_matched"] is True
     assert len(_figures(at)) == 1
-    # Data basis expander: label is the production-log path, body says "Merge-Pfad".
     body = "\n".join(str(m.value) for m in at.markdown)
     assert "Datenbasis Produktiv-Log" in body
     assert "Merge-Pfad aktiv" in body
-    assert "Tabelle" not in body  # the Monitor has no simulation table
+    assert "Tabelle" not in body
 
 
 def test_snapshot_without_rows_builds_no_bundle() -> None:
@@ -98,7 +89,7 @@ def test_snapshot_without_rows_builds_no_bundle() -> None:
     assert _figures(at) == []
 
 
-# --- PV forecast comparison toggle above Chart 1 (chart_pv_compare) ---------------------
+# --- PV forecast comparison toggle above Chart 1 (chart_pv_compare)
 
 _TOGGLE_KEY = "cov_chart1_pv_compare"
 

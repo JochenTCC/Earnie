@@ -1,4 +1,4 @@
-"""Thermals P2 — coupled heat-storage unit and regression tests."""
+"""Coupled heat-storage unit and regression tests."""
 from __future__ import annotations
 
 import pandas as pd
@@ -32,7 +32,6 @@ def test_normalize_heat_storage_disabled_when_volume_zero():
 
 
 def test_normalize_heat_storage_keeps_a_loss_free_store():
-    # Bugfix (2026-11-23): 0 is a valid loss (schema minimum 0); it became the 0.02 default.
     assert normalize_heat_storage(_storage(heat_loss_kw_per_k=0))["heat_loss_kw_per_k"] == 0.0
     assert normalize_heat_storage(_storage(heat_loss_kw_per_k=0.0))["heat_loss_kw_per_k"] == 0.0
 
@@ -83,7 +82,7 @@ def test_step_demand_and_loss_trigger_wp():
 
 
 def test_step_wp_capped_at_setpoint_not_set_plus_tol():
-    """WP may fill toward setpoint; end T from WP alone must not exceed setpoint."""
+    """The heat pump alone fills the store up to the setpoint, not beyond."""
     band = ThermalBand(45.0, 5.0)
     capacity = capacity_kwh_per_k_from_volume(200.0)
     result = step_coupled_hour(
@@ -103,7 +102,7 @@ def test_step_wp_capped_at_setpoint_not_set_plus_tol():
 
 
 def test_step_solar_may_exceed_setpoint_up_to_abs_max():
-    """Above setpoint, WP stays off; strong solar may raise T past setpoint toward 95 °C."""
+    """Strong solar raises the store above the setpoint with the heat pump off."""
     band = ThermalBand(45.0, 5.0)
     capacity = capacity_kwh_per_k_from_volume(300.0)
     result = step_coupled_hour(
@@ -161,7 +160,7 @@ def test_step_wp_forced_below_min():
 
 
 def test_no_storage_uses_house_rc_not_legacy_open_loop():
-    """Without heat_storage, living_area > 0 uses house RC (not HDD open-loop)."""
+    """Without ``heat_storage``, daily electric energy is computed for a whole year."""
     params = heating_params_from_thermal(
         {
             "living_area_m2": 120.0,
@@ -196,9 +195,8 @@ def test_coupled_solar_reduces_summer_wp_vs_no_solar():
         "heat_storage": storage,
         "hp_electric_kw": 3.0,
     }
-    # Mid-summer-like short series: warm ambient, low heating demand
     temps = [22.0] * 365
-    radiation = [20.0] * 365  # MJ/m² roughly sunny
+    radiation = [20.0] * 365
     without_solar = daily_electric_kwh(
         **{**base, "solar_thermal_area_m2": 0.0},
         daily_temps=temps,
@@ -284,7 +282,6 @@ def test_coupled_hourly_store_temps_match_day_count():
     assert len(result.hourly_house_temp_c) == 48
     assert coupled_hourly_store_temp_c(**kwargs) == result.hourly_store_temp_c
     assert min(result.hourly_store_temp_c) >= 39.0
-    # No solar: WP ceiling is setpoint (not setpoint+tol); store stays near band floor/setpoint
     assert max(result.hourly_store_temp_c) <= 45.0 + 1e-6
 
 
@@ -293,7 +290,6 @@ def test_coupled_hourly_solar_can_raise_store_above_setpoint():
 
     idx = pd.date_range("2024-07-01 00:00", periods=24, freq="h")
     hourly_temp = pd.Series([25.0] * 24, index=idx)
-    # Strong midday irradiance on a large collector → store above setpoint
     wm2 = [0.0] * 24
     for h in range(10, 16):
         wm2[h] = 800.0

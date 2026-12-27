@@ -7,7 +7,7 @@ import optimizer.simulation as simulation
 from optimizer.milp import milp_horizon_schedule
 
 START_SOC_BY_ID = {"a": 40.0, "b": 60.0}
-# a: 5 kWh at 40 % = 2 kWh, b: 10 kWh at 60 % = 6 kWh -> plant 8 kWh of 15 kWh.
+# [kWh], both batteries
 PLANT_START_KWH = 8.0
 PLANT_START_SOC = 100.0 * PLANT_START_KWH / 15.0
 
@@ -38,7 +38,6 @@ def _capacity_by_id() -> dict[str, float]:
 
 
 def _expensive_night(slots: int, *, cheap_first: int = 0) -> list[dict]:
-    """No PV, steady load: without an anchor the MILP empties every battery."""
     return [
         {
             "hour": 20 + t // 4,

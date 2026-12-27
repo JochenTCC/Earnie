@@ -17,7 +17,7 @@ def open_meteo_down(monkeypatch):
 
 
 def test_failed_forecast_uses_the_mapped_outdoor_sensor(open_meteo_down, monkeypatch):
-    """The marker resolver is not stubbed: the house file must provide the binding."""
+    """A failed forecast reads the outdoor sensor mapped in the house file."""
     reads: list[str] = []
 
     def _read(address: str):

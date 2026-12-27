@@ -1,4 +1,3 @@
-# tests/test_offline_demo_seed.py
 """Offline demo seed: fill empty live-scenario refs when EARNIE_OFFLINE=1."""
 from __future__ import annotations
 
@@ -231,7 +230,6 @@ def test_seed_noop_without_offline(tmp_path, monkeypatch):
 
 def test_bootstrap_seeds_when_offline(tmp_path, monkeypatch):
     root = _prepare_cloud_like(tmp_path, monkeypatch)
-    # Templates for bootstrap copy paths (already have json files; runtime dirs exist)
     share = root / "share" / "config"
     share.mkdir(parents=True)
     (share / ".env.example").write_text("LOXONE_IP=1.2.3.4\n", encoding="utf-8")

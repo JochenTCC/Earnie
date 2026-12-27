@@ -1,4 +1,4 @@
-"""normalize_scenario keeps the enabled flag for SE; own_reference is gone."""
+"""normalize_scenario keeps the enabled flag for SE and rejects own_reference."""
 from __future__ import annotations
 
 import pytest
@@ -29,7 +29,7 @@ def test_normalize_scenario_keeps_enabled_false():
 
 
 def test_normalize_scenario_rejects_own_reference():
-    """Removed by dm6.scenario_own_reference_removal: a leftover fails loud."""
+    """A leftover ``own_reference`` raises ValueError."""
     with pytest.raises(ValueError, match="own_reference"):
         normalize_scenario(
             {"id": "x", "label": "X", "own_reference": True, "settings": {"battery_ids": ["b1"]}},
