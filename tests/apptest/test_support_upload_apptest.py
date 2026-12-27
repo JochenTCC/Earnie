@@ -105,5 +105,34 @@ def test_a_failed_upload_shows_the_reason_and_can_be_repeated(jobs, error, messa
     at.run()
     assert message in at.error[0].value
     assert not at.success
+    at.button(key="support_upload_send_btn").click().run()
+    assert [code for _, code in jobs] == ["ABCD-EFGH-JKLM"] * 2
+    assert not at.error
+
+
+def test_an_error_of_the_previous_package_is_still_shown(jobs):
+    at = _run()
     _send(at)
-    assert len(jobs) == 2 and not at.error
+    at.session_state["zip_path"] = "b.zip"
+    _finish(jobs[0][0], error=SupportUploadError("code_expired"))
+    at.run()
+    assert at.error[0].value.startswith("a.zip: ") and "abgelaufen" in at.error[0].value
+    assert at.button(key="support_upload_send_btn")
+
+
+def test_the_last_upload_id_is_shown_in_a_new_session(tmp_path):
+    def app(folder):
+        from ui.support_upload import render_last_sent
+
+        render_last_sent(folder)
+
+    at = AppTest.from_function(app, args=(str(tmp_path),)).run()
+    assert not at.caption
+    row = '{"sent_at": "2026-12-27T16:21:48", "file_name": "a.zip", "upload_id": "20261227-162148-6fcd8183"}'
+    (tmp_path / "support_uploads.jsonl").write_text(row + "\n", encoding="utf-8")
+    at.run()
+    assert at.caption[0].value == "Zuletzt gesendet: 27.12.2026 16:21, `a.zip`, Upload-ID `20261227-162148-6fcd8183`"
+    (tmp_path / "support_uploads.jsonl").write_text("{", encoding="utf-8")
+    at.run()
+    assert_clean(at)
+    assert "nicht lesbar" in at.warning[0].value

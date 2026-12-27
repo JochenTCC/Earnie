@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
@@ -27,6 +29,7 @@ CONSENT_TEXT_VERSION = 1
 BUNDLED_PUBKEY = Path(__file__).resolve().parents[1] / "share" / "support" / "upload_pubkey.pem"
 
 MAGIC = b"EARNSUP1"
+SENT_LOG = "support_uploads.jsonl"
 INFO = b"earnie-support-upload/v1"
 CHUNK_BYTES = 1024 * 1024
 TIMEOUT_SEC = (10, 120)
@@ -124,8 +127,9 @@ def _post(url: str, headers: dict[str, str], body: _ProgressBody | None, expecte
     try:
         response = requests.post(url, headers=headers, data=body, timeout=TIMEOUT_SEC, allow_redirects=False)
     except requests.exceptions.SSLError as exc:
-        logger.error("Support-Upload: certificate error: %s", exc)
-        raise SupportUploadError("certificate") from exc
+        logger.error("Support-Upload: TLS error: %s", exc)
+        code = "certificate" if "CERTIFICATE_VERIFY_FAILED" in str(exc) else "offline"
+        raise SupportUploadError(code) from exc
     except requests.RequestException as exc:
         logger.warning("Support-Upload: transport failed: %s", exc)
         raise SupportUploadError("offline") from exc
@@ -156,7 +160,7 @@ def _reason_of_lost_upload(check_url: str, code: str, size: int, *, body_sent: b
     try:
         _check(check_url, code, size)
     except SupportUploadError as exc:
-        if exc.code in _REFUSALS_AFTER_CHECK:
+        if exc.code == "consent_version" or (not body_sent and exc.code in _REFUSALS_AFTER_CHECK):
             return exc.code
     return "unconfirmed" if body_sent else "incomplete"
 
@@ -203,8 +207,30 @@ def send_support_package(
     if not {"upload_id", "server_delete_after"} <= answer.keys():
         raise SupportUploadError("unconfirmed")
     receipt = UploadReceipt(str(answer["upload_id"]), str(answer["server_delete_after"]))
-    logger.info("Support-Paket gesendet: %s, Upload-ID %s", path.name, receipt.upload_id)
+    _remember_sent(path, receipt)
     return receipt
+
+
+def _remember_sent(path: Path, receipt: UploadReceipt) -> None:
+    row = {
+        "sent_at": datetime.now().isoformat(timespec="seconds"),
+        "file_name": path.name,
+        "upload_id": receipt.upload_id,
+    }
+    try:
+        with (path.parent / SENT_LOG).open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as exc:
+        logger.warning("Support-Paket gesendet, Upload-ID %s, nicht gespeichert: %s", receipt.upload_id, exc)
+
+
+def last_sent(folder: str | Path) -> dict[str, str] | None:
+    """The latest package sent from ``folder`` (``sent_at``, ``file_name``, ``upload_id``), else ``None``."""
+    log = Path(folder) / SENT_LOG
+    if not log.is_file():
+        return None
+    lines = log.read_text(encoding="utf-8").splitlines()
+    return json.loads(lines[-1]) if lines else None
 
 
 @dataclass

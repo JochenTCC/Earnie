@@ -18,7 +18,13 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from runtime_store import support_upload
-from runtime_store.support_upload import SupportUploadError, encrypt_file, load_public_key, send_support_package
+from runtime_store.support_upload import (
+    SupportUploadError,
+    encrypt_file,
+    last_sent,
+    load_public_key,
+    send_support_package,
+)
 from ui.support_upload import CONSENT_TEXT, _ERROR_TEXTS, error_text
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +170,9 @@ def test_an_unreachable_server_is_reported(package, key):
         ((200, {}), False, "incomplete"),
         ((200, {}), True, "unconfirmed"),
         ((403, {"error": "code_exhausted"}), True, "unconfirmed"),
+        ((429, {"error": "rate_limited"}), True, "unconfirmed"),
+        ((503, {"error": "storage_full"}), True, "unconfirmed"),
+        ((400, {"error": "consent_version"}), True, "consent_version"),
     ],
 )
 def test_a_lost_connection_during_the_upload_names_the_reason(server, package, key, monkeypatch, later_check, read_body, code):
@@ -185,13 +194,13 @@ def test_a_lost_connection_during_the_upload_names_the_reason(server, package, k
 def test_a_bad_gateway_is_asked_for_its_reason(server, package, key):
     def refuse(handler):
         handler.rfile.read(int(handler.headers["Content-Length"]))
-        handler.server.answers["/support/v1/check"] = (503, {"error": "storage_full"})
+        handler.server.answers["/support/v1/check"] = (400, {"error": "consent_version"})
         handler.send_response(502)
         handler.send_header("Content-Length", "0")
         handler.end_headers()
 
     server.drop = refuse
-    with pytest.raises(SupportUploadError, match="storage_full"):
+    with pytest.raises(SupportUploadError, match="consent_version"):
         _send(server, package)
 
 
@@ -203,12 +212,33 @@ def test_an_answer_without_an_id_is_unconfirmed(server, package, key):
 
 def test_a_certificate_error_is_named_and_logged(package, key, monkeypatch, caplog):
     def fail(*_args, **_kwargs):
-        raise requests.exceptions.SSLError("not yet valid")
+        raise requests.exceptions.SSLError("[SSL: CERTIFICATE_VERIFY_FAILED] not yet valid")
 
     monkeypatch.setattr(support_upload.requests, "post", fail)
     with pytest.raises(SupportUploadError, match="certificate"):
         send_support_package(package, code="X", progress=lambda _share: None, public_key_path=package.parent / "pub.pem")
     assert "not yet valid" in caplog.text
+
+
+def test_a_broken_tls_connection_is_no_certificate_error(package, key, monkeypatch):
+    monkeypatch.setattr(support_upload, "_check", lambda *_args: None)
+
+    def fail(*_args, **_kwargs):
+        raise requests.exceptions.SSLError("EOF occurred in violation of protocol")
+
+    monkeypatch.setattr(support_upload.requests, "post", fail)
+    with pytest.raises(SupportUploadError, match="incomplete"):
+        send_support_package(package, code="X", progress=lambda _share: None, public_key_path=package.parent / "pub.pem")
+
+
+def test_the_upload_id_is_kept_on_disk(server, package, key):
+    assert last_sent(package.parent) is None
+    _send(server, package)
+    server.answers["/support/v1/uploads"] = (201, {"upload_id": "second", "server_delete_after": "x"})
+    _send(server, package)
+    sent = last_sent(package.parent)
+    assert (sent["upload_id"], sent["file_name"]) == ("second", package.name)
+    assert len((package.parent / support_upload.SENT_LOG).read_text(encoding="utf-8").splitlines()) == 2
 
 
 def test_the_encrypted_copy_stays_on_the_disk_of_the_package(server, package, key, monkeypatch):
@@ -222,7 +252,7 @@ def test_the_encrypted_copy_stays_on_the_disk_of_the_package(server, package, ke
     monkeypatch.setattr(support_upload.tempfile, "TemporaryFile", temporary)
     _send(server, package)
     assert folders == [package.parent]
-    assert sorted(path.name for path in package.parent.iterdir()) == [package.name, "pub.pem"]
+    assert sorted(path.name for path in package.parent.iterdir()) == [package.name, "pub.pem", support_upload.SENT_LOG]
 
 
 def test_a_job_keeps_result_or_error(monkeypatch):

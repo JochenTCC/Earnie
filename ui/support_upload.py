@@ -1,9 +1,18 @@
 """Send a finished support package to the Earnie support (code, consent, progress, result)."""
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
 import streamlit as st
 
-from runtime_store.support_upload import SupportUploadError, UploadJob, start_upload, upload_available
+from runtime_store.support_upload import (
+    SupportUploadError,
+    UploadJob,
+    last_sent,
+    start_upload,
+    upload_available,
+)
 
 CONSENT_TEXT = (
     "Ich stimme zu, dass die Datei verschlüsselt an das Earnie-Projekt übertragen und zur Bearbeitung "
@@ -35,6 +44,7 @@ _ERROR_TEXTS = {
     "offline": "Der Server ist nicht erreichbar. Bitte die Internetverbindung prüfen und erneut senden.",
 }
 _SESSION_JOB = "support_upload_job"
+_FORM_KEYS = ("support_upload_code", "support_upload_consent")
 _POLL_SEC = 0.5
 
 
@@ -58,24 +68,26 @@ def _render_running(job: UploadJob) -> None:
     st.progress(percent, text=text)
 
 
-def render_send_support_package(zip_path: str) -> None:
-    """Controls that send the package at ``zip_path``; nothing when this version cannot upload."""
-    if not upload_available():
+def render_last_sent(folder: str) -> None:
+    """Caption with the upload ID of the latest package sent from ``folder``."""
+    try:
+        sent = last_sent(folder)
+    except (OSError, ValueError) as exc:
+        st.warning(f"Die Liste der gesendeten Pakete ist nicht lesbar: {exc}")
         return
-    st.markdown("**An Earnie senden**")
-    job: UploadJob | None = st.session_state.get(_SESSION_JOB)
-    if job is not None and not job.done.is_set():
-        _render_running(job)
+    if sent is None:
         return
-    if job is not None and job.zip_path == zip_path:
-        if job.receipt is not None:
-            st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
-            return
-        st.error(_error_message(job.error))
-    st.caption(
-        "Überträgt das Support-Paket verschlüsselt an den Support. Nur der Support kann es lesen. "
-        "Den Upload-Code gibt es vom Support."
-    )
+    moment = datetime.fromisoformat(sent["sent_at"]).strftime("%d.%m.%Y %H:%M")
+    st.caption(f"Zuletzt gesendet: {moment}, `{sent['file_name']}`, Upload-ID `{sent['upload_id']}`")
+
+
+def _keep_form_values() -> None:
+    for key in _FORM_KEYS:
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
+
+def _render_send_form(zip_path: str) -> None:
     code = st.text_input("Upload-Code", key="support_upload_code", placeholder="XXXX-XXXX-XXXX")
     consent = st.checkbox(CONSENT_TEXT, key="support_upload_consent")
     if not st.button("Verschlüsselt senden", key="support_upload_send_btn", width="stretch"):
@@ -88,3 +100,27 @@ def render_send_support_package(zip_path: str) -> None:
         return
     st.session_state[_SESSION_JOB] = start_upload(zip_path, code=code)
     st.rerun()
+
+
+def render_send_support_package(zip_path: str) -> None:
+    """Controls that send the package at ``zip_path``; nothing when this version cannot upload."""
+    if not upload_available():
+        return
+    st.markdown("**An Earnie senden**")
+    job: UploadJob | None = st.session_state.get(_SESSION_JOB)
+    if job is not None and not job.done.is_set():
+        _keep_form_values()
+        _render_running(job)
+        return
+    if job is not None and job.zip_path == zip_path:
+        if job.receipt is not None:
+            st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
+            return
+        st.error(_error_message(job.error))
+    elif job is not None and job.error is not None:
+        st.error(f"{Path(job.zip_path).name}: {_error_message(job.error)}")
+    st.caption(
+        "Überträgt das Support-Paket verschlüsselt an den Support. Nur der Support kann es lesen. "
+        "Den Upload-Code gibt es vom Support."
+    )
+    _render_send_form(zip_path)
