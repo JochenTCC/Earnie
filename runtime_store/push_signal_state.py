@@ -12,7 +12,7 @@ from ehal.qualified_ids import (
     field_kind,
     is_digital_id,
 )
-from runtime_store.loxone_push_parse import SHADOW_FEED_SOURCE
+from runtime_store.loxone_push_parse import REQUEST_OPTIMIZE_ID, SHADOW_FEED_SOURCE
 
 def _parse_ts(value: object) -> datetime | None:
     try:
@@ -37,6 +37,7 @@ DEFAULT_REPEAT_S = 10.0
 # [s]
 LAST_KNOWN_MAX_S = 300.0
 STARTUP_WAIT_MAX_S = 40.0
+BEFORE_OUTAGE = "before_outage"
 
 POWER_KINDS = frozenset(
     {
@@ -118,10 +119,21 @@ def push_outage(signals: dict[str, dict[str, Any]], *, now: datetime | None = No
 
     if not ehal_live.is_mqtt_backend():
         return False
-    ages = [age_seconds(row, now=now) for row in signals.values()]
+    ages = [age_seconds(row, now=now) for eid, row in signals.items() if eid != REQUEST_OPTIMIZE_ID]
     if any(str(row.get("source") or "") == SHADOW_FEED_SOURCE for row in signals.values()):
         return False
     return not any(age is not None and age <= LAST_KNOWN_MAX_S for age in ages)
+
+
+def lost_in_outage(
+    signals: dict[str, dict[str, Any]], ehal_id: str, *, now: datetime | None = None
+) -> bool:
+    """MQTT only: True during an outage and until the signal arrives again after it."""
+    from integrations import ehal_live
+
+    if push_outage(signals, now=now):
+        return True
+    return ehal_live.is_mqtt_backend() and BEFORE_OUTAGE in signals.get(ehal_id, {})
 
 
 def silent_power_is_zero() -> bool:

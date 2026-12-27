@@ -54,6 +54,7 @@ from runtime_store.loxone_push_shadow_feed import (  # noqa: F401  (re-exported)
     _shadow_feed_signals_for_read,
 )
 from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
+    BEFORE_OUTAGE,
     DEFAULT_REPEAT_S,
     LAST_KNOWN_MAX_S,
     POWER_KINDS,
@@ -81,6 +82,7 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
     expected_repeat_s,
     is_stale,
     link_alive,
+    lost_in_outage,
     push_outage,
     resolve_push_read,
     silent_power_is_zero,
@@ -232,6 +234,10 @@ def record_parsed_push(
     stamp = now if now is not None else datetime.now(timezone.utc)
     with _lock:
         rows = dict(_memory) if _memory else load_inbox()
+        if ehal_id != REQUEST_OPTIMIZE_ID and push_outage(rows, now=stamp):
+            rows = {eid: {**old, BEFORE_OUTAGE: True} for eid, old in rows.items()}
+            _memory.update(rows)
+            _last_known.clear()
         row = rows.get(ehal_id)
         is_new = row is None
         if is_new:
@@ -251,6 +257,7 @@ def record_parsed_push(
                 "peer": str(peer or "").strip() or "?",
             }
         )
+        row.pop(BEFORE_OUTAGE, None)
         rows[ehal_id] = row
         _memory[ehal_id] = dict(row)
         if value is not None:
@@ -388,7 +395,7 @@ def read_push_value(
         if feed_overlay:
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
-        if push_outage(signals, now=ref):
+        if lost_in_outage(signals, eid, now=ref):
             state, value = STATE_READ_ERROR, None
         else:
             state, value = resolve_push_read(
@@ -515,7 +522,7 @@ def _read_push_ready_by_time_live(
         signals = dict(_memory) if _memory else load_inbox()
         if feed_overlay:
             signals = {**signals, **feed_overlay}
-        if push_outage(signals, now=ref):
+        if lost_in_outage(signals, eid, now=ref):
             return None
         row = signals.get(eid)
         held = _last_known.get(eid)

@@ -115,9 +115,57 @@ def test_digital_and_zero_end_with_the_whole_link(backend, ehal_id, text):
 
 def test_digital_is_held_while_other_signals_arrive(backend):
     _receive(PLUG, "1")
-    at = NOW + timedelta(hours=2)
-    _receive("heartbeat_smarthome", "1", at=at)
+    for minute in range(2, 121, 2):
+        at = NOW + timedelta(minutes=minute)
+        _receive("heartbeat_smarthome", "1", at=at)
     assert inbox.read_push_value(PLUG, now=at) == (1.0, inbox.STATE_DIGITAL_HELD)
+
+
+@pytest.mark.parametrize("after_restart", [False, True])
+def test_values_from_before_an_outage_stay_errors_until_they_arrive_again(backend, after_restart):
+    old = {PLUG: "1", GRID: "0", READY: "1801389600"}
+    for ehal_id, text in old.items():
+        _receive(ehal_id, text)
+    if after_restart:
+        inbox.flush_inbox_now()
+        inbox.reset_memory_for_tests()
+        inbox.hydrate_memory_from_disk()
+    back = NOW + timedelta(hours=3)
+    _receive("heartbeat_smarthome", "1", at=back)
+    _receive("heartbeat_smarthome", "1", at=back + timedelta(seconds=10))
+    at = back + timedelta(seconds=11)
+    assert inbox.read_push_value(PLUG, now=at) == (None, inbox.STATE_READ_ERROR)
+    assert inbox.read_push_value(GRID, now=at) == (None, inbox.STATE_READ_ERROR)
+    assert inbox.read_push_ready_by_time(READY, now=at) is None
+    _receive(PLUG, "0", at=at)
+    assert inbox.read_push_value(PLUG, now=at)[0] == 0.0
+    assert inbox.read_push_value(GRID, now=at)[0] is None
+
+
+def test_live_power_status_shows_values_from_before_an_outage_as_errors(backend):
+    from integrations.live_power_capture import push_signal_status
+
+    _receive(GRID, "0")
+    back = NOW + timedelta(hours=3)
+    _receive("heartbeat_smarthome", "1", at=back)
+    row = next(r for r in push_signal_status(now=back) if r["ehal_id"] == GRID)
+    assert (row["state"], row["value"]) == (inbox.STATE_READ_ERROR, None)
+
+
+def test_an_unreadable_value_after_an_outage_does_not_bring_the_old_one_back(backend):
+    _receive(PLUG, "1")
+    assert inbox.read_push_value(PLUG, now=NOW + timedelta(seconds=290))[0] == 1.0
+    _receive("heartbeat_smarthome", "1", at=NOW + timedelta(seconds=310))
+    at = NOW + timedelta(seconds=311)
+    _receive(PLUG, "true", at=at)
+    assert inbox.read_push_value(PLUG, now=at) == (None, inbox.STATE_READ_ERROR)
+
+
+def test_a_run_request_is_no_sign_of_the_link(backend):
+    _receive(PLUG, "1")
+    at = NOW + timedelta(hours=1)
+    inbox.record_push("request_optimize", "1", now=at)
+    assert inbox.read_push_value(PLUG, now=at) == (None, inbox.STATE_READ_ERROR)
 
 
 @pytest.mark.parametrize("name", ["loxone", "ha"])

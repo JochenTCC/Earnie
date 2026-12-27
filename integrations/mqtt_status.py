@@ -127,8 +127,9 @@ class LinkReport:
 
     def readable(self, ehal_id: str) -> None:
         with self._lock:
-            if self._lists["unreadable"].pop(ehal_id, None) is not None:
-                self._dirty = True
+            for kind in ("unreadable", "not_activated"):
+                if self._lists[kind].pop(ehal_id, None) is not None:
+                    self._dirty = True
 
     def _note(self, kind: str, key: str, detail: str | None = None) -> bool:
         with self._lock:

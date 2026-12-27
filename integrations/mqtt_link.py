@@ -213,6 +213,8 @@ class MqttLink:
 
     def _connect_and_read(self) -> None:
         self._refuse_base_topic_in_use()
+        if self._stop.is_set():
+            return
         base = self._settings.base_topic
         session = _Session(
             self._settings, self._client_id(), will_topic=contract.status_topic(base)

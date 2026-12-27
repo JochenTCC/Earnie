@@ -36,7 +36,6 @@ def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
     signals = inbox.memory_snapshot()
     link = inbox.link_alive(signals, now=ref)
     silent_zero = inbox.silent_power_is_zero()
-    outage = inbox.push_outage(signals, now=ref)
     ids = _bound_power_flow_ids() | {
         eid for eid in signals if field_kind(eid) in POWER_FLOW_KINDS
     }
@@ -45,7 +44,7 @@ def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
         row = signals.get(eid)
         state, value = (
             (inbox.STATE_READ_ERROR, None)
-            if outage
+            if inbox.lost_in_outage(signals, eid, now=ref)
             else inbox.derive_state(eid, row, link=link, now=ref, silent_zero=silent_zero)
         )
         rows.append(

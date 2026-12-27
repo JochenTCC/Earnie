@@ -159,6 +159,36 @@ def test_unknown_topics_are_listed_and_never_stored(broker, install, caplog):
     _until(lambda: load_mqtt_status().get("not_activated"))
 
 
+def test_a_signal_leaves_the_not_activated_list_once_it_is_activated(broker, install, monkeypatch):
+    name = "pv.roof.sens_pv_production_active"
+    earnie = install(broker.port)
+    _connected(earnie)
+    broker.send(f"earnie/telemetry/{name}", "5")
+    _until(lambda: name in earnie.found("not_activated"))
+    activated = ACTIVATED | {name}
+    monkeypatch.setattr(
+        earnie.link,
+        "_handlers",
+        LinkHandlers(activated.__contains__, lambda *row: earnie.values.append(row), lambda: None),
+    )
+    broker.send(f"earnie/telemetry/{name}", "5")
+    _until(lambda: earnie.values)
+    assert earnie.found("not_activated") == {}
+
+
+def test_a_link_stopped_while_it_checks_the_topic_does_not_connect(broker, install, monkeypatch):
+    checked = []
+
+    def stopped_meanwhile(link):
+        checked.append(True)
+        link._stop.set()
+
+    monkeypatch.setattr(MqttLink, "_refuse_base_topic_in_use", stopped_meanwhile)
+    earnie = install(broker.port)
+    _until(lambda: earnie.state[0] == "stopped")
+    assert checked and "earnie/status" not in broker.retained
+
+
 def test_run_request_over_the_broker(broker, install):
     earnie = install(broker.port)
     _connected(earnie)
