@@ -121,6 +121,7 @@ _ESS_UNDERLAY_COLORS = {
 
 _RESERVE_FLOOR_LINE_WIDTH = 8.0
 _RESERVE_FLOOR_OPACITY = 0.75
+_RESERVE_FLOOR_REACHED_SOC_PCT = 0.5
 _UNDERLAY_LINE_WIDTHS = {SOC_UNDERLAY_RESERVE_FLOOR: _RESERVE_FLOOR_LINE_WIDTH}
 _UNDERLAY_OPACITIES = {SOC_UNDERLAY_RESERVE_FLOOR: _RESERVE_FLOOR_OPACITY}
 
@@ -528,6 +529,35 @@ def _resolve_underlay_soc_column(
     return primary if primary in df.columns else None
 
 
+def _slot_end_soc(
+    df: pd.DataFrame, soc: pd.Series, index: int, battery_params: dict | None
+) -> float | None:
+    if index + 1 < len(soc):
+        return _optional_float(soc.iloc[index + 1])
+    tail = _soc_tail_y_from_row(df.iloc[index], battery_params=battery_params)
+    return tail if tail is not None else _optional_float(soc.iloc[index])
+
+
+def _reserve_floor_kinds(
+    df: pd.DataFrame,
+    soc: pd.Series,
+    ess_kinds: list[str | None],
+    battery_params: dict | None,
+) -> list[str | None]:
+    kinds: list[str | None] = []
+    for index, ess_kind in enumerate(ess_kinds):
+        floor = _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[index])
+        end_soc = _slot_end_soc(df, soc, index, battery_params)
+        holds = (
+            floor is not None
+            and end_soc is not None
+            and ess_kind != ESS_UNDERLAY_CHARGE
+            and end_soc <= floor + _RESERVE_FLOOR_REACHED_SOC_PCT
+        )
+        kinds.append(SOC_UNDERLAY_RESERVE_FLOOR if holds else None)
+    return kinds
+
+
 def add_ess_mode_soc_underlay_traces(
     fig: go.Figure,
     df: pd.DataFrame,
@@ -539,7 +569,7 @@ def add_ess_mode_soc_underlay_traces(
     chart_now: datetime | None = None,
     battery_params: dict | None = None,
 ) -> None:
-    """Add SoC underlays by ESS mode (hold/charge/discharge) and for a raised SoC floor to ``fig``."""
+    """Add SoC underlays by ESS mode (hold/charge/discharge) and where the SoC is at a raised floor to ``fig``."""
     has_command = "Steuerbefehl" in df.columns
     has_floor = COL_RESERVE_FLOOR_SOC in df.columns
     if not has_command and not has_floor:
@@ -575,12 +605,6 @@ def add_ess_mode_soc_underlay_traces(
         _add_underlay_part(fig, ctx, part_start, part_end, kinds, legend_shown)
     if not has_floor:
         return
-    floor_kinds = [
-        SOC_UNDERLAY_RESERVE_FLOOR
-        if _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[i]) is not None
-        and kinds[i] != ESS_UNDERLAY_CHARGE
-        else None
-        for i in range(length)
-    ]
+    floor_kinds = _reserve_floor_kinds(df, soc, kinds, battery_params)
     for part_start, part_end in _underlay_part_ranges(length, history_slot_count):
         _add_underlay_part(fig, ctx, part_start, part_end, floor_kinds, legend_shown)
