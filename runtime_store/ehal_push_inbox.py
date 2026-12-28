@@ -862,7 +862,20 @@ def _read_push_ready_by_time_live(
         _state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
     if value is not None and value > 0:
         return float(value)
-    return None if row is None else _held_ready_by_time(eid, row, now=now)
+    if row is None or not _alarm_outlives_its_pushes():
+        return None
+    return _held_ready_by_time(eid, row, now=now)
+
+
+def _alarm_outlives_its_pushes() -> bool:
+    """Whether silence says nothing about the alarm (Loxone), or that it has no value (HA).
+
+    The HA carrier repeats the time as long as the entity has one and sends nothing for
+    ``unavailable`` / ``unknown``, for example when the phone's alarm is switched off.
+    """
+    import config
+
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
 
 
 def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:

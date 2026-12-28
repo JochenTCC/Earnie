@@ -100,3 +100,12 @@ def test_an_alarm_switched_off_does_not_come_back_when_the_push_ages(off, age):
     inbox.record_push(EID, str(int(_at(1, 7).timestamp())), now=_at(0, 18))
     inbox.record_push(EID, off, now=_at(0, 18) + timedelta(seconds=10))
     assert _deadline(_at(0, 18) + timedelta(seconds=10) + age) is None
+
+
+def test_on_home_assistant_silence_means_that_the_alarm_has_no_value(monkeypatch):
+    """The HA carrier repeats a set alarm and sends nothing for an unavailable entity."""
+    monkeypatch.setattr("config.get", lambda key, default=None: "ha" if key == "EHAL_BACKEND" else default)
+    alarm = str(int(_at(5, 7).timestamp()))
+    inbox.record_push(EID, alarm, now=_at(0, 17, 47))
+    assert inbox.read_push_ready_by_time(EID, now=_at(0, 17, 48)) == float(alarm)
+    assert inbox.read_push_ready_by_time(EID, now=_at(0, 21)) is None
