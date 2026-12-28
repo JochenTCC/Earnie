@@ -1,6 +1,7 @@
 """MQTT 3.1.1 broker for tests: QoS 0/1, retained messages, last will, login, ACL on subscribe."""
 from __future__ import annotations
 
+import contextlib
 import socket
 import ssl
 import struct
@@ -90,6 +91,8 @@ class TestBroker:
     def stop(self) -> None:
         listener, self._listener = self._listener, None
         if listener is not None:
+            with contextlib.suppress(OSError):
+                listener.shutdown(socket.SHUT_RDWR)
             listener.close()
         for client in list(self._clients):
             self.drop(client)

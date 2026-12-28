@@ -140,6 +140,64 @@ def test_activation_changes_the_match_text_of_the_row() -> None:
     assert after["Match"] != before["Match"] and "nicht aktiviert" not in after["Match"]
 
 
+# --- Filtern und Sortieren der Schalter
+
+
+def _shown(at: AppTest) -> list[str]:
+    return [c.label for c in at.checkbox if c.key.startswith(_PREFIX)]
+
+
+def test_device_filter_and_order_change_only_the_shown_switches() -> None:
+    hp, cp = _path("house"), _path("comp")
+    at = _run()
+    everything = _shown(at)
+    before = (file_snapshot(hp), file_snapshot(cp))
+
+    at.selectbox(key="ehal_sig_order").set_value("EHAL-ID (A–Z)").run(timeout=_TIMEOUT_S)
+    assert_clean(at)
+    ids = [label.split(" — ")[0] for label in _shown(at)]
+    assert ids == sorted(ids, key=str.casefold) and sorted(_shown(at)) == sorted(everything)
+
+    at.selectbox(key="ehal_sig_device").set_value("ess").run(timeout=_TIMEOUT_S)
+    assert_clean(at)
+    assert _shown(at) and set(_shown(at)) == {label for label in everything if label.startswith("ess.")}
+    assert (file_snapshot(hp), file_snapshot(cp)) == before
+
+    at.selectbox(key="ehal_sig_device").set_value("plant").run(timeout=_TIMEOUT_S)
+    assert _shown(at) and all("." not in label.split(" — ")[0] for label in _shown(at))
+
+
+def test_a_switch_works_while_the_list_is_filtered() -> None:
+    key, kind, steps = SIGNALS[0]
+    at = _run()
+    at.selectbox(key="ehal_sig_device").set_value("ess").run(timeout=_TIMEOUT_S)
+
+    at = _toggle(at, key, True)
+
+    assert_clean(at)
+    assert _bindings(kind, steps)[key] == ""
+    assert at.selectbox(key="ehal_sig_device").value == "ess"
+
+
+def test_a_device_that_no_longer_exists_shows_all_switches() -> None:
+    at = AppTest.from_file(str(_SCRIPT))
+    at.session_state["ehal_sig_device"] = "gone"
+    at.run(timeout=_TIMEOUT_S)
+
+    assert_clean(at)
+    assert at.selectbox(key="ehal_sig_device").value == "alle"
+    assert _shown(at) == _shown(_run())
+
+
+def test_meaning_order_ignores_case_and_umlauts() -> None:
+    from types import SimpleNamespace
+
+    from ui.ehal_signal_list import sorted_signals
+
+    rows = [SimpleNamespace(meaning=text, ehal_id="x") for text in ("Zeit", "Übertragung", "strom", "Ändern")]
+    assert [r.meaning for r in sorted_signals(rows, "Bedeutung (A–Z)")] == ["Ändern", "strom", "Übertragung", "Zeit"]
+
+
 # --- Export
 
 
