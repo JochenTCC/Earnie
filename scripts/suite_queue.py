@@ -1,23 +1,29 @@
 """Machine-wide FIFO queue for heavy test runs (``EARNIE_TEST_QUEUE``, ``EARNIE_TEST_QUEUE_DIR``).
 
-python -m scripts.suite_queue status
+python -m scripts.suite_queue status [--json]
+python -m scripts.suite_queue move <id> up|down|first|last
 """
 from __future__ import annotations
 
 import json
 import os
+import re
+import statistics
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, TypeVar
+
+T = TypeVar("T")
 
 QUEUE_DIR_ENV = "EARNIE_TEST_QUEUE_DIR"
 DISABLE_ENV = "EARNIE_TEST_QUEUE"
 HELD_ENV = "EARNIE_TEST_QUEUE_HELD"
+SESSION_ENV = "CLAUDE_CODE_HOST_SESSION_ID"
 
 HEARTBEAT_SECONDS = 5.0
 STALE_SECONDS = 60.0
@@ -25,6 +31,17 @@ POLL_SECONDS = 2.0
 STATUS_EVERY_SECONDS = 30.0
 LOCK_NAME = "run.lock"
 TICKET_SUFFIX = ".ticket.json"
+ORDER_NAME = "order.json"
+HISTORY_NAME = "history.json"
+HISTORY_MAX = 200
+ESTIMATE_RUNS = 10
+FILE_RETRIES = 20
+FILE_RETRY_SECONDS = 0.05
+DIRECTIONS = ("up", "down", "first", "last")
+
+
+class QueueOrderError(ValueError):
+    """A run cannot be moved."""
 
 
 def queue_disabled() -> bool:
@@ -141,10 +158,26 @@ class Ticket:
     cwd: str
     created: float
     running_since: float | None
+    session: str | None = None
+    reorderable: bool = False
 
     @property
-    def sort_key(self) -> str:
-        return self.path.name
+    def id(self) -> str:
+        return self.path.name.removesuffix(TICKET_SUFFIX)
+
+    @property
+    def kind(self) -> str:
+        return run_kind(self.label)
+
+
+def run_kind(label: str) -> str:
+    """Label without the trailing checkout name and the compared git ref."""
+    return re.sub(r"(--compare-at) \S+", r"\1", label.rsplit(" [", 1)[0])
+
+
+@dataclass
+class Slot:
+    record_duration: bool = True
 
 
 def _read_ticket(path: Path) -> Ticket | None:
@@ -162,15 +195,38 @@ def _read_ticket(path: Path) -> Ticket | None:
             running_since=(
                 float(data["running_since"]) if data.get("running_since") is not None else None
             ),
+            session=data.get("session"),
+            reorderable=data.get("reorderable") is True,
         )
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+def _retry_permission(action: Callable[[], T]) -> T:
+    for _ in range(FILE_RETRIES):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(FILE_RETRY_SECONDS)
+    return action()
+
+
+def _write_json_atomic(path: Path, data: Any) -> None:
     tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    _retry_permission(lambda: os.replace(tmp, path))
+
+
+def _read_json_list(path: Path) -> list[Any]:
+    try:
+        data = json.loads(_retry_permission(lambda: path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return []
+    except ValueError as exc:
+        raise ValueError(f"{path} is damaged ({exc}); delete it") from exc
+    if not isinstance(data, list):
+        raise ValueError(f"{path} is damaged (no JSON list); delete it")
+    return data
 
 
 def _is_stale(ticket: Ticket, now: float) -> bool:
@@ -206,7 +262,80 @@ def live_tickets(directory: Path, *, prune: bool = True) -> list[Ticket]:
                     pass
             continue
         tickets.append(ticket)
-    return tickets
+    return _apply_order(directory, tickets)
+
+
+def _apply_order(directory: Path, tickets: list[Ticket]) -> list[Ticket]:
+    if not all(t.reorderable for t in tickets):
+        return tickets
+    rank = {name: index for index, name in enumerate(_read_json_list(directory / ORDER_NAME))}
+    return sorted(
+        tickets,
+        key=lambda t: (t.running_since is None, rank.get(t.id, len(rank)), t.id),
+    )
+
+
+def move(ticket_id: str, direction: str, directory: Path | None = None) -> None:
+    """Move a waiting run within the waiting runs."""
+    if direction not in DIRECTIONS:
+        raise QueueOrderError(f"unknown direction {direction!r}, use one of {DIRECTIONS}")
+    directory = directory or queue_dir()
+    tickets = live_tickets(directory, prune=False)
+    old = [t.cwd for t in tickets if not t.reorderable]
+    if old:
+        raise QueueOrderError(f"runs without reorder support in the queue: {', '.join(old)}")
+    waiting = [t.id for t in tickets if t.running_since is None]
+    if ticket_id not in waiting:
+        raise QueueOrderError(f"run {ticket_id} is not waiting")
+    index = waiting.index(ticket_id)
+    target = {"up": index - 1, "down": index + 1, "first": 0, "last": len(waiting) - 1}[direction]
+    waiting.pop(index)
+    waiting.insert(max(0, target), ticket_id)
+    _write_json_atomic(directory / ORDER_NAME, waiting)
+
+
+# --- Durations
+
+
+def _record_duration(directory: Path, label: str, seconds: float) -> None:
+    path = directory / HISTORY_NAME
+    entries = _read_json_list(path)
+    entries.append({"kind": run_kind(label), "seconds": round(seconds, 1), "finished": time.time()})
+    _write_json_atomic(path, entries[-HISTORY_MAX:])
+
+
+def estimate_seconds(directory: Path, kind: str) -> float | None:
+    """Median duration in seconds of the last runs of this kind; None without history."""
+    seconds = [e["seconds"] for e in _read_json_list(directory / HISTORY_NAME) if e["kind"] == kind]
+    return statistics.median(seconds[-ESTIMATE_RUNS:]) if seconds else None
+
+
+def snapshot(directory: Path | None = None) -> dict[str, Any]:
+    """Queue state with expected end times (epoch seconds, None when unknown)."""
+    directory = directory or queue_dir()
+    tickets = sorted(live_tickets(directory, prune=False), key=lambda t: t.running_since is None)
+    now = time.time()
+    free_at: float | None = now
+    runs = []
+    for ticket in tickets:
+        estimate = estimate_seconds(directory, ticket.kind)
+        if free_at is not None:
+            start = ticket.running_since if ticket.running_since is not None else free_at
+            free_at = max(now, start + estimate) if estimate is not None else None
+        runs.append(
+            {
+                "id": ticket.id,
+                "kind": ticket.kind,
+                "cwd": ticket.cwd,
+                "session": ticket.session,
+                "created": ticket.created,
+                "running_since": ticket.running_since,
+                "estimate_seconds": estimate,
+                "expected_end": free_at,
+                "reorderable": ticket.reorderable,
+            }
+        )
+    return {"now": now, "reorder": all(t.reorderable for t in tickets), "runs": runs}
 
 
 def _fmt_duration(seconds: float) -> str:
@@ -250,10 +379,11 @@ def queued_slot(
     *,
     out: IO[str] | None = None,
     poll_seconds: float = POLL_SECONDS,
-) -> Iterator[None]:
+) -> Iterator[Slot]:
     """Wait for the machine-wide test slot and hold it; no-op when disabled or already held."""
+    slot = Slot()
     if queue_disabled() or queue_held():
-        yield
+        yield slot
         return
 
     stream = out if out is not None else sys.stderr
@@ -267,6 +397,8 @@ def queued_slot(
         "cwd": os.getcwd(),
         "created": created,
         "running_since": None,
+        "session": os.environ.get(SESSION_ENV),
+        "reorderable": True,
     }
     _write_json_atomic(ticket_path, payload)
     heartbeat = _Heartbeat(ticket_path)
@@ -309,7 +441,12 @@ def queued_slot(
         payload["running_since"] = time.time()
         _write_json_atomic(ticket_path, payload)
         os.environ[HELD_ENV] = "1"
-        yield
+        yield slot
+        try:
+            if slot.record_duration:
+                _record_duration(directory, label, time.time() - payload["running_since"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"[test-queue] duration not recorded: {exc!r}", file=stream, flush=True)
     finally:
         if previous_held is None:
             os.environ.pop(HELD_ENV, None)
@@ -340,12 +477,24 @@ def status_lines(directory: Path | None = None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
-    command = args[0] if args else "status"
-    if command == "status":
+    args = list(sys.argv[1:] if argv is None else argv) or ["status"]
+    if args == ["status"]:
         print("\n".join(status_lines()))
         return 0
-    print("usage: python -m scripts.suite_queue [status]", file=sys.stderr)
+    if args == ["status", "--json"]:
+        print(json.dumps(snapshot()))
+        return 0
+    if args[0] == "move" and len(args) == 3:
+        try:
+            move(args[1], args[2])
+        except QueueOrderError as exc:
+            print(f"[test-queue] {exc}", file=sys.stderr)
+            return 1
+        return 0
+    print(
+        "usage: python -m scripts.suite_queue [status [--json] | move <id> up|down|first|last]",
+        file=sys.stderr,
+    )
     return 2
 
 

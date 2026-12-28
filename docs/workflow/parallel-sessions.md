@@ -32,12 +32,21 @@ Mechanics:
 - Queue directory: `%LOCALAPPDATA%\earnie\test-queue` (Windows), `~/.cache/earnie/test-queue` otherwise; override with `EARNIE_TEST_QUEUE_DIR`. It is outside the repo on purpose, so all clones share one queue.
 - Each waiting/running process owns a ticket file (FIFO by creation time) and refreshes it every 5 s. The running process also holds an OS file lock (`run.lock`), which is the hard guarantee that only one run executes.
 - A ticket whose process is gone or whose heartbeat is older than 60 s is removed by the next waiter: a killed or crashed run never blocks the queue for longer than that.
+- Waiting runs can be reordered; the running one always stays first. This works only while every run in the queue comes from a checkout that supports it. As soon as a run without that support joins, all runs go back to creation order.
+- The queue keeps the durations of the last runs per kind and estimates the end of each run from them.
 - Nested runs do not queue again: the running process exports `EARNIE_TEST_QUEUE_HELD=1`, and `tests/conftest.py` sets it for every test session.
 
 Inspect the queue:
 
 ```powershell
 .venv\Scripts\python.exe -m scripts.suite_queue status
+.venv\Scripts\python.exe -m scripts.suite_queue status --json
+```
+
+Move a waiting run (`id` from `status --json`; `up`, `down`, `first`, `last`):
+
+```powershell
+.venv\Scripts\python.exe -m scripts.suite_queue move <id> first
 ```
 
 ### Agents: long waits and the Bash tool timeout
