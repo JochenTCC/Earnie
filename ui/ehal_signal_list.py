@@ -26,6 +26,18 @@ _MATCH_SYMBOL = {
     "awaiting_fetch": "⏳",
     "inactive": "·",
 }
+_MQTT_SYMBOL = {
+    **_MATCH_SYMBOL,
+    "published": "📤",
+    "acknowledged": "✅",
+    "paused": "⏸️",
+    "error": "❌",
+}
+_MQTT_LEGEND = (
+    "Match: Lesen = zuletzt empfangener Wert mit seinem Alter; Schreiben = zuletzt gesendeter Wert. "
+    "📤 = der Broker hat den Wert, ob er im Smarthome ankam, ist offen; "
+    "✅ = beim Lesen aktuell, beim Schreiben vom Smarthome zurückgemeldet."
+)
 _DASH = "—"
 
 
@@ -82,15 +94,15 @@ def render_ehal_signal_list_section() -> None:
         fetched_at=fetched_at,
         backend=backend,
     )
-    written = "zuletzt vom Hub abgerufen (status.json-Callback)"
     if backend == BACKEND_MQTT:
-        rows = _with_broker_state(rows, published)
-        written = "vom Broker bestätigt, dazu die Rückmeldung des Smarthomes, falls es eine sendet"
-    st.caption(
-        "Earnie definiert die Signale (qualifizierte EHAL-IDs). "
-        "Match-Status: Lesen = zuletzt empfangen (Push-Inbox); "
-        f"Schreiben = {written}."
-    )
+        rows = _with_broker_state(rows, published, inbox)
+        match_legend = _MQTT_LEGEND
+    else:
+        match_legend = (
+            "Match-Status: Lesen = zuletzt empfangen (Push-Inbox); "
+            "Schreiben = zuletzt vom Hub abgerufen (status.json-Callback)."
+        )
+    st.caption(f"Earnie definiert die Signale (qualifizierte EHAL-IDs). {match_legend}")
     if not rows:
         st.info("Keine konfigurierten Komponenten — Hauskonfigurator prüfen.")
         return
@@ -98,23 +110,46 @@ def render_ehal_signal_list_section() -> None:
         _table_records(rows, backend=backend),
         use_container_width=True,
         hide_index=True,
+        column_config={"Match": st.column_config.TextColumn(width=600)} if backend == BACKEND_MQTT else None,
     )
     _render_optional_toggles(house, components, rows)
     if backend == BACKEND_MQTT:
-        _render_mqtt_topic_note()
+        _render_mqtt_contract(house, components)
     else:
         _render_export(house, components, backend=backend)
 
 
-def _with_broker_state(rows: list[SignalRow], published: dict[str, dict[str, Any]]) -> list[SignalRow]:
+def _with_broker_state(
+    rows: list[SignalRow],
+    published: dict[str, dict[str, Any]],
+    inbox: dict[str, dict[str, Any]],
+) -> list[SignalRow]:
     from integrations.ehal_transport import broker_connected
     from integrations.mqtt_setpoints import load_setpoint_state
+    from integrations.mqtt_status import load_mqtt_status
     from ui.mqtt_setpoint_match import with_broker_state
 
-    return with_broker_state(rows, published, load_setpoint_state(), connected=broker_connected())
+    status, connected = load_mqtt_status(), broker_connected()
+    return with_broker_state(
+        rows,
+        published,
+        load_setpoint_state(),
+        inbox=inbox,
+        status=status,
+        connected=connected,
+        pause=_setpoint_pause(status, connected=connected),
+    )
 
 
-def _render_mqtt_topic_note() -> None:
+def _setpoint_pause(status: dict[str, Any], *, connected: bool) -> str | None:
+    if config.awaits_mqtt_confirmation():
+        return "noch nicht freigegeben"
+    if not connected or status.get("sending") is not False:
+        return None
+    return "Silent-Modus" if config.is_silent_mode() else "erst ab dem nächsten Durchlauf"
+
+
+def _render_mqtt_contract(house: dict, components: dict) -> None:
     from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
 
     try:
@@ -122,6 +157,35 @@ def _render_mqtt_topic_note() -> None:
     except MqttSettingsError as exc:
         st.error(str(exc))
         return
+    _render_mqtt_topic_note(base)
+    _render_mqtt_export(house, components, base)
+
+
+def _render_mqtt_export(house: dict, components: dict, base: str) -> None:
+    from integrations.mqtt_contract_export import build_contract_zip
+    from version import __version__
+
+    st.subheader("Export")
+    st.caption(
+        "ZIP mit allen Topics der aktivierten Signale als Tabelle (CSV) und den Regeln für das "
+        "Smarthome: Takt, Rückfall mit sicheren Werten, Rechte am Broker. Ohne Zugangsdaten. "
+        "Nach einer Änderung an Geräten, Signalen oder Topic-Präfix neu herunterladen."
+    )
+    try:
+        payload = build_contract_zip(house, components, base=base, version=__version__)
+    except ValueError as exc:
+        st.error(f"Export nicht möglich: {exc}")
+        return
+    st.download_button(
+        "Topic-Vertrag herunterladen (ZIP)",
+        data=payload,
+        file_name="earnie_mqtt_vertrag.zip",
+        mime="application/zip",
+        key="ehal_mqtt_contract_zip",
+    )
+
+
+def _render_mqtt_topic_note(base: str) -> None:
     st.caption(
         f"Topic zum Lesen: `{base}/telemetry/` + EHAL-ID, Inhalt nur die Zahl in der "
         "EHAL-Einheit, ohne „retain“, mindestens alle 10 s. Lauf anfordern: `1` auf "
@@ -135,6 +199,8 @@ def _table_records(
     rows: list[SignalRow], *, backend: str | None = None
 ) -> list[dict[str, str]]:
     resolved = backend if backend is not None else active_ehal_backend()
+    if resolved == BACKEND_MQTT:
+        return [_mqtt_table_record(row) for row in rows]
     show_hub = resolved == BACKEND_LOXONE
     return [_table_record(row, show_hub=show_hub) for row in rows]
 
@@ -159,6 +225,19 @@ def _table_record(row: SignalRow, *, show_hub: bool) -> dict[str, str]:
     rec["Match"] = f"{symbol} {row.match_text}"
     rec["Gruppe"] = row.group
     return rec
+
+
+def _mqtt_table_record(row: SignalRow) -> dict[str, str]:
+    from integrations.mqtt_signal_contract import field_contract
+
+    record = _table_record(row, show_hub=False)
+    return {
+        "Richtung": record["Richtung"],
+        "EHAL-ID": record["EHAL-ID"],
+        "Match": f"{_MQTT_SYMBOL[row.match_kind]} {row.match_text}",
+        **{name: text for name, text in record.items() if name != "Match"},
+        "EHAL-Einheit": field_contract(row.ehal_id).unit or _DASH,
+    }
 
 
 _TOGGLE_ERROR_KEY = "ehal_sig_opt_error"

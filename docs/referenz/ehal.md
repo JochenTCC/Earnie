@@ -477,13 +477,15 @@ Earnie connects to a plain MQTT 3.1.1 broker, reads the activated signals and pu
 
 - **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only.
 - **Numbers:** decimal point, optional sign and exponent, at most 32 characters, no unit. Digital signals `0` / `1`. `get_evcs_ready_by_time`: number or time text; empty, `0` or `-` = no alarm. Anything else is not a value.
-- **Cadence:** every signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s). Send nothing when there is no value.
+- **Cadence:** every telemetry signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s), except `hub_write_failed` (see Failed writes). `request_optimize` only on demand. Send nothing when there is no value.
 - **Setpoints:** QoS 1, at once on a change and all of them every 30 s; repeats are not new commands. `set_evcs_mode` is sent as `0` / `1` / `2`. A setpoint that is not repeated for 90 s no longer applies, except `set_ess_min_soc`, which stays in the device. Earnie never sends a setpoint from before its own start, and none that was not renewed for 20 minutes.
 - **Fallback (required on the smarthome side):** apply setpoints only while `status` is `online` **and** the last heartbeat arrived less than 60 s ago; otherwise use safe values. When the fallback starts, drop every setpoint received so far except `set_ess_min_soc`; one applies again only after it was newly received. Keep those that arrive during the fallback: Earnie sends all current setpoints right after a connect, the heartbeat up to 10 s later. Table: [mqtt-broker.md](../einrichtung/mqtt-broker.md#rückfall-im-smarthome).
 - **First use:** no setpoint is sent until the user has confirmed the fallback on the page **Optimierer-Dienst**, also after a change from another backend.
 - **Release:** in Silent mode, after 20 minutes without a complete run and on an orderly stop, Earnie publishes safe values for battery, export limit, inverter limit, SG-Ready and heat targets; in Silent mode the setpoint topics then fall silent, `status` and heartbeat go on.
 - **Outage:** setpoints are not queued. Every run reports a write error while the broker is gone; after reconnecting only the current values are sent. Without a confirmation of the broker within 10 s Earnie drops the connection.
 - **Acknowledgement:** optional, shown in EHAL-Com, no influence on the plan. Dots or levels in the topic as for telemetry.
+- **Failed writes:** optional; the smarthome sends `1` on `<base>/telemetry/hub_write_failed` only while it cannot apply a setpoint, otherwise nothing, not even `0`.
+- **Export:** EHAL-Com offers this contract for the activated signals of the installation as a ZIP (topic table and rules).
 - **Retained** telemetry, acknowledgements and commands that the broker delivers on subscribe are ignored.
 - **Silent signals:** the last value holds for 5 minutes, then the signal is a read error; a power is never assumed 0. Digital signals and an explicit 0 are held while other signals arrive; after 5 minutes without any message every signal is a read error.
 - **Unknown signals:** a valid ID that is not activated and a topic without a valid ID are reported in EHAL-Com and in the log, never used.

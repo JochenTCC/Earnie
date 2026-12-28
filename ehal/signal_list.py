@@ -13,18 +13,23 @@ from ehal.push_signals import (
     HEARTBEAT_READ_MEANING,
     HEARTBEAT_WRITE_ID,
     HEARTBEAT_WRITE_MEANING,
+    HUB_WRITE_FAILED_ID,
+    HUB_WRITE_FAILED_MEANING,
     REQUEST_OPTIMIZE_ID,
     REQUEST_OPTIMIZE_MEANING,
     Signal,
     heartbeat_signal,
     heartbeat_write_signal,
+    hub_write_failed_signal,
     request_optimize_signal,
 )
 from ehal.qualified_ids import field_kind, is_digital_id, parse_qualified_id
 from ehal.signal_catalog import CatalogEntry, catalog_to_signals, iter_catalog_entries
 
 Direction = Literal["read", "write"]
-MatchKind = Literal["ok", "stale", "never", "published", "awaiting_fetch", "inactive"]
+MatchKind = Literal[
+    "ok", "stale", "never", "published", "awaiting_fetch", "inactive", "acknowledged", "paused", "error"
+]
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,8 @@ def _meaning_for(kind: str) -> str:
         return HEARTBEAT_READ_MEANING
     if kind == HEARTBEAT_WRITE_ID:
         return HEARTBEAT_WRITE_MEANING
+    if kind == HUB_WRITE_FAILED_ID:
+        return HUB_WRITE_FAILED_MEANING
     labels = role_field_labels()
     return flex_field_label(kind) or labels.get(kind) or kind
 
@@ -237,6 +244,16 @@ def build_signal_rows(
             fetched_at=fetched_at,
         )
     )
+    if backend == "mqtt":
+        rows.append(
+            _control_row(
+                hub_write_failed_signal(),
+                "read",
+                inbox=inbox,
+                published=published,
+                fetched_at=fetched_at,
+            )
+        )
     rows.sort(key=lambda r: (r.group, r.direction, r.ehal_id))
     return rows
 

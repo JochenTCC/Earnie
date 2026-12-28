@@ -26,7 +26,7 @@ Für neue Setups ohne bestehende Loxone-Anlage lautet die offizielle Empfehlung 
 3. Bei Loxone, OpenEMS und MQTT die Zugangsdaten speichern, bei Home Assistant die Auswahl mit **Speichern** bestätigen (keine Zugangsdaten nötig). Danach folgt die Anbindung auf **EHAL-Com** über die **Signalliste**:
    - **Home Assistant:** Signale aktivieren und das **YAML-Paket** herunterladen; die echten Entities trägt man in Home Assistant ein (siehe [Home Assistant + evcc](ha-evcc.md#entity-mapping-human-in-the-loop)).
    - **Loxone:** Signale aktivieren und die Vorlagen für Virtual Inputs/Outputs exportieren.
-   - **MQTT:** Signale aktivieren, Messwerte im Smarthome unter den vorgegebenen Topics senden, Sollwerte übernehmen und den Rückfall einrichten (siehe [MQTT-Broker](mqtt-broker.md#einrichtung)).
+   - **MQTT:** Signale aktivieren, den Topic-Vertrag herunterladen, Messwerte im Smarthome unter den vorgegebenen Topics senden, Sollwerte übernehmen und den Rückfall einrichten (siehe [MQTT-Broker](mqtt-broker.md#einrichtung)).
 
 Die Auswahl schreibt `ehal.backend` und `adapter_id` in `config.json` und leert dabei den Adapter-Cache.
 

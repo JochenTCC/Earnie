@@ -21,6 +21,7 @@ HEARTBEAT_WRITE_ID = "heartbeat_earnie"
 HUB_WRITE_FAILED_ID = "hub_write_failed"
 HEARTBEAT_READ_MEANING = "Link-Nachweis Smarthome → Earnie"
 HEARTBEAT_WRITE_MEANING = "Lebenszeichen Earnie → Smarthome (Unix-Zeit)"
+HUB_WRITE_FAILED_MEANING = "Smarthome konnte einen Sollwert nicht übernehmen"
 REQUEST_OPTIMIZE_ID = "request_optimize"
 REQUEST_OPTIMIZE_TITLE = "Earnie_Request_Optimize"
 REQUEST_OPTIMIZE_MEANING = "Ad-hoc-Optimierung anfordern"
@@ -70,6 +71,17 @@ def request_optimize_signal() -> Signal:
         ehal_id=REQUEST_OPTIMIZE_ID,
         old_name="(Request Optimize)",
         title=REQUEST_OPTIMIZE_TITLE,
+        digital=True,
+    )
+
+
+def hub_write_failed_signal() -> Signal:
+    """Hub → Earnie report of a setpoint that was not applied."""
+    return Signal(
+        group="Status",
+        ehal_id=HUB_WRITE_FAILED_ID,
+        old_name="(Hub Write Failed)",
+        title=title_from_qualified_id(HUB_WRITE_FAILED_ID),
         digital=True,
     )
 

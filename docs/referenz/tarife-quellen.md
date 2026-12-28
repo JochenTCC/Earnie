@@ -92,7 +92,7 @@ Catalog: +1.24 cent/kWh **net**, no markup, `prices_include_vat` = no. At an exc
 The tariff depends on the export tariff type:
 
 - **Fixed** (`fixed`): constant cent/kWh value (`k_push_cent`).
-- **Spot** (`spot_hourly`): exchange price minus deduction (`settlement_fee_cent_kwh`).
+- **Spot** (`spot_hourly`): exchange price minus deduction: a fixed amount (`settlement_fee_cent_kwh`), a share of the absolute exchange price (`feed_in_fee_factor`, e.g. 0.2 = 20 %), or both.
 - **Monthly price** (`monthly_table`): one cent/kWh value per calendar month (`monthly_rates`).
 - **Eigener Festpreis** (`__user_fixed__`): scenario-local cent/kWh value (`user_export_cent_kwh`), see §2.
 
@@ -196,7 +196,7 @@ Day-ahead live: optionally [ENTSO-E Transparency Platform](https://transparency.
 
 ## 7. Audit / deviations (as of 2026-12-28, catalog as of 2026-12-28)
 
-This section makes catalog maintenance transparent: it compares public sources with `tariffs.json`. Rows that name 2026-12-28 were read on the supplier page or price sheet on that day; the other rows are from 2026-10-17 or earlier. Secondary sites sometimes omit base fees or assign VAT incorrectly. Primary sources (product page, tariff sheet) therefore take precedence.
+This section makes catalog maintenance transparent: it compares public sources with `tariffs.json`. Rows that name 2026-12-28 were read on the supplier page or price sheet on that day; rows with another date were checked on that date, rows without a date on 2026-10-17 or earlier. Secondary sites sometimes omit base fees or assign VAT incorrectly. Primary sources (product page, tariff sheet) therefore take precedence.
 
 ### Monthly fees (prefilled, approximation)
 

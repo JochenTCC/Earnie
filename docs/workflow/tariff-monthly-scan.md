@@ -80,8 +80,9 @@ python -m scripts.update_tariff_curves --check   # must report no drift before w
    ```
 
 3. Warnings about placeholder months or seeds ≤ 0 go into the PR body; do not work around them.
-4. If a SUNNY value replaces a placeholder or estimate, update that tariff's `notes`
-   ("Bekannte Monate …") accordingly.
+4. If a SUNNY value replaces a placeholder or estimate, or a month stays estimated, say so in that
+   tariff's `notes`. Past months are in the price table linked on the SUNNY page
+   („Berechnungsmethodik & Preise“).
 5. Verify:
 
    ```bash
