@@ -62,19 +62,20 @@ def _append_bool_if_present(
     rows.append((label, "ja" if tariff[key] else "nein"))
 
 
+def _rate_cent(entry: dict | tuple[int, int, float]) -> float:
+    if isinstance(entry, dict):
+        return float(entry["tariff_cent_kwh"])
+    _year, _month, cent = entry
+    return float(cent)
+
+
 def _append_monthly_rates_summary(
     rows: list[tuple[str, str]], tariff: dict
 ) -> None:
     rates = tariff.get("monthly_rates")
-    if not isinstance(rates, list) or not rates:
+    if not rates:
         return
-    cents: list[float] = []
-    for entry in rates:
-        if not isinstance(entry, dict) or entry.get("tariff_cent_kwh") is None:
-            continue
-        cents.append(float(entry["tariff_cent_kwh"]))
-    if not cents:
-        return
+    cents = [_rate_cent(entry) for entry in rates]
     rows.append(("Monatsraten", str(len(cents))))
     rows.append(
         (
@@ -91,7 +92,8 @@ def _append_common_meta(rows: list[tuple[str, str]], tariff: dict) -> None:
     currency = tariff.get("currency")
     if currency:
         rows.append(("Währung", str(currency)))
-    per_month = " CHF/Monat" if currency == "CHF" else " €/Monat"
+    in_francs = currency == "CHF" or (not currency and land == "CH")
+    per_month = " CHF/Monat" if in_francs else " €/Monat"
     _append_if_present(
         rows,
         tariff,
