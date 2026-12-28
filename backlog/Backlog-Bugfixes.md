@@ -23,6 +23,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the vkw feed-in tariffs deducted 0.60 instead of 0.62 ct/kWh** *(found and fixed 2026-12-18 on `main`, picked for 2.8.1; same catalog in 2.8.0)*: "PV-Einspeisetarif Dynamisch" and "Flex" now deduct what the product pages state, and the monthly rates of Flex are reseeded. New installations only: existing ones keep their own copy of the catalog. Tests: `tests/test_vkw_feed_in_deduction_regression.py`, `tests/test_tared_slot_prices.py`.
+  - **Acceptance:** a new installation shows 0.62 ct/kWh for both tariffs.
 - [ ] **Bugfix — the smarthome's ready-by time was lost when Loxone stopped repeating it** *(found and fixed 2026-12-23/24 on `main`, picked for 2.8.1; same code in 2.8.0)*: the AlarmClock output at times stops sending for hours although the alarm is set. The text counted only while fresh, so the plan fell back to the house profile's ready-by time. The last received time now stays valid until it is over or a new value arrives, also after a restart. An empty value, `0` or `-` means that no alarm is set. A time in Loxone seconds (since 2009-01-01) gives a deadline too. Tests: `tests/test_ready_by_push_pause_regression.py`, `tests/test_ready_by_loxone_seconds_regression.py`.
   - **Known limit:** an alarm switched off during such a pause goes unnoticed until the next push.
   - **Acceptance:** during a pause of the AlarmClock output the plan keeps the alarm's ready-by time.
