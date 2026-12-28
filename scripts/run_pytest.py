@@ -146,8 +146,10 @@ def main(argv: list[str] | None = None) -> int:
 
     from scripts.suite_queue import queued_slot
 
-    with queued_slot(_label(args)):
-        return subprocess.call(cmd, cwd=ROOT)
+    with queued_slot(_label(args)) as slot:
+        code = subprocess.call(cmd, cwd=ROOT)
+        slot.record_duration = code == 0
+        return code
 
 
 if __name__ == "__main__":
