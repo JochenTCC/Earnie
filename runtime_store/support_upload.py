@@ -260,8 +260,17 @@ class UploadJob:
             self.done.set()
 
 
+_started: list[UploadJob] = []
+
+
+def upload_running() -> bool:
+    """True while this process sends a support package."""
+    return any(not job.done.is_set() for job in _started)
+
+
 def start_upload(zip_path: str, *, code: str) -> UploadJob:
     """Start sending a support package; the returned job carries progress and result."""
     job = UploadJob(zip_path)
+    _started.append(job)
     threading.Thread(target=job._run, args=(code,), name="support-upload", daemon=True).start()
     return job

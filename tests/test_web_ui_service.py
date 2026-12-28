@@ -13,7 +13,8 @@ import pytest
 
 import config
 from runtime_store.optimize_request import OptimizeRequestError
-from ui.web import backup, jobs, pack, payload, restart, service
+from runtime_store.support_upload import SupportUploadError, UploadJob, UploadReceipt
+from ui.web import backend, backup, jobs, pack, payload, restart, service
 from ui.web.request import WebRequest, web_request
 from ui.web.server import MAX_UPLOAD_BYTES, WRITE_HEADER, WebServer
 
@@ -224,6 +225,105 @@ def test_only_support_packages_can_be_downloaded(monkeypatch, tmp_path):
                  "debug_dump_20261225_120000.zip\n"):
         with pytest.raises(ValueError):
             backup.package_path(name)
+
+
+PACKAGE = "debug_dump_20261225_120000.zip"
+SEND = {"kind": "support_send", "name": PACKAGE, "code": "ABCD-EFGH-JKLM", "consent": True}
+
+
+@pytest.fixture
+def uploads(web, monkeypatch, tmp_path):
+    """A finished package and the started uploads as ``(job, code)``."""
+    started: list = []
+
+    def start(zip_path, *, code):
+        started.append((UploadJob(zip_path), code))
+        return started[-1][0]
+
+    (tmp_path / PACKAGE).write_bytes(b"x")
+    monkeypatch.setattr(backup, "resolve_output_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(backup, "_uploads", [])
+    monkeypatch.setattr(backup, "upload_available", lambda: True)
+    monkeypatch.setattr(backup, "start_upload", start)
+    return started
+
+
+def test_package_is_sent_once_with_progress_and_its_id(uploads, tmp_path):
+    answer = payload.change_input(SEND)
+    ((job, code),) = uploads
+    assert (Path(job.zip_path).name, code) == (PACKAGE, "ABCD-EFGH-JKLM")
+    assert answer["running"] and "verschlüsselt" in answer["progress"] and "ABCD" not in json.dumps(answer)
+    job.share = 0.42
+    assert backup.page()["upload"]["percent"] == 42 and "42 %" in backup.upload_state()["progress"]
+    with pytest.raises(ValueError, match="gerade schon"):
+        payload.change_input(SEND)
+    job.receipt = UploadReceipt("the-id", "later", stored=False)
+    job.done.set()
+    state = backup.upload_state()
+    assert state["sent"] == [PACKAGE] and not state["running"]
+    assert [notice["kind"] for notice in state["notices"]] == ["success", "warning"]
+    assert "the-id" in state["notices"][0]["text"]
+    with pytest.raises(ValueError, match="schon gesendet"):
+        payload.change_input(SEND)
+    other = PACKAGE.replace("120000", "130000")
+    (tmp_path / other).write_bytes(b"y")
+    payload.change_input({**SEND, "name": other})
+    uploads[1][0].done.set()
+    with pytest.raises(ValueError, match="schon gesendet"):
+        payload.change_input(SEND)
+    assert len(uploads) == 2
+
+
+def test_nothing_restarts_earnie_during_an_upload(web, files, monkeypatch):
+    job = UploadJob("a.zip")
+    monkeypatch.setattr("runtime_store.support_upload._started", [job])
+    monkeypatch.setattr(service.ui_variant, "choose", lambda _variant: pytest.fail("switched"))
+    for module in (pack, backend):
+        monkeypatch.setattr(module, "run_script", lambda *_a, **_k: pytest.fail("written"))
+    for action in (
+        lambda: backend.run_job(b'{"job": "save_ha"}'), lambda: payload.change_input({"kind": "restart"}),
+        lambda: payload.change_input({"kind": "switch_ui"}), lambda: pack.import_config(b"PK"),
+    ):
+        with pytest.raises(ValueError, match="Support-Paket gesendet"):
+            action()
+    job.done.set()
+    restart.check_no_upload()
+
+
+def test_a_failed_upload_says_why_and_can_be_repeated(uploads):
+    payload.change_input(SEND)
+    uploads[0][0].error = SupportUploadError("code_expired")
+    uploads[0][0].done.set()
+    state = backup.upload_state()
+    assert not state["sent"] and state["name"] == PACKAGE and "abgelaufen" in state["notices"][0]["text"]
+    assert payload.change_input(SEND)["running"] and len(uploads) == 2
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ({"code": ""}, "Bitte den Upload-Code"), ({"code": " "}, "Bitte den Upload-Code"), ({"consent": False}, "Zustimmung"), ({"consent": "ja"}, "Zustimmung"),
+    ({"name": "../secret.zip"}, "gibt es nicht"), ({"name": None}, "name"), ({"code": 5}, "Upload-Code"),
+])
+def test_nothing_is_sent_with_incomplete_input(uploads, change, message):
+    with pytest.raises(ValueError, match=message):
+        payload.change_input({**SEND, **change})
+    assert uploads == []
+
+
+def test_without_a_key_there_is_no_form_and_nothing_is_sent(uploads, monkeypatch):
+    monkeypatch.setattr(backup, "upload_available", lambda: False)
+    assert backup.upload_state()["form"] is None
+    with pytest.raises(ValueError, match="keine Support-Pakete"):
+        payload.change_input(SEND)
+    assert uploads == []
+
+
+def test_the_last_upload_id_is_shown_and_a_damaged_list_is_named(uploads, tmp_path):
+    assert backup.upload_state()["last"] is None
+    log = tmp_path / "support_uploads.jsonl"
+    log.write_text('{"sent_at": "2026-12-27T16:21:48", "file_name": "a.zip", "upload_id": "the-id"}\n', encoding="utf-8")
+    assert "`the-id` (27.12.2026 16:21" in backup.upload_state()["last"]["text"]
+    log.write_text("{", encoding="utf-8")
+    assert backup.upload_state()["last"]["kind"] == "warning"
 
 
 def test_import_runs_in_its_own_process_and_restarts_only_on_success(monkeypatch):

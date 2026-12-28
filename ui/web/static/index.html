@@ -234,7 +234,7 @@
       <div><button id="pack-import" disabled>Importieren und neu starten</button></div></div>
   </section>
   <section class="card"><h3>Support-Paket</h3>
-    <p class="caption">Für Anfragen an den Support. Das ZIP bleibt lokal: an ein öffentliches GitHub-Issue nur sichere Ausschnitte, Vertrauliches per E-Mail (siehe Kontakt unten).</p>
+    <p class="caption">Für Anfragen an den Support. Das ZIP bleibt lokal, bis es gesendet wird: an ein öffentliches GitHub-Issue nur sichere Ausschnitte, Vertrauliches per E-Mail (siehe Kontakt unten).</p>
     <div class="fields">
       <label>Anhänge (optional, z. B. Screenshots, zusammen höchstens 24 MB) <input type="file" id="support-files" multiple></label>
       <div><h4>Nur Konfiguration</h4><p class="caption" id="support-config-caption"></p><button id="support-config">Konfiguration + Anhänge herunterladen</button></div>
@@ -244,7 +244,15 @@
         <label class="switch"><input type="checkbox" id="support-history"> <span id="support-history-label"></span></label>
         <p class="caption" id="support-history-help"></p>
         <button id="support-full">Support-Paket erstellen</button>
-        <p id="support-done" role="status" hidden></p></div>
+        <p id="support-done" role="status" hidden></p>
+        <div id="support-send" hidden><h4 id="support-send-title"></h4>
+          <div id="support-send-status" role="status"></div>
+          <p class="caption" id="support-send-progress" hidden><progress id="support-send-bar" max="100"></progress> <span id="support-send-text"></span></p>
+          <form id="support-send-form"><p class="caption" id="support-send-intro"></p>
+            <label><span id="support-code-label"></span> <input type="text" id="support-code" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label class="switch"><input type="checkbox" id="support-consent"> <span id="support-consent-text"></span></label>
+            <div class="actions"><button id="support-send-button"></button></div></form></div>
+        <p class="caption" id="support-last" hidden></p></div>
     </div>
   </section>
   <section class="card"><h3>Kontakt</h3><p class="caption" id="contact-caption"></p>

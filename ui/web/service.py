@@ -26,7 +26,7 @@ from ui.pages import page_daemon as shared
 from ui.solver_performance_view import performance_lines
 from ui.web import consumption
 from ui.web.panels import flag
-from ui.web.restart import RESTARTING, restart_soon
+from ui.web.restart import RESTARTING, check_no_upload, restart_soon
 
 HELP = (
     "Der Optimierer-Dienst `main.py` plant und schreibt die Steuerwerte. Er liefert auch diese "
@@ -192,11 +192,13 @@ def _recompute(_body: dict[str, Any]) -> str:
 
 
 def _restart(_body: dict[str, Any]) -> str:
+    check_no_upload()
     restart_soon()
     return RESTARTING
 
 
 def _switch_ui(_body: dict[str, Any]) -> str:
+    check_no_upload()
     ui_variant.choose(ui_variant.STREAMLIT)
     ui_variant.restart_with_chosen_variant()
     return shared.SWITCHING

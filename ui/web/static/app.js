@@ -923,11 +923,45 @@ for (const [id, path] of [['carrier-form', 'api/ehal/carrier'], ['export-form', 
 
 // --- backup, support package, contact ---------------------------------------------------------
 
+const support = { name: null, timer: null };
+
+function showUpload(data) {
+  const { form } = data, sent = data.sent.includes(support.name);
+  $('support-send').hidden = !form || !(support.name || data.name);
+  $('support-send-form').hidden = data.running || !support.name || sent;
+  $('support-send-progress').hidden = !data.running;
+  $('support-send-bar').value = data.percent;
+  setText($('support-send-text'), data.progress);
+  setHtml($('support-send-status'), data.notices.map(({ kind, text }) => `<p class="notice ${kind}">${escapeHtml(data.name)}: ${markdown(text)}</p>`).join(''));
+  $('support-last').className = data.last?.kind === 'warning' ? 'notice warning' : 'caption';
+  $('support-last').hidden = !data.last;
+  setHtml($('support-last'), data.last ? markdown(data.last.text) : '');
+  if (form) {
+    setText($('support-send-title'), form.title);
+    setText($('support-send-intro'), form.intro);
+    setText($('support-code-label'), form.code_label);
+    $('support-code').placeholder = form.code_placeholder;
+    setText($('support-consent-text'), form.consent);
+    setText($('support-send-button'), form.send);
+  }
+  clearTimeout(support.timer);
+  if (data.running) support.timer = setTimeout(loadUpload, 1000);
+}
+
+async function loadUpload() {
+  try {
+    showUpload(await api('api/support/upload'));
+  } catch {
+    support.timer = setTimeout(loadUpload, 5000);
+  }
+}
+
 async function loadBackup() {
   const data = await api('api/backup/page');
   setHtml($('pack-caption'), markdown(data.pack));
   setHtml($('support-config-caption'), markdown(data.config_only));
   setHtml($('support-full-caption'), markdown(data.full));
+  showUpload(data.upload);
   setText($('support-history-label'), data.history.label);
   setText($('support-history-help'), data.history.help);
   setHtml($('contact-caption'), markdown(data.contact));
@@ -989,10 +1023,21 @@ packControls('', backupAction, 'backup-message');
 $('support-config').addEventListener('click', (e) => backupAction(e.target, () => download('api/support/config', supportRequest())));
 $('support-full').addEventListener('click', (e) => backupAction(e.target, async () => {
   $('support-done').hidden = true;
+  $('support-send-form').hidden = true;
+  $('support-consent').checked = false;
+  support.name = null;
   const data = await api('api/support/full', supportRequest());
   $('support-done').innerHTML = `${markdown(data.message)}${data.note ? `<br>${markdown(data.note)}` : ''}<br><a download href="api/support/package?name=${encodeURIComponent(data.name)}">Support-Paket herunterladen</a> (${(data.size / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB)`;
   $('support-done').hidden = false;
+  support.name = data.name;
+  await loadUpload();
 }));
+$('support-send-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  backupAction($('support-send-button'), async () => {
+    showUpload(await post({ kind: 'support_send', name: support.name, code: $('support-code').value, consent: $('support-consent').checked }));
+  });
+});
 const contact = () => post({ kind: 'contact', type: $('contact-type').value, topic: $('contact-topic').value, text: $('contact-text').value });
 $('contact-issue').addEventListener('click', (e) => {
   const tab = window.open('about:blank'); // opened by the click itself, else the browser blocks it

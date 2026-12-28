@@ -406,7 +406,7 @@ Ablauf:
 
 ### An Earnie senden
 
-Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support übertragen. Der Abschnitt **An Earnie senden** erscheint unter dem Knopf **Support-Paket herunterladen**, sobald die installierte Version den Upload unterstützt.
+Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support übertragen. Der Abschnitt **An Earnie senden** erscheint unter **Support-Paket herunterladen**, sobald die installierte Version den Upload unterstützt.
 
 1. Beim Support einen **Upload-Code** anfordern. Er gilt für einen Support-Fall, standardmäßig 14 Tage und für drei Pakete.
 2. Den Code eingeben, der Übertragung zustimmen und **Verschlüsselt senden** wählen.

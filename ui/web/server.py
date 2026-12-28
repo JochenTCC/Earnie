@@ -277,6 +277,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/service/page": service.page,
             "/api/service/log": lambda: service.log(params),
             "/api/backup/page": backup.page,
+            "/api/support/upload": backup.upload_state,
             "/api/backend/page": backend.page,
             "/api/ehal/page": ehal_com.page,
             "/api/monitor/live": payload.monitor_live,

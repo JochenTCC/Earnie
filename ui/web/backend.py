@@ -24,7 +24,7 @@ from ui.house_config_io import load_main_config
 from ui.pages import page_smarthome_backend as shared
 from ui.setup_readiness import is_sb_configured
 from ui.web.jobs import run_script
-from ui.web.restart import RESTARTING, check_restart, restart_soon
+from ui.web.restart import RESTARTING, check_no_upload, check_restart, restart_soon
 from ui.web.service import mqtt_unconfirmed
 
 _JOB_TIMEOUT_SEC = 600  # the port scan of a whole home network takes some minutes
@@ -171,6 +171,7 @@ def run_job(raw: bytes) -> dict[str, Any]:
         raise ValueError("Es läuft schon eine Suche, ein Test oder ein Speichern. Bitte kurz warten.")
     try:
         if job in _WRITING:
+            check_no_upload()
             check_restart()  # before anything is written
         answer = run_script("scripts.smarthome_job", raw, timeout_sec=_JOB_TIMEOUT_SEC, name="Der Vorgang")
         if job in _WRITING and "needs_heating_power" not in answer:

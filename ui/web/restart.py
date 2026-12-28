@@ -13,6 +13,7 @@ import sys
 import threading
 
 from runtime_store.migration.gate import daemon_refuse_message, migration_blocks_normal_startup, plan_for_active_config
+from runtime_store.support_upload import upload_running
 from scripts.run_web import web_ui_selected
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,12 @@ def _replace_process() -> None:
     if os.name == "nt":
         command = [subprocess.list2cmdline([part]) for part in command]
     os.execv(sys.executable, command)
+
+
+def check_no_upload() -> None:
+    """Raises ``ValueError`` while a support package is being sent."""
+    if upload_running():
+        raise ValueError("Gerade wird ein Support-Paket gesendet. Bitte warten, bis es fertig ist.")
 
 
 def check_restart() -> None:
