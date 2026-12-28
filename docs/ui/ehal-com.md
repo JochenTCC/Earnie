@@ -28,7 +28,7 @@ The **smarthome backend** itself is picked on [Smarthome-Backend](smarthome-back
 | Loxone         | `config/.env` (`LOXONE_IP` / `USER` / `PASS`) | **Signalliste** (qualified IDs · Pflicht/aktiviert · match · VO/VI export) |
 | Home Assistant | optional `sign` / `boolean_invert` in `config.json` → `ehal.ha` | **Signalliste** + **HA YAML-Paket** download (`ENTITY_*` · periodic push · `status.json`) |
 | OpenEMS        | `config.json` → `ehal.openems`                | **Signalliste** (credentials on Smarthome-Backend) |
-| MQTT           | `config.json` → `ehal.mqtt`, login in `config/.env` | Broker state and ignored values, **Signalliste** with the topic rule and, per setpoint, the confirmation of the broker and the optional acknowledgement; no export. Live-Schreiben and Schreibtest work after the setpoints were allowed on **Optimierer-Dienst**. Topics: [EHAL § MQTT](../referenz/ehal.md#mqtt) |
+| MQTT           | `config.json` → `ehal.mqtt`, login in `config/.env` | Broker state and ignored values, **Signalliste** with the state of every signal at the broker, **Export** of the topic contract (ZIP). Live-Schreiben and Schreibtest work after the setpoints were allowed on **Optimierer-Dienst**. Topics: [EHAL § MQTT](../referenz/ehal.md#mqtt) |
 
 
 `ehal.backend` controls the live path in `main.py` (Loxone and HA: push inbox + `status.json`; OpenEMS: REST; MQTT: push inbox filled from the broker, setpoints published on it). Which backend choice makes sense when: [Choose Smarthome-Backend](../einrichtung/smarthome-backend-wahl.md).
@@ -438,10 +438,24 @@ Shown for **every** backend. This is the binding UI.
 | Hub unit | Loxone only — expected hub unit from role `loxone` block (e.g. **kW**); omitted for HA |
 | EHAL unit | EHAL wire unit from the registry (e.g. **W**); `—` if none |
 | Required by | EHAL functions that need the field |
-| Match | Read = last received in the push inbox (age) / never; older than five minutes shows a warning, except for digital signals (0/1 states such as `sens_heating_active`, `sens_evcs_connected`, `sens_absent_mode`): they are pushed on a change only, so their last value stays valid. Write = last hub fetch of `status.json` / never published; a value published after the last fetch shows as waiting for the fetch. `heartbeat_earnie` is not in the publish ledger (`status.json` fills in the current Unix time on every fetch): it shows the last `status.json` fetch, or „status.json noch nicht abgerufen“. A heartbeat push alone does not count as a fetch. |
-| Export | Loxone: ZIP of VO + VI pilot templates + README; HA: use the **YAML-Paket** section (activated signals) |
+| Match | Read = last received in the push inbox (age) / never; older than five minutes shows a warning, except for digital signals (0/1 states such as `sens_heating_active`, `sens_evcs_connected`, `sens_absent_mode`): they are pushed on a change only, so their last value stays valid. Write = last hub fetch of `status.json` / never published; a value published after the last fetch shows as waiting for the fetch. `heartbeat_earnie` is not in the publish ledger (`status.json` fills in the current Unix time on every fetch): it shows the last `status.json` fetch, or „status.json noch nicht abgerufen“. A heartbeat push alone does not count as a fetch. MQTT: see [Match with MQTT](#match-with-mqtt). |
+| Export | Loxone: ZIP of VO + VI pilot templates + README; HA: use the **YAML-Paket** section (activated signals); MQTT: ZIP with the topic contract (table + README) |
 
 Optional signals default off; toggle them in the Signalliste (on = add activation key, off = remove). The key is spelled as the EHAL mapping stores it: heat-pump and pool read fields (e.g. `sens_temperature_heat_storage`, `sens_temperature_water`) bare, the others qualified. A field stored under either spelling counts as activated, switching it on adds no second key, and switching it off removes every spelling. Only a click writes: each render reseeds the switches from the files, so a switch state left in a browser tab (e.g. kept open over a container restart) never changes the configuration. Packs that already hold both get them merged by the configuration migration (`dm6.consumer_bare_bindings`; two different Merker names block it until one is removed). Required signals are activated when a component is saved in the Hauskonfigurator. For a grid-tied house battery this includes `ess.{id}.sens_ess_power`; changing an inverter's `ac_connection` re-evaluates its batteries. Existing packs get the key through the configuration migration (`dm4.required_signal_activation`); regenerate the HA YAML package afterwards and map the new `ENTITY_ess_<id>_sens_ess_power` placeholder.
+
+#### Match with MQTT
+
+Read = last received value with its age, or why it is not used: silent, too old, unreadable, retained (ignored), received but not activated. Write:
+
+| Symbol | Meaning |
+| ------ | ------- |
+| ⏳ | calculated, not confirmed by the broker yet |
+| 📤 | the broker has it; whether the smarthome received it is unknown |
+| ✅ | the smarthome reported the same value on `<base>/ack/<id>` |
+| ⚠️ | the smarthome reported another value, the acknowledgement is unreadable, the setpoint is no longer renewed, or Earnie is not connected |
+| ⏸️ | not sent at the moment, with the reason (Silent mode, not allowed yet, waiting for the next run) |
+
+The state is the one at page load. What each text means for the setup (German): [mqtt-broker.md](../einrichtung/mqtt-broker.md#zustand-der-signale-prüfen). The export holds only activated signals and no login; it is refused while a required signal is not activated.
 
 **Wallboxes:** the charger signals are listed under the wallbox (`evcs.<Wallbox>.*`), one set per wallbox an EV uses, and the switches write `components.json` (`wallboxes[].ehal_bindings`). The EV lists its vehicle signals only (`ev.<E-Auto>.*`). `set_evcs_max_current` is required; `sens_evcs_connected` is required at a wallbox a dynamically assigned EV may use.
 

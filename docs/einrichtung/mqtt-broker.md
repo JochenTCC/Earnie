@@ -16,12 +16,13 @@ Mit dem Backend **MQTT** (`ehal.backend = mqtt`) tauscht Earnie Messwerte und So
 2. Adresse und Port des Brokers eintragen, dazu Benutzer und Passwort, danach **Speichern**.
 3. Den **Optimierer-Dienst** neu starten. Nur er verbindet sich mit dem Broker, die Oberfläche selbst nicht.
 4. Auf **EHAL-Com** in der **Signalliste** nachsehen, welche Signale Pflicht sind, und gewünschte optionale Signale aktivieren.
-5. Im Smarthome jedes aktivierte Lese-Signal unter seinem Topic senden (siehe unten).
-6. Auf **EHAL-Com** unter **Live-Lesen** prüfen, ob alle Werte ankommen.
-7. Im Smarthome die Sollwerte übernehmen (siehe [Sollwerte übernehmen](#sollwerte-übernehmen)).
-8. **Pflicht:** Im Smarthome den [Rückfall](#rückfall-im-smarthome) einrichten und testen: den Optimierer-Dienst stoppen und prüfen, dass die Geräte auf die sicheren Werte gehen.
-9. Auf der Seite **Optimierer-Dienst** den Rückfall bestätigen und **Sollwerte über MQTT freigeben** wählen. Bis dahin liest und plant Earnie nur.
-10. Mit dem **Schreibtest** auf **EHAL-Com** einzelne Sollwerte senden und die Reaktion der Geräte kontrollieren.
+5. Unter der Signalliste den **Topic-Vertrag herunterladen** (siehe [Topics als Datei](#topics-als-datei)).
+6. Im Smarthome jedes aktivierte Lese-Signal unter seinem Topic senden (siehe unten).
+7. Auf **EHAL-Com** in der **Signalliste** prüfen, ob alle Werte ankommen.
+8. Im Smarthome die Sollwerte übernehmen (siehe [Sollwerte übernehmen](#sollwerte-übernehmen)).
+9. **Pflicht:** Im Smarthome den [Rückfall](#rückfall-im-smarthome) einrichten und testen: den Optimierer-Dienst stoppen und prüfen, dass die Geräte auf die sicheren Werte gehen.
+10. Auf der Seite **Optimierer-Dienst** den Rückfall bestätigen und **Sollwerte über MQTT freigeben** wählen. Bis dahin liest und plant Earnie nur.
+11. Mit dem **Schreibtest** auf **EHAL-Com** einzelne Sollwerte senden und die Reaktion der Geräte kontrollieren.
 
 Die Freigabe ist einmal nötig. Nach einem Wechsel zu einem anderen Backend und zurück fragt Earnie erneut. Ein- und ausschalten lässt sich das Senden danach wie gewohnt mit dem Silent-Modus.
 
@@ -52,6 +53,23 @@ Die Adresse steht in `config.json`, die Anmeldung in `earnie_env/config/.env`.
 
 Laufen mehrere Earnie am selben Broker, braucht jedes ein eigenes `base_topic`. Findet Earnie unter seinem Topic schon ein anderes laufendes Earnie, verbindet es sich nicht und meldet das.
 
+## Topics als Datei
+
+**EHAL-Com → Signalliste → Export → Topic-Vertrag herunterladen (ZIP)** liefert die Vorlage für das Smarthome, passend zu den aktivierten Signalen und zum eigenen Topic-Präfix:
+
+| Datei | Inhalt |
+| ----- | ------ |
+| `Earnie-MQTT-Topics.csv` | Eine Zeile je Topic: Richtung, EHAL-ID, Bedeutung, Einheit, Vorzeichen, erlaubte Werte, Pflicht oder optional, Takt, „retain“, QoS und der sichere Wert im Rückfall. Lässt sich in einer Tabellenkalkulation öffnen oder in ein Skript einlesen |
+| `LIESMICH.txt` | Regeln zum Senden und Übernehmen, der Rückfall mit den sicheren Werten der eigenen Signale, die Rechte am Broker |
+
+So hilft die Datei beim Einrichten:
+
+1. In der Spalte **Richtung** nach „Smarthome an Earnie“ filtern und für jedes Topic mit **Pflicht** das Senden einrichten, danach für die optionalen.
+2. Nach „Earnie an Smarthome“ filtern und jeden Sollwert mit dem passenden Gerät verbinden.
+3. Den Rückfall mit den Werten aus der Spalte **Sicherer Wert im Rückfall** bauen.
+
+Die Datei enthält weder Zugangsdaten noch die Adresse des Brokers. Nach einer Änderung an Geräten, Signalen oder am Topic-Präfix neu herunterladen. Fehlt ein Pflichtsignal, nennt die Seite es statt des Downloads.
+
 ## Messwerte senden
 
 Das Topic besteht aus dem Präfix, `telemetry` und der EHAL-ID aus der Signalliste. Der Inhalt ist nur die Zahl:
@@ -71,11 +89,12 @@ earnie/telemetry/evcs.garage.sens_evcs_connected     1
 - **Zahlenformat:** Dezimalpunkt, keine Einheit im Text. `3.2 kW` oder `3,2` nimmt Earnie nicht an.
 - **Ja/Nein-Signale:** `1` oder `0`.
 - **Fertig-Zeit des E-Autos:** Text wie `Morgen, 07:00` oder Unix-Zeit; leer, `0` oder `-` bedeutet keine Fertig-Zeit.
-- **Takt:** jedes Signal mindestens alle 10 Sekunden senden, auch wenn es sich nicht ändert (`EARNIE_PUSH_REPEAT_S`).
+- **Takt:** jeden Messwert mindestens alle 10 Sekunden senden, auch wenn es sich nicht ändert (`EARNIE_PUSH_REPEAT_S`).
 - **Ohne „retain“ senden:** Gespeicherte Werte ignoriert Earnie, weil sie beliebig alt sein können.
 - **Fehlender Wert:** nichts senden, auf keinen Fall `0`.
+- **Störung melden (optional):** Kann das Smarthome einen Sollwert nicht in das Gerät schreiben, sendet es `1` auf `earnie/telemetry/hub_write_failed`, solange die Störung besteht. Sonst dort nichts senden, auch keine `0`.
 
-Eine `1` auf `earnie/cmd/request_optimize` stößt sofort einen Lauf an.
+Eine `1` auf `earnie/cmd/request_optimize` stößt sofort einen Lauf an. Nur bei Bedarf senden, nicht regelmäßig.
 
 ## Sollwerte übernehmen
 
@@ -111,7 +130,9 @@ Sonst diese Werte in die Geräte schreiben:
 | -------- | ------------- |
 | `set_ess_mode` | `0` (Automatik) |
 | `set_ess_active_power` | `0` |
-| `set_ess_charge_power_limit`, `set_ess_discharge_power_limit` | Höchstleistung der Batterie |
+| `set_ess_target_soc` | `99` |
+| `set_ess_charge_power_limit` | Höchstleistung der Batterie; Powerstation: `0` |
+| `set_ess_discharge_power_limit` | Höchstleistung der Batterie |
 | `set_ess_source_select` | `0` (Netz) |
 | `set_grid_export_power_limit`, `set_inv_ac_power_limit` | keine Begrenzung |
 | `set_sg_ready_state` | `2` (Normalbetrieb) |
@@ -133,6 +154,30 @@ earnie/ack/ess.haus.set_ess_discharge_power_limit    0
 ```
 
 Die Signalliste auf **EHAL-Com** zeigt dann je Sollwert, ob das Smarthome ihn bestätigt oder einen anderen Wert meldet. Auf den Plan hat die Rückmeldung keinen Einfluss.
+
+## Zustand der Signale prüfen
+
+Die Spalte **Match** der Signalliste auf **EHAL-Com** zeigt den Stand beim Laden der Seite. Zwischen Ankunft und Anzeige können etwa 10 Sekunden liegen.
+
+| Anzeige | Bedeutung |
+| ------- | --------- |
+| ✅ empfangen: 62.5 %, vor 4 s | Der Wert ist da und wird verwendet |
+| ⚠️ … gilt höchstens 5 min | Das Signal ist verstummt, Earnie rechnet noch kurz mit dem letzten Wert |
+| ❌ … gilt nicht mehr | Zu alt, für Earnie ein Lesefehler |
+| ❌ nicht lesbar | Kein gültiger Wert, z. B. mit Einheit oder Komma |
+| ❌ gespeicherter Wert ignoriert | Bisher kam nur ein gespeicherter Wert. Beim Sender „retain“ ausschalten |
+| ⚠️ empfangen, aber nicht aktiviert | Das Smarthome sendet das Signal, in Earnie ist es ausgeschaltet |
+| ⬜ nie empfangen, nie gesendet | Es kam noch kein Wert an, oder Earnie hat noch keinen Sollwert berechnet |
+| ✅ keine Störung gemeldet | `hub_write_failed`: Das Smarthome meldet keinen Fehler |
+| ❌ Smarthome meldet: Sollwert nicht übernommen | `hub_write_failed`: Das Smarthome kann einen Sollwert nicht in das Gerät schreiben |
+| ⏳ vom Broker noch nicht bestätigt | Der Sollwert ist berechnet, aber noch nicht zugestellt |
+| 📤 vom Broker bestätigt | Der Broker hat den Sollwert. Ob er im Smarthome ankam, weiß Earnie nicht |
+| ✅ vom Smarthome bestätigt | Das Smarthome hat denselben Wert zurückgemeldet |
+| ⚠️ Smarthome meldet … | Das Smarthome hat einen anderen Wert zurückgemeldet |
+| ⚠️ letzte Rückmeldung nicht lesbar | Unter `earnie/ack/` kam keine gültige Zahl an |
+| ⚠️ nicht erneuert und deshalb nicht mehr gesendet | Seit 20 Minuten gibt es keinen neuen Sollwert. Durchläufe auf **Optimierer-Dienst** prüfen |
+| … derzeit nicht verbunden | Earnie hat keine Verbindung zum Broker, angezeigt wird der letzte Stand |
+| ⏸️ wird derzeit nicht gesendet | Silent-Modus, Freigabe fehlt oder der Dienst wartet auf den nächsten Durchlauf |
 
 ## Was passiert bei Störungen?
 

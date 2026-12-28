@@ -4,14 +4,18 @@ from __future__ import annotations
 import math
 import re
 
+from ehal.push_signals import HEARTBEAT_WRITE_ID
 from ehal.qualified_ids import field_kind, is_digital_id
-from runtime_store.ehal_push_inbox import MAX_RAW_LEN, READY_BY_KIND
+from runtime_store.ehal_push_inbox import MAX_RAW_LEN, READY_BY_KIND, REQUEST_OPTIMIZE_ID
 
 CONTRACT_VERSION = 1
 ONLINE = "online"
 OFFLINE = "offline"
 REQUEST_VALUE = "1"
 NO_REQUEST_VALUE = "0"
+# [s], limits for the smarthome
+HEARTBEAT_LIMIT_S = 60
+SETPOINT_LIMIT_S = 90
 
 _NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 
@@ -40,12 +44,38 @@ def heartbeat_topic(base: str) -> str:
     return f"{base}/heartbeat"
 
 
+def ack_topic(base: str, ehal_id: str) -> str:
+    return f"{base}/ack/{ehal_id}"
+
+
 def ack_filter(base: str) -> str:
     return f"{base}/ack/#"
 
 
 def request_optimize_topic(base: str) -> str:
     return f"{base}/cmd/request_optimize"
+
+
+def signal_topic(base: str, ehal_id: str, direction: str) -> str:
+    """Topic of one row of the Signalliste; ``direction`` is ``read`` or ``write``."""
+    if ehal_id == HEARTBEAT_WRITE_ID:
+        return heartbeat_topic(base)
+    if ehal_id == REQUEST_OPTIMIZE_ID:
+        return request_optimize_topic(base)
+    return telemetry_topic(base, ehal_id) if direction == "read" else set_topic(base, ehal_id)
+
+
+def broker_rights(base: str) -> dict[str, dict[str, tuple[str, ...]]]:
+    """Topic filters per broker account: ``{"earnie" | "smarthome": {"write" | "read": filters}}``."""
+    from_smarthome = (telemetry_filter(base), f"{base}/cmd/#", ack_filter(base))
+    own = (status_topic(base), info_topic(base))
+    return {
+        "earnie": {
+            "write": (f"{base}/set/#", heartbeat_topic(base), *own),
+            "read": (*from_smarthome, *own),
+        },
+        "smarthome": {"write": from_smarthome, "read": (f"{base}/#",)},
+    }
 
 
 def ehal_id_of_topic(base: str, topic: str, direction: str = "telemetry") -> str | None:

@@ -304,7 +304,7 @@ def test_the_signal_list_shows_the_heartbeat_only_while_it_is_sent(plant, monkey
     )
     monkeypatch.setattr("runtime_store.shadow.mode.is_shadow_mode", lambda: shadow)
     rows = build_signal_rows({}, {}, inbox={}, published={}, fetched_at=None, backend="mqtt")
-    row = next(r for r in _with_broker_state(rows, {}) if r.ehal_id == HEARTBEAT_WRITE_ID)
+    row = next(r for r in _with_broker_state(rows, {}, {}) if r.ehal_id == HEARTBEAT_WRITE_ID)
     assert row.match_kind == kind
 
 

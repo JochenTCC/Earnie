@@ -192,3 +192,97 @@ def test_mqtt_can_be_chosen_by_hand(monkeypatch):
     at.button(key="sb_manual_backend_confirm").click().run(timeout=_TIMEOUT_S)
     assert not at.exception
     assert at.text_input(key="sb_mqtt_form_host").value == ""
+
+
+_SOC, _GRID = "ess.test_battery.sens_ess_soc", "grid.meter.sens_grid_power_active"
+_LIMIT, _POWER = (f"ess.test_battery.set_ess_{name}" for name in ("charge_power_limit", "active_power"))
+
+
+def _write_runtime(name: str, content: dict) -> None:
+    Path(runtime_path(name)).write_text(json.dumps(content), encoding="utf-8")
+
+
+def _connected_plant(monkeypatch, *, sending: bool = True) -> None:
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr(
+        "runtime_store.main_daemon.status", lambda: SimpleNamespace(state="running", pid=1, lock_path="")
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    good = {"parse_ok": True, "last_ts": now}
+    _write_runtime("ehal_push_inbox.json", {"signals": {
+        "heartbeat_smarthome": {"raw": "1", "value": 1.0, **good},
+        _SOC: {"raw": "62.5", "value": 62.5, **good},
+        _GRID: {"raw": "3.2 kW", "value": None, "parse_ok": False, "last_ts": now},
+    }})
+    records = {_LIMIT: 5000.0, _POWER: 0.0}
+    _write_runtime(PUBLISH_FILENAME, {
+        qid: {"value": value, "published_at": now, "backend": "mqtt"} for qid, value in records.items()
+    })
+    _write_runtime("mqtt_setpoints.json", {
+        "setpoints": {
+            qid: {"value": value, "published_at": now, "confirmed_at": now, "value_at": now}
+            for qid, value in records.items()
+        },
+        "acks": {_LIMIT: {"value": 5000.0, "at": now}},
+    })
+    Path(status_path()).write_text(json.dumps({
+        "state": "connected", "since": now, "broker": "b:1", "base_topic": "earnie/house2", "sending": sending,
+        "not_activated": {"ess.test_battery.get_ess_soc_max": now},
+    }), encoding="utf-8")
+
+
+def _signal_table(at: AppTest) -> dict[str, dict]:
+    frame = next(d.value for d in at.dataframe if "Match" in d.value.columns)
+    return {row["EHAL-ID"]: row for row in frame.to_dict("records")}
+
+
+def test_signal_list_shows_the_state_of_every_signal(local_settings, monkeypatch):
+    _use_mqtt()
+    confirmed = {**_settings(local_settings), "mqtt_setpoints_confirmed": True, "silent_mode": False}
+    local_settings.write_text(json.dumps(confirmed), encoding="utf-8")
+    config.reinit_config(require_loxone_credentials=False)
+    _connected_plant(monkeypatch)
+    at = _run("run_page_loxone_debug.py")
+    match = {qid: row["Match"] for qid, row in _signal_table(at).items()}
+    assert match[_SOC].startswith("✅ empfangen: 62.5 %, vor ")
+    assert match[_GRID].startswith("❌ nicht lesbar: „3.2 kW“")
+    assert match["ess.test_battery.get_ess_soc_max"] == "⚠️ empfangen, aber nicht aktiviert"
+    assert match[_LIMIT].startswith("✅ 5000, vom Broker bestätigt") and "Smarthome bestätigt" in match[_LIMIT]
+    assert match[_POWER].startswith("📤 0, vom Broker bestätigt") and "ohne Rückmeldung" in match[_POWER]
+    assert match["heartbeat_earnie"] == "📤 alle 10 s"
+    assert match["hub_write_failed"] == "✅ keine Störung gemeldet"
+
+
+@pytest.mark.parametrize(("confirmed", "reason"), [(True, "Silent-Modus"), (False, "noch nicht freigegeben")])
+def test_signal_list_says_why_no_setpoint_is_sent(local_settings, monkeypatch, confirmed, reason):
+    _use_mqtt()
+    stored = {**_settings(local_settings), "mqtt_setpoints_confirmed": confirmed, "silent_mode": True}
+    local_settings.write_text(json.dumps(stored), encoding="utf-8")
+    config.reinit_config(require_loxone_credentials=False)
+    _connected_plant(monkeypatch, sending=False)
+    row = _signal_table(_run("run_form_signal_list.py"))[_LIMIT]
+    assert row["Match"].startswith("⏸️") and f"({reason})" in row["Match"]
+
+
+def test_topic_contract_can_be_downloaded_and_names_a_missing_signal():
+    _use_mqtt()
+    at = _run("run_form_signal_list.py")
+    assert [button.proto.label for button in at.get("download_button")] == ["Topic-Vertrag herunterladen (ZIP)"]
+    assert not at.radio and not at.error, "no Loxone export with MQTT"
+    path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
+    house = json.loads(path.read_text(encoding="utf-8"))
+    del house["plant"]["ehal_bindings"]["sens_grid_power_active"]
+    path.write_text(json.dumps(house), encoding="utf-8")
+    at = _run("run_form_signal_list.py")
+    assert _GRID in _texts(at.error) and not at.get("download_button")
+
+
+@pytest.mark.parametrize("backend", ["loxone", "ha", "openems"])
+def test_other_backends_keep_their_signal_list(backend):
+    from ehal.signal_list import build_signal_rows
+    from ui.ehal_signal_list import _table_records
+
+    table = _table_records(build_signal_rows({}, {}, backend=backend), backend=backend)
+    assert "hub_write_failed" not in [row["EHAL-ID"] for row in table]
+    assert {row["EHAL-Einheit"] for row in table if row["EHAL-ID"] == "heartbeat_earnie"} == {"—"}
