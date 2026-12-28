@@ -283,6 +283,71 @@ def test_a_setpoint_ends_after_ninety_seconds_but_min_soc_stays():
     assert valid[MIN_SOC] and not valid[FORCE]
 
 
+def _go_offline(house: House) -> None:
+    house.home.receive("earnie/status", b"offline", False)
+    house.run(2)
+
+
+def _lose_the_heartbeat(house: House) -> None:
+    house.run(61)
+
+
+def _lose_the_connection(house: House) -> None:
+    house.home.report_connection(False, "Verbindung verloren")
+    house.run(61)
+    house.home.report_connection(True)
+
+
+@pytest.mark.parametrize("start_fallback", [_go_offline, _lose_the_heartbeat, _lose_the_connection])
+def test_old_setpoints_do_not_come_back_after_the_fallback(start_fallback):
+    house = House()
+    house.online({**DISCHARGING, AC_LIMIT: 3000, MIN_SOC: 20})
+    assert house.state.battery_w == pytest.approx(3000, abs=1)
+    start_fallback(house)
+    _assert_safe(house)
+    house.online()
+    assert house.mqtt["fallback"] is False
+    _assert_safe(house)
+    assert house.applied()[MIN_SOC] == 20
+    house.online(DISCHARGING)
+    assert house.state.battery_w == pytest.approx(3000, abs=1)
+    assert house.applied()[MIN_SOC] == 20
+
+
+def test_a_short_offline_within_one_step_drops_the_old_setpoints():
+    house = House()
+    house.online(DISCHARGING)
+    house.home.receive("earnie/status", b"offline", False)
+    house.online({FORCE: 1000})
+    assert house.applied()[MODE] == 0
+    _assert_safe(house)
+    house.online({MODE: 2})
+    assert house.state.battery_w == pytest.approx(1000, abs=1)
+
+
+def test_setpoints_received_during_the_fallback_apply_with_the_heartbeat():
+    house = House()
+    house.online(DISCHARGING)
+    house.run(61)
+    house.home.receive("earnie/status", b"offline", False)
+    house.home.receive("earnie/status", b"online", False)
+    house.send(CHARGING)
+    house.run(8)
+    assert house.mqtt["fallback"] is True
+    _assert_safe(house)
+    house.run(2, heartbeat=True)
+    assert house.state.battery_w == pytest.approx(-2500, abs=1)
+
+
+def test_the_fallback_is_acknowledged():
+    house = House()
+    house.online(DISCHARGING)
+    house.sent()
+    _go_offline(house)
+    acks = {t.removeprefix("ack/"): p for t, p, _r in house.sent() if t.startswith("ack/")}
+    assert acks == {MODE: "0", FORCE: "0", CHARGE: "5000"}
+
+
 # --- acknowledgement
 
 

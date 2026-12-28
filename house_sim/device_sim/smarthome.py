@@ -66,6 +66,7 @@ class SmartHome:
         self._status: str | None = None
         self._heartbeat_s: float | None = None
         self._setpoints: dict[str, _Setpoint] = {}
+        self._received: set[str] = set()
         self._kept: dict[str, float] = {}
         self._applied: dict[str, float] = {}
         self._acks: list[tuple[float, str, float]] = []
@@ -192,6 +193,8 @@ class SmartHome:
         name = topic.removeprefix(f"{self.config.base_topic}/")
         if name == "status":
             self._status = payload.decode("utf-8", errors="replace")
+            if self._status != ONLINE:
+                self._drop_setpoints()
         elif retained:
             self._warn_once(name, "gespeicherter Wert ignoriert")
         elif name == "heartbeat":
@@ -211,6 +214,7 @@ class SmartHome:
                 self._note(f"Earnie sendet {name} = {value:g}")
                 self._to_acknowledge.add(name)
             self._setpoints[name] = _Setpoint(value, self._elapsed_s)
+            self._received.add(name)
 
     def _warn_once(self, name: str, text: str) -> None:
         if (key := f"{name}: {text}") not in self._warned:
@@ -235,7 +239,14 @@ class SmartHome:
     def _note_change_of_control(self, reason: str | None) -> None:
         if (reason is None) != self._controlled:
             self._controlled = reason is None
+            if not self._controlled:
+                self._drop_setpoints()
             self._note("Earnie steuert, Rückfall beendet" if reason is None else f"Rückfall aktiv: {reason}")
+
+    def _drop_setpoints(self) -> None:
+        self._setpoints = {
+            name: setpoint for name, setpoint in self._setpoints.items() if self._rules[name].safe is None
+        }
 
     def _setpoint_row(self, name: str) -> dict[str, Any]:
         setpoint = self._setpoints.get(name)
@@ -254,7 +265,7 @@ class SmartHome:
 
     def _acknowledge(self, applied: dict[str, float]) -> None:
         changed = {name for name, value in applied.items() if self._applied.get(name) != value}
-        due = (changed | self._to_acknowledge) & set(self._setpoints)
+        due = (changed | self._to_acknowledge) & self._received
         self._applied = applied
         self._to_acknowledge = set()
         if not self.config.acknowledge or self.faults.ack_mode == "off":

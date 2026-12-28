@@ -95,7 +95,7 @@ earnie/set/heatpump.wp.set_enable                    1            1 frei, 0 gesp
 - **Einheit und Vorzeichen** wie bei den Messwerten: Leistung in **W**, nicht in kW; Batterie + = Entladen.
 - **Takt:** sofort bei einer Änderung und alle Sollwerte alle 30 Sekunden, immer ohne „retain“.
 - **Wiederholungen sind keine neuen Befehle.** Nur bei einer Änderung in das Gerät schreiben. Das gilt besonders für `set_ess_min_soc`, weil viele Geräte den Wert in einem Speicher mit begrenzter Schreibzahl ablegen.
-- **Gültigkeit:** Ein Sollwert, der 90 Sekunden nicht mehr kommt, gilt nicht mehr. Dann den sicheren Wert aus der Tabelle unten nehmen. Ausnahme ist `set_ess_min_soc`: Der Wert bleibt im Gerät.
+- **Gültigkeit:** Ein Sollwert, der 90 Sekunden nicht mehr kommt, gilt nicht mehr. Dann den sicheren Wert aus der Tabelle unten nehmen. Beginnt der [Rückfall](#rückfall-im-smarthome), gelten alle Sollwerte sofort nicht mehr, auch jüngere. Ausnahme ist in beiden Fällen `set_ess_min_soc`: Der Wert bleibt im Gerät.
 - **Alte Werte:** Earnie sendet nach einem Neustart keinen Sollwert von vorher und nach 20 Minuten ohne neuen Plan auch den E-Auto-Strom und die Freigaben nicht weiter.
 
 ### Rückfall im Smarthome
@@ -117,6 +117,10 @@ Sonst diese Werte in die Geräte schreiben:
 | `set_sg_ready_state` | `2` (Normalbetrieb) |
 | `set_temperature_heat_storage_target`, `set_temperature_room_offset` | `0` |
 | `set_evcs_mode`, `set_evcs_max_current`, `set_enable` | je nach Anlage, z. B. Wallbox auf PV-Laden, Wärmepumpe frei |
+
+**Alte Sollwerte verwerfen:** Beginnt der Rückfall, alle bis dahin empfangenen Sollwerte löschen, außer `set_ess_min_soc`. Danach gilt ein Sollwert erst wieder, wenn er neu angekommen ist und beide Bedingungen erfüllt sind. `online` allein bringt keinen alten Sollwert zurück, sonst läuft z. B. eine erzwungene Entladung kurz weiter.
+
+Sollwerte, die schon während des Rückfalls neu ankommen, behalten: Nach einem Neustart sendet Earnie sie oft einige Sekunden vor dem ersten Heartbeat. Spätestens nach 30 Sekunden kommen alle erneut.
 
 Wird der Optimierer-Dienst geordnet beendet, sendet Earnie vorher selbst die sicheren Werte für Batterie, Einspeisung und Wärmepumpe. Darauf nicht verlassen: Bei Stromausfall, unter Windows und beim Stoppen des Containers bleibt dafür keine Zeit.
 
