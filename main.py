@@ -106,6 +106,7 @@ def main(
             with live_cycle_scope():
                 return _noted_cycle(run_trigger, timing, tick)
         finally:
+            cycle_recorder.close_input_capture()
             timing.finish()
 
 
@@ -460,6 +461,7 @@ def _main_cycle(
     if inputs is None:
         return False
     current_soc = plausible_soc(inputs, plausibility_interval)
+    cycle_recorder.open_input_capture()
     consumers = resolve_consumers(inputs)
     heat_pump_runs.mark_cycle_start(
         consumers.live_consumers, inputs.flex_kw_for_matrix, run_planning_now()

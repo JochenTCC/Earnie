@@ -40,14 +40,30 @@ class CycleToken:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-def reset_for_tests() -> None:
-    """Clear in-memory recorder state (unit tests only)."""
-    global _lost_cycles, _next_token_id
+def open_input_capture() -> None:
+    """Capture forecast and push reads until ``close_input_capture``; an open capture goes on."""
+    from data.outdoor_forecast import forecast_capture_is_open, open_forecast_capture
+    from runtime_store.push_read_replay import open_push_read_capture, push_read_capture_is_open
+
+    if not forecast_capture_is_open():
+        open_forecast_capture()
+    if not push_read_capture_is_open():
+        open_push_read_capture()
+
+
+def close_input_capture() -> None:
+    """Drop what is still being captured."""
     from data.outdoor_forecast import close_forecast_capture
     from runtime_store.push_read_replay import close_push_read_capture
 
     close_forecast_capture()
     close_push_read_capture()
+
+
+def reset_for_tests() -> None:
+    """Clear in-memory recorder state (unit tests only)."""
+    global _lost_cycles, _next_token_id
+    close_input_capture()
     with _lock:
         _lost_cycles = 0
         _next_token_id = 1
@@ -375,18 +391,10 @@ def begin_cycle(
                     targets=targets,
                 ),
             )
-        from data.outdoor_forecast import open_forecast_capture
-        from runtime_store.push_read_replay import open_push_read_capture
-
-        open_forecast_capture()
-        open_push_read_capture()
+        open_input_capture()
         return token
     except Exception as exc:  # noqa: BLE001
-        from data.outdoor_forecast import close_forecast_capture
-        from runtime_store.push_read_replay import close_push_read_capture
-
-        close_forecast_capture()
-        close_push_read_capture()
+        close_input_capture()
         _note_lost("begin_cycle", exc)
         return None
 

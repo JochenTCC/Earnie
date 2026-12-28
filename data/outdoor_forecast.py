@@ -732,6 +732,10 @@ def open_forecast_capture() -> dict:
     return bucket
 
 
+def forecast_capture_is_open() -> bool:
+    return _capture_token is not None
+
+
 def close_forecast_capture() -> dict | None:
     """Stop capture and return the bucket, or None when capture was not open."""
     global _capture_token

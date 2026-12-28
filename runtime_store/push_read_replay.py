@@ -24,6 +24,10 @@ def open_push_read_capture() -> dict:
     return bucket
 
 
+def push_read_capture_is_open() -> bool:
+    return _capture_token is not None
+
+
 def close_push_read_capture() -> dict | None:
     """Stop capture and return the bucket, or None when capture was not open."""
     global _capture_token
