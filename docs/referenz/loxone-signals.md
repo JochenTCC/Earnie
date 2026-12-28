@@ -183,6 +183,7 @@ Recommended approach (logic blocks in Config, no Earnie code):
 2. **Threshold:** e.g. 2–3 × the polling time of the Virtual In, typically ≥ 30 s with a 10 s poll.
 3. **When the fallback triggers** (Virtual Input titles as in the exported templates; the Home Assistant package's watchdog sets mode, source select, SG Ready, storage target and room offset the same way, limits, EV and enables only with a fail-safe value the user entered):
    - **ESS mode** (`ess_<id>_set_ess_mode`): `0` (automatic), and ignore the **active power** (`ess_<id>_set_ess_active_power`). Release the charge and discharge limits to the device maximum, unless the plant needs other safe values.
+   - **Inverter AC limit** (`inv_<id>_set_inv_ac_power_limit`): the rated power, otherwise a curtailment stays in force.
    - **Source select** (`ess_<id>_set_ess_source_select`, powerstation): `0` (grid).
    - **SG Ready state** (`heatpump_<id>_set_sg_ready_state`): `2` (normal operation). The controller then continues with its own setpoints.
    - **Storage charge target** (`heatpump_<id>_set_temperature_heat_storage_target`): `0` (no target).

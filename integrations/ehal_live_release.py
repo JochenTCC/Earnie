@@ -215,7 +215,9 @@ def release_setpoints(reason: str) -> None:
     if kinds & {*_LIMIT_KINDS, _EXPORT_KIND}:
         _release_battery_limits(export=_EXPORT_KIND in kinds)
     if "set_inv_ac_power_limit" in kinds:
+        mark = _utc_now().isoformat()
         live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
+        _release_inverter_limits(mark)
     _save_marker({"released_at": _utc_now().isoformat(), "reason": reason, "delivered": False})
 
 
@@ -266,7 +268,7 @@ def _release_battery_limits(*, export: bool) -> None:
 
 
 def release_not_renewed(cycle_mark: str) -> None:
-    """Release and then drop battery setpoints not rewritten since ``cycle_mark`` (UTC ISO)."""
+    """Release and then drop battery setpoints and inverter limits not rewritten since ``cycle_mark`` (UTC ISO)."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from integrations.ehal_write import (
         fetched_since_published,
@@ -295,6 +297,34 @@ def release_not_renewed(cycle_mark: str) -> None:
             )
             write_field(qid, neutral)
         elif neutral is None or fetched_since_published(qid, record["published_at"]):
+            remove_published(qid)
+    _release_inverter_limits(cycle_mark, drop=True)
+
+
+def _release_inverter_limits(mark: str, *, drop: bool = False) -> None:
+    from ehal.inverter_fields import parse_inv_entity_scoped
+    from integrations.ehal_live_inv import released_inv_limit
+    from integrations.ehal_write import (
+        fetched_since_published,
+        load_published_records,
+        remove_published,
+        write_field,
+    )
+
+    for qid, record in load_published_records().items():
+        inverter_id, _kind = parse_inv_entity_scoped(qid) or ("", "")
+        if not inverter_id or record["published_at"] >= mark:
+            continue
+        released = released_inv_limit(inverter_id)
+        if record["value"] != released:
+            logger.warning(
+                "%s wird nicht mehr geplant (Wechselrichter nur gelesen, abgewählt oder Signal "
+                "entfernt) — einmalig freigegeben: %s.",
+                qid,
+                released,
+            )
+            write_field(qid, released)
+        elif drop and fetched_since_published(qid, record["published_at"]):
             remove_published(qid)
 
 
