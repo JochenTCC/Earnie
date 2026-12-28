@@ -23,6 +23,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — config snapshots of the recorder held credentials** *(found and fixed 2026-12-25 on `main`, picked for 2.8.1)*: the full support package contained the recorder's snapshots with the config files in full, so also the OpenEMS password; user names and user info inside URLs were left in every package. They are removed from new snapshots, and from older ones when a support package is built; a snapshot that cannot be read is left out. Tests: `tests/test_support_package_secrets_regression.py`.
+  - **Acceptance:** a support package of an OpenEMS install contains neither the password nor the user name.
 - [ ] **Bugfix — configuration: four ways into a start that fails** *(found and fixed 2026-12-25 in the code review)*. Tests: `tests/test_review_2026_12_config_regression.py`, `tests/apptest/test_pool_filter_name_apptest.py`.
   - **EV without charging power:** the update to 2.8 wrote a wallbox with 0 A, and the configuration did not load any more. The migration asks for the power now, and its validation reads the wallboxes.
   - **Error page:** the page for a configuration that does not load showed no upload field; the pack import works there again.
