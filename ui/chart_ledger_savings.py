@@ -102,13 +102,6 @@ def _slot_shadow_soc(
     return values
 
 
-def open_day_figures(state: sl.LedgerState, battery_params: dict | None) -> tuple[float, float]:
-    """(Saving [€], SoC correction [€]) of the open SA-day, as if it closed now."""
-    row = sl.close_day(state, battery_params, app_version="")
-    saving = float(row["saving_eur"])
-    return saving, float(row["saving_adjusted_eur"]) - saving
-
-
 def build_ledger_chart_savings(
     slot_starts: Sequence[datetime],
     history_slot_count: int,
@@ -123,7 +116,7 @@ def build_ledger_chart_savings(
 ) -> dict[str, Any]:
     """Slot series and day figures [€] of one chart window as JSON dict; open-day values ``None`` if unbooked."""
     saving, soc_correction = (
-        open_day_figures(state, battery_params) if state.slots else (None, None)
+        sl.open_day_figures(state, battery_params) if state.slots else (None, None)
     )
     with_eur, without_eur, states = _slot_series(
         slot_starts, history_slot_count, state, closed_slots or {}

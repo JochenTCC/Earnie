@@ -3,6 +3,8 @@ topic write earnie/set/#
 topic write earnie/heartbeat
 topic write earnie/status
 topic write earnie/info
+topic write earnie/plan
+topic write earnie/state/#
 topic read earnie/telemetry/#
 topic read earnie/cmd/#
 topic read earnie/ack/#

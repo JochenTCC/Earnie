@@ -11,6 +11,7 @@ import pytest
 from integrations import mqtt_link
 from integrations.mqtt_link import LinkHandlers, MqttLink
 from integrations.mqtt_setpoints import SetpointPublisher
+from integrations.mqtt_state import StateBoard, StatePublisher
 from integrations.mqtt_status import LinkReport, load_mqtt_status
 from settings.mqtt_settings import MqttSettings
 from tests.mqtt_test_broker import TestBroker
@@ -45,6 +46,7 @@ class Install:
             ),
             self.report,
             SetpointPublisher({}),
+            StatePublisher(StateBoard()),
         )
 
     def _request(self) -> None:

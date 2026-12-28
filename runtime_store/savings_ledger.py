@@ -571,6 +571,13 @@ def check_day_slots(row: dict[str, Any], record: dict[str, Any]) -> None:
             raise ValueError(f"day {row['day_start']}: slots sum {key} {total}, the ledger row has {row[key]}")
 
 
+def open_day_figures(state: LedgerState, battery_params: dict | None) -> tuple[float, float]:
+    """(Saving [EUR], SoC correction [EUR]) of the open SA-day, as if it closed now."""
+    row = close_day(state, battery_params, app_version="")
+    saving = float(row["saving_eur"])
+    return saving, float(row["saving_adjusted_eur"]) - saving
+
+
 def lifetime_summary(rows: list[dict[str, Any]], chain_start: datetime) -> dict[str, Any]:
     """Totals of one chain at the current ``SAVINGS_V``: days, slots, ``saving_adjusted_eur`` [EUR]."""
     key = chain_start.isoformat()

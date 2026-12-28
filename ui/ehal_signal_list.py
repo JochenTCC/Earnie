@@ -153,15 +153,19 @@ def _render_mqtt_contract(house: dict, components: dict) -> None:
     from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
 
     try:
-        base = load_mqtt_settings(config.get("EHAL_MQTT")).base_topic
+        settings = load_mqtt_settings(config.get("EHAL_MQTT"))
     except MqttSettingsError as exc:
         st.error(str(exc))
         return
-    _render_mqtt_topic_note(base)
-    _render_mqtt_export(house, components, base)
+    _render_mqtt_topic_note(settings.base_topic, publish_state=settings.publish_state)
+    _render_mqtt_export(
+        house, components, settings.base_topic, publish_state=settings.publish_state
+    )
 
 
-def _render_mqtt_export(house: dict, components: dict, base: str) -> None:
+def _render_mqtt_export(
+    house: dict, components: dict, base: str, *, publish_state: bool
+) -> None:
     from integrations.mqtt_contract_export import build_contract_zip
     from version import __version__
 
@@ -172,7 +176,9 @@ def _render_mqtt_export(house: dict, components: dict, base: str) -> None:
         "Nach einer Änderung an Geräten, Signalen oder Topic-Präfix neu herunterladen."
     )
     try:
-        payload = build_contract_zip(house, components, base=base, version=__version__)
+        payload = build_contract_zip(
+            house, components, base=base, version=__version__, publish_state=publish_state
+        )
     except ValueError as exc:
         st.error(f"Export nicht möglich: {exc}")
         return
@@ -185,7 +191,7 @@ def _render_mqtt_export(house: dict, components: dict, base: str) -> None:
     )
 
 
-def _render_mqtt_topic_note(base: str) -> None:
+def _render_mqtt_topic_note(base: str, *, publish_state: bool) -> None:
     st.caption(
         f"Topic zum Lesen: `{base}/telemetry/` + EHAL-ID, Inhalt nur die Zahl in der "
         "EHAL-Einheit, ohne „retain“, mindestens alle 10 s. Lauf anfordern: `1` auf "
@@ -193,6 +199,11 @@ def _render_mqtt_topic_note(base: str) -> None:
         "sofort bei Änderung und alle 30 s. Optional meldet das Smarthome den übernommenen Wert "
         f"unter `{base}/ack/` + EHAL-ID zurück."
     )
+    if publish_state:
+        st.caption(
+            f"Zustand und Plan zum Anzeigen im Smarthome: `{base}/plan` und `{base}/state/`, "
+            "JSON, gespeichert (retain). Der Export enthält die Schemas dazu."
+        )
 
 
 def _table_records(

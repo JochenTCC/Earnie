@@ -47,6 +47,25 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def given_up_text(broker: str, place: dict[str, Any]) -> str:
+    """Message for one place of ``LinkReport.state_given_up``."""
+    base, left = place["base_topic"], ", ".join(place["left"])
+    if place["sending"]:
+        head = (
+            f"Verbindung zu {broker} zweimal hintereinander beim Senden von Zustand und Plan "
+            "abgebrochen. Zustand und Plan werden dort nicht mehr gesendet, Sollwerte laufen weiter. "
+            f"Am Broker die Schreibrechte für {base}/plan und {base}/state/# und die erlaubte "
+            "Nachrichtengröße prüfen, dann den Optimierer-Dienst neu starten."
+        )
+        return f"{head} Noch am Broker gespeichert: {left}" if left else head
+    return (
+        f"Verbindung zu {broker} zweimal hintereinander beim Löschen von Zustand und Plan unter "
+        f"{base}/ abgebrochen. Earnie löscht dort nichts mehr. Eventuell noch am Broker "
+        f"gespeichert: {left}. Dort von Hand löschen, oder die Schreibrechte ergänzen und den "
+        "Optimierer-Dienst neu starten."
+    )
+
+
 class LinkReport:
     """Collects what the link sees; logs each finding once and keeps the status file current."""
 
@@ -96,6 +115,18 @@ class LinkReport:
             with self._lock:
                 self._head["sending"] = allowed
             self._write()
+
+    def state_given_up(self, places: list[dict[str, Any]]) -> None:
+        """Places where state and plan are not sent or removed any more."""
+        before = self._head.get("state_given_up") or []
+        if places == before:
+            return
+        with self._lock:
+            self._head["state_given_up"] = places
+        for place in places:
+            if place not in before:
+                logger.error("MQTT: %s", given_up_text(self._head["broker"], place))
+        self._write()
 
     def _log_state(self, state: str, reason: str) -> None:
         broker = self._head["broker"]

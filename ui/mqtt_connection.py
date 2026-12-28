@@ -16,6 +16,7 @@ from integrations.mqtt_status import (
     STATE_CONNECTING,
     STATE_ERROR,
     STATE_IN_USE,
+    given_up_text,
     load_mqtt_status,
 )
 from runtime_store.dotenv_io import write_mqtt_dotenv
@@ -44,6 +45,13 @@ UNCONFIRMED_NOTICE = (
 NO_LOGIN_WARNING = (
     "Der Broker wird **ohne Anmeldung** benutzt. Jedes Gerät im Heimnetz kann Earnie falsche "
     "Messwerte und dem Smarthome falsche Sollwerte vorgeben. Besser: am Broker einen Benutzer für Earnie anlegen und hier eintragen."
+)
+
+
+STATE_LABEL = "Zustand und Plan veröffentlichen"
+STATE_PRIVACY_NOTE = (
+    "Aus dem Plan lässt sich ablesen, wann niemand zu Hause ist: Jeder mit Leserechten am Broker "
+    "kann ihn mitlesen."
 )
 
 
@@ -87,6 +95,15 @@ def _form_inputs(form_key: str, block: dict[str, Any]) -> tuple[dict[str, Any], 
         new_password = st.text_input(
             "Passwort", value=password, type="password", key=f"{form_key}_password"
         )
+        publish_state = st.checkbox(
+            STATE_LABEL,
+            value=block.get("publish_state") is True,
+            key=f"{form_key}_publish_state",
+            help="Sendet Plan, aktuelle Entscheidungen, Betriebszustand und Ersparnis unter "
+            "`<Topic-Präfix>/plan` und `<Topic-Präfix>/state/`. Beim Ausschalten löscht Earnie sie "
+            "am Broker.",
+        )
+        st.caption(STATE_PRIVACY_NOTE)
         submitted = st.form_submit_button("Speichern", type="primary", key=f"{form_key}_submit")
     values: dict[str, Any] = {
         "host": host.strip(),
@@ -94,6 +111,8 @@ def _form_inputs(form_key: str, block: dict[str, Any]) -> tuple[dict[str, Any], 
         "tls": bool(tls),
         "base_topic": base_topic.strip(),
     }
+    if publish_state:
+        values["publish_state"] = True
     if ca_file.strip():
         values["ca_file"] = ca_file.strip()
     return values, username.strip(), new_password, bool(submitted)
@@ -198,6 +217,13 @@ def _render_findings(status: dict[str, Any]) -> None:
         )
 
 
+def _render_state_given_up(status: dict[str, Any]) -> None:
+    if status.get("state") != STATE_CONNECTED:
+        return
+    for place in status.get("state_given_up") or []:
+        st.warning(given_up_text(str(status.get("broker")), place))
+
+
 def render_mqtt_status(*, findings: bool = True) -> None:
     """Connection state, what was ignored, and the standing notices of the MQTT backend."""
     if config.awaits_mqtt_confirmation():
@@ -214,5 +240,6 @@ def render_mqtt_status(*, findings: bool = True) -> None:
         return
     status = load_mqtt_status()
     _render_state(status)
+    _render_state_given_up(status)
     if findings:
         _render_findings(status)

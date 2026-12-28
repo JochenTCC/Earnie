@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://earnie.local/ehal/mqtt_run.schema.json",
+  "title": "MQTT topic <base>/state/run (earnie/run/1)",
+  "description": "Operating state and health of Earnie.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "earnie/run/1"
+    },
+    "health": {
+      "enum": [
+        "starting",
+        "ok",
+        "warning",
+        "error"
+      ],
+      "description": "starting: no run finished yet. warning: Earnie runs with a restriction. error: no valid plan at the moment."
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "run_failed",
+          "run_aborted",
+          "plan_outdated",
+          "no_plan",
+          "no_run",
+          "setpoint_failed"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "run_failed / run_aborted: result of the last run. plan_outdated: no complete run for 20 minutes. no_plan: the last run gave no plan. no_run: no run finished within 20 minutes after the start. setpoint_failed: a setpoint of the last run was not delivered."
+    },
+    "mode": {
+      "enum": [
+        "controlling",
+        "silent",
+        "awaiting_confirmation"
+      ],
+      "description": "silent: Earnie plans and sends no setpoints. awaiting_confirmation: setpoints over MQTT are not allowed yet."
+    },
+    "plan": {
+      "enum": [
+        "current",
+        "outdated",
+        "none"
+      ],
+      "description": "Same as status in <base>/plan."
+    },
+    "last_run": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "enum": [
+                "ok",
+                "aborted",
+                "failed"
+              ]
+            },
+            "finished_at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "ISO 8601 with time zone."
+            }
+          },
+          "required": [
+            "result",
+            "finished_at"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "null: no run since the start of Earnie."
+    },
+    "last_success_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "End of the last complete run since the start of Earnie. ISO 8601 with time zone."
+    }
+  },
+  "required": [
+    "schema",
+    "health",
+    "problems",
+    "mode",
+    "plan",
+    "last_run",
+    "last_success_at"
+  ],
+  "additionalProperties": false
+}

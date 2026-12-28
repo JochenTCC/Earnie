@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from ehal.validate import validate_mqtt_state
+from integrations.mqtt_contract import STATE_DOCUMENTS
 from tests.mqtt_cycle_runner import LOGIN
 from tests.mqtt_test_broker import TestBroker
 
@@ -31,7 +33,7 @@ def _send_until(broker: TestBroker, done: threading.Event) -> None:
         done.wait(1.0)
 
 
-def _run_cycle(tmp_path, *, confirmed: bool) -> tuple[dict, TestBroker]:
+def _run_cycle(tmp_path, *, confirmed: bool, publish_state: bool = False) -> tuple[dict, TestBroker]:
     broker = TestBroker(login=LOGIN).start()
     done = threading.Event()
     sender = threading.Thread(target=_send_until, args=(broker, done), daemon=True)
@@ -42,7 +44,8 @@ def _run_cycle(tmp_path, *, confirmed: bool) -> tuple[dict, TestBroker]:
     try:
         process = subprocess.run(
             [sys.executable, "-m", "tests.mqtt_cycle_runner", "--runtime", str(runtime),
-             "--port", str(broker.port), "--out", str(out), *(["--confirmed"] if confirmed else [])],
+             "--port", str(broker.port), "--out", str(out), *(["--confirmed"] if confirmed else []),
+             *(["--publish-state"] if publish_state else [])],
             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=240, check=False,
         )
     finally:
@@ -102,3 +105,25 @@ def test_live_cycle_reads_and_writes_over_mqtt_only(tmp_path) -> None:
         assert value in [pytest.approx(float(p)) for q, p, _r in sent if q == qid], qid
     assert last["ess.test_battery.set_ess_mode"] == 0.0
     assert broker.retained["earnie/status"] == b"offline"
+
+
+def test_live_cycle_publishes_its_plan_and_decisions(tmp_path) -> None:
+    result, broker = _run_cycle(tmp_path, confirmed=True, publish_state=True)
+    _assert_read_and_planned(result)
+    sent = result["state_sent"]
+    assert set(sent) == set(STATE_DOCUMENTS)
+    for name, kind in STATE_DOCUMENTS.items():
+        validate_mqtt_state(kind, sent[name])
+        payloads = [payload for _t, payload, _r in broker.received(f"earnie/{name}")]
+        assert json.dumps(sent[name], separators=(",", ":"), ensure_ascii=False) in payloads
+    plan, run = sent["plan"], result["run_state"]
+    assert plan["start"] == "2026-06-15T10:00:00+02:00"
+    assert plan["battery_w"][0] == round(-1000 * run["battery_plan_kw"])
+    assert sent["state/decision"]["battery"]["planned_power_w"] == plan["battery_w"][0]
+    assert sent["state/decision"]["sent"] is True
+    for slot in range(plan["slot_count"]):
+        flex = sum(series[slot] for series in plan["consumers_w"].values())
+        balance = plan["base_load_w"][slot] + flex - plan["pv_w"][slot] - plan["battery_w"][slot]
+        assert plan["grid_w"][slot] == pytest.approx(balance, abs=60), slot
+    assert (sent["state/run"]["health"], sent["state/run"]["mode"]) == ("ok", "controlling")
+    assert not [topic for topic in broker.retained if "/state/" in topic or topic.endswith("/plan")]

@@ -542,6 +542,11 @@
               "default": "earnie",
               "pattern": "^[^\\s+#$/][^\\s+#/]*(/[^\\s+#/]+)*$",
               "description": "First part of every topic. Each Earnie on one broker needs its own."
+            },
+            "publish_state": {
+              "type": "boolean",
+              "default": false,
+              "description": "Publish plan, decisions, operating state and savings below <base_topic>/plan and <base_topic>/state/. Off by default: the plan shows when nobody is at home."
             }
           },
           "required": ["host", "port"],

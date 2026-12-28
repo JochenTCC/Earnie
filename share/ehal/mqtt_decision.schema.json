@@ -1,0 +1,152 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://earnie.local/ehal/mqtt_decision.schema.json",
+  "title": "MQTT topic <base>/state/decision (earnie/decision/1)",
+  "description": "What Earnie decided for the running slot. For information; devices follow the setpoints below <base>/set/, not this topic.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "earnie/decision/1"
+        },
+        "status": {
+          "enum": [
+            "current",
+            "outdated"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "run_failed",
+            "run_aborted",
+            "too_old"
+          ],
+          "description": "current: null. outdated: run_failed, run_aborted (the run after this plan did not finish) or too_old (no complete run for 20 minutes). none: starting (no run since the start of Earnie), no_solution (the devices run in automatic operation) or not_available."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "End of the run that made this content. ISO 8601 with time zone."
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Not valid after this time, whatever status says. ISO 8601 with time zone."
+        },
+        "sent": {
+          "type": "boolean",
+          "description": "true: the run handed setpoints to the smarthome. false: Silent mode or not allowed yet, the plant runs on its own."
+        },
+        "battery": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "automatic",
+                    "charge",
+                    "hold",
+                    "discharge"
+                  ],
+                  "description": "hold: discharging is blocked."
+                },
+                "target_power_w": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Forced power [W], + discharge, - charge; null with automatic and hold."
+                },
+                "planned_power_w": {
+                  "type": "integer",
+                  "description": "Expected power in this slot [W], + discharge, - charge."
+                }
+              },
+              "required": [
+                "mode",
+                "target_power_w",
+                "planned_power_w"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "null without a house battery."
+        },
+        "consumers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]+\\.[^.\\s/+#]+$",
+                "description": "Same key as in consumers_w of the plan."
+              },
+              "power_w": {
+                "type": "integer",
+                "description": "Planned power in this slot [W]; with immediate_charge the power the car charges with."
+              },
+              "pv_follow": {
+                "type": "boolean",
+                "description": "true: the device follows the PV surplus."
+              },
+              "immediate_charge": {
+                "type": "boolean",
+                "description": "true: the car charges at full power because the user switched on immediate charging; Earnie does not control it."
+              }
+            },
+            "required": [
+              "id",
+              "power_w",
+              "pv_follow",
+              "immediate_charge"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "status",
+        "reason",
+        "created_at",
+        "valid_until",
+        "sent",
+        "battery",
+        "consumers"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "earnie/decision/1"
+        },
+        "status": {
+          "const": "none"
+        },
+        "reason": {
+          "enum": [
+            "starting",
+            "no_solution",
+            "not_available"
+          ],
+          "description": "current: null. outdated: run_failed, run_aborted (the run after this plan did not finish) or too_old (no complete run for 20 minutes). none: starting (no run since the start of Earnie), no_solution (the devices run in automatic operation) or not_available."
+        }
+      },
+      "required": [
+        "schema",
+        "status",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

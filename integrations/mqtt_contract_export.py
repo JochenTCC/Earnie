@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import zipfile
 from dataclasses import astuple, dataclass
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from ehal.push_signals import HEARTBEAT_WRITE_ID, HUB_WRITE_FAILED_ID, REQUEST_OPTIMIZE_ID
 from ehal.qualified_ids import field_kind
 from ehal.signal_list import SignalRow, build_signal_rows, signals_for_export
+from ehal.validate import load_schema, schema_path
 from integrations import mqtt_contract as contract
 from integrations.mqtt_setpoints import REPEAT_S
 from integrations.mqtt_signal_contract import MIN_SOC_KIND, field_contract, safe_value
@@ -118,7 +120,39 @@ def _state_rows(base: str) -> list[ContractRow]:
     ]
 
 
-def contract_rows(house: dict[str, Any], components: dict[str, Any], base: str) -> list[ContractRow]:
+_DOCUMENT_MEANINGS = {
+    "plan": "Plan je Viertelstunde: Netz, PV, Grundlast, Batterie, Geräte",
+    "state/decision": "Entscheidungen für die laufende Viertelstunde, nur zur Anzeige",
+    "state/run": "Betriebszustand, letzter Lauf und Störungen",
+    "state/savings": "Ersparnis mit Earnie, Zeitraum und Vergleich",
+}
+
+
+def _document_rows(base: str) -> list[ContractRow]:
+    return [
+        ContractRow(
+            topic=contract.state_topic(base, name),
+            direction=FROM_EARNIE,
+            ehal_id="",
+            entity="Zustand und Plan",
+            meaning=_DOCUMENT_MEANINGS[name],
+            unit="im Schema",
+            sign="Netz: Bezug +, Einspeisung −; Batterie: Entladen +, Laden −"
+            if name in ("plan", "state/decision")
+            else "",
+            values=f"JSON, Schema {schema_path(kind).name}",
+            required="optional",
+            cadence="bei Änderung",
+            retained="ja",
+            qos="1",
+        )
+        for name, kind in contract.STATE_DOCUMENTS.items()
+    ]
+
+
+def contract_rows(
+    house: dict[str, Any], components: dict[str, Any], base: str, *, publish_state: bool
+) -> list[ContractRow]:
     """Every topic Earnie reads or publishes for the activated signals; a missing required one raises."""
     signals_for_export(house, components, mode="needed", backend="mqtt")
     signals = [
@@ -129,7 +163,8 @@ def contract_rows(house: dict[str, Any], components: dict[str, Any], base: str) 
     reads = [row for row in signals if row.direction == TO_EARNIE]
     writes = [row for row in signals if row.direction == FROM_EARNIE]
     acks = [_ack_row(row, base) for row in writes if row.safe]
-    return [*reads, *writes, *_state_rows(base), *acks]
+    documents = _document_rows(base) if publish_state else []
+    return [*reads, *writes, *_state_rows(base), *documents, *acks]
 
 
 def _csv_text(rows: list[ContractRow]) -> str:
@@ -151,10 +186,10 @@ def _fallback_lines(rows: list[ContractRow]) -> list[str]:
     ]
 
 
-def _rights_lines(base: str) -> list[str]:
+def _rights_lines(base: str, *, publish_state: bool) -> list[str]:
     lines = []
     for account, label in (("earnie", "Earnie"), ("smarthome", "Smarthome")):
-        rights = contract.broker_rights(base)[account]
+        rights = contract.broker_rights(base, publish_state=publish_state)[account]
         lines += [
             f"  Benutzer für {label}",
             f"    schreiben: {', '.join(rights['write'])}",
@@ -178,7 +213,28 @@ def _exception_lines(rows: list[ContractRow]) -> list[str]:
     ]
 
 
-def _readme(rows: list[ContractRow], base: str, version: str) -> str:
+def _document_lines(base: str) -> list[str]:
+    names = [schema_path(kind).name for kind in contract.STATE_DOCUMENTS.values()]
+    return [
+        "",
+        "6. Zustand und Plan anzeigen (optional)",
+        "---------------------------------------",
+        *(
+            f"- {contract.state_topic(base, name)}: {_DOCUMENT_MEANINGS[name]}"
+            for name in contract.STATE_DOCUMENTS
+        ),
+        "",
+        "Der Inhalt ist JSON, beschrieben in den Dateien",
+        *(f"  {name}" for name in names),
+        "Der Broker speichert die Nachrichten (retain). Plan und Entscheidungen gelten nur, solange",
+        f"{contract.status_topic(base)} {contract.ONLINE} ist, status im Inhalt current ist und valid_until",
+        "nicht vorbei ist. Eine leere Nachricht heißt: Earnie hat den Inhalt gelöscht.",
+        "Geräte nur mit den Sollwerten steuern, nicht mit diesen Topics.",
+        "Der Plan verrät, wann niemand zu Hause ist: Leserechte nur vergeben, wo sie nötig sind.",
+    ]
+
+
+def _readme(rows: list[ContractRow], base: str, version: str, *, publish_state: bool) -> str:
     status, heartbeat = contract.status_topic(base), contract.heartbeat_topic(base)
     lines = [
         "Earnie: Topic-Vertrag für MQTT",
@@ -228,7 +284,8 @@ def _readme(rows: list[ContractRow], base: str, version: str) -> str:
         "",
         "5. Rechte am Broker",
         "-------------------",
-        *_rights_lines(base),
+        *_rights_lines(base, publish_state=publish_state),
+        *(_document_lines(base) if publish_state else []),
         "",
         "Diese Dateien enthalten keine Zugangsdaten.",
         "Anleitung: docs/einrichtung/mqtt-broker.md in der Earnie-Dokumentation.",
@@ -237,12 +294,21 @@ def _readme(rows: list[ContractRow], base: str, version: str) -> str:
 
 
 def build_contract_zip(
-    house: dict[str, Any], components: dict[str, Any], *, base: str, version: str
+    house: dict[str, Any],
+    components: dict[str, Any],
+    *,
+    base: str,
+    version: str,
+    publish_state: bool,
 ) -> bytes:
     """ZIP with the topic table and the rules of the contract."""
-    rows = contract_rows(house, components, base)
+    rows = contract_rows(house, components, base, publish_state=publish_state)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(TOPICS_FILENAME, "\ufeff" + _csv_text(rows))
-        archive.writestr(README_FILENAME, "\ufeff" + _readme(rows, base, version))
+        readme = _readme(rows, base, version, publish_state=publish_state)
+        archive.writestr(README_FILENAME, "\ufeff" + readme)
+        for kind in contract.STATE_DOCUMENTS.values() if publish_state else ():
+            text = json.dumps(load_schema(kind), indent=2, ensure_ascii=False)
+            archive.writestr(schema_path(kind).name, text + "\n")
     return out.getvalue()

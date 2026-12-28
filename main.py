@@ -104,9 +104,23 @@ def main(
         timing.activate()
         try:
             with live_cycle_scope():
-                return _main_cycle(run_trigger, timing, tick=tick)
+                return _noted_cycle(run_trigger, timing, tick)
         finally:
             timing.finish()
+
+
+def _noted_cycle(run_trigger: str, timing: CycleTimer, tick: datetime | None) -> bool:
+    from integrations.mqtt_state import BOARD, RUN_ABORTED, RUN_FAILED, RUN_OK
+
+    BOARD.run_started()
+    result = RUN_FAILED
+    try:
+        completed = _main_cycle(run_trigger, timing, tick=tick)
+        result = RUN_OK if completed else RUN_ABORTED
+        return completed
+    finally:
+        BOARD.run_ended(result)
+
 
 def _finalize_previous_interval() -> dict | None:
     global _last_closed_interval, _unsaved_interval

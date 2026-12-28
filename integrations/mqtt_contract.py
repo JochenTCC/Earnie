@@ -17,6 +17,14 @@ NO_REQUEST_VALUE = "0"
 HEARTBEAT_LIMIT_S = 60
 SETPOINT_LIMIT_S = 90
 
+# topic below the base -> schema kind of ``ehal.validate``
+STATE_DOCUMENTS = {
+    "plan": "mqtt_plan",
+    "state/decision": "mqtt_decision",
+    "state/run": "mqtt_run",
+    "state/savings": "mqtt_savings",
+}
+
 _NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 
 
@@ -56,6 +64,18 @@ def request_optimize_topic(base: str) -> str:
     return f"{base}/cmd/request_optimize"
 
 
+def state_topic(base: str, name: str) -> str:
+    """Topic of a document in ``STATE_DOCUMENTS``."""
+    if name not in STATE_DOCUMENTS:
+        raise KeyError(name)
+    return f"{base}/{name}"
+
+
+def state_filters(base: str) -> tuple[str, ...]:
+    """Topic filters that cover every document in ``STATE_DOCUMENTS``."""
+    return (state_topic(base, "plan"), f"{base}/state/#")
+
+
 def signal_topic(base: str, ehal_id: str, direction: str) -> str:
     """Topic of one row of the Signalliste; ``direction`` is ``read`` or ``write``."""
     if ehal_id == HEARTBEAT_WRITE_ID:
@@ -65,13 +85,14 @@ def signal_topic(base: str, ehal_id: str, direction: str) -> str:
     return telemetry_topic(base, ehal_id) if direction == "read" else set_topic(base, ehal_id)
 
 
-def broker_rights(base: str) -> dict[str, dict[str, tuple[str, ...]]]:
+def broker_rights(base: str, *, publish_state: bool) -> dict[str, dict[str, tuple[str, ...]]]:
     """Topic filters per broker account: ``{"earnie" | "smarthome": {"write" | "read": filters}}``."""
     from_smarthome = (telemetry_filter(base), f"{base}/cmd/#", ack_filter(base))
     own = (status_topic(base), info_topic(base))
+    state = state_filters(base) if publish_state else ()
     return {
         "earnie": {
-            "write": (f"{base}/set/#", heartbeat_topic(base), *own),
+            "write": (f"{base}/set/#", heartbeat_topic(base), *own, *state),
             "read": (*from_smarthome, *own),
         },
         "smarthome": {"write": from_smarthome, "read": (f"{base}/#",)},

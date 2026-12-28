@@ -15,6 +15,7 @@ from integrations.ehal_write import clear_published_for_tests, load_published, w
 from integrations.mqtt_contract import format_setpoint
 from integrations.mqtt_link import LinkHandlers, MqttLink
 from integrations.mqtt_setpoints import SetpointPublisher, load_setpoint_state
+from integrations.mqtt_state import StateBoard, StatePublisher
 from integrations.mqtt_status import LinkReport, load_mqtt_status
 from settings.mqtt_settings import MqttSettings
 from tests.mqtt_test_broker import TestBroker
@@ -55,7 +56,7 @@ class Service:
         self.link = MqttLink(
             settings, "aaaa", "2.9.0",
             LinkHandlers(lambda _id: False, lambda *_row: None, lambda: None),
-            LinkReport(settings), self.publisher,
+            LinkReport(settings), self.publisher, StatePublisher(StateBoard()),
         )
         self.link.start()
         _until(lambda: self.link.setpoint_error() is None)

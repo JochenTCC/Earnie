@@ -54,7 +54,7 @@ Speicherorte:
 - **Loxone:** `LOXONE_IP` darf einen optionalen HTTP-Port enthalten (`192.168.178.1:85`). Ohne Port gilt 80.
 - **OpenEMS:** Der HTTP-Port steht in der Base-URL (`ehal.openems.base_url`); ein separates Port-Feld gibt es nicht. Der Default enthält `:8084`. Lauscht der Hub auf einem anderen Port, die URL entsprechend anpassen, z. B. `http://openems-edge:8085`. **Home Assistant** ruft Earnie über den Daemon-Port 8541 auf.
 
-**MQTT:** Die Seite zeigt den Zustand der Verbindung zum Broker und den Grund, wenn sie fehlt. Der Optimierer-Dienst baut die Verbindung auf, er muss dafür laufen. Einrichtung und Topics: [MQTT-Broker](../einrichtung/mqtt-broker.md).
+**MQTT:** Die Seite zeigt den Zustand der Verbindung zum Broker und den Grund, wenn sie fehlt. Der Optimierer-Dienst baut die Verbindung auf, er muss dafür laufen. Mit dem Häkchen **Zustand und Plan veröffentlichen** unter **Zugangsdaten** sendet Earnie außerdem Plan, Entscheidungen, Betriebszustand und Ersparnis an den Broker; anfangs ist es aus, weil der Plan verrät, wann niemand zu Hause ist. Einrichtung und Topics: [MQTT-Broker](../einrichtung/mqtt-broker.md).
 
 Das Speichern der Zugangsdaten setzt `ehal.backend` und schaltet **EHAL-Com** sowie **Optimierer-Dienst** frei.
 

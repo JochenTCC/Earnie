@@ -23,6 +23,10 @@ _SCHEMA_FILES = {
     "setpoint": "setpoint.schema.json",
     "capabilities": "capabilities.schema.json",
     "write_error": "write_error.schema.json",
+    "mqtt_plan": "mqtt_plan.schema.json",
+    "mqtt_decision": "mqtt_decision.schema.json",
+    "mqtt_run": "mqtt_run.schema.json",
+    "mqtt_savings": "mqtt_savings.schema.json",
 }
 
 
@@ -30,14 +34,19 @@ class EhalValidationError(ValueError):
     """Raised when an EHAL document fails JSON Schema validation."""
 
 
+def schema_path(kind: str) -> Path:
+    """Return the file of a named EHAL schema."""
+    return _SCHEMA_DIR / _SCHEMA_FILES[kind]
+
+
 def schema_dir() -> Path:
     """Return the directory containing share/ehal/*.schema.json."""
     return _SCHEMA_DIR
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=None)
 def load_schema(kind: str) -> dict[str, Any]:
-    """Load a named EHAL schema (telemetry|setpoint|capabilities|write_error)."""
+    """Load a named EHAL schema (a key of ``_SCHEMA_FILES``)."""
     filename = _SCHEMA_FILES.get(kind)
     if filename is None:
         raise KeyError(f"Unknown EHAL schema kind: {kind!r}")
@@ -84,3 +93,8 @@ def validate_capabilities(document: dict[str, Any]) -> EhalCapabilities:
 def validate_write_error(document: dict[str, Any]) -> EhalWriteError:
     """Validate and return an EHAL write-error document."""
     return _validate("write_error", document)  # type: ignore[return-value]
+
+
+def validate_mqtt_state(kind: str, document: dict[str, Any]) -> dict[str, Any]:
+    """Validate and return a document of the MQTT topics ``plan`` and ``state/…``."""
+    return _validate(kind, document)

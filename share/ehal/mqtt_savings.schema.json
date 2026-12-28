@@ -1,0 +1,121 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://earnie.local/ehal/mqtt_savings.schema.json",
+  "title": "MQTT topic <base>/state/savings (earnie/savings/1)",
+  "description": "Saving with Earnie as shown in the Cockpit. Not an electricity bill.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "earnie/savings/1"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "no_closed_day",
+        "no_data",
+        "not_started",
+        "unreadable"
+      ],
+      "description": "ok: total has figures. Otherwise total is null."
+    },
+    "currency": {
+      "const": "EUR"
+    },
+    "baseline": {
+      "const": "same_plant_without_earnie",
+      "description": "Same PV, same prices, same daily consumption per device at its usual time, house battery in the manufacturer mode (self-consumption)."
+    },
+    "total": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "saving_eur": {
+              "type": "number",
+              "description": "Saving against the baseline [EUR], + saved, - spent more."
+            },
+            "from": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the count. ISO 8601 with time zone."
+            },
+            "until": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the last closed day. ISO 8601 with time zone."
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Closed days, each from sunrise to sunrise."
+            },
+            "incomplete_days": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Closed days with less than 80 % of the quarter hours booked; they are part of the sum."
+            }
+          },
+          "required": [
+            "saving_eur",
+            "from",
+            "until",
+            "days",
+            "incomplete_days"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "All closed days, with the correction for the charge level of the battery."
+    },
+    "today": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "saving_eur": {
+              "type": "number",
+              "description": "Saving against the baseline [EUR], + saved, - spent more."
+            },
+            "soc_correction_eur": {
+              "type": "number",
+              "description": "Value of the different charge level [EUR], not contained in saving_eur."
+            },
+            "from": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the running day (sunrise). ISO 8601 with time zone."
+            },
+            "until": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the running day (next sunrise). ISO 8601 with time zone."
+            }
+          },
+          "required": [
+            "saving_eur",
+            "soc_correction_eur",
+            "from",
+            "until"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Running day so far, preliminary: only the battery counts. Not contained in total."
+    }
+  },
+  "required": [
+    "schema",
+    "status",
+    "currency",
+    "baseline",
+    "total",
+    "today"
+  ],
+  "additionalProperties": false
+}

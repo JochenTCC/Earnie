@@ -10,6 +10,7 @@ import os
 import signal
 import socket
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +18,15 @@ FROZEN = "2026-06-15T10:01:00+02:00"
 LOGIN = ("earnie", "broker-test-password")
 
 
-def _use_mqtt(runtime: Path, port: int, confirmed: bool) -> None:
+def _use_mqtt(runtime: Path, port: int, confirmed: bool, publish_state: bool) -> None:
     from tests import early_start_runner
 
     early_start_runner._configure_env(runtime)
     config_path = Path(os.environ["EARNIE_CONFIG_PATH"])
     doc = json.loads(config_path.read_text(encoding="utf-8"))
     doc["ehal"] = {"backend": "mqtt", "mqtt": {"host": "127.0.0.1", "port": port}}
+    if publish_state:
+        doc["ehal"]["mqtt"]["publish_state"] = True
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         doc["system"]["ehal_http_port"] = probe.getsockname()[1]
@@ -51,6 +54,16 @@ def _bind_battery_setpoints(config_dir: Path) -> None:
     os.environ["EARNIE_COMPONENTS_PATH"] = str(target)
 
 
+def _state_sent(publisher) -> dict[str, Any]:
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        sent = {name: json.loads(text) for name, text in dict(publisher._sent).items()}
+        if sent.get("plan", {}).get("status") == "current" and sent["state/run"]["last_run"]:
+            return sent
+        time.sleep(0.05)
+    return {}
+
+
 def _only_loopback() -> None:
     connect = socket.socket.connect
 
@@ -62,7 +75,7 @@ def _only_loopback() -> None:
     socket.socket.connect = guarded  # type: ignore[method-assign]
 
 
-def run(runtime: Path, port: int, confirmed: bool) -> dict[str, Any]:
+def run(runtime: Path, port: int, confirmed: bool, publish_state: bool) -> dict[str, Any]:
     from datetime import datetime
 
     import requests
@@ -70,7 +83,7 @@ def run(runtime: Path, port: int, confirmed: bool) -> dict[str, Any]:
 
     from tests import early_start_runner
 
-    _use_mqtt(runtime, port, confirmed)
+    _use_mqtt(runtime, port, confirmed, publish_state)
     _only_loopback()
     requests.get = early_start_runner._fake_requests_get
     capture: dict[str, Any] = {}
@@ -105,6 +118,8 @@ def run(runtime: Path, port: int, confirmed: bool) -> dict[str, Any]:
         capture["mqtt"] = load_mqtt_status()
         capture["cycle_ledger"] = load_published()
         capture["delivered"] = ehal_transport._link.wait_until_delivered(10.0) if confirmed else None
+        if publish_state:
+            capture["state_sent"] = _state_sent(ehal_transport._state_publisher)
         capture["stop_handler"] = signal.getsignal(signal.SIGTERM) == main_module._end_service
         capture["blocking_threads"] = [t.name for t in threading.enumerate() if not t.daemon]
         shut_down_ehal_transport()
@@ -117,9 +132,10 @@ def main() -> None:
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--confirmed", action="store_true")
+    parser.add_argument("--publish-state", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    result = run(args.runtime, args.port, args.confirmed)
+    result = run(args.runtime, args.port, args.confirmed, args.publish_state)
     args.out.write_text(json.dumps(result), encoding="utf-8")
 
 

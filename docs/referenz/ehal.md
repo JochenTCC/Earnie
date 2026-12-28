@@ -474,6 +474,7 @@ Earnie connects to a plain MQTT 3.1.1 broker, reads the activated signals and pu
 | `<base>/ack/<qualified-EHAL-id>` | smarthome, optional | Setpoint value the device really uses | no |
 | `<base>/status` | Earnie, last will | `online` / `offline` | yes |
 | `<base>/info` | Earnie | JSON: `instance`, `version`, `contract`, `setpoints` (`true`: this version can send setpoints) | yes |
+| `<base>/plan`, `<base>/state/decision`, `<base>/state/run`, `<base>/state/savings` | Earnie, only with `publish_state` | JSON, see [State and plan](#state-and-plan-mqtt) | yes |
 
 - **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only.
 - **Numbers:** decimal point, optional sign and exponent, at most 32 characters, no unit. Digital signals `0` / `1`. `get_evcs_ready_by_time`: number or time text; empty, `0` or `-` = no alarm. Anything else is not a value.
@@ -490,8 +491,29 @@ Earnie connects to a plain MQTT 3.1.1 broker, reads the activated signals and pu
 - **Silent signals:** the last value holds for 5 minutes, then the signal is a read error; a power is never assumed 0. Digital signals and an explicit 0 are held while other signals arrive; after 5 minutes without any message every signal is a read error.
 - **Unknown signals:** a valid ID that is not activated and a topic without a valid ID are reported in EHAL-Com and in the log, never used.
 - **Several installs** on one broker need different `base_topic` values. Earnie does not connect when another install is `online` under its base topic.
-- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file`, `base_topic`; login as `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
+- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file`, `base_topic`, `publish_state`; login as `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
 - **HTTP:** the listener on `system.ehal_http_port` accepts no telemetry and serves no `status.json` with this backend; it is bound to 127.0.0.1 for run requests of the UI.
+
+### State and plan (MQTT)
+
+Sent only with `ehal.mqtt.publish_state = true` (default `false`, because the plan shows when nobody is at home). For display; devices follow the setpoints. German guide with an example: [mqtt-broker.md](../einrichtung/mqtt-broker.md#zustand-und-plan-anzeigen).
+
+| Topic | Schema (`share/ehal/`) | Content |
+| ----- | ---------------------- | ------- |
+| `<base>/plan` | `mqtt_plan.schema.json`, `earnie/plan/1` | One series per quantity: `grid_w`, `pv_w`, `base_load_w`, `battery_w`, `battery_soc_percent`, `consumers_w.<id>` |
+| `<base>/state/decision` | `mqtt_decision.schema.json`, `earnie/decision/1` | Battery mode and power, power per device (`immediate_charge`: the car charges at full power on the user's request), `sent` |
+| `<base>/state/run` | `mqtt_run.schema.json`, `earnie/run/1` | `health`, `problems` (codes), `mode`, last run |
+| `<base>/state/savings` | `mqtt_savings.schema.json`, `earnie/savings/1` | `total` of the closed days and preliminary `today` [EUR], each with period; baseline `same_plant_without_earnie` |
+
+- **Schema:** the field `schema` names document and version. Unknown versions are not to be interpreted. The schemas describe every field with unit, sign and meaning and are part of the export of EHAL-Com.
+- **Units:** power in W as mean of the slot, grid + import, battery + discharge. Value `i` of a series belongs to the slot that starts at `start + i × slot_minutes`.
+- **Balance:** `grid_w = base_load_w + Σ consumers_w − pv_w − battery_w` per slot, rounding aside. Exception: in a slot with a negative feed-in price Earnie feeds nothing in, `grid_w` is `0` instead of negative, and the difference is unused PV power; `pv_w` stays the forecast. A fixed feed-in limit of the house connection is not applied to the series.
+- **IDs:** the first two parts of the qualified EHAL IDs, e.g. `ev.car`. Names are not sent.
+- **Validity:** plan and decision apply only while `<base>/status` is `online`, `status` in the document is `current` and `valid_until` (20 minutes after the run) is not over. `outdated`: the run after this plan failed or none was completed for 20 minutes. `none`: no plan; `reason` says why. After a start Earnie publishes no plan from before.
+- **Sending:** retained, QoS 1, only on a change, checked every 5 s; nothing is queued while the broker is gone.
+- **Removal:** an empty message removes the document. Earnie does that on an orderly stop, when the switch is turned off and when backend, broker or base topic change; after a crash with a changed switch or base topic on the next connect to the same broker.
+- **Refusing broker:** some brokers cut the connection on a write without rights or a message that is too large. When a connection ends while state or plan is unconfirmed, the next one sends `online`, heartbeat and setpoints first and tries them again after that. After the second such loss in a row Earnie sends them there no more and removes once what the broker had accepted; heartbeat and setpoints go on. The same count applies to the removal under a former base topic and does not affect the present one. Topics that could not be removed are named in the log and on the MQTT page; `valid_until` limits their content. Earnie tries again after a restart of the service, a change of the broker settings, or switching `publish_state` off and on.
+- **Size:** at most about 16 kB for a plan of two days with eight devices, less than 2 kB for each other document.
 
 ## Consumer device classes
 

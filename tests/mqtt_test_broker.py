@@ -73,6 +73,9 @@ class TestBroker:
         self.retained: dict[str, bytes] = {}
         self.published: list[tuple[str, bytes, bool, str]] = []
         self.confirms = True
+        self.cuts_on: tuple[str, ...] = ()
+        self.cuts_above: int | None = None
+        self.cuts = 0
         self._clients: list[_Client] = []
         self._lock = threading.RLock()
         self._listener: socket.socket | None = None
@@ -192,6 +195,10 @@ class TestBroker:
             self._subscribe(client, body)
         elif kind == PUBLISH:
             topic, at = _text(body, 0)
+            too_large = self.cuts_above is not None and len(body) > self.cuts_above
+            if too_large or any(topic_matches(pattern, topic) for pattern in self.cuts_on):
+                self.cuts += 1
+                raise ConnectionAbortedError(topic)
             if flags >> 1 & 3:
                 if self.confirms:
                     client.send(_packet(PUBACK, body[at : at + 2]))
@@ -241,8 +248,10 @@ class TestBroker:
     def _route(self, topic: str, payload: bytes, retain: bool, sender: str) -> None:
         with self._lock:
             self.published.append((topic, payload, retain, sender))
-            if retain:
+            if retain and payload:
                 self.retained[topic] = payload
+            elif retain:
+                self.retained.pop(topic, None)
             for client in list(self._clients):
                 if any(topic_matches(pattern, topic) for pattern in client.filters):
                     try:

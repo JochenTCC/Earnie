@@ -48,6 +48,7 @@ Die Adresse steht in `config.json`, die Anmeldung in `earnie_env/config/.env`.
 | `tls` | Verschlüsselte Verbindung; Earnie prüft das Zertifikat des Brokers immer | `false` |
 | `ca_file` | CA-Zertifikat des Brokers, Dateiname im Config-Verzeichnis oder voller Pfad; leer = Zertifikate des Systems | leer |
 | `base_topic` | Erster Teil aller Topics; darf mehrere Ebenen haben, z. B. `earnie/haus2` | `earnie` |
+| `publish_state` | Zustand und Plan veröffentlichen, siehe [Zustand und Plan anzeigen](#zustand-und-plan-anzeigen); in der Oberfläche das Häkchen **Zustand und Plan veröffentlichen** | `false` |
 | `EARNIE_MQTT_USER` (`.env`) | Benutzer am Broker | leer |
 | `EARNIE_MQTT_PASSWORD` (`.env`) | Passwort am Broker | leer |
 
@@ -61,6 +62,7 @@ Laufen mehrere Earnie am selben Broker, braucht jedes ein eigenes `base_topic`. 
 | ----- | ------ |
 | `Earnie-MQTT-Topics.csv` | Eine Zeile je Topic: Richtung, EHAL-ID, Bedeutung, Einheit, Vorzeichen, erlaubte Werte, Pflicht oder optional, Takt, „retain“, QoS und der sichere Wert im Rückfall. Lässt sich in einer Tabellenkalkulation öffnen oder in ein Skript einlesen |
 | `LIESMICH.txt` | Regeln zum Senden und Übernehmen, der Rückfall mit den sicheren Werten der eigenen Signale, die Rechte am Broker |
+| `mqtt_*.schema.json` | Nur wenn [Zustand und Plan](#zustand-und-plan-anzeigen) veröffentlicht werden: Aufbau dieser Nachrichten als JSON-Schema |
 
 So hilft die Datei beim Einrichten:
 
@@ -155,6 +157,62 @@ earnie/ack/ess.haus.set_ess_discharge_power_limit    0
 
 Die Signalliste auf **EHAL-Com** zeigt dann je Sollwert, ob das Smarthome ihn bestätigt oder einen anderen Wert meldet. Auf den Plan hat die Rückmeldung keinen Einfluss.
 
+## Zustand und Plan anzeigen
+
+Auf Wunsch sendet Earnie, was es plant und tut, z. B. für eine Anzeige im Smarthome. Einschalten: **Daemon Control → Smarthome-Backend → Zugangsdaten**, Häkchen **Zustand und Plan veröffentlichen**, dann **Speichern**. Die ersten Werte kommen nach dem nächsten Durchlauf.
+
+> **Datenschutz:** Aus dem Plan lässt sich ablesen, wann niemand zu Hause ist. Deshalb ist das Häkchen anfangs aus. Leserechte am Broker nur dort vergeben, wo sie nötig sind.
+
+| Topic | Inhalt |
+| ----- | ------ |
+| `earnie/plan` | Plan je Viertelstunde: Netz, PV, Grundlast, Batterie mit Ladestand und jedes steuerbare Gerät |
+| `earnie/state/decision` | Entscheidungen für die laufende Viertelstunde und ob Earnie sie gesendet hat |
+| `earnie/state/run` | Betriebszustand: letzter Lauf, Silent-Modus, Störungen |
+| `earnie/state/savings` | Ersparnis wie im Cockpit, mit Zeitraum und Vergleich |
+
+Der Inhalt ist JSON, und der Broker speichert ihn („retain“). Earnie sendet nur bei einer Änderung, den Plan also etwa alle 15 Minuten. Namen, Ort, Zugangsdaten und Fehlertexte stehen nicht darin, Geräte nur mit ihrer Kennung wie in den übrigen Topics, z. B. `ev.auto`.
+
+Gekürztes Beispiel für `earnie/plan` mit drei Viertelstunden:
+
+```json
+{
+  "schema": "earnie/plan/1",
+  "status": "current",
+  "reason": null,
+  "created_at": "2026-12-28T10:00:04+01:00",
+  "valid_until": "2026-12-28T10:20:04+01:00",
+  "start": "2026-12-28T10:00:00+01:00",
+  "slot_minutes": 15,
+  "slot_count": 3,
+  "grid_w": [0, -1200, 300],
+  "pv_w": [2500, 2600, 1500],
+  "base_load_w": [400, 400, 400],
+  "consumers_w": {"heatpump.wp": [0, 1000, 1400]},
+  "battery_w": [-2100, 0, 0],
+  "battery_soc_percent": [42.0, 47.1, 47.1]
+}
+```
+
+So wird er gelesen:
+
+- **Zeit:** Der erste Wert jeder Reihe gilt ab `start`, jeder weitere 15 Minuten später. Im Beispiel läuft die Wärmepumpe ab 10:15 Uhr mit 1000 W.
+- **Einheit und Vorzeichen:** Leistung in W als Mittel der Viertelstunde; Netz + = Bezug, Batterie + = Entladen. `battery_soc_percent` ist der Ladestand am Beginn der Viertelstunde. Ohne Hausbatterie fehlen beide Reihen.
+- **Bilanz:** Netz = Grundlast + Geräte − PV − Batterie, bis auf Rundung. Bei negativem Einspeisepreis speist Earnie nichts ein: `grid_w` ist dann `0`, `pv_w` bleibt die volle Prognose, und die Differenz ist nicht genutzter PV-Strom. Eine feste Einspeisegrenze des Hausanschlusses ist in den Reihen nicht berücksichtigt.
+- **Sofort laden:** In `earnie/state/decision` steht beim E-Auto `immediate_charge: true` mit der Ladeleistung, solange es auf Wunsch sofort mit voller Leistung lädt.
+- **Gültig** sind Plan und Entscheidungen nur, solange **alle drei** Punkte zutreffen: `earnie/status` ist `online`, `status` im Inhalt ist `current`, und `valid_until` ist nicht vorbei. Ein Gerät ohne Uhr prüft die ersten beiden.
+- **`status`:** `outdated` heißt, dass der letzte Durchlauf gescheitert ist oder seit 20 Minuten keiner fertig wurde. `none` heißt, dass es keinen Plan gibt, z. B. direkt nach dem Start. `reason` nennt den Grund.
+- **Leere Nachricht:** Earnie hat den Inhalt gelöscht, z. B. weil der Dienst beendet oder das Häkchen entfernt wurde.
+
+**Betriebszustand:** `health` ist `starting`, `ok`, `warning` oder `error`. `problems` nennt die Ursachen: `run_failed` und `run_aborted` (letzter Durchlauf gescheitert oder abgebrochen), `plan_outdated` (Plan zu alt), `no_plan` (letzter Durchlauf ohne Plan), `no_run` (seit dem Start noch kein Durchlauf fertig) und `setpoint_failed` (ein Sollwert kam nicht an). `mode` ist `controlling`, `silent` oder `awaiting_confirmation` (Sollwerte noch nicht freigegeben).
+
+**Ersparnis:** `total` ist die Summe aller abgeschlossenen Tage von `from` bis `until`, `today` der vorläufige Stand des laufenden Tages und nicht in `total` enthalten. Verglichen wird mit derselben Anlage ohne Earnie. Ein negativer Betrag heißt mehr ausgegeben. Eine Stromrechnung ist das nicht.
+
+Geräte immer mit den [Sollwerten](#sollwerte-übernehmen) steuern, nicht mit diesen Topics.
+
+Ein Plan über zwei Tage mit acht Geräten hat höchstens etwa 16 kB. Kleine Mikrocontroller nehmen besser nur die Topics unter `earnie/state/`, jedes ist kleiner als 2 kB.
+
+**Ausschalten:** Häkchen entfernen und speichern. Der laufende Dienst löscht die vier Topics innerhalb von etwa einer Minute am Broker, ebenso beim Wechsel von Backend, Broker oder Topic-Präfix. Lief der Dienst gerade nicht, löscht er sie beim nächsten Verbinden mit demselben Broker. Nur nach einem Absturz und anschließendem Wechsel zu einem anderen Broker oder Backend bleiben sie stehen; dann gilt der Inhalt wegen `offline` und `valid_until` nicht mehr und lässt sich am Broker von Hand löschen.
+
 ## Zustand der Signale prüfen
 
 Die Spalte **Match** der Signalliste auf **EHAL-Com** zeigt den Stand beim Laden der Seite. Zwischen Ankunft und Anzeige können etwa 10 Sekunden liegen.
@@ -185,6 +243,9 @@ Die Spalte **Match** der Signalliste auf **EHAL-Com** zeigt den Stand beim Laden
 | --------- | --------- |
 | Broker nicht erreichbar | Earnie versucht es laufend weiter und zeigt den Grund auf **Smarthome-Backend** und **EHAL-Com**. Jeder Durchlauf meldet einen Schreibfehler. Nach dem Ausfall sendet Earnie nur die aktuellen Sollwerte, nichts wird nachgeholt |
 | Broker bestätigt einen Sollwert 10 Sekunden lang nicht | Earnie trennt die Verbindung und baut sie neu auf |
+| Verbunden, aber `earnie/plan` bleibt leer | Häkchen **Zustand und Plan veröffentlichen** und die Schreibrechte für `earnie/plan` und `earnie/state/#` prüfen. Der Broker meldet fehlende Schreibrechte nicht |
+| Meldung, dass die Verbindung zweimal beim Senden von **Zustand und Plan** abgebrochen ist | Manche Broker trennen die Verbindung, wenn Schreibrechte fehlen oder eine Nachricht zu groß ist. Nach dem ersten Mal versucht Earnie es noch einmal, sobald Heartbeat und Sollwerte gesendet sind. Nach dem zweiten Mal hintereinander sendet es Zustand und Plan dort nicht mehr und löscht einmal, was der Broker schon gespeichert hat. Sollwerte und Heartbeat laufen weiter. Schreibrechte für `earnie/plan` und `earnie/state/#` und die erlaubte Nachrichtengröße (mindestens 16 kB) prüfen, dann den Optimierer-Dienst neu starten |
+| Meldung, dass die Verbindung zweimal beim **Löschen** abgebrochen ist | Für das genannte Topic-Präfix fehlen Schreibrechte, z. B. nach einem Wechsel des Präfixes. Die genannten Topics am Broker von Hand löschen, oder die Rechte ergänzen und den Dienst neu starten. Nennt die Meldung ein früheres Präfix, laufen Zustand und Plan unter dem aktuellen normal weiter |
 | Verbunden, aber im Smarthome kommt kein Sollwert an | Freigabe und Silent-Modus auf **Optimierer-Dienst** prüfen, dann die Schreibrechte für `earnie/set/#`. Der Broker meldet fehlende Schreibrechte nicht |
 | 20 Minuten kein vollständiger Durchlauf | Earnie gibt Batterie, Einspeisung und Wärmepumpe frei. E-Auto-Strom und Freigaben sendet es nicht weiter |
 | Umschalten auf Silent | Earnie sendet etwa eine Minute lang die sicheren Werte, danach keine Sollwerte mehr. `status` und Heartbeat laufen weiter |
@@ -204,7 +265,7 @@ Wer am Broker schreiben darf, kann Earnie falsche Messwerte und den Geräten fal
 
 | Benutzer | Schreiben | Lesen |
 | -------- | --------- | ----- |
-| Earnie | `earnie/set/#`, `earnie/heartbeat`, `earnie/status`, `earnie/info` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#`, `earnie/status`, `earnie/info` |
+| Earnie | `earnie/set/#`, `earnie/heartbeat`, `earnie/status`, `earnie/info`; für [Zustand und Plan](#zustand-und-plan-anzeigen) auch `earnie/plan`, `earnie/state/#` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#`, `earnie/status`, `earnie/info` |
 | Smarthome | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#` | `earnie/#` |
 
 Beispiel für die ACL-Datei von Mosquitto:
@@ -215,6 +276,8 @@ topic write earnie/set/#
 topic write earnie/heartbeat
 topic write earnie/status
 topic write earnie/info
+topic write earnie/plan
+topic write earnie/state/#
 topic read earnie/telemetry/#
 topic read earnie/cmd/#
 topic read earnie/ack/#

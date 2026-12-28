@@ -44,6 +44,7 @@ docker compose --project-directory . -f docker/compose/mqtt-lab.yml down -v
 2. **Lauf von Earnie anfordern** starts a run at once.
 3. Stop Earnie hard: `docker kill earnie-mqtt-lab-earnie`. The house shows **Rückfall aktiv**, and the battery regulates by itself again.
 4. EHAL-Com of the lab Earnie shows the received values, wrong formats and the acknowledged setpoints.
+5. State and plan: tick **Zustand und Plan veröffentlichen** on the Smarthome-Backend page of the lab Earnie and request a run. `earnie/plan` and `earnie/state/#` then hold retained JSON; after a hard stop `earnie/status` is `offline`, after unticking the topics are empty.
 
 ## Faults
 

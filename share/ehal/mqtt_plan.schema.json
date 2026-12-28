@@ -1,0 +1,150 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://earnie.local/ehal/mqtt_plan.schema.json",
+  "title": "MQTT topic <base>/plan (earnie/plan/1)",
+  "description": "Plan per slot. Value i of every series is the mean of the slot that starts at start + i * slot_minutes. grid_w = base_load_w + sum of consumers_w - pv_w - battery_w, rounding aside. Exception: in a slot with a negative feed-in price Earnie feeds nothing in, so grid_w is 0 instead of negative; the difference is PV power that is not used. Valid only while <base>/status is online, status is current and valid_until is not over.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "earnie/plan/1"
+        },
+        "status": {
+          "enum": [
+            "current",
+            "outdated"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "run_failed",
+            "run_aborted",
+            "too_old"
+          ],
+          "description": "current: null. outdated: run_failed, run_aborted (the run after this plan did not finish) or too_old (no complete run for 20 minutes). none: starting (no run since the start of Earnie), no_solution (the devices run in automatic operation) or not_available."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "End of the run that made this content. ISO 8601 with time zone."
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Not valid after this time, whatever status says. ISO 8601 with time zone."
+        },
+        "start": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Start of the first slot. ISO 8601 with time zone."
+        },
+        "slot_minutes": {
+          "const": 15
+        },
+        "slot_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Length of every series."
+        },
+        "grid_w": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "description": "Grid power [W], + import, - export. A fixed feed-in limit of the house connection is not applied here."
+        },
+        "pv_w": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "description": "PV forecast [W], also where a part of it is not used because of a negative feed-in price."
+        },
+        "base_load_w": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "description": "Expected house load without the devices in consumers_w [W]; includes devices with a fixed schedule."
+        },
+        "battery_w": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "description": "Power of all house batteries [W], + discharge, - charge. Missing without a house battery."
+        },
+        "battery_soc_percent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1,
+          "description": "Charge level of the house batteries at the start of the slot [%]. Missing without a house battery."
+        },
+        "consumers_w": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z]+\\.[^.\\s/+#]+$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "description": "Planned power [W], 0 or more."
+          },
+          "description": "One series per controllable device; the key is the first two parts of its EHAL IDs, e.g. ev.car."
+        }
+      },
+      "required": [
+        "schema",
+        "status",
+        "reason",
+        "created_at",
+        "valid_until",
+        "start",
+        "slot_minutes",
+        "slot_count",
+        "grid_w",
+        "pv_w",
+        "base_load_w",
+        "consumers_w"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "earnie/plan/1"
+        },
+        "status": {
+          "const": "none"
+        },
+        "reason": {
+          "enum": [
+            "starting",
+            "no_solution",
+            "not_available"
+          ],
+          "description": "current: null. outdated: run_failed, run_aborted (the run after this plan did not finish) or too_old (no complete run for 20 minutes). none: starting (no run since the start of Earnie), no_solution (the devices run in automatic operation) or not_available."
+        }
+      },
+      "required": [
+        "schema",
+        "status",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

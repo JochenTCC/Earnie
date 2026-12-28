@@ -57,6 +57,10 @@ def plant(monkeypatch, tmp_path):
     monkeypatch.setattr(ehal_transport, "_new_link", new_link)
     monkeypatch.setattr(ehal_transport, "_config_error", "")
     monkeypatch.setattr(ehal_transport, "_publisher", None)
+    monkeypatch.setattr(ehal_transport, "_state_publisher", None)
+    monkeypatch.setattr(
+        "runtime_store.ehal_setup.mqtt_state_switched_off", lambda: values.get("state_off", False)
+    )
     monkeypatch.setattr(ehal_transport, "_ledger_at_start", None)
     monkeypatch.setattr(
         "runtime_store.main_daemon.status", lambda: SimpleNamespace(state="stopped", pid=None)
@@ -397,3 +401,26 @@ def test_the_start_goes_on_without_a_broker(plant, monkeypatch, caplog):
 def test_other_backends_do_not_wait_for_a_broker(plant, monkeypatch, backend):
     plant[0]["EHAL_BACKEND"] = backend
     assert _start_with_fresh_inbox(monkeypatch, ["Broker aus"]) == []
+
+
+def test_the_switch_for_state_and_plan_works_without_a_new_connection(plant, monkeypatch):
+    values, links, _port = plant
+
+    def enabled() -> bool:
+        ehal_transport.sync_ehal_transport()
+        return ehal_transport._state_publisher._enabled
+
+    assert enabled() is False
+    values["EHAL_MQTT"] = {**values["EHAL_MQTT"], "publish_state": True}
+    assert enabled() is True
+    values["state_off"] = True
+    assert enabled() is False, "switched off in config.json, not loaded by the service yet"
+    assert len(links) == 1 and links[0].running
+    tries: list[int] = []
+    monkeypatch.setattr(ehal_transport._state_publisher, "try_again", lambda: tries.append(1))
+    ehal_transport.sync_ehal_transport()
+    assert not tries, "the regular sync does not try a refusing broker again"
+    values["EHAL_MQTT"] = {**values["EHAL_MQTT"], "base_topic": "earnie/house2"}
+    ehal_transport.sync_ehal_transport()
+    assert [link.running for link in links] == [False, True]
+    assert tries

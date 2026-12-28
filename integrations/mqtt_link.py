@@ -7,6 +7,7 @@ import struct
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from json import dumps, loads
 from typing import Any, Callable
@@ -15,6 +16,7 @@ import paho.mqtt.client as paho
 
 from integrations import mqtt_contract as contract
 from integrations.mqtt_setpoints import SetpointPublisher, SetpointsNotConfirmedError
+from integrations.mqtt_state import StatePublisher
 from integrations.mqtt_status import (
     STATE_CONNECTED,
     STATE_CONNECTING,
@@ -92,6 +94,8 @@ class _Session:
         self._required = 0
         self._aborted = False
         self.optional_refused = False
+        self.heartbeat_sent = False
+        self.served = False
         self.lost = threading.Event()
         client = paho.Client(
             paho.CallbackAPIVersion.VERSION2,
@@ -139,9 +143,9 @@ class _Session:
     def publish_retained(self, topic: str, payload: str) -> None:
         self.client.publish(topic, payload, qos=1, retain=True)
 
-    def publish(self, topic: str, payload: str, *, qos: int) -> int:
-        """Send one message that is not retained; returns its message ID."""
-        info = self.client.publish(topic, payload, qos=qos, retain=False)
+    def publish(self, topic: str, payload: str, *, qos: int, retain: bool = False) -> int:
+        """Send one message; returns its message ID."""
+        info = self.client.publish(topic, payload, qos=qos, retain=retain)
         if info.rc != paho.MQTT_ERR_SUCCESS:
             raise MqttLinkError("Verbindung zum Broker verloren")
         return info.mid
@@ -203,6 +207,7 @@ class MqttLink:
         handlers: LinkHandlers,
         report: LinkReport,
         setpoints: SetpointPublisher,
+        state: StatePublisher,
     ) -> None:
         self._settings = settings
         self._instance = instance_id
@@ -210,6 +215,8 @@ class MqttLink:
         self._handlers = handlers
         self._report = report
         self._setpoints = setpoints
+        self._state = state
+        self._state_error: tuple[str, str, int] | None = None
         self._stop = threading.Event()
         self._contested = threading.Event()
         self._delay = RETRY_MIN_S
@@ -244,6 +251,7 @@ class MqttLink:
             return
         topic = contract.heartbeat_topic(self._settings.base_topic)
         online.publish(topic, str(int(time.time())), qos=0)
+        online.heartbeat_sent = True
 
     def wait_until_delivered(self, timeout: float = STOP_DELIVERY_S) -> bool:
         """True when the broker has every valid setpoint within ``timeout`` [s]."""
@@ -265,9 +273,11 @@ class MqttLink:
                 self._connect_and_read()
             except BaseTopicInUseError as exc:
                 self._delay = RETRY_MAX_S
+                self._forget_state()
                 self._report.state(STATE_IN_USE, str(exc))
             except MqttLinkError as exc:
                 self._report.state(STATE_ERROR, str(exc))
+                self._note_loss()
             except Exception as exc:  # noqa: BLE001 — reported; the service must go on
                 logger.exception("MQTT: unerwarteter Fehler der Broker-Verbindung")
                 self._report.state(STATE_ERROR, f"Unerwarteter Fehler: {exc}")
@@ -301,7 +311,9 @@ class MqttLink:
             if session.optional_refused:
                 self._report.acks_refused(contract.ack_filter(base))
             self._setpoints.connected()
-            session.client.on_publish = lambda _c, _u, mid, _r, _p: self._setpoints.confirm(mid)
+            self._state.connected(self._settings.broker, base)
+            session.client.on_publish = lambda _c, _u, mid, _r, _p: self._confirmed(mid)
+            self._pump_state(session)
             self._announce(session)
             self._online = session
             self._delay = RETRY_MIN_S
@@ -315,6 +327,8 @@ class MqttLink:
             self._online = None
             self._session = None
             foreign = self._contested.is_set()
+            if not foreign and not session.lost.is_set() and session.client.is_connected():
+                self._sign_off_state(session)
             session.close(status_topic=None if foreign else contract.status_topic(base))
 
     def _read_until_lost(self, session: _Session) -> None:
@@ -329,7 +343,65 @@ class MqttLink:
                 )
             )
             self._report.sending(allowed)
+            if session.heartbeat_sent and not session.served:
+                session.served = not allowed or self._setpoints.all_confirmed()
+            self._pump_state(session)
             self._report.flush()
+
+    def _confirmed(self, mid: int) -> None:
+        self._setpoints.confirm(mid)
+        self._state.confirm(mid)
+
+    def _note_loss(self) -> None:
+        def note() -> bool:
+            if self._state.connection_lost():
+                self._delay = RETRY_MIN_S
+            return False
+
+        if not self._stop.is_set() and not self._contested.is_set():
+            self._with_state(note)
+
+    def _pump_state(self, session: _Session) -> None:
+        self._report.state_given_up(self._state.given_up())
+        publish = self._retained_publish(session)
+        self._with_state(lambda: self._state.pump(publish, served=session.served))
+
+    def _sign_off_state(self, session: _Session) -> None:
+        def sign_off() -> bool:
+            left = self._state.sign_off(self._retained_publish(session))
+            if left:
+                logger.warning(
+                    "MQTT: beim Abmelden nicht vom Broker gelöscht: %s", ", ".join(left)
+                )
+            return not left
+
+        try:
+            self._with_state(sign_off)
+        except MqttLinkError as exc:
+            logger.warning("MQTT: Zustand und Plan nicht vom Broker gelöscht: %s", exc)
+
+    def _forget_state(self) -> None:
+        def forget() -> bool:
+            self._state.forget_place(self._settings.broker, self._settings.base_topic)
+            return True
+
+        self._with_state(forget)
+
+    def _with_state(self, action: Callable[[], bool]) -> None:
+        try:
+            if action():
+                self._state_error = None
+        except MqttLinkError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — logged; setpoints must go on
+            place = _place_of(exc)
+            if place != self._state_error:
+                self._state_error = place
+                logger.exception("MQTT: Zustand und Plan nicht gesendet")
+
+    @staticmethod
+    def _retained_publish(session: _Session) -> Callable[[str, str], int]:
+        return lambda topic, payload: session.publish(topic, payload, qos=1, retain=True)
 
     def _client_id(self) -> str:
         return f"earnie-{self._instance}"
@@ -405,6 +477,7 @@ class MqttLink:
         if other < self._instance or session is None:
             self._contested.set()
             return
+        self._state.resend()
         self._announce(session)
 
     def _on_request(self, message: Any) -> None:
@@ -454,6 +527,11 @@ class MqttLink:
         else:
             self._report.unreadable(ehal_id, repr(payload[:40]))
         self._handlers.record(ehal_id, text or "", value)
+
+
+def _place_of(exc: Exception) -> tuple[str, str, int]:
+    last = traceback.extract_tb(exc.__traceback__)[-1]
+    return type(exc).__name__, last.filename, last.lineno or 0
 
 
 def _text(payload: bytes) -> str | None:

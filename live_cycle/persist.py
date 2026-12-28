@@ -47,28 +47,40 @@ def _save_no_plan_snapshot(
     planning_window,
     *,
     reason: str = live_optimization_debug.NO_PLAN_AUTOMATIK,
-) -> None:
+) -> dict | None:
     try:
-        live_optimization_debug.save_debug_snapshot(
-            live_optimization_debug.build_no_plan_payload(
-                reason=reason,
-                initial_soc=float(current_soc),
-                main_state=run_payload,
-                quarter_hour_slot=optimization_schedule.quarter_hour_slot_key(),
-                planning_matrix=optimization_matrix,
-                planning_window=serialize_planning_window(planning_window),
-            )
+        payload = live_optimization_debug.build_no_plan_payload(
+            reason=reason,
+            initial_soc=float(current_soc),
+            main_state=run_payload,
+            quarter_hour_slot=optimization_schedule.quarter_hour_slot_key(),
+            planning_matrix=optimization_matrix,
+            planning_window=serialize_planning_window(planning_window),
         )
+        live_optimization_debug.save_debug_snapshot(payload)
         logger.info(
             "live_optimization_debug: Anzeige-Snapshot gespeichert (%s).",
             live_optimization_debug.NO_PLAN_FORECAST_FAILED_LABEL
             if reason == live_optimization_debug.NO_PLAN_FORECAST_FAILED
             else live_optimization_debug.NO_PLAN_LABEL,
         )
+        return payload
     except Exception as exc:  # noqa: BLE001 — the cycle has already written its setpoints
         logger.warning(
             "live_optimization_debug: Snapshot konnte nicht gespeichert werden: %s", exc
         )
+    return None
+
+
+def _publish_state(run_payload: dict, snapshot: dict | None) -> None:
+    from integrations.mqtt_state import note_cycle
+
+    if snapshot is None:
+        return
+    try:
+        note_cycle(run_payload, snapshot)
+    except Exception as exc:  # noqa: BLE001 — the cycle has already written its setpoints
+        logger.warning("MQTT: Plan und Entscheidungen nicht veröffentlicht: %s", exc)
 
 
 def save_import_cap_report(report: dict | None) -> None:
@@ -271,13 +283,14 @@ def _save_cycle_outputs(
                 soc_percent_by_ess=inputs.soc_by_id or None,
             )
         _save_run_state(run_payload)
-        _save_display_snapshot(
+        snapshot = _save_display_snapshot(
             run_payload,
             savings,
             outputs.current_soc,
             prepared.optimization_matrix,
             inputs.planning_window,
         )
+        _publish_state(run_payload, snapshot)
         try:
             optimization_history.append_production_run(run_payload)
         except OSError as exc:
@@ -471,7 +484,7 @@ def _save_display_snapshot(
     current_soc,
     optimization_matrix: list,
     planning_window,
-) -> None:
+) -> dict | None:
     savings_info = savings.savings_info
     if savings_info:
         try:
@@ -504,12 +517,13 @@ def _save_display_snapshot(
                 "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",
                 len(overlaid_rows),
             )
+            return debug_payload
         except Exception as exc:
             logger.warning(
                 "live_optimization_debug: Snapshot konnte nicht gespeichert werden: %s",
                 exc,
             )
-            _save_no_plan_snapshot(
+            return _save_no_plan_snapshot(
                 run_payload,
                 current_soc,
                 optimization_matrix,
@@ -517,17 +531,16 @@ def _save_display_snapshot(
                 reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
             )
     elif savings.horizon_schedule is None:
-        _save_no_plan_snapshot(
+        return _save_no_plan_snapshot(
             run_payload, current_soc, optimization_matrix, planning_window
         )
-    else:
-        _save_no_plan_snapshot(
-            run_payload,
-            current_soc,
-            optimization_matrix,
-            planning_window,
-            reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
-        )
+    return _save_no_plan_snapshot(
+        run_payload,
+        current_soc,
+        optimization_matrix,
+        planning_window,
+        reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
+    )
 
 
 def _finish_recording(

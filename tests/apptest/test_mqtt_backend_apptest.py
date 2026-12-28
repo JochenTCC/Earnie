@@ -122,6 +122,28 @@ def test_status_shows_error_reason_and_findings(running):
     assert "ess.b.sens_ess_soc" in _texts(at.info) and "earnie/telemetry/lamp" in _texts(at.info)
 
 
+@pytest.mark.parametrize(
+    ("given_up", "shown"),
+    [
+        ([], ()),
+        ([{"base_topic": "earnie/house2", "sending": True, "left": ["earnie/house2/plan"]}],
+         ("nicht mehr gesendet", "earnie/house2/state/#", "gespeichert: earnie/house2/plan", "neu starten")),
+        ([{"base_topic": "old", "sending": False, "left": ["old/plan"]}],
+         ("Löschen", "gespeichert: old/plan", "neu starten")),
+    ],
+)
+def test_a_broker_that_refuses_the_state_is_shown(running, given_up, shown):
+    _use_mqtt()
+    report = {
+        "state": "connected", "reason": "", "since": "2026-12-28T12:00:00+00:00",
+        "broker": "192.168.1.20:1884", "base_topic": "earnie/house2", "state_given_up": given_up,
+    }
+    Path(status_path()).write_text(json.dumps(report), encoding="utf-8")
+    text = _texts(_run("run_form_mqtt.py").warning)
+    assert all(part in text for part in shown)
+    assert ("abgebrochen" in text) is bool(given_up)
+
+
 def test_open_broker_shows_a_permanent_warning(running):
     at = _run("run_form_mqtt.py")
     _fill(at, {**_VALUES, "username": "", "password": ""})
@@ -286,3 +308,39 @@ def test_other_backends_keep_their_signal_list(backend):
     table = _table_records(build_signal_rows({}, {}, backend=backend), backend=backend)
     assert "hub_write_failed" not in [row["EHAL-ID"] for row in table]
     assert {row["EHAL-Einheit"] for row in table if row["EHAL-ID"] == "heartbeat_earnie"} == {"—"}
+
+
+def _saved_mqtt() -> dict:
+    return json.loads(_config_path().read_text(encoding="utf-8"))["ehal"]["mqtt"]
+
+
+def test_state_and_plan_are_off_until_switched_on_and_the_page_names_the_privacy_risk():
+    _use_mqtt()
+    assert "publish_state" not in _saved_mqtt()
+    at = _run("run_form_mqtt.py")
+    switch = at.checkbox(key="t_mqtt_publish_state")
+    assert switch.value is False
+    assert "niemand zu Hause" in _texts(at.caption)
+    switch.check().run(timeout=_TIMEOUT_S)
+    assert "publish_state" not in _saved_mqtt(), "the tick alone changes nothing"
+    at.checkbox(key="t_mqtt_publish_state").check()
+    _submit(at)
+    assert _saved_mqtt()["publish_state"] is True
+    fresh = _run("run_form_mqtt.py")
+    assert fresh.checkbox(key="t_mqtt_publish_state").value is True
+    fresh.checkbox(key="t_mqtt_publish_state").uncheck()
+    _submit(fresh)
+    assert "publish_state" not in _saved_mqtt()
+    assert _run("run_form_mqtt.py").checkbox(key="t_mqtt_publish_state").value is False
+
+
+@pytest.mark.parametrize("publish_state", [False, True])
+def test_ehal_com_names_the_state_topics_only_with_the_switch(local_settings, monkeypatch, publish_state):
+    _use_mqtt()
+    if publish_state:
+        form = _run("run_form_mqtt.py")
+        form.checkbox(key="t_mqtt_publish_state").check()
+        _submit(form)
+    _connected_plant(monkeypatch)
+    captions = _texts(_run("run_page_loxone_debug.py").caption)
+    assert ("`earnie/house2/plan`" in captions) is publish_state
