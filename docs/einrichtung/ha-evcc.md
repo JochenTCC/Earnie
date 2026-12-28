@@ -83,6 +83,17 @@ Optional: Ladeleistung der Wallbox und Maxstrom (`number`-Entity) als Schreibweg
 
 **Vorzeichen:** Im EHAL bedeutet Netz **+** Bezug und ESS **+** Entladen. Weicht die Integration davon ab, **negate** setzen (unter `ehal.ha.sign`). Das YAML-Paket rechnet nur Einheiten um, kein Vorzeichen. **Live-Lesen** zeigt den Wert nach `ehal.ha.sign`, also so, wie Earnie damit rechnet; gedrehte Felder tragen in der Spalte Detail den Hinweis „Vorzeichen gedreht“. Liefert die Entity das EHAL-Vorzeichen bereits, keinen `sign`-Eintrag setzen, sonst wird der Wert doppelt gedreht.
 
+**Vorzeichen bei mehreren Batterien:** Der Eintrag `sens_ess_power` gilt für alle Batterien, auch für physische Powerstations. Zählt eine Batterie andersherum, bekommt sie einen eigenen Eintrag `ess.<id>.sens_ess_power`, der für sie Vorrang hat. `negate` dreht das Vorzeichen, `ehal` übernimmt den Wert unverändert. Im Beispiel wird die Hausbatterie gedreht, die Powerstation mit der ID `powerstation` nicht:
+
+```json
+"sign": {
+  "sens_ess_power": "negate",
+  "ess.powerstation.sens_ess_power": "ehal"
+}
+```
+
+Ist das Vorzeichen einer Powerstation falsch, hält Earnie ihr Laden für eine Abgabe an das Gerät und gibt die Reserve frei. **Live-Lesen** muss beim Laden der Powerstation einen negativen Wert zeigen.
+
 **Ist-Werte je Slot:** Die Ist-Werte je Viertelstunde (z. B. für die [Charts](../ui/charts.md)) berechnet Earnie aus den gepushten Leistungswerten. Sie werden alle 30 s abgetastet und über die Viertelstunde gemittelt. Zusätzliche Energiezähler sind dafür nicht nötig.
 
 ## evcc einbinden

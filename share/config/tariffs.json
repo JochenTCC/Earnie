@@ -264,8 +264,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "\"Viertelstuendlich variabler Strompreis, der sich an den aktuellen Boersenpreisen orientiert.\" Quelle: hofer-gruenstrom.at Produktseite HOFER GRUENSTROM SPOT.",
-            "supplier_id": "hofer_gruenstrom"
+            "notes": "EPEX Spot AT viertelstuendlich + 1,5833 ct netto, Grundpreis 4,125 EUR netto / 4,95 EUR brutto. Quelle: Preisblatt HOFER GRUENSTROM SPOT, gueltig ab 01.02.2026 (geprueft 28.12.2026).",
+            "supplier_id": "hofer_gruenstrom",
+            "monthly_fee_eur": 4.125
         },
         {
             "id": "at_verbund_v_strom_spot",
@@ -279,7 +280,7 @@
             "vat_percent": 20.0,
             "monthly_fee_eur": 3.99,
             "settlement_mtu": "15min",
-            "notes": "Monatsgebuehr ca. 3,99 EUR netto / 4,79 EUR brutto (Naeherung). Volumetrische Formel (1,3 ct + 4% Markup) vs. Anbieter-Tarifblatt noch zu klaeren. settlement_mtu: \"Viertelstuendliche Energiepreise der EPEX SPOT SE\". Quelle: Verbund Produkt- und Informationsblatt Strom-SPOT V-Strom-SPOT-G-KW4925, Stand Dezember 2025.",
+            "notes": "1,3 ct + 4 % des EPEX-Betrags, Grundpreis 3,99 EUR netto / 4,79 EUR brutto, viertelstuendlich. Quellen: Verbund Produkt- und Informationsblatt Strom-SPOT und Produktfolder V-Strom Haushalt 08/26 (geprueft 28.12.2026).",
             "supplier_id": "verbund"
         },
         {
@@ -496,7 +497,7 @@
             "prices_include_vat": false,
             "vat_percent": 8.1,
             "settlement_mtu": "60min",
-            "notes": "Groupe E berechnet VARIO-Preise zwar viertelstuendlich (\"Groupe E calcule les prix... pour chaque intervalle de 15 minutes\", groupe-e.ch/fr/electricite/vario), aber ueber eine eigene Tarifengine — die EPEX-Boerse fuer CH liefert bis zur MTU-Umstellung am 03.11.2026 weiterhin nur Stundenpreise, und Earnies CH-Datenquelle (Energy-Charts CH) ist ebenfalls stuendlich. Gleiche Einschraenkung wie bei EKZ Dynamischer Tarif.",
+            "notes": "Naeherung: reiner EPEX Spot CH, das Preisniveau stimmt nicht. Groupe E berechnet VARIO viertelstuendlich nach eigener Methode aus der Netzlast; 2027 inkl. Netz zwischen 7 und 39 Rp./kWh. Quelle: groupe-e.ch/fr/electricite/vario (geprueft 28.12.2026).",
             "supplier_id": "groupe_e"
         },
         {
@@ -509,8 +510,10 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 20.0,
-            "fix_cent_kwh": 11.4,
-            "supplier_id": "verbund"
+            "fix_cent_kwh": 15.0,
+            "supplier_id": "verbund",
+            "monthly_fee_eur": 4.79,
+            "notes": "Ohne Neukundenbonus (3,6 ct/kWh brutto im 1. Vertragsjahr). Quelle: VERBUND Produktfolder V-Strom Haushalt 08/26 (geprueft 28.12.2026)."
         },
         {
             "id": "at_wien_energie_optima_entspannt_plus",
@@ -537,8 +540,60 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 20.0,
-            "fix_cent_kwh": 13.5,
-            "supplier_id": "smartenergy"
+            "fix_cent_kwh": 34.51,
+            "supplier_id": "smartenergy",
+            "monthly_fee_eur": 2.99,
+            "rules": [
+                {
+                    "id": "off_peak_nacht",
+                    "label": "Off-Peak (Nacht)",
+                    "time": {
+                        "from": "02:00",
+                        "to": "04:00"
+                    },
+                    "effect": {
+                        "mode": "absolute_cent",
+                        "value": 30.01
+                    }
+                },
+                {
+                    "id": "off_peak_tag",
+                    "label": "Off-Peak (Tag)",
+                    "time": {
+                        "from": "10:00",
+                        "to": "16:00"
+                    },
+                    "effect": {
+                        "mode": "absolute_cent",
+                        "value": 30.01
+                    }
+                },
+                {
+                    "id": "peak_morgen",
+                    "label": "Peak (Morgen)",
+                    "time": {
+                        "from": "06:00",
+                        "to": "09:00"
+                    },
+                    "effect": {
+                        "mode": "absolute_cent",
+                        "value": 42.01
+                    }
+                },
+                {
+                    "id": "peak_abend",
+                    "label": "Peak (Abend)",
+                    "time": {
+                        "from": "17:00",
+                        "to": "22:00"
+                    },
+                    "effect": {
+                        "mode": "absolute_cent",
+                        "value": 42.01
+                    }
+                }
+            ],
+            "notes": "Drei Preiszonen; die Preise aendern sich jeden Monat, eingetragen ist Dezember 2026. Uhrzeiten der Zonen werden jaehrlich zum 01.02. neu festgelegt. Quelle: Preisblatt smartTIMES, gueltig ab 01.12.2026 (geprueft 28.12.2026)."
         },
         {
             "id": "at_tiwag_tiwag_komfort_strom",
@@ -550,8 +605,10 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 20.0,
-            "fix_cent_kwh": 12.2,
-            "supplier_id": "tiwag"
+            "fix_cent_kwh": 15.36,
+            "supplier_id": "tiwag",
+            "monthly_fee_eur": 3.0,
+            "notes": "Heutiger Produktname: comfort privat (nur Tirol), Grundpreis 36 EUR/Jahr brutto. Quelle: tiwag.at/privat/strom/stromprodukte (geprueft 28.12.2026)."
         },
         {
             "id": "at_energie_steiermark_steirerstrom_fix",
@@ -604,8 +661,29 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 8.1,
-            "fix_cent_kwh": 26.4,
-            "supplier_id": "ekz_elektrizit_tswerke_des_kantons_z_rich"
+            "fix_cent_kwh": 25.74,
+            "supplier_id": "ekz_elektrizit_tswerke_des_kantons_z_rich",
+            "monthly_fee_eur": 3.24,
+            "metering_monthly_fee_eur": 6.7,
+            "rules": [
+                {
+                    "id": "sommer",
+                    "label": "April bis September",
+                    "months": [
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9
+                    ],
+                    "effect": {
+                        "mode": "absolute_cent",
+                        "value": 21.2
+                    }
+                }
+            ],
+            "notes": "Standardtarif 2027 inkl. Netz, Abgaben und 8,1 % MWST: 25,74 Rp. (Q1/Q4), 21,20 Rp. (Q2/Q3). Ohne Netzbereich im Hausprofil verwenden, das Netzentgelt ist enthalten. Quelle: EKZ-Elektrizitaetstarife 2027 (geprueft 28.12.2026)."
         },
         {
             "id": "at_vkw_strom_dynamisch",
@@ -1868,17 +1946,17 @@
         },
         {
             "id": "ch_ekz_elektrizitaetswerke_des_kantons_zuerich_ekz_ruecklieferung_fix",
-            "label": "EKZ (Elektrizitaetswerke des Kantons Zuerich) — EKZ Ruecklieferung Fix",
-            "type": "fixed",
+            "label": "EKZ (Elektrizitaetswerke des Kantons Zuerich) — EKZ Ruecklieferung (Marktpreis)",
+            "type": "spot_hourly",
             "land": "CH",
             "currency": "CHF",
             "settlement_fee_cent_kwh": 0.0,
             "markup_percent": 0.0,
-            "prices_include_vat": true,
+            "prices_include_vat": false,
             "vat_percent": 0.0,
-            "notes": "Regulierter Standard-Festpreis fuer die Energie-Rueckspeisung im Kanton Zuerich.",
-            "k_push_cent": 12.5,
-            "supplier_id": "ekz_elektrizitaetswerke_des_kantons_zuerich"
+            "notes": "Basisverguetung 2027: Day-Ahead-Marktpreis CH zum Zeitpunkt der Einspeisung. Nicht enthalten: Verguetung fuer Herkunftsnachweise (bis 3,00 Rp. Q1/Q4, bis 0,50 Rp. Q2/Q3; entfaellt bei hohen und bei negativen Marktpreisen) und die Praemie, wenn das Quartalsmittel unter der Minimalverguetung liegt (6,00 Rp. unter 30 kW). Quelle: EKZ-Rueckliefertarife 2027 (geprueft 28.12.2026).",
+            "supplier_id": "ekz_elektrizitaetswerke_des_kantons_zuerich",
+            "settlement_mtu": "15min"
         },
         {
             "id": "monthly_sunny_web_recherche",

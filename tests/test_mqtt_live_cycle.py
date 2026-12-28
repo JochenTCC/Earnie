@@ -96,6 +96,8 @@ def test_live_cycle_reads_and_writes_over_mqtt_only(tmp_path) -> None:
     for kind in limits:
         assert in_cycle[f"ess.test_battery.{kind}"] == pytest.approx(planned[kind])
         assert last[f"ess.test_battery.{kind}"] >= 1000.0, "released at the end, in W"
+    limit = "inv.wr_main.set_inv_ac_power_limit"
+    assert in_cycle[limit] == pytest.approx(planned[limit])
     for qid, value in in_cycle.items():
         assert value in [pytest.approx(float(p)) for q, p, _r in sent if q == qid], qid
     assert last["ess.test_battery.set_ess_mode"] == 0.0

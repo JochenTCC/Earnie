@@ -190,7 +190,7 @@ Setpoints are **limits / forced power / modes**, not a full inner-loop controlle
 | `set_ess_min_soc` | no | % | Optional device minimum SoC (discharge cutoff, 0–100, one decimal), e.g. Huawei register 47082; see [`set_ess_min_soc`: limited writes](#set_ess_min_soc-limited-writes). OpenEMS has no channel |
 | `set_ess_source_select` | no* | enum 0\|1 | Route locally-attached loads: **0 = grid** pass-through (charge allowed), **1 = battery-only** island. Wire as entity-scoped `ess.{id}.set_ess_source_select` on physical powerstation `standby_backup` only; omit for house ESS / plant. OpenEMS unused |
 | `set_grid_export_power_limit` | no* | W | Max grid export, non-negative magnitude (like ESS limits); `0` = no export; unconstrained = plant maximum (fallback 1 000 000 W) |
-| `inv.{id}.set_inv_ac_power_limit` | no* | W | Max AC output of this inverter (magnitude ≥ 0). Written when Earnie curtails PV; otherwise the inverter's rating (sticky release). OpenEMS: see [channel table](#openems-light-alignment) |
+| `inv.{id}.set_inv_ac_power_limit` | no* | W | Max AC output of this inverter (magnitude ≥ 0). Written when Earnie curtails PV; otherwise the inverter's rating (sticky release). Activate it only if the smarthome passes it on to the inverter; otherwise set `control: read_only`. OpenEMS: see [channel table](#openems-light-alignment) |
 | `set_evcs_max_current` | no* | A | EV charge current setpoint / max current |
 | `set_evcs_mode` | no* | enum | `off` \| `pv` \| `now`; as number in `status.json`: 0 / 1 / 2 |
 

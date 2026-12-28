@@ -8,6 +8,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import config
+import optimizer
 from data.live_pv_slot import note_export_cap
 from integrations import ehal_live, ev_assignment_live
 from integrations.loxone_comm_trace import serialize_write_records
@@ -32,9 +33,11 @@ _LAST_POWERS_MAX_AGE = timedelta(minutes=30)
 def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
     """Write the powerstation charge and source setpoints of slot 0 and return them."""
     from optimizer.powerstation_live import (
+        advance_physical_reserves,
         cycle_powerstation_charge_kw,
         cycle_standby_source_selects,
         physical_charge_setpoints_kw,
+        powerstations_with_charge_sent,
         write_cycle_powerstation_setpoints,
     )
     from optimizer.powerstation_standby import live_source_and_charge
@@ -58,6 +61,11 @@ def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoint
         )
     powerstation_writes = write_cycle_powerstation_setpoints(
         phys_charge, standby_sources
+    )
+    advance_physical_reserves(
+        prepared.active_reserves,
+        dt_h=optimizer.hours_to_book(),
+        sent_ids=powerstations_with_charge_sent(),
     )
     return PowerstationSetpoints(
         phys_charge=phys_charge, standby_sources=standby_sources, writes=powerstation_writes
