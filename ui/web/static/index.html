@@ -75,7 +75,10 @@
     <p class="caption" id="service-recompute-help"></p></section>
   <section class="card"><h3>Schreibzugriffe</h3>
     <label class="switch"><input type="checkbox" id="service-silent"> <span id="service-silent-label"></span></label>
-    <p class="caption" id="service-silent-caption"></p></section>
+    <p class="caption" id="service-silent-caption"></p>
+    <div id="mqtt-release" hidden><p class="notice warning" id="mqtt-release-warning"></p>
+      <label class="switch"><input type="checkbox" id="mqtt-release-ready"> <span id="mqtt-release-check"></span></label>
+      <div class="actions"><button id="mqtt-release-allow" disabled></button></div></div></section>
   <section class="card" id="consumption" hidden><h3>Verbrauchsdaten</h3><p id="consumption-state"></p>
     <p class="notice warning" id="consumption-problem" hidden></p><p class="caption" id="consumption-help"></p>
     <div class="actions"><button id="consumption-generate"></button></div>
@@ -104,7 +107,7 @@
   <p class="notice error" id="backend-error" role="alert" hidden></p>
   <p class="notice" id="backend-message" role="status" hidden></p>
   <p class="notice" id="backend-shadow" hidden></p>
-  <section class="card" id="backend-status-card"><p id="backend-status"></p><p class="caption" id="backend-released"></p><p class="caption" id="backend-callback"></p></section>
+  <section class="card" id="backend-status-card"><p id="backend-status"></p><div id="backend-notices"></div><p class="caption" id="backend-released"></p><p class="caption" id="backend-callback"></p></section>
   <details class="card" id="backend-access"><summary id="backend-access-title"></summary>
     <p class="notice warning" id="backend-switch" hidden></p>
     <div id="backend-captions"></div>
@@ -172,8 +175,8 @@
     <div id="signals-body"><p class="caption" id="signals-caption"></p><p class="notice" id="signals-empty" hidden></p>
       <div id="signals-table"></div>
       <details id="signals-optional"><summary id="signals-optional-title"></summary><p class="caption" id="signals-optional-caption"></p><p class="caption" id="signals-readonly" hidden></p><div class="pick"><label><span id="signals-device-label"></span> <select id="signals-device"></select></label><label><span id="signals-order-label"></span> <select id="signals-order"></select></label></div><div id="signals-switches"></div></details>
-      <h4>Export</h4><p class="caption" id="export-caption"></p>
-      <form id="export-form"><fieldset class="anchors" id="export-modes"></fieldset><div class="fields"></div><div class="actions"><button>ZIP herunterladen (VO + VI + README)</button></div></form></div>
+      <div id="export-note"></div><h4>Export</h4><p class="caption" id="export-caption"></p>
+      <form id="export-form"><fieldset class="anchors" id="export-modes"></fieldset><div class="fields"></div><div class="actions"><button id="export-download"></button></div></form></div>
   </section>
 </main>
 

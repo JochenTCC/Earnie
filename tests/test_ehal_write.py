@@ -198,7 +198,7 @@ def test_ledger_write_keeps_other_processes_entries(publish_dir: Path) -> None:
         publish_dir, "ess.house.set_ess_discharge_power_limit", 5000.0, "2999-01-01T00:00:00+00:00"
     )
     ew.write_field("ess.house.set_ess_active_power", 200.0)
-    on_disk = ew._load_from_disk()
+    _generation, on_disk = ew._load_from_disk()
     assert on_disk["ess.house.set_ess_discharge_power_limit"]["value"] == 5000.0
     assert on_disk["ess.house.set_ess_active_power"]["value"] == 200.0
 

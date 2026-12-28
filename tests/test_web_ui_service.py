@@ -67,6 +67,46 @@ def test_silent_mode_says_when_it_starts_later_and_refuses_wrong_input(web, file
         payload.change_input({"kind": "silent", "on": False})
 
 
+def _use_mqtt(files, **settings) -> None:
+    (files / "config.json").write_text(json.dumps({"ehal": {"backend": "mqtt"}}), encoding="utf-8")
+    (files / "local_settings.json").write_text(json.dumps(settings), encoding="utf-8")
+
+
+def _stored(files) -> dict:
+    return json.loads((files / "local_settings.json").read_text(encoding="utf-8"))
+
+
+def test_mqtt_setpoints_need_the_release_on_the_page(web, files):
+    _use_mqtt(files, silent_mode=False)
+    page = service.page()
+    assert page["silent"]["on"] and page["silent"]["disabled"] and "freigibst" in page["silent"]["caption"]
+    assert "Rückfall" in page["mqtt_release"]["warning"]
+    with pytest.raises(ValueError, match="noch nicht freigegeben"):
+        payload.change_input({"kind": "silent", "on": False})
+    for ready in (False, None, "ja", 1):
+        with pytest.raises(ValueError, match="Rückfall"):
+            payload.change_input({"kind": "mqtt_release", "fallback_ready": ready})
+    assert _stored(files) == {"silent_mode": False}
+
+    answer = payload.change_input({"kind": "mqtt_release", "fallback_ready": True})
+    assert "sendet Sollwerte über MQTT" in answer["message"] and answer["mqtt_release"] is None
+    assert not answer["silent"]["on"] and not answer["silent"]["disabled"]
+    assert _stored(files) == {"mqtt_setpoints_confirmed": True, "silent_mode": False}
+    assert payload.change_input({"kind": "silent", "on": True})["silent"]["on"]
+
+
+def test_the_release_is_only_for_mqtt_and_not_in_shadow_mode(web, files, monkeypatch):
+    assert service.page()["mqtt_release"] is None
+    with pytest.raises(ValueError, match="nichts freizugeben"):
+        payload.change_input({"kind": "mqtt_release", "fallback_ready": True})
+    _use_mqtt(files)
+    monkeypatch.setattr(service, "is_shadow_mode", lambda: True)
+    assert service.page()["mqtt_release"] is None
+    with pytest.raises(ValueError, match="Shadow"):
+        payload.change_input({"kind": "mqtt_release", "fallback_ready": True})
+    assert _stored(files) == {}
+
+
 def test_usage_statistics_consent(web, files, monkeypatch):
     saved: list = []
     monkeypatch.setattr(service, "set_consent", saved.append)

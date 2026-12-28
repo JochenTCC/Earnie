@@ -1,4 +1,4 @@
-"""Release of the published setpoints in Silent mode or without a planning cycle (Loxone, HA)."""
+"""Release of the published setpoints in Silent mode or without a planning cycle (Loxone, HA, MQTT)."""
 from __future__ import annotations
 
 import json
@@ -21,6 +21,8 @@ RETRY_SEC = 60.0
 # [s]
 SERVE_MIN_SEC = 60.0
 SERVE_MIN_POLLS = 4
+# [s]
+STOP_WAIT_SEC = 3.0
 
 _LIMIT_KINDS = (
     "set_ess_mode",
@@ -38,6 +40,19 @@ def silent_now() -> bool:
     return bool(live.config.is_loxone_silent_mode()) or silent_mode_switched_on(
         live.config.LOCAL_SETTINGS_JSON_PATH
     )
+
+
+def mqtt_unconfirmed() -> bool:
+    """True with MQTT while setpoints are not allowed, also when that changed after the last cycle."""
+    from runtime_store.ehal_setup import mqtt_deselected
+    from settings.system_settings import load_local_settings_document, load_mqtt_setpoints_confirmed
+
+    if not live.is_mqtt_backend():
+        return False
+    if mqtt_deselected():
+        return True
+    path = live.config.LOCAL_SETTINGS_JSON_PATH
+    return not load_mqtt_setpoints_confirmed(load_local_settings_document(path), path)
 
 
 def _utc_now() -> datetime:
@@ -101,9 +116,9 @@ class SetpointRelease:
         """Release when due. Never waits for a cycle that is writing."""
         from runtime_store.shadow.mode import is_shadow_mode
 
-        if live.is_openems_backend() or is_shadow_mode() or self._clock() < self._retry_at:
+        if not self._backend_reads_ledger() or is_shadow_mode() or self._clock() < self._retry_at:
             return
-        if not self._writing.acquire(blocking=False):
+        if self._no_permission() or not self._writing.acquire(blocking=False):
             return
         try:
             reason = self._due()
@@ -116,6 +131,45 @@ class SetpointRelease:
             self._served = 0
         finally:
             self._writing.release()
+
+    @staticmethod
+    def _no_permission() -> bool:
+        return mqtt_unconfirmed() or live.config.awaits_mqtt_confirmation()
+
+    @staticmethod
+    def _backend_reads_ledger() -> bool:
+        return not live.is_openems_backend()
+
+    def release_before_stop(self) -> bool:
+        """Release the setpoints because the service ends; False when none may be sent."""
+        if self._no_permission():
+            return False
+        if not _published_after(_load_marker().get("released_at", "")):
+            return True
+        if not self._writing.acquire(timeout=STOP_WAIT_SEC):
+            logger.warning("Sollwerte beim Beenden nicht freigegeben: ein Schreibvorgang läuft noch.")
+            return False
+        try:
+            release_setpoints("der Optimierer-Dienst wird beendet")
+            return True
+        finally:
+            self._writing.release()
+
+    @staticmethod
+    def sends_to_broker(all_confirmed: Callable[[], bool]) -> bool:
+        """Whether setpoints go to the MQTT broker; in Silent mode only the released ones, until confirmed."""
+        if SetpointRelease._no_permission():
+            return False
+        if not silent_now():
+            return True
+        marker = _load_marker()
+        released_at = marker.get("released_at", "")
+        if not released_at or marker.get("delivered") or _published_after(released_at):
+            return False
+        age = _utc_now() - datetime.fromisoformat(released_at)
+        if age >= timedelta(seconds=SERVE_MIN_SEC) and all_confirmed():
+            _save_marker({**marker, "delivered": True})
+        return True
 
     def _due(self) -> str | None:
         if silent_now():
@@ -161,7 +215,9 @@ def release_setpoints(reason: str) -> None:
     if kinds & {*_LIMIT_KINDS, _EXPORT_KIND}:
         _release_battery_limits(export=_EXPORT_KIND in kinds)
     if "set_inv_ac_power_limit" in kinds:
+        mark = _utc_now().isoformat()
         live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
+        _release_inverter_limits(mark)
     _save_marker({"released_at": _utc_now().isoformat(), "reason": reason, "delivered": False})
 
 
@@ -196,11 +252,12 @@ def _release_battery_limits(*, export: bool) -> None:
         logger.warning("Lade-/Entladegrenzen bleiben auf dem letzten Wert: %s", exc)
         return
     extra: dict[str, Any] = {"export_cap_kw": None} if export else {}
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         error, _records = live.write_ess_setpoints_from_control(0, 0.0, telemetry=telemetry, **extra)
         if error is not None:
             raise RuntimeError(f"ESS-Sollwerte nicht freigegeben: {error}")
         return
+    live.require_loxone_backend()
     live.write_huawei_modbus_states(
         0,
         0.0,
@@ -211,11 +268,11 @@ def _release_battery_limits(*, export: bool) -> None:
 
 
 def release_not_renewed(cycle_mark: str) -> None:
-    """Release and then drop battery setpoints not rewritten since ``cycle_mark`` (UTC ISO)."""
+    """Release and then drop battery setpoints and inverter limits not rewritten since ``cycle_mark`` (UTC ISO)."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from integrations.ehal_write import (
+        fetched_since_published,
         load_published_records,
-        published_fetched_at,
         remove_published,
         write_field,
     )
@@ -239,7 +296,35 @@ def release_not_renewed(cycle_mark: str) -> None:
                 neutral,
             )
             write_field(qid, neutral)
-        elif neutral is None or (published_fetched_at() or "") > record["published_at"]:
+        elif neutral is None or fetched_since_published(qid, record["published_at"]):
+            remove_published(qid)
+    _release_inverter_limits(cycle_mark, drop=True)
+
+
+def _release_inverter_limits(mark: str, *, drop: bool = False) -> None:
+    from ehal.inverter_fields import parse_inv_entity_scoped
+    from integrations.ehal_live_inv import released_inv_limit
+    from integrations.ehal_write import (
+        fetched_since_published,
+        load_published_records,
+        remove_published,
+        write_field,
+    )
+
+    for qid, record in load_published_records().items():
+        inverter_id, _kind = parse_inv_entity_scoped(qid) or ("", "")
+        if not inverter_id or record["published_at"] >= mark:
+            continue
+        released = released_inv_limit(inverter_id)
+        if record["value"] != released:
+            logger.warning(
+                "%s wird nicht mehr geplant (Wechselrichter nur gelesen, abgewählt oder Signal "
+                "entfernt) — einmalig freigegeben: %s.",
+                qid,
+                released,
+            )
+            write_field(qid, released)
+        elif drop and fetched_since_published(qid, record["published_at"]):
             remove_published(qid)
 
 
@@ -259,7 +344,10 @@ def _neutral_battery_value(kind: str, battery: dict | None) -> float | None:
     if max_kw is None:
         return None
     max_w = float(max_kw) * 1000.0
-    return max_w if live.is_ha_backend() else float(require_loxone_write(kind, max_w))
+    if live.is_ehal_push_backend():
+        return max_w
+    live.require_loxone_backend()
+    return float(require_loxone_write(kind, max_w))
 
 
 RELEASE = SetpointRelease()

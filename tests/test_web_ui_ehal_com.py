@@ -8,6 +8,7 @@ import zipfile
 
 import pytest
 
+import config
 from integrations.ehal_write_test import RoundtripStatus
 from runtime_store.shadow.errors import ConfigReadOnlyError
 from ui.web import backend, backend_jobs, ehal_com, write_test
@@ -91,6 +92,48 @@ def test_a_failed_read_does_not_keep_the_old_answer(monkeypatch):
     with pytest.raises(RuntimeError):
         ehal_com.live()
     assert ehal_com._live_answer is None
+
+
+# --- MQTT ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def mqtt(monkeypatch):
+    broker = {"EHAL_BACKEND": "mqtt", "EHAL_MQTT": {"host": "10.0.0.5", "port": 1883, "base_topic": "earnie/h2"}}
+    for key, value in {**broker, "MQTT_SETPOINTS_CONFIRMED": False}.items():
+        monkeypatch.setattr(config.CONFIG, key, value, raising=False)
+    monkeypatch.setattr(ehal_com, "active_ehal_backend", lambda: "mqtt")
+    monkeypatch.setattr(ehal_com, "mqtt_unconfirmed", lambda: True)
+    monkeypatch.setattr(ehal_com, "silent_mode", lambda: True)
+
+
+def test_mqtt_page_says_that_nothing_is_sent_and_names_the_topics(mqtt):
+    page = ehal_com.page()
+    assert "**nicht** gesteuert" in page["notices"][0]["text"]
+    assert "MQTT" in page["test"]["silent"] and "über den Broker" in page["reads_caption"]
+    export = page["signals"]["export"]
+    assert "earnie/h2/telemetry/" in export["note"]["text"]
+    assert export["modes"] is None and export["address"] is None and page["carrier"] is None
+    assert "📤" in page["signals"]["caption"]
+
+
+def test_mqtt_export_is_the_topic_contract_without_an_address(mqtt, monkeypatch):
+    monkeypatch.setattr("integrations.mqtt_contract_export.build_contract_zip", lambda *_a, base, version: base.encode())
+    assert ehal_com.export_zip(b"{}") == ("earnie_mqtt_vertrag.zip", b"earnie/h2")
+
+    def missing(*_a, **_k):
+        raise ValueError("Pflichtsignal fehlt")
+
+    monkeypatch.setattr("integrations.mqtt_contract_export.build_contract_zip", missing)
+    with pytest.raises(ValueError, match="Export nicht möglich: Pflichtsignal fehlt"):
+        ehal_com.export_zip(b"{}")
+
+
+def test_mqtt_write_test_is_refused_before_the_release(mqtt, monkeypatch):
+    written: list = []
+    monkeypatch.setattr("integrations.ehal_live._push_safe_setpoints_network", lambda: written.append(1))
+    notices = write_test.run({"action": "restore", "values": {}, "wait": 0})["notices"]
+    assert written == [] and notices[0]["kind"] != "success"
 
 
 # --- switches and fail-safe values ---------------------------------------------------------

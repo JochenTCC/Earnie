@@ -163,6 +163,7 @@ def test_undone_migration_is_reported_in_every_window(old_config, monkeypatch):
     pending.append("zurückgesetzt")
     monkeypatch.setattr(shell, "_restored", None)
     monkeypatch.setattr(shell, "_drift_text", lambda: None)
+    monkeypatch.setattr(shell.consumption, "notice", lambda: None)
     for _window in range(2):
         assert {"kind": "warning", "text": "zurückgesetzt"} in shell.notices()
 

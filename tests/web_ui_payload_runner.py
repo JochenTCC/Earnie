@@ -20,7 +20,6 @@ PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile"
 
 
 def _write_history(runtime: Path, entry: dict) -> None:
-    """Three days of log entries with changing PV, SoC and gaps (every 17th slot missing)."""
     with (runtime / "optimization_history.jsonl").open("w", encoding="utf-8") as file:
         for index in range(3 * 96, -1, -1):
             if index % 17 == 5:

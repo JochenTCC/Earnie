@@ -8,6 +8,7 @@ from typing import Any
 
 from ehal import EhalWriteError, validate_write_error
 from runtime_store.persist_paths import runtime_path
+from settings.json_io import replace_with_retry
 
 logger = logging.getLogger("integrations.ehal_live")
 
@@ -31,7 +32,7 @@ def persist_write_error(error: EhalWriteError | None) -> None:
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(dict(error), handle, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    replace_with_retry(tmp, path)
 
 
 def clear_write_error() -> None:

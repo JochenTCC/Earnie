@@ -4,6 +4,7 @@ from __future__ import annotations
 from runtime_store.ehal_setup import (
     BACKEND_HA,
     BACKEND_LOXONE,
+    BACKEND_MQTT,
     active_ehal_backend,
 )
 from ui.frontend import st
@@ -17,7 +18,7 @@ from ui.setup_readiness import (
 
 PAGE_TITLE = "🔗 EHAL-Com"
 _EHAL_COM_HELP = (
-    "Live-Übersicht für Loxone, Home Assistant (EHAL) oder OpenEMS. "
+    "Live-Übersicht für Loxone, Home Assistant (EHAL), OpenEMS oder MQTT. "
     "Zugangsdaten und Backend-Wechsel liegen auf **Smarthome-Backend**. "
     "Live-Lesen zeigt `sens_*`/`get_*` mit EHAL-Feld und Push-Status; "
     "Live-Schreiben die Schreibvorgänge (`set_*`, Flex-Freigabe/`set_enable`) "
@@ -88,6 +89,11 @@ def render() -> None:
         from runtime_store.loxone_callback_status import format_loxone_callback_caption
 
         st.caption(format_loxone_callback_caption())
+
+    if backend == BACKEND_MQTT:
+        from ui.mqtt_connection import render_mqtt_status
+
+        render_mqtt_status()
 
     render_loxone_debug_block()
 

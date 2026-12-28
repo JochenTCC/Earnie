@@ -86,6 +86,9 @@ def load_system_and_ui_params(
         "SILENT_MODE": system_settings.load_silent_mode(
             raw_config, local_settings, local_settings_path
         ),
+        "MQTT_SETPOINTS_CONFIRMED": system_settings.load_mqtt_setpoints_confirmed(
+            local_settings, local_settings_path
+        ),
         "EHAL_HTTP_PORT": system_settings.load_ehal_http_port(raw_config),
         "EHAL_LOXONE_HTTP_PORT": system_settings.load_ehal_http_port(raw_config),
         "UI_FRAGMENT_REFRESH_CHARTS_SEC": system_settings.load_ui_fragment_refresh_sec(
@@ -170,6 +173,7 @@ def load_ehal_params(raw_config: dict) -> dict[str, Any]:
             if str(value).strip()
         },
         "EHAL_HA_TRANSPORT": HA_TRANSPORT_PUSH,
+        "EHAL_MQTT": ehal.get("mqtt"),
     }
 
 

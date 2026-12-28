@@ -155,7 +155,9 @@ def test_an_input_plans_the_day_again(files):
 
 def test_charge_now_starts_charging_and_can_be_withdrawn(files, monkeypatch):
     runs = []
-    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", lambda: runs.append(1))
+    monkeypatch.setattr(
+        "runtime_store.optimize_request.request_run_after_cockpit_change", lambda: runs.append(1)
+    )
     at = _cockpit()
     key = f"cockpit_input::{_EV}::now"
     at.toggle(key=key).set_value(True).run(timeout=30)

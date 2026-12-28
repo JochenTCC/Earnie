@@ -4,6 +4,7 @@ from __future__ import annotations
 import config
 from house_config import ev_week_plan as plan
 from ui import cockpit_demo as demo
+from ui import cockpit_run_request as run_request
 from ui.frontend import st
 
 _ERROR_KEY = "cockpit_week_plan_error"
@@ -54,6 +55,8 @@ def _save(ev_id: str, day_key: str, **change) -> None:
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, KeyError, OSError, ConfigReadOnlyError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
+        return
+    run_request.request_run(run_request.ev_card(ev_id))
 
 
 def _on_toggle(ev_id: str, day_key: str, last: dict | None) -> None:

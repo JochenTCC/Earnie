@@ -73,7 +73,7 @@ def earnie_writes_setpoints() -> bool:
 
 
 def _mapped_binding() -> str:
-    if live.is_ehal_network_backend() and not live.is_ha_backend():
+    if live.is_openems_backend():
         return ""
     if not earnie_writes_setpoints():
         return ""

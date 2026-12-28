@@ -27,7 +27,6 @@ def web_ui_selected() -> bool:
 
 
 def _problem() -> tuple[str, str] | None:
-    """Why ``main.py`` cannot start: ``("migration", "")`` or ``("error", <German text>)``."""
     from runtime_store import bootstrap
     from runtime_store.config_load import load_config_for_ui
     from runtime_store.migration.gate import migration_blocks_normal_startup, plan_for_active_config
@@ -49,7 +48,6 @@ def _problem() -> tuple[str, str] | None:
 
 
 def _serve_setup(problem: tuple[str, str], port: int) -> None:
-    """Only the page for this problem; it ends with a restart of the process."""
     import logging
 
     import logger_config

@@ -9,6 +9,7 @@ from typing import Any
 
 import config
 from runtime_store import ui_variant
+from runtime_store.ehal_setup import BACKEND_MQTT, active_ehal_backend
 from runtime_store.main_daemon import status
 from runtime_store.optimize_request import (
     OptimizeRequestError, plan_inputs_changed_since_last_run, request_optimize,
@@ -34,9 +35,19 @@ HELP = (
 )
 
 
+def mqtt_unconfirmed() -> bool:
+    """True with MQTT until setpoints are allowed; read from the files like ``silent_mode``."""
+    if active_ehal_backend(read_json_dict(config.CONFIG.config_path)) != BACKEND_MQTT:
+        return False
+    path = config.CONFIG.local_settings_path
+    return not system_settings.load_mqtt_setpoints_confirmed(
+        system_settings.load_local_settings_document(path), path
+    )
+
+
 def silent_mode() -> bool:
     """Read from the files: this process keeps its configuration until the next planning cycle."""
-    if is_shadow_mode():
+    if is_shadow_mode() or mqtt_unconfirmed():
         return True
     path = config.CONFIG.local_settings_path
     return system_settings.load_silent_mode(
@@ -81,8 +92,16 @@ def _points() -> dict[str, Any]:
     }
 
 
+def _mqtt_release() -> dict[str, str]:
+    return {
+        "warning": shared.MQTT_RELEASE_WARNING,
+        "check": shared.MQTT_RELEASE_CHECK,
+        "button": shared.MQTT_RELEASE_BUTTON,
+    }
+
+
 def page(message: str | None = None) -> dict[str, Any]:
-    daemon, shadow = status(), is_shadow_mode()
+    daemon, shadow, unconfirmed = status(), is_shadow_mode(), mqtt_unconfirmed()
     docs = doc_links.get_page_docs("optimizer-daemon")
     return {
         "title": shared.PAGE_TITLE,
@@ -92,10 +111,11 @@ def page(message: str | None = None) -> dict[str, Any]:
         "status": shared.status_text(daemon),
         "silent": {
             "on": silent_mode(),
-            "disabled": shadow,
+            "disabled": shadow or unconfirmed,
             "label": shared.SILENT_LABEL,
-            "caption": shared.silent_caption(shadow),
+            "caption": shared.silent_caption(shadow, unconfirmed),
         },
+        "mqtt_release": _mqtt_release() if unconfirmed and not shadow else None,
         "recompute": {
             "enabled": plan_inputs_changed_since_last_run(),
             "label": shared.RECOMPUTE_LABEL,
@@ -130,21 +150,37 @@ def log(params: dict[str, str]) -> dict[str, Any]:
 # --- inputs --------------------------------------------------------------------------------
 
 
+def _with_run(text: str) -> str:
+    try:
+        request_optimize()
+    except OptimizeRequestError as exc:
+        return f"{text} Das gilt erst ab dem nächsten Takt ({exc})."
+    return f"{text} Das gilt ab dem Lauf, der jetzt startet."
+
+
 def _change_silent(body: dict[str, Any]) -> str:
-    """Write the file; a run asked for right away makes the daemon read it."""
     if is_shadow_mode():
         raise ValueError("Im Shadow-Modus lässt sich der Silent-Modus nicht umschalten.")
+    if mqtt_unconfirmed():
+        raise ValueError("Sollwerte über MQTT sind noch nicht freigegeben: Der Silent-Modus bleibt eingeschaltet.")
     silent = flag(body)
     system_settings.write_silent_mode_to_local_settings(config.CONFIG.local_settings_path, silent)
     text = (
         "Silent-Modus aktiv — keine Schreibzugriffe."
         if silent else "Loud-Modus: Die Anlage erhält Sollwerte."
     )
-    try:
-        request_optimize()
-    except OptimizeRequestError as exc:
-        return f"{text} Das gilt erst ab dem nächsten Takt ({exc})."
-    return f"{text} Das gilt ab dem Lauf, der jetzt startet."
+    return _with_run(text)
+
+
+def _release_mqtt(body: dict[str, Any]) -> str:
+    if is_shadow_mode():
+        raise ValueError("Im Shadow-Modus lassen sich Sollwerte nicht freigeben.")
+    if not mqtt_unconfirmed():
+        raise ValueError("Es gibt nichts freizugeben. Bitte die Seite neu laden.")
+    if body.get("fallback_ready") is not True:
+        raise ValueError("Bitte zuerst bestätigen, dass der Rückfall im Smarthome eingerichtet ist.")
+    system_settings.confirm_mqtt_setpoints(config.CONFIG.local_settings_path)
+    return _with_run("Loud-Modus: Earnie sendet Sollwerte über MQTT.")
 
 
 def _recompute(_body: dict[str, Any]) -> str:
@@ -172,7 +208,7 @@ def _change_usage(body: dict[str, Any]) -> None:
     set_consent("on" if flag(body) else "off")
 
 
-INPUTS = {"silent": _change_silent, "recompute": _recompute, "restart": _restart, "switch_ui": _switch_ui, "usage_ping": _change_usage}
+INPUTS = {"silent": _change_silent, "mqtt_release": _release_mqtt, "recompute": _recompute, "restart": _restart, "switch_ui": _switch_ui, "usage_ping": _change_usage}
 
 
 def change(body: dict[str, Any]) -> dict[str, Any]:

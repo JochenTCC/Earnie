@@ -18,7 +18,7 @@ from integrations.ha_carrier_yaml import ehal_base_unit, fail_safe_signals_from_
 from integrations.ehal_request_http import push_token
 from house_config.ha_fail_safe import fail_safe_choices, is_signed_fail_safe
 from runtime_store import run_state
-from runtime_store.ehal_setup import BACKEND_HA, BACKEND_LOXONE, active_ehal_backend
+from runtime_store.ehal_setup import BACKEND_HA, BACKEND_LOXONE, BACKEND_MQTT, active_ehal_backend
 from runtime_store.loxone_callback_status import format_loxone_callback_caption
 from runtime_store.optimize_request import OptimizeRequestError, request_optimize
 from runtime_store.shadow.errors import ConfigReadOnlyError
@@ -29,10 +29,11 @@ from ui.auto_persist import SHADOW_READONLY_CAPTION
 from ui.coarse_counter_warning import counter_warnings
 from ui.fragment_refresh import status_fragment_interval_sec
 from ui.loxone_debug_rows import rows_with_mapping_column_label, status_strip_parts
+from ui.mqtt_connection import mqtt_status_notices
 from ui.pages import page_loxone_debug as shared
 from ui.web import write_test
 from ui.web.panels import flag, text_field
-from ui.web.service import silent_mode
+from ui.web.service import mqtt_unconfirmed, silent_mode
 
 _live_lock = threading.Lock()
 _live_answer: tuple[float, dict[str, Any]] | None = None
@@ -48,7 +49,6 @@ def _table(rows: list[dict[str, Any]], colors: list[str] | None = None) -> dict[
 
 
 def _part(kind: str, content: Any) -> dict[str, Any]:
-    """A text with the kind of its notice, or a table (``ui/loxone_debug.py``)."""
     if kind == "read_rows":
         rows = [ehal_live_read_style.apply_optional_fallback_hint(row) for row in content]
         return {"table": _table(rows, [ehal_live_read_style.row_color(row) for row in rows])}
@@ -65,10 +65,7 @@ def _parts(parts: debug.Parts) -> list[dict[str, Any]]:
 
 
 def live() -> dict[str, Any]:
-    """Read every signal now; windows that ask at the same time share one read.
-
-    Runs in the thread of the request: with a slow Miniserver it lasts longer than any page.
-    """
+    """Read every signal now; windows that ask at the same time share one read."""
     global _live_answer
     with _live_lock:
         if _live_answer is None or time.monotonic() - _live_answer[0] > status_fragment_interval_sec() / 2:
@@ -108,17 +105,41 @@ def _would_write() -> dict[str, Any] | None:
 # --- signal list and packages --------------------------------------------------------------
 
 
-def _signals(backend: str) -> dict[str, Any]:
+def _export(backend: str) -> dict[str, Any]:
+    if backend != BACKEND_MQTT:
+        return {
+            "note": None,
+            "caption": signals.export_caption(backend),
+            "label": signals.EXPORT_LABEL,
+            "modes": signals.EXPORT_MODES,
+            "address": _address_form(
+                signals.HOST_LABEL, signals._default_host(), signals._default_port(), signals.TOKEN_HELP
+            ),
+        }
+    try:
+        note = _part("caption", signals.mqtt_topic_note(signals.mqtt_base_topic()))
+    except ValueError as exc:
+        note = _part("error", str(exc))
+    return {
+        "note": note,
+        "caption": signals.MQTT_EXPORT_CAPTION,
+        "label": signals.MQTT_EXPORT_LABEL,
+        "modes": None,
+        "address": None,
+    }
+
+
+def _signals(backend: str, silent: bool) -> dict[str, Any]:
     try:
         house, components = signals._load_docs()
     except (ValueError, OSError) as exc:
         return {"error": signals.unreadable_text(exc)}
-    rows = signals.signal_rows(house, components, backend=backend)
+    rows = signals.signal_rows(house, components, backend=backend, silent=silent)
     optional = signals.optional_rows(rows)
     readonly = is_shadow_config_readonly()
     return {
         "error": None,
-        "caption": signals.LIST_CAPTION,
+        "caption": signals.list_caption(backend),
         "empty": None if rows else signals.NO_COMPONENTS,
         "table": _table(signals._table_records(rows, backend=backend)),
         "optional": [
@@ -141,16 +162,11 @@ def _signals(backend: str) -> dict[str, Any]:
         "optional_title": signals.OPTIONAL_TITLE,
         "optional_caption": signals.OPTIONAL_CAPTION,
         "readonly": SHADOW_READONLY_CAPTION if readonly else None,
-        "export": {
-            "caption": signals.export_caption(backend),
-            "modes": signals.EXPORT_MODES,
-            **_address_form(signals.HOST_LABEL, signals._default_host(), signals._default_port(), signals.TOKEN_HELP),
-        },
+        "export": _export(backend),
     }
 
 
 def _address_form(host_label: str, host: str, port: int, token_help: str) -> dict[str, Any]:
-    """The push token stays here: the page only says whether there is one."""
     return {
         "host_label": host_label,
         "host": host,
@@ -209,7 +225,9 @@ def _address(raw: bytes) -> tuple[dict[str, Any], str, int]:
 
 
 def export_zip(raw: bytes) -> tuple[str, bytes]:
-    """VO/VI templates and signal list; an empty token field stands for the stored token."""
+    """The package of the backend; an empty token field stands for the stored token."""
+    if active_ehal_backend() == BACKEND_MQTT:
+        return signals.MQTT_EXPORT_FILE_NAME, _mqtt_contract()
     body, host, port = _address(raw)
     if body.get("mode") not in signals.EXPORT_MODES:
         raise ValueError(f"Unbekannter Umfang: {body.get('mode')!r}.")
@@ -226,6 +244,13 @@ def export_zip(raw: bytes) -> tuple[str, bytes]:
     return signals.EXPORT_FILE_NAME, data
 
 
+def _mqtt_contract() -> bytes:
+    try:
+        return signals.mqtt_contract_zip(*signals._load_docs())
+    except ValueError as exc:
+        raise ValueError(f"Export nicht möglich: {exc}") from exc
+
+
 def carrier_package(raw: bytes) -> tuple[str, bytes]:
     body, host, port = _address(raw)
     if active_ehal_backend() != BACKEND_HA:
@@ -238,9 +263,10 @@ def carrier_package(raw: bytes) -> tuple[str, bytes]:
 # --- page ----------------------------------------------------------------------------------
 
 
-def _notices() -> list[dict[str, str]]:
+def _notices(backend: str) -> list[dict[str, str]]:
+    broker = mqtt_status_notices(unconfirmed=mqtt_unconfirmed()) if backend == BACKEND_MQTT else []
     locked, topology = shared.cockpit_locked_notice(), shared.live_topology_notice()
-    found = [*([("info", locked)] if locked else []), *([topology] if topology else [])]
+    found = [*broker, *([("info", locked)] if locked else []), *([topology] if topology else [])]
     return _parts([*found, *(("warning", text) for text in counter_warnings())])
 
 
@@ -254,7 +280,7 @@ def page(message: str | None = None) -> dict[str, Any]:
         "help": f"{shared._EHAL_COM_HELP}\n\n{doc_links.markdown_doc_link(docs.primary)}",
         "message": message,
         "path": f"Konfiguration: `{config.CONFIG.config_path}`",
-        "notices": _notices(),
+        "notices": _notices(backend),
         "callback": format_loxone_callback_caption() if backend == BACKEND_LOXONE else None,
         "status": _parts(status_strip_parts(state, silent=silent)),
         "reads_caption": debug.network_reads_caption() if network else debug.LOXONE_READS_CAPTION,
@@ -264,13 +290,13 @@ def page(message: str | None = None) -> dict[str, Any]:
         "snapshot_title": debug.SNAPSHOT_TITLE,
         "snapshot": None if snapshot is None else json.dumps(snapshot, ensure_ascii=False, indent=2),
         "carrier": _carrier() if backend == BACKEND_HA else None,
-        "signals": _signals(backend),
+        "signals": _signals(backend, silent),
     }
 
 
 def _change_signal(body: dict[str, Any]) -> str:
     key, activated = text_field(body, "signal"), flag(body)
-    rows = signals.signal_rows(*signals._load_docs(), backend=active_ehal_backend())
+    rows = signals.signal_rows(*signals._load_docs(), backend=active_ehal_backend(), silent=silent_mode())
     row = next((row for row in signals.optional_rows(rows) if signals._toggle_key(row) == key), None)
     if row is None:
         raise ValueError("Dieses Signal lässt sich nicht schalten. Bitte die Seite neu laden.")
@@ -287,7 +313,6 @@ def _change_signal(body: dict[str, Any]) -> str:
 
 
 def _change_fail_safe(body: dict[str, Any]) -> str:
-    """All values at once, exactly for the signals on offer now."""
     if active_ehal_backend() != BACKEND_HA:
         raise ValueError("Fail-safe-Werte gibt es nur mit Home Assistant als Backend.")
     values = body.get("values")

@@ -45,7 +45,7 @@ def page(tmp_path, monkeypatch):
     from ui.pages import page_home
 
     state = {"silent": False, "plan": True, "power": {"pv": 2.0, "grid": 0.0, "battery": -1.5, "house": 0.5},
-             "ev": (True, 50.0, 40.0)}
+             "ev": (True, 50.0, 40.0), "outdoor_c": None}
     monkeypatch.setattr(store, "_path", lambda: str(tmp_path / store.FILENAME))
     monkeypatch.setattr(config, "get_ui_start_page", lambda: "cockpit")
     monkeypatch.setattr(config, "is_silent_mode", lambda: state["silent"])
@@ -61,6 +61,7 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setattr("ui.sankey._sankey_breakdown_consumers", lambda: [dict(_EV)])
     monkeypatch.setattr(energy, "_measured_kw", lambda: {"e_golf": 0.0})
     monkeypatch.setattr(energy, "_pv_fields", lambda: None)
+    monkeypatch.setattr(energy, "_measured_outdoor_c", lambda: state["outdoor_c"])
     monkeypatch.setattr(energy, "_battery_socs", lambda: (64.0,))
     monkeypatch.setattr(energy, "_battery_names", lambda: ("Speicher",))
     monkeypatch.setattr(energy, "_dynamic_ev_ids", lambda: set())
@@ -104,7 +105,7 @@ def test_the_sentence_agrees_with_the_picture(page):
     text = _texts(at)
     assert "Die Sonne lädt gerade die Batterie" not in text
     assert "Das Auto lädt ab" in text
-    assert "0,2 kW" in _picture(at) and "0,6 kW" in _picture(at)
+    assert ">200 W<" in _picture(at) and ">600 W<" in _picture(at)
 
 
 def _car_at(page, monkeypatch, *, grid: float, car_kw: float) -> None:
@@ -120,13 +121,13 @@ def test_the_grid_is_estimated_while_its_meter_is_late(page, monkeypatch):
     at.run(timeout=30)
     assert not at.exception, at.exception
     picture = _picture(at)
-    assert "ca. 2,1 kW" in picture or "ca. 2,2 kW" in picture
-    assert "−1,0 kW" not in picture and "−0,8 kW" not in picture
+    assert "ca. 2,15 kW" in picture
+    assert ">660 W<" in picture
     assert any(c.value.startswith("„ca.“") for c in at.caption)
     assert "Das Auto lädt gerade" in _texts(at)
     _car_at(page, monkeypatch, grid=2.21, car_kw=1.49)
     at.run(timeout=30)
-    assert "ca. " not in _picture(at) and "2,2 kW" in _picture(at)
+    assert "ca. " not in _picture(at) and "2,21 kW" in _picture(at)
 
 
 def test_without_an_earlier_picture_the_house_is_unclear(page, monkeypatch):
@@ -147,12 +148,20 @@ def test_long_names_are_spelled_out_below_the_picture(page, monkeypatch):
     assert legend in [c.value for c in at.caption]
 
 
+def test_the_picture_shows_the_outdoor_sensor(page):
+    assert "°C" not in _picture(AppTest.from_file(str(_SCRIPT)).run(timeout=30))
+    page["outdoor_c"] = -3.2
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert ">−3 °C<" in _picture(at) and "Außentemperatur gemessen" in _picture(at)
+
+
 def test_without_a_plan_the_grid_shows_no_price(page):
     page["plan"] = False
     page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
-    assert "2,0 kW" in _picture(at) and " ct" not in _picture(at)
+    assert "2,00 kW" in _picture(at) and " ct" not in _picture(at)
 
 
 def test_dead_meters_show_a_warning_instead_of_the_picture(page):

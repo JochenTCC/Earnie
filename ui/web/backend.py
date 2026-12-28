@@ -1,4 +1,4 @@
-"""Page „Smarthome-Backend“ for the browser: connection to Loxone, Home Assistant or OpenEMS.
+"""Page „Smarthome-Backend“ for the browser: connection to Loxone, Home Assistant, OpenEMS or MQTT.
 
 Passwords never go to the browser, only whether one is stored. The actions run in a process of
 their own (``ui/web/backend_jobs.py``).
@@ -11,23 +11,26 @@ from typing import Any
 
 from runtime_store.dotenv_io import loxone_dotenv_conflict, read_loxone_credentials
 from runtime_store.ehal_setup import (
-    BACKEND_HA, BACKEND_LOXONE, BACKEND_OPENEMS, active_ehal_backend, backend_label, resolve_adapter_id,
+    BACKEND_HA, BACKEND_LOXONE, BACKEND_MQTT, BACKEND_OPENEMS, active_ehal_backend, backend_label,
+    resolve_adapter_id,
 )
 from runtime_store.loxone_auth_error import needs_loxone_auth_recovery
 from runtime_store.loxone_callback_status import format_loxone_callback_caption
 from runtime_store.persist_paths import resolve_dotenv_path
 from runtime_store.shadow.mode import is_shadow_config_readonly, is_shadow_mode
-from ui import doc_links, ehal_connection, ehal_greenfield_import, setup_dotenv
+from settings.mqtt_settings import DEFAULT_BASE_TOPIC, PORT_PLAIN, read_mqtt_login
+from ui import doc_links, ehal_connection, ehal_greenfield_import, mqtt_connection, setup_dotenv
 from ui.house_config_io import load_main_config
 from ui.pages import page_smarthome_backend as shared
 from ui.setup_readiness import is_sb_configured
 from ui.web.jobs import run_script
 from ui.web.restart import RESTARTING, check_restart, restart_soon
+from ui.web.service import mqtt_unconfirmed
 
 _JOB_TIMEOUT_SEC = 600  # the port scan of a whole home network takes some minutes
 # Without a restart afterwards; the write test belongs to the page EHAL-Com.
 _READING = ("scan", "verify", "save_lan", "write_test")
-_WRITING = ("save_loxone", "save_ha", "save_openems", "take_over", "import")
+_WRITING = ("save_loxone", "save_ha", "save_openems", "save_mqtt", "take_over", "import")
 _job_running = threading.Lock()
 
 
@@ -40,8 +43,26 @@ def _password_field(stored: bool) -> dict[str, Any]:
     return _field("password", "Passwort", type="password", placeholder=hint)
 
 
+def _mqtt_form(block: dict[str, Any]) -> dict[str, Any]:
+    texts = mqtt_connection
+    user, password = read_mqtt_login()
+    return {
+        "captions": [texts.FORM_CAPTION],
+        "fields": [
+            _field("host", texts.HOST_LABEL, str(block.get("host") or ""), placeholder="192.168.1.20", help=texts.HOST_HELP),
+            _field("port", "Port", str(block.get("port") or PORT_PLAIN), type="number", min=1, max=65535, help=texts.PORT_HELP),
+            _field("tls", texts.TLS_LABEL, type="checkbox", checked=block.get("tls") is True, help=texts.TLS_HELP),
+            _field("ca_file", texts.CA_LABEL, str(block.get("ca_file") or ""), help=texts.CA_HELP),
+            _field("base_topic", texts.TOPIC_LABEL, str(block.get("base_topic") or DEFAULT_BASE_TOPIC), help=texts.TOPIC_HELP),
+            _field("username", "Benutzer", user),
+            _password_field(bool(password)),
+        ],
+    }
+
+
 def _forms() -> dict[str, dict[str, Any]]:
-    ehal = ehal_connection._ehal_block(load_main_config())
+    data = load_main_config()
+    ehal = ehal_connection._ehal_block(data)
     openems = ehal.get("openems") if isinstance(ehal.get("openems"), dict) else {}
     ip, user, password = read_loxone_credentials()
 
@@ -69,6 +90,7 @@ def _forms() -> dict[str, dict[str, Any]]:
                 adapter(BACKEND_OPENEMS),
             ],
         },
+        BACKEND_MQTT: _mqtt_form(mqtt_connection.saved_broker_block(data)),
     }
 
 
@@ -108,6 +130,13 @@ def _conflicts() -> list[dict[str, str]]:
     ]
 
 
+def _status_notices(backend: str) -> list[dict[str, str]]:
+    if backend != BACKEND_MQTT:
+        return []
+    found = mqtt_connection.mqtt_status_notices(unconfirmed=mqtt_unconfirmed(), findings=False)
+    return [{"kind": kind, "text": text} for kind, text in found]
+
+
 def page() -> dict[str, Any]:
     backend, configured = active_ehal_backend(), is_sb_configured()
     shadow = _shadow_text()
@@ -118,11 +147,12 @@ def page() -> dict[str, Any]:
         "shadow": shadow,
         "configured": configured,
         "active": backend if configured else None,
-        "status": f"Smarthome-Backend verbunden: **{backend_label(backend)}**" if configured else None,
+        "status": shared.chosen_text(backend) if configured else None,
+        "notices": _status_notices(backend) if configured else [],
         "released": shared.RELEASED_CAPTION,
         "callback": format_loxone_callback_caption() if backend == BACKEND_LOXONE else None,
         "recovery": needs_loxone_auth_recovery(),
-        "labels": {key: backend_label(key) for key in (BACKEND_LOXONE, BACKEND_HA, BACKEND_OPENEMS)},
+        "labels": {key: backend_label(key) for key in (BACKEND_LOXONE, BACKEND_HA, BACKEND_OPENEMS, BACKEND_MQTT)},
         "forms": _forms(),
         "conflicts": _conflicts(),
         "import": _import_section(backend) if configured and not shadow else None,

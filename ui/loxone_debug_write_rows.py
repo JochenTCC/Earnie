@@ -16,10 +16,11 @@ _DASH = "—"
 
 
 def _live_backend() -> str:
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return "ha"
-    if ehal_live.is_ehal_network_backend():
+    if ehal_live.is_openems_backend():
         return "openems"
+    ehal_live.require_loxone_backend()
     return "loxone"
 
 
@@ -174,7 +175,7 @@ def build_ehal_write_rows(
 ) -> list[dict[str, str]]:
     source = mapping if mapping is not None else _network_write_mapping()
     write_entries = list(writes)
-    if expected_fields is None and ehal_live.is_ha_backend():
+    if expected_fields is None and ehal_live.is_ehal_push_backend():
         from integrations.ehal_debug_mapping import expand_ha_writes_for_live
         from ui.house_config_io import load_house_profiles
 

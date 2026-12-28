@@ -168,6 +168,7 @@ def _solve_prepared_entry(
 
     from data.outdoor_forecast import replay_outdoor_forecast, replay_tilted_irradiance
     from optimizer.live_cycle_scope import live_cycle_scope
+    from runtime_store.cockpit_inputs import recorded_overlay
     from runtime_store.planning_clock import planning_freeze
     from runtime_store.push_read_replay import replay_push_reads
 
@@ -188,6 +189,10 @@ def _solve_prepared_entry(
         stack.enter_context(replay_tilted_irradiance(start_state.get("tilted_irradiance")))
         if "push_reads" in start_state:
             stack.enter_context(replay_push_reads(start_state["push_reads"]))
+        if "cockpit_inputs" in start_state:
+            stack.enter_context(recorded_overlay(start_state["cockpit_inputs"]))
+        else:
+            logger.info("replay: cycle %s recorded without Cockpit inputs", entry.get("timestamp"))
         stack.enter_context(_recorded_ev_limit_soc(entry, config))
         stack.enter_context(_recorded_thermal_readings(entry))
         prepared_ctx = _prepare_replay_inputs(entry, config)

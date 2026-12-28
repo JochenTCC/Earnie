@@ -316,6 +316,13 @@ def _merge_powerstation_writes(payload: dict[str, float | int]) -> None:
         pass
 
 
+def _require_status_json_backend() -> None:
+    from integrations.ehal_live import is_openems_backend, require_loxone_backend
+
+    if not is_openems_backend():
+        require_loxone_backend()
+
+
 def build_loxone_status_payload(
     *,
     loxone_sent: Mapping[str, float] | None = None,
@@ -329,6 +336,7 @@ def build_loxone_status_payload(
 
     if is_ha_backend():
         return _ha_status_payload(int(now_ts if now_ts is not None else time.time()))
+    _require_status_json_backend()
     if silent_now():
         return _silent_status_payload(int(now_ts if now_ts is not None else time.time()))
 

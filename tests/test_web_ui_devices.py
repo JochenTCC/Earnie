@@ -22,7 +22,6 @@ RESERVE_NO_PS = {"id": "lamp", "name": "Lampe", "mode": "reserve", "default_powe
 
 
 def _snapshot(offset_h: float = 0) -> dict:
-    """Six hours from the current full hour; the third hour is cheap."""
     now = datetime.now(ZoneInfo(config.get_planning_timezone()))
     start = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=offset_h)
     return {

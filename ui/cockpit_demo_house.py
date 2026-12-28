@@ -38,6 +38,7 @@ _PRICES = (
 _LOADS = ((0, 0.35), (6, 0.9), (9, 0.5), (12, 0.7), (14, 0.5), (17, 1.3), (21, 0.6))
 _PV_PEAK_KW = (4.6, 1.2)  # story day, next day
 CLOUD_PCT = (10.0, 90.0)
+OUTDOOR_C = (9.0, 5.0)
 # (first slot, end slot, heat [kWh])
 _HEAT_BLOCKS = ((0, 40, 6.4), (40, 92, 6.4), (92, SLOT_COUNT, 6.4))
 

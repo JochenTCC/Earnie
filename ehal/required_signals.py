@@ -34,7 +34,7 @@ _BATTERY_LIMITS: tuple[str, ...] = (
 _BATTERY_FORCE: tuple[str, ...] = ("set_ess_active_power",)
 _BATTERY_LOXONE_MODE: tuple[str, ...] = ("set_ess_mode",)
 _BACKEND_LOXONE = "loxone"
-_KNOWN_BACKENDS: frozenset[str] = frozenset({"loxone", "ha", "openems"})
+_KNOWN_BACKENDS: frozenset[str] = frozenset({"loxone", "ha", "openems", "mqtt"})
 
 _INVERTER_LIMIT: tuple[str, ...] = ("set_inv_ac_power_limit",)
 _INVERTER_PV_TELEMETRY: tuple[str, ...] = ("sens_inv_power_pv",)
@@ -96,7 +96,7 @@ def _require_backend(backend: str | None) -> str:
     if value not in _KNOWN_BACKENDS:
         raise ValueError(
             "battery required signals need the EHAL backend "
-            f"('loxone', 'ha' or 'openems'), got {backend!r}"
+            f"('loxone', 'ha', 'openems' or 'mqtt'), got {backend!r}"
         )
     return value
 

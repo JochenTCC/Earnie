@@ -21,6 +21,11 @@ LOXONE = {"ip": "10.0.0.2", "user": "earnie", "password": ""}
 OPENEMS = {"base_url": "http://edge:8084", "username": "x", "password": "", "ess_component": "", "adapter_id": ""}
 
 
+MQTT = {
+    "host": "10.0.0.5", "port": "1883", "ca_file": "", "base_topic": "earnie", "username": "earnie", "password": "",
+}
+
+
 @pytest.fixture
 def web():
     with web_request(WebRequest()):
@@ -90,6 +95,83 @@ def test_openems_needs_a_password_once_and_again_for_another_address(web, dotenv
     backend_jobs.save_ha({"adapter_id": ""})
     assert (_ehal()["backend"], _ehal()["adapter_id"]) == ("ha", "earnie-hems")
     assert _ehal()["openems"]["password"] == "p1"
+
+
+@pytest.fixture
+def broker(dotenv, monkeypatch, tmp_path):
+    """No stored login; returns the path of the own local settings."""
+    for key in ("EARNIE_MQTT_USER", "EARNIE_MQTT_PASSWORD"):
+        monkeypatch.setenv(key, "")
+    path = tmp_path / "local_settings.json"
+    monkeypatch.setenv("EARNIE_LOCAL_SETTINGS_PATH", str(path))
+    monkeypatch.setattr("config.CONFIG.config_path", resolve_config_json_path())
+    monkeypatch.setattr("config.CONFIG.local_settings_path", str(path))
+    return path
+
+
+def test_mqtt_is_saved_with_the_login_only_in_the_dotenv(web, broker, dotenv):
+    backend_jobs.save_mqtt({**MQTT, "password": "geheim-3"})
+    assert _ehal()["backend"] == "mqtt" and _ehal()["adapter_id"] == "mqtt-home"
+    assert _ehal()["mqtt"] == {"host": "10.0.0.5", "port": 1883, "tls": False, "base_topic": "earnie"}
+    assert "geheim-3" in dotenv.read_text(encoding="utf-8")
+    page = backend.page()
+    assert "geheim" not in json.dumps(page)
+    assert page["active"] == "mqtt" and "gewählt: **MQTT**" in page["status"]
+    assert "**nicht** gesteuert" in page["notices"][0]["text"]
+    fields = {field["key"]: field for field in page["forms"]["mqtt"]["fields"]}
+    assert fields["password"]["placeholder"].startswith("gesetzt") and fields["tls"]["checked"] is False
+
+
+def test_the_broker_password_is_kept_only_for_the_same_broker_and_user(web, broker, dotenv):
+    backend_jobs.save_mqtt({**MQTT, "password": "geheim-3"})
+    backend_jobs.save_mqtt({**MQTT, "base_topic": "earnie/house2"})
+    assert _ehal()["mqtt"]["base_topic"] == "earnie/house2"
+    before = dotenv.read_bytes()
+    for change in ({"host": "10.0.0.66"}, {"port": "1884"}, {"tls": "on"}, {"username": "other"}):
+        with pytest.raises(ValueError, match="Passwort neu eingeben"):
+            backend_jobs.save_mqtt({**MQTT, **change})
+    assert dotenv.read_bytes() == before and "geheim-3" in dotenv.read_text(encoding="utf-8")
+    backend_jobs.save_mqtt({**MQTT, "username": ""})
+    assert "geheim-3" not in dotenv.read_text(encoding="utf-8")
+
+
+def test_a_broker_block_written_by_hand_keeps_its_password(web, broker, dotenv):
+    backend_jobs.save_mqtt({**MQTT, "password": "geheim-3"})
+    path = Path(resolve_config_json_path())
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["ehal"]["mqtt"] = {"host": "10.0.0.5", "port": 1883, "ca_file": ""}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    backend_jobs.save_mqtt(MQTT)
+    assert "geheim-3" in dotenv.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("bad", [
+    {"host": ""}, {"port": ""}, {"port": "0"}, {"port": "70000"}, {"port": "²"}, {"base_topic": "a/#"},
+    {"ca_file": "ca.pem"}, {"username": "", "password": "x"}, {"host": 5},
+])
+def test_wrong_broker_input_writes_nothing(web, broker, dotenv, bad):
+    before = Path(resolve_config_json_path()).read_bytes()
+    with pytest.raises(ValueError):
+        backend_jobs.save_mqtt({**MQTT, "password": "x", **bad})
+    assert Path(resolve_config_json_path()).read_bytes() == before and not dotenv.exists()
+
+
+def test_a_failed_change_to_mqtt_keeps_the_release_of_before(web, broker, monkeypatch):
+    broker.write_text('{"mqtt_setpoints_confirmed": true}', encoding="utf-8")
+
+    def silent_meanwhile_and_refuse():
+        assert json.loads(broker.read_text(encoding="utf-8")) == {}
+        broker.write_text('{"silent_mode": true}', encoding="utf-8")
+        raise ValueError("Migration")
+
+    monkeypatch.setattr(backend_jobs, "_check_start", silent_meanwhile_and_refuse)
+    with pytest.raises(ValueError, match="Nicht gespeichert"):
+        backend_jobs.run({"job": "save_mqtt", **MQTT, "password": "x"})
+    assert json.loads(broker.read_text(encoding="utf-8")) == {"mqtt_setpoints_confirmed": True, "silent_mode": True}
+    broker.write_text('{"mqtt_setpoints_confirmed": true}', encoding="utf-8")
+    monkeypatch.setattr(backend_jobs, "_check_start", lambda: None)
+    backend_jobs.run({"job": "save_mqtt", **MQTT, "password": "x"})
+    assert json.loads(broker.read_text(encoding="utf-8")) == {}
 
 
 def test_scan_offers_hits_and_the_way_out_in_docker(web, dotenv, monkeypatch):

@@ -145,12 +145,14 @@ Nur `main.py` steuert die Anlage im Produktivbetrieb (Schreibvorgänge über EHA
 
 ### Sichere Sollwerte und Silent / Loud
 
-- **Sichere Sollwerte beim Start:** Beim Daemon-Start schreibt Earnie **einmal** sichere Sollwerte (ESS Automatik / Freigabe und EVCS aus), bevor der erste Optimierungslauf beginnt. Das gilt für alle EHAL-Backends (Loxone, HA, OpenEMS).
+- **Sichere Sollwerte beim Start:** Beim Daemon-Start schreibt Earnie **einmal** sichere Sollwerte (ESS Automatik / Freigabe und EVCS aus), bevor der erste Optimierungslauf beginnt. Das gilt für alle EHAL-Backends (Loxone, HA, OpenEMS, MQTT).
 - **Lade-/Entladegrenzen beim Start:** Übernimmt die Batterie ihre Grenzen live vom Wechselrichter („Limits aus Live-Werten“), schreibt der Start dieselben Live-Grenzen wie der Optimierungslauf. Fehlt dabei die live gemeldete Lade- oder Entladegrenze, schreibt Earnie beim Start **keine** ESS-Sollwerte und meldet einen Fehler im Log; die übrigen sicheren Sollwerte werden trotzdem gesendet. Der erste Optimierungslauf schreibt die ESS-Sollwerte dann regulär.
 - **Silent:** Im Silent-Modus entfällt dieser Schreibvorgang.
 - **Umschalten auf Silent (Loxone, HA):** Earnie gibt die zuletzt gesendeten Sollwerte innerhalb weniger Sekunden **einmal** frei: Batterie auf Automatik ohne erzwungene Leistung und mit vollen Lade-/Entladegrenzen, keine Abregelung, Wärmepumpe im Normalbetrieb (SG-Ready 2, kein Speicherziel, keine Raumkorrektur). E-Auto-Sollwerte und Freigaben bleiben unverändert, ein ladendes E-Auto lädt also weiter. Danach sendet Earnie nichts mehr. Bei Home Assistant enthält `status.json` nach etwa einer Minute nur noch den Heartbeat. Bei Loxone bleiben die freigegebenen Werte abrufbar; geplante Werte und nie gesendete Signale fehlen im Silent-Modus ganz.
 - **Kein vollständiger Durchlauf (Loxone, HA):** Läuft der Dienst, schließt aber 20 Minuten lang keinen Optimierungslauf ab (z. B. weil der Batterie-Ladestand fehlt), gibt Earnie die Sollwerte ebenso einmal frei und schreibt eine Warnung ins Log. Der nächste vollständige Lauf übernimmt wieder. Sind die live gemeldeten Lade-/Entladegrenzen gerade nicht lesbar, bleiben diese beiden Grenzen auf dem letzten Wert.
 - **OpenEMS:** OpenEMS verwirft einen Sollwert nach 60 Sekunden (Einstellung `apiTimeout` des REST-Controllers). Earnie sendet die Sollwerte deshalb zwischen den Optimierungsläufen alle 30 Sekunden erneut. Fällt Earnie aus oder ist Silent aktiv, regelt OpenEMS nach spätestens etwa einer Minute wieder selbst. `apiTimeout` nicht unter 60 Sekunden stellen. Ein Schreibtest aus der Oberfläche wirkt bei laufendem Dienst nur kurz: Die nächste Wiederholung setzt wieder den Wert aus dem Plan.
+- **MQTT:** Freigabe bei Silent und nach 20 Minuten wie oben. Danach sendet Earnie auch E-Auto-Sollwerte und Freigaben nicht weiter, das Smarthome nimmt dann seine eigenen sicheren Werte. Vor dem ersten Senden ist eine Bestätigung auf der Seite **Optimierer-Dienst** nötig. Details: [MQTT-Broker](mqtt-broker.md#rückfall-im-smarthome).
+- **Wechsel des Backends:** Earnie verwirft die Sollwerte des vorherigen Backends. Der nächste Durchlauf sendet neue.
 - **Umschalten:** Silent / Loud wird unter **Daemon Control → Optimierer-Dienst** umgestellt und in `runtime/local_settings.json` → `silent_mode` gespeichert. Ein Neustart von `main.py` ist dafür nicht nötig.
 - **Überspringen:** Mit `EARNIE_SKIP_SAFE_SETPOINTS_ON_START=1` entfallen die sicheren Sollwerte beim Start.
 
@@ -177,7 +179,9 @@ Die Konfiguration schreiben die Seiten **Hauskonfigurator**, **Szenarienkonfigur
 
 - **Viertelstunden-Grenzen:** Ein Lauf startet an jeder Viertelstunden-Grenze (`:00`, `:15`, `:30`, `:45`).
 - **Sofort auf Anfrage:** Zusätzlich startet ein Lauf sofort, wenn das Loxone Virtual Out **`Earnie_Request_Optimize`** den HTTP-Dienst des Daemons aufruft (`POST /ehal/loxone/request_optimize`).
+- **Nach einer Eingabe im Cockpit:** Etwa 10 Sekunden nach der letzten Änderung startet ein Lauf, mehrere Änderungen hintereinander ergeben einen Lauf (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit)).
 - **Port:** `system.ehal_http_port` in `config.json` bzw. `EARNIE_EHAL_HTTP_PORT` (Standard **8541**; die Namen `system.ehal_loxone_http_port` / `EARNIE_EHAL_LOXONE_HTTP_PORT` gelten ebenfalls). Vorlage `VO_Earnie_Status.xml` → `http://EARNIE_HOST:8541`.
+- **Backend MQTT:** Der Port ist nur auf demselben Gerät erreichbar und nimmt keine Messwerte an. Das Smarthome stößt einen Lauf über das Topic `<Präfix>/cmd/request_optimize` an ([MQTT-Broker](mqtt-broker.md)).
 - **Link-Nachweis (Hub → Earnie):** Ein wiederholendes Heartbeat-VO `Push_Earnie_Heartbeat` ruft `GET /ehal/telemetry/heartbeat_smarthome/<v>` auf.
 - **Status für Virtual In:** Der Status je Entität liegt am selben Port unter `GET /ehal/loxone/status.json`.
 - **Maximale Wartezeit:** `system.loop_timeout` in `config.json` legt die maximale Wartezeit zwischen Durchläufen in Sekunden fest (Standard 900 = 15 Min.).
@@ -213,12 +217,16 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `live_optimization_debug.json.gz`  | Anzeige-Snapshot des Optimierungs-Horizonts (von `main.py` geschrieben, von der App gelesen). |
 | `tared_market/market_<zone>.json` | Cache der Live-Day-Ahead-Preise (QH, letzte 7 Tage bis morgen; Zone z. B. `AT`; Quelle ENTSO-E, Energy-Charts oder aWATTar). Deckt er das erwartete Fenster ab, fragt Earnie keine Quelle. Eine Datei `live_day_ahead_<zone>.json` liest Earnie nicht; sie kann gelöscht werden. |
 | `tared_market/market_archive/<zone>/` | Monats-Cache der Börsenpreise für Szenario-Explorer und Backtesting (`JJJJ-MM.json`, Quelle Energy-Charts). Abgeschlossene Monate werden nicht erneut abgefragt; löschen erzwingt einen neuen Abruf. |
-| `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
+| `mqtt_status.json`              | Backend MQTT: Zustand der Verbindung zum Broker und Liste der ignorierten Werte.            |
+| `mqtt_setpoints.json`           | Backend MQTT: vom Broker bestätigte Sollwerte und Rückmeldungen des Smarthomes.             |
+| `mqtt_instance_id`              | Backend MQTT: Kennung, mit der sich Earnie am Broker anmeldet. Beim Kopieren auf ein zweites Gerät löschen. |
+| `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**), `mqtt_setpoints_confirmed` (Freigabe der Sollwerte über MQTT) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
 | `recorder/`                     | Cycle-Recorder-Ringpuffer (`cycles_YYYY-MM-DD.jsonl.gz`, Config-Snapshots unter `configs/`). Enthält Lastprofile; bleibt lokal und ist standardmäßig an. |
 | `timing/`, `profile/`           | Optional: Laufzeit-Messung für Entwickler, siehe [DEVELOPER.md](../../DEVELOPER.md#cycle-profiling-on-the-nas-one-off) (auf Englisch). |
 | `appliance_schedules.json`      | Geplante Laufzeiten manueller Geräte.                                                        |
 | `powerstation_reserves.json`    | Reserve-Zustand virtueller/physischer Powerstations (stored/target kWh, Trigger).            |
 | `ev_assignments.json`           | Zuordnung Auto ↔ Wallbox bei dynamischer Wallbox-Zuordnung, mit Beleg; vom Optimierer-Dienst bei jeder Änderung geschrieben. Nur Anzeige und Protokoll: Nach einem Neustart beginnt jede Zuordnung von vorn. |
+| `cockpit_inputs.json`           | Eingaben im Cockpit (Fertig um, Ladeziel, Jetzt laden, Abwesenheit mit Rückkehrdatum) und die zuletzt gelesenen Smarthome-Werte dazu. |
 | `ev_assignment_picks.json`      | Auswahl eines Autos im Monitor (Abschnitt **Wallboxen**); der Optimierer-Dienst übernimmt sie nur für dieselbe Steckung. |
 | `backtesting_log.json`          | Ergebnis von Szenario-Explorer / `run_backtesting`.                                          |
 | `usage_ping.json`               | Zustimmung und Zustand der optionalen Nutzungsstatistik (siehe [Nutzungsstatistik](#nutzungsstatistik)). |
@@ -263,7 +271,7 @@ Dieselben Werte stehen in `runtime/cycle_stats.jsonl` (rollierend 7 Tage). Eine 
 
 ### Cycle-Recorder
 
-Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
+Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile** und die gerade geltenden Eingaben im Cockpit samt Rückkehrdatum einer Abwesenheit, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
 
 - **Standard:** an. Abschalten mit `recorder_enabled: false` in `runtime/local_settings.json`.
 - **Aufbewahrung:** `recorder_retention_days` (Standard 7 Tage).
@@ -300,6 +308,7 @@ Betriebsstatus der wichtigsten Log-, Historien- und Debug-Dateien:
 | `EARNIE_UI_MODES`                       | Kommagetrennt: `sunset2sunset` (Monitor, Manuelle Geräte), `scenario_explorer`, `live_environment` (Smarthome-Backend, EHAL-Com, Optimierer-Dienst, Analyse Verbrauch & Kosten), `price_forecast`. Ohne Variable gilt `sunset2sunset,scenario_explorer,live_environment` (`price_forecast` nur bei `ui.price_forecast_page_enabled=true`). Die Compose-Dateien für den Produktivbetrieb setzen `sunset2sunset,scenario_explorer,live_environment`, die Labor-Stacks `sunset2sunset,live_environment`, die Cloud `scenario_explorer`. Siehe [Betriebsmodi](../ui/betriebsmodi.md). |
 | `EARNIE_UI_STREAMLIT_PORT`              | TCP-Port für Streamlit (überschreibt `ui.streamlit_port`; siehe [Streamlit-Ports](../referenz/streamlit-ports.md), auf Englisch).                                                                                                                  |
 | `EARNIE_EHAL_HTTP_PORT`                 | TCP-Port für den Daemon-HTTP (`Earnie_Request_Optimize` / Telemetry inkl. Heartbeat / `status.json`). Überschreibt `system.ehal_http_port`; Standard **8541**. Der Name `EARNIE_EHAL_LOXONE_HTTP_PORT` gilt ebenfalls.                  |
+| `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` | Anmeldung am MQTT-Broker (Backend **MQTT**). Ein Eintrag in `config/.env` hat Vorrang vor der Umgebungsvariable. Siehe [MQTT-Broker](mqtt-broker.md). |
 | `EARNIE_AUTO_START_MAIN`                | `1` = beim Start von `scripts.run_streamlit` automatisch `main.py` starten, falls es nicht schon läuft (Docker-Compose setzt das). Ohne Variable bzw. lokal: aus.                                                                     |
 | `EARNIE_OFFLINE`                        | `1` = keine Loxone-/Live-Verbindung erforderlich. Der Bootstrap füllt leere Entitäts-IDs im Ist-Szenario aus den Katalogen. Sinnvoll für die Streamlit Community Cloud. |
 | `EARNIE_OPEN_METEO_CACHE_PATH`          | Verzeichnis für den Open-Meteo-Klimacache (Standard: `data/cache/open_meteo_utc`; ein Ordner `data/cache/open_meteo` wird nicht gelesen und kann gelöscht werden). Vor allem für Tests und Container mit eigenem Cache-Volume. |
@@ -395,12 +404,30 @@ Ablauf:
    - **Konfiguration + Anhänge erstellen**, dann **Konfiguration + Anhänge herunterladen:** nur das Konfigurations-ZIP (wie unter [Speichern / Laden](../konfiguration/speichern-laden.md)) plus Anhänge – ohne Historie und Logs. Hilft nur bei Fragen, die **nicht** den Live-Betrieb betreffen (Einrichtung, Hausprofil, Szenarien, Backtesting).
    - **Support-Paket erstellen:** das vollständige Paket für Fragen zum Live-Betrieb. Optional Titel und Symptom eintragen und bei Bedarf **Vollständige Optimierer-Historie beilegen** ankreuzen, dann **Support-Paket erstellen** und anschließend **Support-Paket herunterladen**.
 
+### An Earnie senden
+
+Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support übertragen. Der Abschnitt **An Earnie senden** erscheint unter dem Knopf **Support-Paket herunterladen**, sobald die installierte Version den Upload unterstützt.
+
+1. Beim Support einen **Upload-Code** anfordern. Er gilt für einen Support-Fall, standardmäßig 14 Tage und für drei Pakete.
+2. Den Code eingeben, der Übertragung zustimmen und **Verschlüsselt senden** wählen.
+3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig. Die letzte gespeicherte ID zeigt Earnie auch später unter **Support-Paket** an; kann Earnie eine ID nicht speichern, erscheint ein Hinweis. Während der Übertragung lässt sich Earnie normal weiter bedienen.
+
+- **Verschlüsselung:** Earnie verschlüsselt das Paket vor dem Senden. Lesen kann es nur der Support, nicht der Server.
+- **Speicherdauer:** Auf dem Server in Österreich liegt das Paket höchstens 7 Tage. Spätestens sechs Monate nach Abschluss der Anfrage wird es überall gelöscht.
+- **Widerruf:** jederzeit per E-Mail mit der Upload-ID an support@earnie-hems.com.
+- **Fehler:** Earnie zeigt den Grund an, z. B. einen abgelaufenen Code oder einen nicht erreichbaren Server. Das Paket bleibt lokal gespeichert, ein abgelehntes Paket verbraucht den Code nicht. Bricht die Verbindung erst nach dem Senden ab, kann das Paket trotzdem angekommen sein; der Support sieht das am Upload.
+- **Ohne Earnie-Oberfläche:** Mit demselben Code nimmt die Seite `https://cloudserver.earnie-hems.com/upload` auch Konfigurationen und Log-Dateien an. Sie verschlüsselt im Browser und braucht eine aktuelle Version von Firefox, Chrome, Edge oder Safari.
+
+Übertragene Daten im Detail: [Support upload](../workflow/support-upload.md) (Englisch).
+
+### Inhalt des vollständigen Pakets
+
 Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie `recorder_retention_days`, Standard 7) und die aktiven Inputs. Die gesamte Historie seit Inbetriebnahme kommt nur mit dem Häkchen **Vollständige Optimierer-Historie beilegen** hinein; sie macht das Paket deutlich größer. Die Chart-Daten der Oberfläche (UI-Payload) schreibt Earnie mit, wenn die Monitor-Seite in dieser Browser-Sitzung schon geöffnet war (Stand: letzter Besuch der Seite); sonst fehlen sie.
 
 | Inhalt | Pflicht / optional |
 | ------ | ------------------ |
 | `runtime/optimization_history.jsonl` | Pflicht. Standard: nur die Zeilen der Recorder-Tage (auch aus Monatsarchiven); mit Häkchen vollständig samt Monatsarchiven (`manifest.history`) |
-| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
+| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `cockpit_inputs.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
 | `earnie.log`, `main_stdio.log` | Optional, falls vorhanden (aktueller Monat) |
 | `recorder/` (Cycle-Recorder-Ringpuffer inkl. Config-Snapshots) | Optional. Fenster = Retention (Default 7 Tage); enthält Lastprofile. Die Config-Snapshots liegen platzsparend in `recorder/configs.pack.json` (gleiche Zeilen nur einmal), die Zyklen als `recorder/cycles_<Datum>.jsonl.xz` (xz statt gzip). |
 | `anhaenge/*` | Optional: hochgeladene Anhänge (`manifest.attachments`) |
@@ -408,7 +435,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | `manifest.recorder` | Optional (`from` / `to` / `cycle_count` / `config_hashes`) |
 | Titel / Symptom | Optional (`manifest.meta`) |
 
-> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
+> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und bei eingeschalteter Abwesenheit das **Rückkehrdatum**, also bis wann das Haus leer steht. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
 
 Gemeinsam in jedem vollständigen Paket:
 

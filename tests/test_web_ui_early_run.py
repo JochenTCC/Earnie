@@ -1,4 +1,4 @@
-"""Web Cockpit: early run after „Jetzt laden“ is switched off, price notice, data credit, reserve reset."""
+"""Web Cockpit: early run after a change, price notice, data credit, reserve reset."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -38,7 +38,9 @@ def cockpit(monkeypatch):
     monkeypatch.setattr(inputs, "_save_state", save)
     monkeypatch.setattr(inputs, "active_input", active)
     monkeypatch.setattr(inputs, "ev_consumers", lambda: [EV])
-    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", lambda: runs.append(1))
+    monkeypatch.setattr(
+        "runtime_store.optimize_request.request_run_after_cockpit_change", lambda: runs.append(1)
+    )
     return runs
 
 
@@ -46,27 +48,33 @@ def _change(kind: str, **body) -> str | None:
     return payload._change_ev({"kind": kind, "ev": "ev1", **body})
 
 
-def test_switching_charge_now_off_asks_for_a_run_at_once(cockpit):
-    assert _change("charge_now", on=True) is None and cockpit == []
-    assert _change("charge_now", on=False) is None and cockpit == [1]
+def test_every_change_asks_for_a_run(cockpit):
+    changes = [
+        ("limit", {"value": 60}), ("charge_now", {"on": True}), ("charge_now", {"on": False}),
+        ("reset", {}), ("ready", {"value": "07:00"}),
+    ]
+    for count, (kind, body) in enumerate(changes, start=1):
+        assert _change(kind, **body) is None
+        assert cockpit == [1] * count
+    until = (inputs._now() + timedelta(days=3)).date().isoformat()
+    assert payload._change_absence({"on": True, "until": until}) is None
+    assert len(cockpit) == len(changes) + 1
 
 
-def test_ending_exceptions_asks_for_a_run_only_if_charge_now_was_on(cockpit):
-    _change("limit", value=60)
-    _change("reset")
+def test_a_refused_change_asks_for_no_run(cockpit):
+    with pytest.raises(ValueError, match="Ladeziel"):
+        _change("limit", value=101)
     assert cockpit == []
-    _change("charge_now", on=True)
-    _change("reset")
-    assert cockpit == [1]
 
 
-def test_switching_off_without_the_daemon_says_when_it_applies(cockpit, monkeypatch):
+def test_a_change_without_the_daemon_is_saved_and_says_when_it_applies(cockpit, monkeypatch):
     def unreachable():
         raise OptimizeRequestError("nicht erreichbar")
 
-    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", unreachable)
-    _change("charge_now", on=True)
-    assert "nächsten Lauf" in _change("charge_now", on=False)
+    monkeypatch.setattr("runtime_store.optimize_request.request_run_after_cockpit_change", unreachable)
+    assert "nächsten Lauf" in _change("limit", value=60)
+    saved = inputs.read_state()["signals"][store.ev_qid("ev1", store.KIND_LIMIT_SOC)]
+    assert saved["cockpit"]["value"] == 60
 
 
 def test_missing_exchange_prices_are_a_notice_on_every_page(monkeypatch):

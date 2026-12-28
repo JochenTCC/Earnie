@@ -87,10 +87,7 @@ def is_local_host(header: str | None) -> bool:
 
 
 def is_home_assistant_ingress(client_ip: str) -> bool:
-    """The Supervisor's proxy in front of the add-on: Home Assistant has checked the login.
-
-    It passes on the browser's ``Host``, which is a public name with remote access.
-    """
+    """The Supervisor's proxy in front of the add-on: Home Assistant has checked the login."""
     from runtime_store.install_context import detect_install_context
 
     return client_ip == SUPERVISOR_IP and detect_install_context() == "homeassistant_addon"
@@ -108,11 +105,6 @@ def plotly_js_path() -> Path:
 
 
 def _return_free_memory() -> None:
-    """Give freed heap back to the system (glibc keeps it otherwise).
-
-    Measured (``internal doc web-ui-poc``): without it the daemon jumps from 133 to 187 MB
-    while someone pages through the history, with it it stays at 125 MB.
-    """
     if platform.libc_ver()[0] == "glibc":
         ctypes.CDLL(None).malloc_trim(0)
 
@@ -249,7 +241,6 @@ class Handler(BaseHTTPRequestHandler):
         self._guarded(lambda: self.builder.run(self._request({}), build))
 
     def _read_body(self, limit: int) -> bytes | None:
-        """The input of a write; ``None`` when it was refused (the answer is sent)."""
         if self.headers.get(WRITE_HEADER) != "1":
             self._error(403, f"Header {WRITE_HEADER} fehlt.")
             return None
@@ -325,7 +316,6 @@ class Handler(BaseHTTPRequestHandler):
             (send or self._send_json)(body)
 
     def _send_component(self, params: dict[str, str]) -> None:
-        """A part of an editor component as a file: the page may not run scripts from anywhere else."""
         from ui.web.editor import client as editor
 
         mime = {"js": "text/javascript", "css": "text/css", "html": "text/plain"}.get(params.get("part", ""))
@@ -352,7 +342,6 @@ class Handler(BaseHTTPRequestHandler):
         self._guarded(lambda: self.builder.run_raw(self._request({}), build), send)
 
     def _send_package(self, name: str) -> None:
-        """Streamed from the file: a package with the whole history can be large."""
         from ui.web import backup
 
         def send(path: Path) -> None:
@@ -383,7 +372,6 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(gzipped)
 
     def _send_plotly(self) -> None:
-        """Streamed from the file: 4.7 MB that never lie in memory as a whole."""
         path = plotly_js_path()
         with path.open("rb") as file:
             self.send_response(200)

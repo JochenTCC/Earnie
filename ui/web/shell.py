@@ -52,7 +52,6 @@ def _start_page(shown: list[str]) -> str:
 
 
 def _attribution() -> dict[str, Any]:
-    """The „Banner der Wahrheit“ of ``ui/truth_banner.py``."""
     report = truth_banner._safe_registry_report()
     suffix = "" if report is None else truth_banner.attribution_registry_suffix(report)
     unofficial = truth_banner.is_unofficial_origin(truth_banner.resolve_build_origin())

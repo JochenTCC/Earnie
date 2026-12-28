@@ -4,10 +4,14 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import main as main_module
+from integrations.ehal_write import load_published
 from integrations.loxone_comm_trace import LoxoneWriteRecord
 from optimizer.run_trigger import TRIGGER_QUARTER_HOUR
+from runtime_store.shadow.writes import read_shadow_writes
 from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 from tests.main_run_harness import patch_main_run
+
+INV_LIMIT = "inv.wr_main.set_inv_ac_power_limit"
 
 
 def _sample_savings_info():
@@ -78,7 +82,9 @@ def test_main_run_state_includes_loxone_writes_when_not_silent(monkeypatch):
 
     assert saved
     payload = saved[0]
-    assert payload["loxone_writes"] == [
+    *writes, limit = payload["loxone_writes"]
+    assert (limit["io_name"], limit["value"], limit["success"]) == (INV_LIMIT, 10.0, True)
+    assert writes == [
         {"io_name": "SoC", "value": 80.0, "success": True, "written_at": "2026-07-14T10:00:00"},
         {"io_name": "Ernie_WP", "value": 1.0, "success": True, "written_at": "2026-07-14T10:00:01"},
     ]
@@ -113,7 +119,7 @@ def test_main_run_state_omits_loxone_writes_when_silent(monkeypatch):
 
 
 def test_main_invokes_setpoint_writes_when_shadow_silent(monkeypatch, tmp_path):
-    """In Shadow silent mode the write calls still run and ``loxone_writes`` stays empty."""
+    """In Shadow silent mode the write calls still run, but nothing is published."""
     install_open_meteo_climate_mock(monkeypatch)
     patch_main_run(monkeypatch, silent=True)
     runtime = tmp_path / "rt"
@@ -137,4 +143,6 @@ def test_main_invokes_setpoint_writes_when_shadow_silent(monkeypatch, tmp_path):
     send_huawei.assert_called_once()
     send_flex.assert_called_once()
     assert saved
-    assert saved[0]["loxone_writes"] == []
+    assert [(row["io_name"], row["success"]) for row in saved[0]["loxone_writes"]] == [(INV_LIMIT, False)]
+    assert load_published() == {}
+    assert [row["target"] for row in read_shadow_writes()] == [INV_LIMIT]

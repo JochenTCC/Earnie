@@ -31,7 +31,7 @@ Earnie remains the sole strategic optimizer. Hubs provide I/O and device catalog
 
 ### Transport
 
-Network only (REST / WebSocket / JSON). No linking or copying hub source into Earnie repos (Separate Works; keeps OpenEMS copyleft out of Earnie: Edge EPL-2.0, UI AGPL-3.0).
+Network only (REST / WebSocket / JSON / MQTT). No linking or copying hub source into Earnie repos (Separate Works; keeps OpenEMS copyleft out of Earnie: Edge EPL-2.0, UI AGPL-3.0).
 
 ### Backends
 
@@ -40,10 +40,11 @@ Network only (REST / WebSocket / JSON). No linking or copying hub source into Ea
 | `loxone` (default) | The Miniserver pushes telemetry by Virtual Outputs and polls `status.json` | [Loxone](#loxone) |
 | `ha` | Home Assistant pushes telemetry and polls `status.json`; same HTTP contract as Loxone | [Home Assistant](#home-assistant) |
 | `openems` | Earnie reads and writes the OpenEMS Edge REST API | [OpenEMS](#openems) |
+| `mqtt` | The smarthome publishes telemetry on an MQTT broker; Earnie publishes setpoints and heartbeat there | [MQTT](#mqtt) |
 
 ### Bindings
 
-Entity-scoped keys on `plant` / `consumers[]` / `batteries[]` / `inverters[]` (each in `ehal_bindings`) name the signals in use. For Loxone and Home Assistant they are **activation flags** with empty values: Earnie stores no Merker name and no HA `entity_id`, and the signals are exchanged under their qualified IDs. For OpenEMS a binding value is a channel address `componentId/ChannelId`.
+Entity-scoped keys on `plant` / `consumers[]` / `batteries[]` / `inverters[]` (each in `ehal_bindings`) name the signals in use. For Loxone, Home Assistant and MQTT they are **activation flags** with empty values: Earnie stores no Merker name and no HA `entity_id`, and the signals are exchanged under their qualified IDs. For OpenEMS a binding value is a channel address `componentId/ChannelId`.
 
 - ESS signals use `ess.{id}.*` on the battery; there is no plant-flat ESS alias.
 - Inverter signals use `inv.{id}.*` on `inverters[].ehal_bindings`. When an inverter has attached PV systems, `sens_inv_power_pv` is required.
@@ -62,7 +63,7 @@ Exchange and display form of every signal: in the push address and as key in `st
 | EV split | `evcs.<slug>.set_evcs_max_current`, `ev.<slug>.sens_evcs_soc_act` | Charger fields carry the **wallbox's** Kennung (`evcs.<Wallbox>.*`), vehicle fields the EV's (`ev.<EV>.*`). A wallbox has a fixed EV or is open to dynamic EVs. A wallbox created by the configuration migration has its EV's Kennung, so its IDs stay the same |
 | Inverter | `inv.<Kennung>.*` | Entity-scoped on `inverters[].ehal_bindings` |
 | Heartbeat (read) | `heartbeat_smarthome` | Link proof Hub→Earnie; not a field |
-| Heartbeat (write) | `heartbeat_earnie` | Earnie→Hub Unix watchdog in `status.json`; not a field |
+| Heartbeat (write) | `heartbeat_earnie` | Earnie→Hub Unix watchdog in `status.json` (MQTT: topic `<base>/heartbeat`); not a field |
 | Request optimize | `request_optimize` | Receipt of the wake request (`POST /ehal/loxone/request_optimize`); not a field |
 
 **No vehicle ID:** home wallboxes report none (IEC 61851 has no vehicle ID; RFID identifies a user, not a car). For a wallbox that is open to dynamic EVs, Earnie recognizes the car by `ev.<EV>.sens_ev_connected`, by `ev.<EV>.sens_ev_charge_power` during a test charge, or by the user's pick on the Monitor page.
@@ -189,7 +190,7 @@ Setpoints are **limits / forced power / modes**, not a full inner-loop controlle
 | `set_ess_min_soc` | no | % | Optional device minimum SoC (discharge cutoff, 0–100, one decimal), e.g. Huawei register 47082; see [`set_ess_min_soc`: limited writes](#set_ess_min_soc-limited-writes). OpenEMS has no channel |
 | `set_ess_source_select` | no* | enum 0\|1 | Route locally-attached loads: **0 = grid** pass-through (charge allowed), **1 = battery-only** island. Wire as entity-scoped `ess.{id}.set_ess_source_select` on physical powerstation `standby_backup` only; omit for house ESS / plant. OpenEMS unused |
 | `set_grid_export_power_limit` | no* | W | Max grid export, non-negative magnitude (like ESS limits); `0` = no export; unconstrained = plant maximum (fallback 1 000 000 W) |
-| `inv.{id}.set_inv_ac_power_limit` | no* | W | Max AC output of this inverter (magnitude ≥ 0). Written when Earnie curtails PV; otherwise the inverter's rating (sticky release). OpenEMS: see [channel table](#openems-light-alignment) |
+| `inv.{id}.set_inv_ac_power_limit` | no* | W | Max AC output of this inverter (magnitude ≥ 0). Written when Earnie curtails PV; otherwise the inverter's rating (sticky release). Activate it only if the smarthome passes it on to the inverter; otherwise set `control: read_only`. OpenEMS: see [channel table](#openems-light-alignment) |
 | `set_evcs_max_current` | no* | A | EV charge current setpoint / max current |
 | `set_evcs_mode` | no* | enum | `off` \| `pv` \| `now`; as number in `status.json`: 0 / 1 / 2 |
 
@@ -362,7 +363,7 @@ Envelope fields plus:
 
 | Field           | Type            | Required | Meaning                                     |
 | --------------- | --------------- | -------- | ------------------------------------------- |
-| `failed_fields` | array of string | yes      | EHAL setpoint field names that failed       |
+| `failed_fields` | array of string | yes      | EHAL setpoints that failed: field name (`set_ess_mode`) or qualified ID (`ess.house.set_ess_mode`) |
 | `message`       | string          | yes      | Human-readable summary (may be shown in UI) |
 | `hub_status`    | string or null  | no       | Hub HTTP/RPC status or code if available    |
 | `retryable`     | boolean         | yes      | Hint whether a later write may succeed      |
@@ -460,6 +461,38 @@ Same HTTP endpoints, port and token as in [Home Assistant](#http-endpoints), wit
 - **Writes:** all setpoints are served in `status.json` under their qualified IDs; ESS limits and `set_ess_mode` for the primary battery as `ess.{id}.*`.
 - **Signal contract:** the **Signalliste** in EHAL-Com lists every signal and exports the Virtual Output / Virtual Input templates. The Loxone-Import on the Smarthome-Backend page suggests devices from the structure file of the Miniserver (LoxAPP3).
 
+## MQTT
+
+Earnie connects to a plain MQTT 3.1.1 broker, reads the activated signals and publishes the setpoints. Contract version 1. German setup page: [mqtt-broker.md](../einrichtung/mqtt-broker.md).
+
+| Topic (`<base>` = `ehal.mqtt.base_topic`, default `earnie`) | From | Payload | Retained |
+| ----- | ---- | ------- | -------- |
+| `<base>/telemetry/<qualified-EHAL-id>` | smarthome | Plain value in the canonical EHAL unit (see [Units](#units-and-sign-convention-frozen)) | no |
+| `<base>/cmd/request_optimize` | smarthome | `1` = request a run now | no |
+| `<base>/set/<qualified-EHAL-id>` | Earnie | Setpoint, plain number in the canonical EHAL unit | no |
+| `<base>/heartbeat` | Earnie | Unix time, every 10 s | no |
+| `<base>/ack/<qualified-EHAL-id>` | smarthome, optional | Setpoint value the device really uses | no |
+| `<base>/status` | Earnie, last will | `online` / `offline` | yes |
+| `<base>/info` | Earnie | JSON: `instance`, `version`, `contract`, `setpoints` (`true`: this version can send setpoints) | yes |
+
+- **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only.
+- **Numbers:** decimal point, optional sign and exponent, at most 32 characters, no unit. Digital signals `0` / `1`. `get_evcs_ready_by_time`: number or time text; empty, `0` or `-` = no alarm. Anything else is not a value.
+- **Cadence:** every telemetry signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s), except `hub_write_failed` (see Failed writes). `request_optimize` only on demand. Send nothing when there is no value.
+- **Setpoints:** QoS 1, at once on a change and all of them every 30 s; repeats are not new commands. `set_evcs_mode` is sent as `0` / `1` / `2`. A setpoint that is not repeated for 90 s no longer applies, except `set_ess_min_soc`, which stays in the device. Earnie never sends a setpoint from before its own start, and none that was not renewed for 20 minutes.
+- **Fallback (required on the smarthome side):** apply setpoints only while `status` is `online` **and** the last heartbeat arrived less than 60 s ago; otherwise use safe values. When the fallback starts, drop every setpoint received so far except `set_ess_min_soc`; one applies again only after it was newly received. Keep those that arrive during the fallback: Earnie sends all current setpoints right after a connect, the heartbeat up to 10 s later. Table: [mqtt-broker.md](../einrichtung/mqtt-broker.md#rückfall-im-smarthome).
+- **First use:** no setpoint is sent until the user has confirmed the fallback on the page **Optimierer-Dienst**, also after a change from another backend.
+- **Release:** in Silent mode, after 20 minutes without a complete run and on an orderly stop, Earnie publishes safe values for battery, export limit, inverter limit, SG-Ready and heat targets; in Silent mode the setpoint topics then fall silent, `status` and heartbeat go on.
+- **Outage:** setpoints are not queued. Every run reports a write error while the broker is gone; after reconnecting only the current values are sent. Without a confirmation of the broker within 10 s Earnie drops the connection.
+- **Acknowledgement:** optional, shown in EHAL-Com, no influence on the plan. Dots or levels in the topic as for telemetry.
+- **Failed writes:** optional; the smarthome sends `1` on `<base>/telemetry/hub_write_failed` only while it cannot apply a setpoint, otherwise nothing, not even `0`.
+- **Export:** EHAL-Com offers this contract for the activated signals of the installation as a ZIP (topic table and rules).
+- **Retained** telemetry, acknowledgements and commands that the broker delivers on subscribe are ignored.
+- **Silent signals:** the last value holds for 5 minutes, then the signal is a read error; a power is never assumed 0. Digital signals and an explicit 0 are held while other signals arrive; after 5 minutes without any message every signal is a read error.
+- **Unknown signals:** a valid ID that is not activated and a topic without a valid ID are reported in EHAL-Com and in the log, never used.
+- **Several installs** on one broker need different `base_topic` values. Earnie does not connect when another install is `online` under its base topic.
+- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file`, `base_topic`; login as `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
+- **HTTP:** the listener on `system.ehal_http_port` accepts no telemetry and serves no `status.json` with this backend; it is bound to 127.0.0.1 for run requests of the UI.
+
 ## Consumer device classes
 
 | Class | Contract |
@@ -485,6 +518,6 @@ Same HTTP endpoints, port and token as in [Home Assistant](#http-endpoints), wit
 
 ## Out of scope
 
-- MQTT / Matter as first-class hubs
+- Matter as a first-class hub; MQTT discovery formats of single smarthome products
 - HA WebSocket state subscription / direct evcc REST adapter (HA is push-only)
 - ARP scan / profile upload. The Modbus/SunSpec **outline** schemas under `share/hardware_profiles/` are not a runtime Modbus client.

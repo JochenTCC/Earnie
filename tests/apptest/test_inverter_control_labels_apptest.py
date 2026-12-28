@@ -59,8 +59,8 @@ def test_control_options_offer_curtailment_and_read_only() -> None:
     from ui.planning_inverter_form import inverter_control_options
 
     assert inverter_control_options(None) == [
-        "Abregelbar (Earnie setzt das AC-Limit)",
-        "Nur lesen (keine Abregelung durch Earnie)",
+        "Earnie sendet ein AC-Limit",
+        "Kein AC-Limit senden",
     ]
 
 
@@ -75,9 +75,11 @@ def test_inverter_tab_shows_inverter_labels_not_battery_labels() -> None:
     _set_main_inverter_control("full")
     at = _inverter_tab()
     select = at.selectbox(key=_CONTROL_KEY)
-    assert select.value == "Abregelbar (Earnie setzt das AC-Limit)"
+    assert select.value == "Earnie sendet ein AC-Limit"
     assert not set(select.options) & set(_BATTERY_LABELS)
+    assert select.label == "AC-Limit durch Earnie"
     assert "set_inv_ac_power_limit" in select.help
+    assert "Einspeisegrenze" in select.help
     type_select = at.selectbox(key="wr_main__planning_inv_type")
     assert "Batterie-WR (AC-gekoppelt, ohne PV)" in type_select.options
     assert "PV-String = nur PV-Module" in type_select.help
@@ -86,7 +88,7 @@ def test_inverter_tab_shows_inverter_labels_not_battery_labels() -> None:
 def test_picking_read_only_saves_read_only() -> None:
     _set_main_inverter_control("full")
     at = _inverter_tab()
-    at.selectbox(key=_CONTROL_KEY).set_value("Nur lesen (keine Abregelung durch Earnie)")
+    at.selectbox(key=_CONTROL_KEY).set_value("Kein AC-Limit senden")
     at.run(timeout=_TIMEOUT_S)
     assert not at.exception, [e.value for e in at.exception]
     assert _main_control() == "read_only"
@@ -96,7 +98,7 @@ def test_stored_limits_only_is_shown_and_kept_on_an_unrelated_edit() -> None:
     _set_main_inverter_control("limits_only")
     at = _inverter_tab()
     select = at.selectbox(key=_CONTROL_KEY)
-    assert select.value == "Nur Grenzen (wirkt beim Wechselrichter wie „Nur lesen“)"
+    assert select.value == "Kein AC-Limit senden (alter Wert „Nur Grenzen“)"
     at.number_input(key="wr_main__planning_inv_max_ac").set_value(7.5)
     at.run(timeout=_TIMEOUT_S)
     assert not at.exception, [e.value for e in at.exception]

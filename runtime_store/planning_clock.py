@@ -100,6 +100,11 @@ def cache_valid_until(moment: datetime | None) -> Iterator[None]:
         _valid_until.reset(token)
 
 
+def cache_needed_until() -> float | None:
+    """The :func:`cache_valid_until` moment [epoch s], None outside of it."""
+    return _valid_until.get()
+
+
 def cache_entry_fresh(
     stored_at_epoch: float, ttl_sec: float, *, now_epoch: float | None = None
 ) -> bool:

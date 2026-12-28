@@ -13,6 +13,7 @@ class LoxoneWriteRecord:
     value: float
     success: bool
     written_at: str  # ISO local time, to the second
+    qualified_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {

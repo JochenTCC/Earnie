@@ -17,6 +17,7 @@ from integrations.integration_scanner import (
 from runtime_store.ehal_setup import (
     BACKEND_HA,
     BACKEND_LOXONE,
+    BACKEND_MQTT,
     BACKEND_OPENEMS,
     active_ehal_backend,
     backend_label,
@@ -31,6 +32,7 @@ from ui.ehal_connection import (
 from ui.flash import flash
 from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
+from ui.mqtt_connection import render_mqtt_connection_form, render_mqtt_status
 from ui.setup_dotenv import (
     LOXONE_IP_PENDING_KEY,
     render_loxone_credentials_form,
@@ -39,8 +41,8 @@ from ui.setup_dotenv import (
 from ui.setup_readiness import is_sb_configured
 
 _SB_HELP = (
-    "Wählt und verbindet die Smarthome-Steuerung (Loxone, Home Assistant oder "
-    "OpenEMS) für den Live-Betrieb. Ohne Backend bleiben EHAL-Com, "
+    "Wählt und verbindet die Smarthome-Steuerung (Loxone, Home Assistant, "
+    "OpenEMS oder einen MQTT-Broker) für den Live-Betrieb. Ohne Backend bleiben EHAL-Com, "
     "Optimierer-Dienst und der automatische Verbraucher-/EHAL-Import deaktiviert."
 )
 
@@ -183,9 +185,17 @@ def _credentials_expander_expanded(backend: str) -> bool:
     return needs_loxone_auth_recovery()
 
 
+def chosen_text(backend: str) -> str:
+    if backend == BACKEND_MQTT:
+        return "Smarthome-Backend gewählt: **MQTT**"
+    return f"Smarthome-Backend verbunden: **{backend_label(backend)}**"
+
+
 def _render_configured_summary(*, allow_change: bool = True) -> None:
     backend = active_ehal_backend()
-    st.success(f"Smarthome-Backend verbunden: **{backend_label(backend)}**")
+    st.success(chosen_text(backend))
+    if backend == BACKEND_MQTT:
+        render_mqtt_status(findings=False)
     st.caption(RELEASED_CAPTION)
     if backend == BACKEND_LOXONE:
         _render_miniserver_callback_caption()
@@ -263,7 +273,7 @@ def _render_scan_results(results: list[DiscoveredBackend]) -> None:
 
 def _render_manual_selection() -> None:
     st.markdown("**Manuelle Auswahl**")
-    options = (BACKEND_LOXONE, BACKEND_HA, BACKEND_OPENEMS)
+    options = (BACKEND_LOXONE, BACKEND_HA, BACKEND_OPENEMS, BACKEND_MQTT)
     labels = [backend_label(b) for b in options]
     choice = st.selectbox(
         "Smarthome-Backend",
@@ -286,6 +296,8 @@ def _render_credentials_step(backend: str) -> None:
         render_ha_connection_form(form_key="sb_ha_form")
     elif backend == BACKEND_OPENEMS:
         render_openems_connection_form(form_key="sb_openems_form")
+    elif backend == BACKEND_MQTT:
+        render_mqtt_connection_form(form_key="sb_mqtt_form")
     if st.button("Andere Auswahl", key="sb_credentials_back"):
         st.session_state.pop(_SESSION_CHOSEN_BACKEND, None)
         st.session_state.pop(_SESSION_DISCOVERED_LOXONE_HOST, None)

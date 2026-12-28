@@ -2,6 +2,19 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Loxone check script on other smarthome backends (2026-12-27)
+
+- [x] **Bugfix — the Loxone check script writes wrong powers with Home Assistant** *(found and fixed 2026-12-27)*: `scripts.watch_loxone_states`, which is only started by hand, set battery limits a thousand times too small. It now does nothing unless the backend is Loxone.
+
+### Cockpit picture „Energie gerade“ — power in W or kW and outdoor temperature (2026-12-27)
+
+- [x] **Cockpit picture „Energie gerade“ shows power in W or kW** `[feat]` *(2026-12-27, maintainer)*: every power in the picture has at most three digits, in W below 1 kW and in kW from there on.
+- [x] **Cockpit picture „Energie gerade“ shows the outdoor temperature** `[feat]` *(2026-12-27, maintainer)*: below the sun or moon, from the outdoor sensor or else from the weather forecast.
+
+### Bugfix — end of a Cockpit exception accepted in production (2026-12-27)
+
+- [x] **Bugfix — a Cockpit exception ends at the old ready-by time** *(found 2026-12-21 in the live check, 2.9.0-dev.5; fixed 2026-12-21)*: charge limit and „Jetzt laden“ kept their old end when „Fertig um“ was changed afterwards. They now follow the ready-by time in force.
+
 ### Bugfix — one default charging efficiency (2026-12-27)
 
 - [x] **Bugfix — different default charging efficiencies of an EV** *(found and fixed 2026-12-27)*: house profiles, house configurator, planning and Loxone import used 0.95 when no value was named, one part of the control 0.90. Now it is 0.90 everywhere. Stored values stay as they are.

@@ -33,6 +33,7 @@ from ui import cockpit_day as day
 from ui import cockpit_energy_now as energy
 from ui import cockpit_hexfield as hexfield
 from ui import cockpit_inputs_panel as inputs
+from ui import cockpit_run_request as run_request
 from ui import ledger_kpi, live_mode, s2_navigation, sankey, sankey_produktiv
 from ui.chart_account_view import ANCHOR_START, build_account_view
 from ui.chart_aspect import DEFAULT_MIN_HEIGHT_PX
@@ -59,7 +60,6 @@ logger = logging.getLogger(__name__)
 
 def _chart(figure, chart_id: str | None, *, min_height_px: int = DEFAULT_MIN_HEIGHT_PX,
            height_fraction: float = 1.0, legend: bool = True) -> dict[str, Any]:
-    """Figure JSON plus the box rule of ``ui/chart_aspect.py`` (phones: the figure's height)."""
     out: dict[str, Any] = {"legend": legend_entries_from_figure(figure) if legend else []}
     if chart_id is not None and not is_phone_request():
         out["ratio"] = config.get_ui_chart_aspect_ratio(chart_id) / height_fraction
@@ -81,7 +81,7 @@ def _flow_card(power: dict | None, picture: hexfield.EnergyNow | None, facts) ->
         return {"captions": lines}
     if picture is None:
         return {"warning": sankey.dead_telemetry_warning_text(), "captions": []}
-    now = replace(picture, prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct)
+    now = replace(energy.with_weather(picture, facts), prices=cards.grid_prices(facts))
     captions = [text for text in (hexfield.name_legend(now), hexfield.money_text(now)) if text]
     captions += home.flow_hints(now)
     return {"svg": hexfield.field_svg(now), "captions": captions}
@@ -191,6 +191,10 @@ def _ev_change(kind: Any, ev: dict, body: dict[str, Any]):
         if type(value) is not int or not 0 <= value <= 100:
             raise ValueError(f"Ladeziel muss eine ganze Zahl von 0 bis 100 sein (ist {value!r}).")
         return inputs.limit_change(ev, value)
+    if kind == "charge_now":
+        return inputs.charge_now_change(ev, panels.flag(body))
+    if kind == "reset":
+        return inputs.reset_change(ev)
     raise ValueError(f"Unbekannte Eingabe: {kind!r}.")
 
 
@@ -200,21 +204,16 @@ def _change_ev(body: dict[str, Any]) -> str | None:
         raise ValueError(f"Unbekanntes E-Auto: {body.get('ev')!r}.")
     if body.get("kind") == "week":
         return panels.change_week(str(ev["id"]), body)
-    if body.get("kind") == "charge_now":
-        on = panels.flag(body)
-        inputs.apply_change(inputs.charge_now_change(ev, on))
-        return None if on else inputs.run_after_charge_now_off()
-    if body.get("kind") == "reset":
-        return inputs.run_after_charge_now_off() if inputs.end_exceptions(ev, inputs.apply_change) else None
     inputs.apply_change(_ev_change(body.get("kind"), ev, body))
-    return None
+    return run_request.run_or_notice(run_request.ev_card(str(ev["id"])))
 
 
-def _change_absence(body: dict[str, Any]) -> None:
+def _change_absence(body: dict[str, Any]) -> str | None:
     until = body.get("until")
     inputs.apply_change(
         inputs.absence_change(panels.flag(body), date.fromisoformat(until) if until else None)
     )
+    return run_request.run_or_notice(run_request.ABSENCE_CARD)
 
 
 # Inputs that belong to no EV; everything else is one of an EV.
@@ -289,7 +288,6 @@ def _countdown(main_state: dict | None) -> dict[str, Any]:
 
 
 def _sync_notices(main_state: dict | None, snapshot: dict | None) -> list[dict[str, str]]:
-    """The notices above Chart 1 (``live_mode._live_optimization_prepare_fragment``)."""
     from ui.main_py_sync import main_py_sync_status_message
 
     warnings = [live_mode.pv_source_notice_text(main_state), live_mode.ess_limit_echo_notice_text(main_state)]
@@ -310,7 +308,6 @@ def _sync_notices(main_state: dict | None, snapshot: dict | None) -> list[dict[s
 
 
 def _navigate(params: dict[str, str], span: str, now: datetime) -> tuple[int, int]:
-    """Window to show: ``cycle`` / ``segment`` moved by ``go``, or the window of ``date``."""
     cycle, segment = int(params.get("cycle", 0)), int(params.get("segment", 0))
     if cycle < 0 or segment not in (0, 1):
         raise ValueError(f"Unbekanntes Fenster: cycle={cycle}, segment={segment}.")

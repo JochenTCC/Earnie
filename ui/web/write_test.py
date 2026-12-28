@@ -16,7 +16,6 @@ ACTIONS = {"manual": "Alle schreiben", "roundtrip": "Auto-Roundtrip", "restore":
 
 
 def _inputs() -> dict[str, dict[str, Any]]:
-    """Value input per field, with the forced power as if it were released."""
     limits = {
         "max_power_kw": shared.max_battery_power_kw(),
         "ev_nominal_a": shared.default_ev_nominal_a(),
@@ -48,7 +47,7 @@ def section(silent: bool) -> dict[str, Any]:
     out: dict[str, Any] = {
         "intro": shared.INTRO,
         "housesim": shared.HOUSESIM_HINT if shared.looks_like_housesim() else None,
-        "silent": shared.SILENT_HINT if silent else None,
+        "silent": shared.silent_hint() if silent else None,
         "error": None,
         "limit_warning": None,
         "empty": None,
@@ -79,7 +78,6 @@ def section(silent: bool) -> dict[str, Any]:
 
 
 def _checked(field: str, value: Any, entry: dict[str, Any] | None) -> Any:
-    """What the input on the page allows; the write itself checks its limits again."""
     if entry is None or "note" in entry:
         raise ValueError(f"{field}: lässt sich nicht testen.")
     if "options" in entry:

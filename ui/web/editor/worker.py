@@ -101,7 +101,6 @@ class Worker:
 
 
 def _render(page: str) -> None:
-    """What ``app.py`` does around every run of a page."""
     import config
     from runtime_store.dotenv_io import require_loxone_credentials_for_config
     from ui.flash import render_flash_notices
@@ -115,7 +114,6 @@ def _render(page: str) -> None:
 
 
 def _prepare() -> None:
-    """Our ``st``, ``altair`` and ``go`` in place of the packages, before the first page module is imported."""
     from ui import frontend
     from ui.web.editor import altair
     from ui.web.editor.runtime import streamlit_module
@@ -134,7 +132,6 @@ def _prepare() -> None:
 
 
 def _offer_to_the_oom_killer() -> None:
-    """When memory runs out, Linux ends this process and not the daemon that controls the plant."""
     if sys.platform == "linux":
         with open("/proc/self/oom_score_adj", "w", encoding="ascii") as file:
             file.write("800")

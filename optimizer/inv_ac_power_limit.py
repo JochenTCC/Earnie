@@ -80,22 +80,16 @@ def pv_kwp_by_inverter(pv_systems: Sequence[dict]) -> dict[str, float]:
     return out
 
 
-def force_discharge_kw_by_inverter(battery_params: Sequence[dict]) -> dict[str, float]:
-    """Max discharge kW of force-dischargeable house batteries per inverter."""
-    from house_config.battery_control import (
-        BATTERY_CONTROL_FULL,
-        control_from_battery_params,
-    )
-    from house_config.powerstation import is_powerstation
+def max_discharge_kw_by_inverter(battery_params: Sequence[dict]) -> dict[str, float]:
+    """Max discharge kW of the physical batteries per inverter."""
+    from house_config.powerstation import is_virtual_powerstation
 
     out: dict[str, float] = {}
     for bat in battery_params:
         if not isinstance(bat, dict):
             continue
         inv_id = str(bat.get("inverter_id") or "").strip()
-        if not inv_id or is_powerstation(bat):
-            continue
-        if control_from_battery_params(bat) != BATTERY_CONTROL_FULL:
+        if not inv_id or is_virtual_powerstation(bat):
             continue
         out[inv_id] = out.get(inv_id, 0.0) + float(
             bat.get("max_discharge_power_kw", bat.get("max_power_kw") or 0.0) or 0.0
@@ -219,11 +213,12 @@ def allocate_inv_ac_limits_kw(
     """AC limit (kW) per writable inverter."""
     inv_list = [inv for inv in inverters if isinstance(inv, dict)]
     curtail = max(0.0, float(plant_curtail_kw or 0.0))
-    raw_pv = raw_pv_kw_by_inverter(
-        matrix_row, inverters=list(inv_list), pv_systems=list(pv_systems)
-    )
-
-    base_pv_ac = _base_pv_ac_by_inverter(inv_list, writable_ids, raw_pv)
+    base_pv_ac: dict[str, float] = {}
+    if curtail > CURTAIL_EPS_KW:
+        raw_pv = raw_pv_kw_by_inverter(
+            matrix_row, inverters=list(inv_list), pv_systems=list(pv_systems)
+        )
+        base_pv_ac = _base_pv_ac_by_inverter(inv_list, writable_ids, raw_pv)
     allocated = _allocate_curtail_shares(writable_ids, base_pv_ac, curtail)
 
     limits: dict[str, float] = {}

@@ -78,7 +78,6 @@ def consumption(lab: Path) -> None:
 
 
 def _live_value(ehal_id: str, now: datetime) -> float:
-    """Plausible, moving values; the grid closes the balance."""
     hour = now.hour + now.minute / 60
     pv = 4200 * math.sin(math.pi * (hour - 8) / 8) if 8 < hour < 16 else 0.0
     house = 600 + 250 * math.sin(now.minute / 60 * 2 * math.pi)

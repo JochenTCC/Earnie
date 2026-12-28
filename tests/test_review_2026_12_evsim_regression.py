@@ -184,7 +184,7 @@ def pack(tmp_path, monkeypatch):
     def cycle(now=T0, telemetry=None):
         reserves = live.load_cycle_reserves(telemetry, absent_active=False)
         charge = live.physical_charge_setpoints_kw(reserves)["ps"]
-        live.advance_physical_reserves(reserves, dt_h=0.25, now=now)
+        live.advance_physical_reserves(reserves, dt_h=0.25, sent_ids={"ps"}, now=now)
         return reserves[0]["state"], charge
 
     return values, cycle, store

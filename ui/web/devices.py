@@ -22,7 +22,6 @@ from ui.web.panels import flag, text_field
 
 
 def _thresholds() -> dict[str, float]:
-    """Read from the file: this process keeps its configuration until the next planning cycle."""
     raw = read_json_dict(config.CONFIG.config_path).get("appliance_recommendation")
     return appliance_settings.normalize_appliance_recommendation(raw)
 
@@ -127,7 +126,6 @@ def _device(body: dict[str, Any], *, reserve: bool) -> dict:
 
 
 def _change_plan(body: dict[str, Any]) -> str | None:
-    """Plan the start the browser showed, or remove the plan for it."""
     appliance, on = _device(body, reserve=False), flag(body)
     start = datetime.fromisoformat(text_field(body, "start"))
     if start.tzinfo is None:

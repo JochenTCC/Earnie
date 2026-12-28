@@ -19,6 +19,7 @@ from integrations.ehal_live_adapters import (  # noqa: F401 — façade re-expor
     _standby_source_select_merker,
     get_ha_adapter,
     get_loxone_adapter,
+    get_mqtt_adapter,
     get_openems_adapter,
     reset_adapter_cache,
 )
@@ -89,6 +90,7 @@ from integrations.ehal_live_ess_write import (  # noqa: F401 — façade re-expo
 from integrations.ehal_live_evcs import (  # noqa: F401 — façade re-exports
     _evcs_mode_for_cycle,
     _write_one_charger,
+    flex_write_error,
     live_charger_consumers,
     live_ev_consumers,
     write_evcs_max_current_from_consumers,
@@ -154,9 +156,13 @@ def is_ha_backend() -> bool:
     return str(config.get("EHAL_BACKEND") or "").strip().lower() == "ha"
 
 
+def is_mqtt_backend() -> bool:
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() == "mqtt"
+
+
 def is_ha_push_transport() -> bool:
-    """True when the HA backend is active."""
-    return is_ha_backend()
+    """True when the hub pushes in EHAL units (HA or MQTT)."""
+    return is_ehal_push_backend()
 
 
 def is_loxone_backend() -> bool:
@@ -165,28 +171,65 @@ def is_loxone_backend() -> bool:
 
 
 def is_ehal_network_backend() -> bool:
-    """True for the OpenEMS or HA backend."""
-    return is_openems_backend() or is_ha_backend()
+    """True for the OpenEMS, HA or MQTT backend."""
+    return is_openems_backend() or is_ha_backend() or is_mqtt_backend()
+
+
+def is_ehal_push_backend() -> bool:
+    """True when the hub pushes and receives values in EHAL units (HA or MQTT)."""
+    return is_ha_backend() or is_mqtt_backend()
+
+
+class UnknownBackendError(RuntimeError):
+    """``ehal.backend`` names a backend this code path does not know."""
+
+
+def require_loxone_backend() -> None:
+    """Raise ``UnknownBackendError`` unless the Loxone backend is active."""
+    if not is_loxone_backend():
+        raise UnknownBackendError(
+            f"ehal.backend={config.get('EHAL_BACKEND')!r} is not handled here (expected Loxone)"
+        )
+
+
+def network_backend_label() -> str:
+    """Name of the active network backend for logs and texts; ``UnknownBackendError`` on others."""
+    if is_ha_backend():
+        return "HA"
+    if is_openems_backend():
+        return "OpenEMS"
+    if is_mqtt_backend():
+        return "MQTT"
+    raise UnknownBackendError(f"ehal.backend={config.get('EHAL_BACKEND')!r} is no network backend")
+
+
+def get_push_adapter() -> HaAdapter:
+    """HA or MQTT adapter; ``UnknownBackendError`` on other backends."""
+    if is_mqtt_backend():
+        return get_mqtt_adapter()
+    if is_ha_backend():
+        return get_ha_adapter()
+    raise UnknownBackendError(f"ehal.backend={config.get('EHAL_BACKEND')!r} has no push adapter")
 
 
 def get_network_adapter() -> _EhalNetworkAdapter:
-    """OpenEMS or HA adapter; ``ValueError`` on the Loxone backend."""
-    if is_ha_backend():
-        return get_ha_adapter()
+    """OpenEMS, HA or MQTT adapter; ``ValueError`` on the Loxone backend."""
     if is_openems_backend():
         return get_openems_adapter()
-    raise ValueError("get_network_adapter requires ehal.backend openems or ha")
+    if is_ehal_push_backend():
+        return get_push_adapter()
+    raise ValueError("get_network_adapter requires ehal.backend openems, ha or mqtt")
 
 
 def get_adapter() -> _EhalNetworkAdapter:
-    """Adapter of the active backend (HA, OpenEMS or Loxone)."""
-    if is_ha_backend():
-        return get_ha_adapter()
-    if is_openems_backend():
-        return get_openems_adapter()
+    """Adapter of the active backend (HA, OpenEMS, MQTT or Loxone)."""
+    if is_ehal_network_backend():
+        return get_network_adapter()
+    require_loxone_backend()
     return get_loxone_adapter()
 
 
+_HOUSE_NOISE_KW = 0.005
 LIVE_POWER_READ_ERRORS: tuple[type[BaseException], ...] = (
     OpenemsHttpError,
     HaHttpError,
@@ -218,11 +261,13 @@ def read_live_power_kw_strict() -> dict[str, float]:
         # + = discharge
         battery = float(ess_w) / 1000.0
     house = pv + battery + grid
+    if -_HOUSE_NOISE_KW <= house < 0.0:
+        house = 0.0
     return {
-        "pv": round(pv, 2),
-        "house": round(house, 2),
-        "battery": round(battery, 2),
-        "grid": round(grid, 2),
+        "pv": round(pv, 3),
+        "house": round(house, 3),
+        "battery": round(battery, 3),
+        "grid": round(grid, 3),
     }
 
 

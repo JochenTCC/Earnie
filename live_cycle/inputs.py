@@ -74,6 +74,11 @@ def log_cycle_banner(run: CycleRun) -> None:
             "Shadow: cycle setpoints go through the write path for would-write "
             "logging only (no backend send; see shadow_writes.jsonl)."
         )
+    elif config.awaits_mqtt_confirmation():
+        logger.warning(
+            "Backend MQTT: Earnie sendet noch keine Sollwerte. Erst auf der Seite Optimierer-Dienst "
+            "bestätigen, dass das Smarthome bei einem Ausfall selbst übernimmt."
+        )
     elif config.is_loxone_silent_mode():
         if ehal_live.is_ehal_network_backend():
             logger.warning(
@@ -219,6 +224,7 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
                 config.get_flexible_consumers()
             )
         else:
+            ehal_live.require_loxone_backend()
             flex_kw_for_matrix = ehal_live.fetch_flexible_consumers_live_kw()
         matrix_snapshot = live_consumption.build_consumption_snapshot(
             live_power, flex_kw_for_matrix
@@ -391,6 +397,7 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
     if ehal_live.is_ehal_network_backend():
         live_consumers = config.get_flexible_consumers()
     else:
+        ehal_live.require_loxone_backend()
         live_consumers = ehal_live.consumers_with_live_nominal_power()
     measured_consumers = list(live_consumers)
     from optimizer.absent_mode import (

@@ -34,10 +34,7 @@ def _replace_process() -> None:
 
 
 def check_restart() -> None:
-    """Raises ``ValueError`` when Earnie would not come up again.
-
-    Started by ``scripts/run_web.py`` it always does: with the migration page while one is pending.
-    """
+    """Raises ``ValueError`` when Earnie would not come up again."""
     if web_ui_selected():
         return
     plan = plan_for_active_config()

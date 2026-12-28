@@ -124,10 +124,7 @@ def _heat_storage_plan(
 
 
 def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_battery: dict):
-    from optimizer.powerstation_live import (
-        advance_physical_reserves,
-        advance_virtual_reserves_from_plan,
-    )
+    from optimizer.powerstation_live import advance_virtual_reserves_from_plan
 
     optimization_matrix = prepared.optimization_matrix
     battery_plan_kw = optimizer.battery_plan_kw_from_control(
@@ -138,13 +135,11 @@ def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_batter
         sum(solved.consumer_powers.values()),
         primary_battery["max_power_kw"],
     )
-    dt_h = optimizer.hours_to_book()
     advance_virtual_reserves_from_plan(
         battery_plan_kw=float(battery_plan_kw),
-        dt_h=dt_h,
+        dt_h=optimizer.hours_to_book(),
         reserves=prepared.active_reserves,
     )
-    advance_physical_reserves(prepared.active_reserves, dt_h=dt_h)
     return battery_plan_kw
 
 

@@ -141,7 +141,7 @@ def test_parameter_rows_fixed_cent() -> None:
                 "type": "fixed_cent",
                 "land": "AT",
                 "currency": "EUR",
-                "price_cent_kwh": 28.5,
+                "fix_cent_kwh": 28.5,
                 "notes": "Test",
             },
             kind="import",

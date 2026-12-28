@@ -1,7 +1,6 @@
 """Cockpit inputs: ready-by time, charge limit, charge now, absence; see internal doc ``cockpit-inputs``."""
 from __future__ import annotations
 
-import logging
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -10,17 +9,11 @@ from optimizer import cockpit_inputs_resolve as rule
 from runtime_store import cockpit_inputs as store
 from ui.frontend import st
 from ui import cockpit_demo as demo
+from ui import cockpit_run_request as run_request
 from ui.pv_snow_panel import fmt_moment
 
-logger = logging.getLogger(__name__)
-
 _ERROR_KEY = "cockpit_inputs_error"
-_RUN_NOTICE_KEY = "cockpit_inputs_run_notice"
 _KEY = "cockpit_input::"
-_RUN_LATER = (
-    "Ausgeschaltet. Der Optimierer-Dienst ist gerade nicht erreichbar, deshalb gilt die "
-    "Änderung erst ab seinem nächsten Lauf."
-)
 _LIMIT_STEPS = list(range(20, 101, 5))
 
 
@@ -124,31 +117,18 @@ def apply_change(change) -> None:
     _save_state(change(read_state(), _now()))
 
 
-def _write(change) -> bool:
+def _write(change, *, card: str) -> None:
     try:
         apply_change(change)
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
-        return False
-    return True
+        return
+    run_request.request_run(card)
 
 
-def run_after_charge_now_off() -> str | None:
-    """Request a run; the notice to show when the daemon cannot be reached."""
-    from runtime_store.optimize_request import OptimizeRequestError, request_optimize
-
-    try:
-        request_optimize()
-    except OptimizeRequestError as exc:
-        logger.warning("Cockpit: no early run after switching charge now off: %s", exc)
-        return _RUN_LATER
-    return None
-
-
-def _run_after_charge_now_off(ev: dict) -> None:
-    if not demo.active() and run_after_charge_now_off() is not None:
-        st.session_state[_RUN_NOTICE_KEY] = str(ev["id"])
+def _write_ev(change, ev: dict) -> None:
+    _write(change, card=run_request.ev_card(str(ev["id"])))
 
 
 def _cycle_deadline(state: dict, ev: dict, now: datetime) -> datetime:
@@ -211,19 +191,13 @@ def charge_now_change(ev: dict, on: bool):
     return change
 
 
-def end_exceptions(ev: dict, write) -> bool:
-    """End the exceptions of ``ev`` through ``write(change)``; True when „Jetzt laden“ was one of them."""
-    was_on = False
-
-    def change(state, now):
-        nonlocal was_on
-        floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-        was_on = origin.origin == rule.ORIGIN_COCKPIT and bool(floor)
+def reset_change(ev: dict):
+    def change(state, _now):
         for kind in store.EV_INPUT_KINDS:
             state = store.clear_cockpit(state, store.ev_qid(str(ev["id"]), kind))
         return state
 
-    return write(change) is not False and was_on
+    return change
 
 
 def _return_moment(day: date, now: datetime) -> datetime:
@@ -249,27 +223,25 @@ def absence_change(on: bool, day: date | None):
 def _on_ready(ev: dict) -> None:
     clock = st.session_state.get(_key(ev["id"], "ready"))
     if isinstance(clock, time):
-        _write(ready_change(ev, clock))
+        _write_ev(ready_change(ev, clock), ev)
 
 
 def _on_limit(ev: dict) -> None:
-    _write(limit_change(ev, int(st.session_state.get(_key(ev["id"], "limit")))))
+    _write_ev(limit_change(ev, int(st.session_state.get(_key(ev["id"], "limit")))), ev)
 
 
 def _on_charge_now(ev: dict) -> None:
-    on = bool(st.session_state.get(_key(ev["id"], "now")))
-    if _write(charge_now_change(ev, on)) and not on:
-        _run_after_charge_now_off(ev)
+    _write_ev(charge_now_change(ev, bool(st.session_state.get(_key(ev["id"], "now")))), ev)
 
 
 def _on_reset_ev(ev: dict) -> None:
-    if end_exceptions(ev, _write):
-        _run_after_charge_now_off(ev)
+    _write_ev(reset_change(ev), ev)
 
 
 def _on_absence() -> None:
     on = bool(st.session_state.get(_key("absent")))
-    _write(absence_change(on, st.session_state.get(_key("absent_until"))))
+    change = absence_change(on, st.session_state.get(_key("absent_until")))
+    _write(change, card=run_request.ABSENCE_CARD)
 
 
 def _on_reset_file() -> None:
@@ -340,9 +312,6 @@ def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.O
         args=(ev,),
     )
     st.caption(charge_now_caption(floor, origin, on, now))
-    if st.session_state.get(_RUN_NOTICE_KEY) == str(ev["id"]):
-        del st.session_state[_RUN_NOTICE_KEY]
-        st.warning(_RUN_LATER)
     return origin
 
 
@@ -351,6 +320,7 @@ def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = Tr
     cid = str(ev["id"])
     if heading:
         st.subheader(f"🚗 {_ev_label(ev)}")
+    run_request.render_notice(run_request.ev_card(cid))
     st.caption("Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.")
     ready_origin = _render_ready(state, ev, now)
     limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
@@ -376,6 +346,7 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
 
     if heading:
         st.subheader("🏖️ Abwesenheit")
+    run_request.render_notice(run_request.ABSENCE_CARD)
     until = store.absence_until(state, now)
     st.session_state[_key("absent")] = until is not None
     earliest = now.date() + timedelta(days=1)

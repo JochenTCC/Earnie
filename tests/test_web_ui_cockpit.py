@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def optimize_calls(monkeypatch) -> list:
     calls: list = []
-    monkeypatch.setattr(panels, "request_optimize", lambda: calls.append(1))
+    monkeypatch.setattr("runtime_store.optimize_request.request_run_after_cockpit_change", lambda: calls.append(1))
     return calls
 
 
@@ -62,8 +62,8 @@ def test_week_change_names_a_failed_request_and_a_read_only_configuration(saved_
     def unreachable():
         raise OptimizeRequestError("weg")
 
-    monkeypatch.setattr(panels, "request_optimize", unreachable)
-    assert "ab dem nächsten Takt (weg)" in panels.change_week("ev", {"day": "weekday", "ready": 6})
+    monkeypatch.setattr("runtime_store.optimize_request.request_run_after_cockpit_change", unreachable)
+    assert "nächsten Lauf" in panels.change_week("ev", {"day": "weekday", "ready": 6})
 
     def refused(*_args, **_change):
         raise ConfigReadOnlyError("schreibgeschützt")

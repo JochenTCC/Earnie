@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from .sim_config import load_config
 from .modbus_tcp import ModbusTcpServer
 from .simulator import EventError, Simulator
 from .web import WebServer
+
+MQTT_PASSWORD_ENV = "HOUSE_SIM_MQTT_PASSWORD"
 
 
 def load_schedule(path: Path) -> list[tuple[float, dict]]:
@@ -34,22 +38,42 @@ def run_due(simulator: Simulator, schedule: list[tuple[float, dict]], elapsed_s:
             raise ValueError(f"schedule event {event}: {exc}") from exc
 
 
+def _mqtt_client(simulator: Simulator) -> Any:
+    from .mqtt_client import HouseMqttClient
+
+    password = os.environ.get(MQTT_PASSWORD_ENV, "")
+    if simulator.config.mqtt.username and not password:
+        raise ValueError(f"mqtt.username is set, {MQTT_PASSWORD_ENV} is missing")
+    return HouseMqttClient(simulator.config.mqtt, password, simulator.smarthome)
+
+
+def _start_interfaces(simulator: Simulator) -> dict[str, Any]:
+    listen, mqtt = simulator.config.listen, simulator.config.mqtt
+    interfaces: dict[str, Any] = {}
+    if listen.modbus_port is not None:
+        interfaces[f"Modbus TCP {listen.modbus_host}:{listen.modbus_port}"] = ModbusTcpServer(
+            (listen.modbus_host, listen.modbus_port),
+            simulator.device.units(),
+            is_online=simulator.is_online,
+            response_delay_s=simulator.response_delay_s,
+        )
+    if mqtt is not None:
+        interfaces[f"MQTT {mqtt.host}:{mqtt.port}"] = _mqtt_client(simulator)
+    for interface in interfaces.values():
+        interface.start()
+    return interfaces
+
+
 def run_service(config_path: Path, schedule_path: Path | None) -> int:
     config = load_config(config_path)
     schedule = load_schedule(schedule_path) if schedule_path else []
     simulator = Simulator(config, datetime.now().astimezone())
     listen = config.listen
-    modbus = ModbusTcpServer(
-        (listen.modbus_host, listen.modbus_port),
-        simulator.device.units(),
-        is_online=simulator.is_online,
-        response_delay_s=simulator.response_delay_s,
-    )
+    interfaces = _start_interfaces(simulator)
     web = WebServer((listen.web_host, listen.web_port), simulator)
-    modbus.start()
     web.start()
-    print(f"{config.name}: Modbus TCP {listen.modbus_host}:{modbus.port}, "
-          f"Web http://{listen.web_host}:{web.port}/ (Ctrl+C to stop)", flush=True)
+    names = ", ".join(interfaces)
+    print(f"{config.name}: {names}, Web http://{listen.web_host}:{web.port}/ (Ctrl+C to stop)", flush=True)
     start = last = time.monotonic()
     try:
         while True:
@@ -61,5 +85,6 @@ def run_service(config_path: Path, schedule_path: Path | None) -> int:
     except KeyboardInterrupt:
         return 0
     finally:
-        modbus.stop()
+        for interface in interfaces.values():
+            interface.stop()
         web.stop()

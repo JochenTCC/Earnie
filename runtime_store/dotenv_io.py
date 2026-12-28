@@ -19,7 +19,8 @@ _PLACEHOLDER_PASSES = frozenset({"passwort-des-benutzers-in-der-loxone"})
 _LOXONE_KEYS = ("LOXONE_IP", "LOXONE_USER", "LOXONE_PASS")
 _HA_KEYS = ("EHAL_HA_BASE_URL", "EHAL_HA_TOKEN")
 _QUOTED_KEYS = frozenset(
-    {"LOXONE_USER", "LOXONE_PASS", "EHAL_HA_TOKEN", "ENTSOE_API_TOKEN"}
+    {"LOXONE_USER", "LOXONE_PASS", "EHAL_HA_TOKEN", "ENTSOE_API_TOKEN",
+     "EARNIE_MQTT_USER", "EARNIE_MQTT_PASSWORD"}
 )
 
 
@@ -397,6 +398,13 @@ def write_loxone_dotenv(ip: str, user: str, password: str) -> str:
             "LOXONE_IP": ip.strip(),
         }
     )
+
+
+def write_mqtt_dotenv(user: str, password: str) -> str:
+    """Schreibt Benutzer und Passwort des MQTT-Brokers nach .env (leer: ohne Anmeldung) und liefert den Pfad."""
+    from settings.mqtt_settings import PASSWORD_ENV, USER_ENV
+
+    return upsert_dotenv_keys({USER_ENV: user.strip(), PASSWORD_ENV: password})
 
 
 def write_ha_dotenv(base_url: str, token: str) -> str:

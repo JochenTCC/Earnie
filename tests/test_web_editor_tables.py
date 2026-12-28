@@ -158,7 +158,6 @@ def test_text_area_and_tabs():
 
 
 def _curves(alt):
-    """The chart of the tariff overview (``tared.ui.overview``)."""
     frame = pd.DataFrame(
         [{"hour": hour, "cent": cent, "tariff": name} for name, cent in (("Spot", 9.5), ("Fix", 24.0)) for hour in (0.0, 0.25, 23.75)]
     )

@@ -130,7 +130,6 @@ def _read_cell(column: dict[str, Any], raw: Any) -> Any:
 
 
 def _edited(frame: pd.DataFrame, rows: list[list[Any]]) -> pd.DataFrame:
-    """The rows of the browser with the types of the given table; a column with a gap cannot be whole."""
     edited = pd.DataFrame(rows, columns=frame.columns, dtype=object)
     for name, dtype in frame.dtypes.items():
         gaps = bool(edited[name].isna().any())

@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import config
+from integrations import ehal_live
 from integrations.ehal_write_test import (
     ACTIVE_POWER_MAX_ABS_W,
     DEFAULT_ROUNDTRIP_WAIT_S,
@@ -50,7 +51,8 @@ INTRO = (
     "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex, Wärmepumpe). "
     "**Senden** je Zeile aktivieren, Werte setzen, dann schreiben. "
     "Optional Auto-Roundtrip: Loxone = Publish + Miniserver-Callback "
-    "(kein Hub-HTTP-Echo). Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
+    "(kein Hub-HTTP-Echo), MQTT = der Broker hat den Wert bestätigt. "
+    "Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
     "den Plan veröffentlicht (höchstens 15 Minuten)."
 )
 HOUSESIM_HINT = (
@@ -60,6 +62,10 @@ HOUSESIM_HINT = (
 SILENT_HINT = (
     "Silent-Modus aktiv — Schreibtest deaktiviert. "
     "Silent auf **Optimierer-Dienst** bzw. in der Statusleiste ausschalten."
+)
+UNCONFIRMED_HINT = (
+    "Schreibtest nicht möglich: Sollwerte über **MQTT** sind noch nicht freigegeben. "
+    "Freigabe auf der Seite **Optimierer-Dienst**."
 )
 NO_FIELDS = "Keine gemappten Schreib-Felder. Bindings auf EHAL-Com setzen."
 FORCE_LABEL = f"``set_ess_active_power`` schreiben freigeben (±{ACTIVE_POWER_MAX_ABS_W:g} W)"
@@ -84,6 +90,11 @@ _CHOICES: dict[str, dict[Any, str]] = {
     "set_evcs_mode": {"off": "off", "pv": "pv", "now": "now"},
     KIND_SET_SG_READY_STATE: SG_READY_PROBE_LABELS,
 }
+
+
+def silent_hint() -> str:
+    """Why nothing can be written while nothing is sent to the plant."""
+    return UNCONFIRMED_HINT if config.awaits_mqtt_confirmation() else SILENT_HINT
 
 
 def max_battery_power_kw() -> float:
@@ -220,7 +231,7 @@ def render_write_test_section() -> None:
 
         silent = not writes_allowed()
         if silent:
-            st.warning(SILENT_HINT)
+            st.warning(silent_hint())
 
         force = _render_force_checkbox(disabled=silent)
 
@@ -497,7 +508,7 @@ def _manual_write(values: dict, *, force: bool, max_kw: float, ev_a: Any) -> dic
         return {"kind": "manual_err", "values": clamped, "message": message}
     from integrations.ehal_write import published_fetched_at
 
-    fetched = published_fetched_at()
+    fetched = None if ehal_live.is_mqtt_backend() else published_fetched_at()
     suffix = f"; Miniserver fetched at {fetched}" if fetched else ""
     written = ", ".join(f"{k}={v!r}" for k, v in clamped.items())
     return {

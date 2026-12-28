@@ -86,9 +86,9 @@ def fetch_flexible_consumers_live_kw(
 
 def fetch_network_flex_live_kw(consumers: list) -> dict[str, float]:
     """``{consumer id: kW}`` of the measured flex consumers on HA; ``{}`` on other backends."""
-    from integrations.ehal_live import is_ha_backend
+    from integrations.ehal_live import is_ehal_push_backend
 
-    if not is_ha_backend():
+    if not is_ehal_push_backend():
         return {}
     from integrations.ha_flex_power import read_ha_measured_flex_kw_live
 
@@ -340,9 +340,9 @@ def _read_absent_ha(binding: str) -> bool | None:
     qid = ABSENT_EHAL_FIELD
     sign: dict = {}
     try:
-        from integrations.ehal_live import get_ha_adapter
+        from integrations.ehal_live import get_push_adapter
 
-        adapter = get_ha_adapter()
+        adapter = get_push_adapter()
         qid = str((adapter.cfg.push_read_qids or {}).get(ABSENT_EHAL_FIELD) or qid)
         sign = dict(getattr(adapter.cfg, "sign", {}) or {})
     except Exception:
@@ -377,10 +377,11 @@ def read_absent_mode(house_doc: dict | None = None) -> tuple[bool | None, bool]:
     binding = resolve_plant_binding(house_doc, ABSENT_EHAL_FIELD)
     if not binding:
         return None, False
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return _read_absent_ha(binding), True
     if ehal_live.is_openems_backend():
         return _read_absent_openems(binding), True
+    ehal_live.require_loxone_backend()
     return _read_absent_loxone(binding), True
 
 

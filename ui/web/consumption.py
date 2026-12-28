@@ -29,7 +29,6 @@ _WHERE = "Auf der Seite **Optimierer-Dienst** lassen sie sich erzeugen."
 
 
 def _has_rows() -> bool:
-    """The file has a row per hour for years: read again only after it has changed."""
     global _populated
     try:
         found = os.stat(cons_data_store.get_output_path())

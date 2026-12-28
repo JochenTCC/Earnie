@@ -15,9 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 UI_PACKAGES = frozenset({"streamlit", "plotly"})
 
 _CLOUD_DEMO_ONLY = "runtime_store.cloud_demo"
-# Web UI (POC, off by default): shares modules with the Streamlit pages, whose rendering functions
-# import Streamlit but never run in the daemon. ``ui/web/request.py`` raises if one does, and
-# ``tests/test_web_ui_poc.py`` checks ``sys.modules`` after every answer.
 _WEB_UI = "ui.web.server"
 _NOT_FOLLOWED = frozenset({_CLOUD_DEMO_ONLY, _WEB_UI})
 

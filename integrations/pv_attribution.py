@@ -180,9 +180,9 @@ def read_scoped_pv_ha(field: str, *, adapter: Any = None) -> float | None:
     ha = adapter
     if ha is None:
         try:
-            from integrations.ehal_live import get_ha_adapter
+            from integrations.ehal_live import get_push_adapter
 
-            ha = get_ha_adapter()
+            ha = get_push_adapter()
         except Exception:
             return None
     entities = getattr(getattr(ha, "cfg", None), "entities", None)

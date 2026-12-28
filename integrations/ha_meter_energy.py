@@ -102,8 +102,8 @@ def read_ha_plant_energy(
     try:
         from integrations import ehal_live
 
-        adapter_fn = get_adapter or ehal_live.get_ha_adapter
-        if not ehal_live.is_ha_backend():
+        adapter_fn = get_adapter or ehal_live.get_push_adapter
+        if not ehal_live.is_ehal_push_backend():
             return None
         adapter = adapter_fn()
     except Exception as exc:  # noqa: BLE001

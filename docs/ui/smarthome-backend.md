@@ -1,6 +1,6 @@
 # Smarthome-Backend
 
-Die Seite **Smarthome-Backend** unter **Daemon Control** wählt den Hub der Live-Umgebung aus und verbindet ihn: **Loxone**, **Home Assistant** oder **OpenEMS**. Backend-Auswahl und Zugangsdaten liegen gemeinsam auf dieser Seite.
+Die Seite **Smarthome-Backend** unter **Daemon Control** wählt den Hub der Live-Umgebung aus und verbindet ihn: **Loxone**, **Home Assistant**, **OpenEMS** oder **MQTT**. Backend-Auswahl und Zugangsdaten liegen gemeinsam auf dieser Seite.
 
 Auf **EHAL-Com** stehen Live-Lesen, Live-Schreiben und das Mapping für das hier gewählte Backend.
 
@@ -22,6 +22,7 @@ Auf **EHAL-Com** stehen Live-Lesen, Live-Schreiben und das Mapping für das hier
    - Voraussetzung ist ein bekanntes Heimnetz: `EARNIE_LAN_SUBNET`, die Host-IP über den Supervisor oder die eigene IP, wenn sie nicht im Docker-Bereich liegt.
    - Liegt die Container-IP in `172.16.0.0/12`, fragt die Seite nach dem LAN-CIDR, statt blind zu scannen. Details: [container.md](../einrichtung/container.md) § Netzwerk.
 4. **Keine Treffer:** Die Seite weist darauf hin, dass der automatische Verbraucher-/EHAL-Import und weitere Live-Seiten (EHAL-Com, Optimierer-Dienst) deaktiviert bleiben, bis ein Backend gewählt ist. Im Docker-Bridge-Netz (ohne HA-Add-on) bietet die Seite zusätzlich sofort die Auswahl **Home Assistant** an, weil mDNS dort oft leer bleibt.
+   Einen MQTT-Broker findet keiner der Scans; er steht in der manuellen Auswahl.
 5. **Mehrere Treffer:** Die Auswahl erfolgt aus einer Liste; keines der Backends verbindet sich automatisch.
 
 Bei verbundenem Loxone zeigen die Seite und EHAL-Com den **letzten Aufruf vom Miniserver** auf Port 8541 (Zeit und Peer-IP).
@@ -46,11 +47,14 @@ Speicherorte:
 | Loxone         | `earnie_env/config/.env` (`LOXONE_IP` / `USER` / `PASS`) |
 | Home Assistant | keine Zugangsdaten; `config.json` → `ehal.backend`, `ehal.adapter_id` |
 | OpenEMS        | `config.json` → `ehal.openems`                |
+| MQTT           | `config.json` → `ehal.mqtt`; Benutzer und Passwort in `earnie_env/config/.env` (`EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD`) |
 
 **Ports:**
 
 - **Loxone:** `LOXONE_IP` darf einen optionalen HTTP-Port enthalten (`192.168.178.1:85`). Ohne Port gilt 80.
 - **OpenEMS:** Der HTTP-Port steht in der Base-URL (`ehal.openems.base_url`); ein separates Port-Feld gibt es nicht. Der Default enthält `:8084`. Lauscht der Hub auf einem anderen Port, die URL entsprechend anpassen, z. B. `http://openems-edge:8085`. **Home Assistant** ruft Earnie über den Daemon-Port 8541 auf.
+
+**MQTT:** Die Seite zeigt den Zustand der Verbindung zum Broker und den Grund, wenn sie fehlt. Der Optimierer-Dienst baut die Verbindung auf, er muss dafür laufen. Einrichtung und Topics: [MQTT-Broker](../einrichtung/mqtt-broker.md).
 
 Das Speichern der Zugangsdaten setzt `ehal.backend` und schaltet **EHAL-Com** sowie **Optimierer-Dienst** frei.
 

@@ -45,12 +45,9 @@ def _mapped_inv_limit_ids() -> set[str]:
             continue
         bindings = inv.get("ehal_bindings")
         bind_map = bindings if isinstance(bindings, dict) else {}
-        addr = binding_address(bind_map, inv_id, "set_inv_ac_power_limit")
-        field = inv_field(inv_id, "set_inv_ac_power_limit")
-        if not addr and field in bind_map:
-            addr = str(bind_map.get(field) or "").strip()
-        if not addr:
+        if inv_field(inv_id, "set_inv_ac_power_limit") not in bind_map:
             continue
+        addr = binding_address(bind_map, inv_id, "set_inv_ac_power_limit")
         if live.is_openems_backend() and live._openems_channel_parts(addr) is None:
             continue
         mapped.add(inv_id)
@@ -75,8 +72,8 @@ def _inv_limit_fields_w(
     from optimizer.inv_ac_power_limit import (
         allocate_inv_ac_limits_kw,
         eligible_inv_limit_ids,
-        force_discharge_kw_by_inverter,
         inv_ac_limit_setpoint_w,
+        max_discharge_kw_by_inverter,
         planned_charge_kw_by_inverter,
         planned_discharge_kw_by_inverter,
         pv_kwp_by_inverter,
@@ -97,7 +94,7 @@ def _inv_limit_fields_w(
         matrix_row=matrix_row if isinstance(matrix_row, dict) else {},
         pv_systems=pv_systems,
         pv_kwp_by_inverter=pv_kwp_by_inverter(pv_systems),
-        force_discharge_kw_by_inverter=force_discharge_kw_by_inverter(batteries),
+        force_discharge_kw_by_inverter=max_discharge_kw_by_inverter(batteries),
         planned_discharge_by_inverter=planned_discharge_kw_by_inverter(
             milp_plan, battery_params=batteries
         ),
@@ -111,20 +108,50 @@ def _inv_limit_fields_w(
     }
 
 
-_curtailed_ids: frozenset[str] = frozenset()
+def released_inv_limit(inverter_id: str) -> float:
+    """Published value that lifts the AC limit of an inverter (Loxone kW, else W)."""
+    from ehal.field_registry import require_loxone_write
+    from optimizer.inv_ac_power_limit import (
+        inv_ac_limit_setpoint_w,
+        inverter_unconstrained_kw,
+        max_discharge_kw_by_inverter,
+        pv_kwp_by_inverter,
+    )
+
+    rating_kw = None
+    for inv in _planning_inverters():
+        if str(inv.get("id") or "").strip() == inverter_id:
+            rating_kw = inverter_unconstrained_kw(
+                inv,
+                pv_kwp=pv_kwp_by_inverter(_planning_pv_systems()).get(inverter_id, 0.0),
+                force_discharge_kw=max_discharge_kw_by_inverter(_battery_params_for_inv_limits()).get(
+                    inverter_id, 0.0
+                ),
+            )
+    limit_w = inv_ac_limit_setpoint_w(rating_kw)
+    if live.is_ehal_push_backend():
+        return limit_w
+    live.require_loxone_backend()
+    return float(require_loxone_write("set_inv_ac_power_limit", limit_w))
 
 
-def curtailed_inverter_ids() -> frozenset[str]:
-    """Inverters whose last written AC limit is below their rating."""
-    return _curtailed_ids
+_curtailed_limits_kw: dict[str, float] = {}
+
+
+def curtailed_limits_kw() -> dict[str, float]:
+    """Last written AC limit [kW] of each inverter held below its rating."""
+    return dict(_curtailed_limits_kw)
 
 
 def _note_curtailed(fields_w: dict[str, float], released_w: dict[str, float]) -> None:
     from ehal.inverter_fields import parse_inv_entity_scoped
 
-    global _curtailed_ids
-    lowered = (field for field, watts in fields_w.items() if watts < released_w[field] - 1.0)
-    _curtailed_ids = frozenset(scoped[0] for scoped in map(parse_inv_entity_scoped, lowered) if scoped)
+    global _curtailed_limits_kw
+    _curtailed_limits_kw = {
+        scoped[0]: watts / 1000.0
+        for field, watts in fields_w.items()
+        if watts < released_w[field] - 1.0 and (scoped := parse_inv_entity_scoped(field))
+    }
 
 
 def write_inv_ac_limits_from_plan(
@@ -140,6 +167,7 @@ def write_inv_ac_limits_from_plan(
         milp_plan=milp_plan,
     )
     if not fields_w:
+        _note_curtailed({}, {})
         return None, []
     released_w = _inv_limit_fields_w(plant_curtail_kw=0.0, matrix_row=matrix_row, milp_plan=milp_plan)
 
@@ -165,18 +193,10 @@ def write_inv_ac_limits_from_plan(
             unconfigured=live._last_unconfigured(adapter),
         )
 
+    live.require_loxone_backend()
+    from integrations.loxone_comm_trace import serialize_write_records
     from integrations.loxone_writes import write_inv_ac_power_limits
 
     records = write_inv_ac_power_limits(fields_w)
     _note_curtailed(fields_w, released_w)
-    rows = [
-        {
-            "field": getattr(row, "io_name", ""),
-            "value": float(getattr(row, "value", 0.0) or 0.0),
-            "success": bool(getattr(row, "success", False)),
-            "written_at": str(getattr(row, "written_at", ts) or ts),
-            "message": "",
-        }
-        for row in records
-    ]
-    return None, rows
+    return None, serialize_write_records(records)

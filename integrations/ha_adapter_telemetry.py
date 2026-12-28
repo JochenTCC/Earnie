@@ -81,7 +81,7 @@ class HaTelemetryMixin:
         ]
         if missing:
             raise HaHttpError(
-                "HA push read not activated for: " + ", ".join(missing)
+                f"{self.hub_label} push read not activated for: " + ", ".join(missing)
             )
 
         doc: dict[str, Any] = {
@@ -328,9 +328,9 @@ class HaTelemetryMixin:
             key = self._entity_key_for_kind(field_name)
             if key and key in self.cfg.entities:
                 raise HaHttpError(
-                    f"HA push: field {field_name!r} is not push-activated"
+                    f"{self.hub_label} push: field {field_name!r} is not push-activated"
                 )
-            raise HaHttpError(f"HA telemetry mapping incomplete: {field_name}")
+            raise HaHttpError(f"{self.hub_label} telemetry mapping incomplete: {field_name}")
         adapter_key, qid = resolved
         try:
             return read_push_ehal_value(

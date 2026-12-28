@@ -14,12 +14,13 @@ from data import opendata_session
 from data.tilted_irradiance import tilted_irradiance_wm2
 from opendata import open_meteo
 from opendata.http import requests_transport
+from opendata.refresh import RefreshPolicy, refresh_due
 from opendata.open_meteo import utc_forecast_params  # noqa: F401  (re-export, used by eu_market_features)
 from runtime_store.cycle_duration_stats import (
     EVENT_WEATHER_FETCH,
     record_event as record_cycle_event,
 )
-from runtime_store.planning_clock import cache_entry_fresh, planning_now
+from runtime_store.planning_clock import cache_needed_until, planning_now
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class _CachedSite:
     forecast_days: int
     weather: SiteWeather
     needed_days: int
+    failed_at: float | None = None
 
     @property
     def last_day(self) -> date:
@@ -77,7 +79,12 @@ class _CachedSite:
 
 # (lat, lon) -> latest forecast of the site
 _SITE_CACHE: dict[tuple[float, float], _CachedSite] = {}
-_CACHE_TTL = timedelta(minutes=35)
+SITE_WEATHER_POLICY = RefreshPolicy(
+    max_age_s=65 * 60.0,
+    max_fallback_age_s=6 * 3600.0,
+    retry_ahead_s=600.0,
+    retry_in_use_s=1800.0,
+)
 _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture", default=None)
 _serve: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_serve", default=None)
 _REPLAY_MISSING: dict = {"missing": True}
@@ -163,41 +170,118 @@ def _site_weather_from_payload(payload, lat: float, lon: float) -> SiteWeather:
     )
 
 
+class _ModelRunWatch:
+    def __init__(self) -> None:
+        self.run: open_meteo.ModelRun | None = None
+        self.outage_logged = False
+
+    def usable_at(self, now: float) -> float | None:
+        if self.run is None or now >= self.run.next_expected_at:
+            self._ask()
+        return None if self.run is None else self.run.usable_at
+
+    def _ask(self) -> None:
+        try:
+            self.run = open_meteo.model_run(
+                opendata_session.session(attempts=1), open_meteo.MODEL_ICON_D2
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            if not self.outage_logged:
+                logger.warning(
+                    "Open-Meteo: Laufzeiten des Wettermodells nicht abrufbar (%s), "
+                    "Wetter wird nur nach Alter erneuert.",
+                    exc,
+                )
+            self.outage_logged = True
+            return
+        self.outage_logged = False
+
+
+_model_run_watch = _ModelRunWatch()
+
+
+def _site_refresh_due(cached: _CachedSite, now: float) -> bool:
+    fetched_at = cached.fetched_at.timestamp()
+    needed_until = cache_needed_until()
+    if refresh_due(fetched_at, now, SITE_WEATHER_POLICY, needed_until=needed_until):
+        return True
+    if needed_until is None:
+        return False
+    run_usable_at = _model_run_watch.usable_at(now)
+    return refresh_due(fetched_at, now, SITE_WEATHER_POLICY, run_usable_at=run_usable_at) is not None
+
+
+def _stored_after_failure(cached: _CachedSite | None, now: float) -> bool:
+    return cached is not None and SITE_WEATHER_POLICY.usable_after_failure(
+        cached.fetched_at.timestamp(), now
+    )
+
+
 def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> SiteWeather:
     needed_days = _required_forecast_days(start, horizon)
     cache_key = (round(lat, 4), round(lon, 4))
     cached = _SITE_CACHE.get(cache_key)
     now = datetime.now()
-    if (
-        cached is not None
-        and cached.last_day >= now.date() + timedelta(days=needed_days - 1)
-        and cache_entry_fresh(
-            cached.fetched_at.timestamp(),
-            _CACHE_TTL.total_seconds(),
-            now_epoch=now.timestamp(),
+    now_epoch = now.timestamp()
+    covering = cached
+    if cached is not None and cached.last_day < now.date() + timedelta(days=needed_days - 1):
+        covering = None
+    fallback = covering if _stored_after_failure(covering, now_epoch) else None
+    if covering is not None and (
+        not _site_refresh_due(covering, now_epoch)
+        or (
+            fallback is not None
+            and SITE_WEATHER_POLICY.retry_pending(
+                covering.failed_at, now_epoch, ahead=cache_needed_until() is not None
+            )
         )
     ):
-        cached.needed_days = max(cached.needed_days, needed_days)
-        return cached.weather
+        covering.needed_days = max(covering.needed_days, needed_days)
+        return covering.weather
     forecast_days = max(
         _SITE_FORECAST_DAYS, needed_days, cached.needed_days if cached is not None else 0
     )
     record_cycle_event(EVENT_WEATHER_FETCH)
-    weather = _fetch_site_weather(lat, lon, forecast_days=forecast_days)
+    try:
+        weather = _fetch_site_weather(lat, lon, forecast_days=forecast_days)
+    except (OSError, ValueError, RuntimeError) as exc:
+        if fallback is None:
+            raise
+        fallback.failed_at = now_epoch
+        fallback.needed_days = max(fallback.needed_days, needed_days)
+        logger.warning(
+            "Open-Meteo: Wetterprognose nicht abrufbar (%s), gespeicherte Prognose von vor "
+            "%.0f min wird verwendet.",
+            exc,
+            (now_epoch - fallback.fetched_at.timestamp()) / 60,
+        )
+        return fallback.weather
     _SITE_CACHE[cache_key] = _CachedSite(now, forecast_days, weather, needed_days)
     return weather
 
 
 def known_cloud_cover_pct(now: datetime, *, hours: int = 3) -> dict[str, float]:
     """Cloud cover [%] by UTC hour (ISO), 1 h back to ``hours`` ahead, from memory only; else empty."""
+    return _known_by_hour(now, hours, lambda weather: weather.cloud_cover_pct)
+
+
+def known_outdoor_temp_c(now: datetime, *, hours: int = 3) -> dict[str, float]:
+    """Outdoor temperature [°C], hours and source as ``known_cloud_cover_pct``."""
+    return _known_by_hour(now, hours, lambda weather: weather.series[HOURLY_TEMP_VAR])
+
+
+def _known_by_hour(
+    now: datetime, hours: int, pick: Callable[[SiteWeather], list[float | None] | None]
+) -> dict[str, float]:
     lat = round(config.get("LATITUDE", cast=float), 4)
     lon = round(config.get("LONGITUDE", cast=float), 4)
     cached = _SITE_CACHE.get((lat, lon))
-    if cached is None or cached.weather.cloud_cover_pct is None:
+    values = None if cached is None else pick(cached.weather)
+    if values is None:
         return {}
     now_utc = now.astimezone(_UTC).replace(tzinfo=None)
     first, last = now_utc - timedelta(hours=1), now_utc + timedelta(hours=hours)
-    pairs = zip(cached.weather.stamps_utc, cached.weather.cloud_cover_pct, strict=True)
+    pairs = zip(cached.weather.stamps_utc, values, strict=True)
     return {
         stamp.replace(tzinfo=_UTC).isoformat(): value
         for stamp, value in pairs

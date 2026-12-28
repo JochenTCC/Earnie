@@ -270,6 +270,13 @@ def _clear_thermal_year_caches():
 
 
 @pytest.fixture(autouse=True)
+def _no_run_request_to_a_real_daemon(monkeypatch):
+    monkeypatch.setattr(
+        "runtime_store.optimize_request.request_run_after_cockpit_change", lambda: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def _clear_cockpit_inputs_overlay():
     from runtime_store import cockpit_inputs
 

@@ -23,6 +23,7 @@ Virtual Inputs halten den letzten Wert. Fällt Earnie aus, bleiben dessen Sollwe
 
 - **Auslöser:** Der Virtual Input `heartbeat_earnie` (Unix-Zeit) ändert sich länger als etwa 30 s nicht (2–3 × Abfragezeit).
 - **Batterie:** Modus `0` (Automatik), Sollleistung ignorieren, Lade- und Entladegrenze auf das Gerätemaximum.
+- **Wechselrichter:** AC-Limit auf die Nennleistung, sonst bleibt eine Abregelung bestehen.
 - **Quellenwahl** der Powerstation: `0` (Netz).
 - **Wärmepumpe:** SG-Ready `2` (Normalbetrieb), Speicher-Ladeziel `0`, Raum-Offset `0`, Freigabe meist `1`.
 - **Heizstab, Pool-Heizung:** Freigabe `0`.

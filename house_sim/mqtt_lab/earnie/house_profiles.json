@@ -1,0 +1,41 @@
+{
+  "earnie_data_model": 6,
+  "profiles": [
+    {
+      "id": "testhaus",
+      "label": "MQTT-Testhaus",
+      "annual_kwh": 4600,
+      "land": "AT",
+      "latitude": 47.2,
+      "longitude": 9.6,
+      "default_pv_tilt": 25,
+      "default_pv_azimuth": 0,
+      "netznutzung": {
+        "area_id": "AT-VBG",
+        "power_metering": "unmetered_power",
+        "quarter_hour_meter": true,
+        "include_status": [
+          "verordnet"
+        ]
+      },
+      "persons": 2,
+      "heating_enabled": false,
+      "baseload_internal_gain_factor": 0.8,
+      "vat_deductible": false,
+      "cooling_enabled": false,
+      "consumers": []
+    }
+  ],
+  "plant": {
+    "max_export_power_kw": 10.0,
+    "grid_meter": {
+      "at_house_connection": true,
+      "single_tariff": true
+    },
+    "ehal_bindings": {
+      "sens_grid_power_active": "",
+      "sens_grid_energy_import": "",
+      "sens_grid_energy_export": ""
+    }
+  }
+}

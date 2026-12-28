@@ -12,12 +12,15 @@
   main { max-width:1000px; margin:auto; display:grid; gap:16px; }
   h1 { font-size:1.4rem; margin:0; } h2 { font-size:1rem; margin:0 0 12px; }
   .dim { color:var(--dim); } .bad { color:var(--bad); font-weight:600; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  section { min-width:0; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
   .values { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; }
   .values strong { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums; }
   .actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:12px 32px; }
   form { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   form span { flex:1 1 130px; }
+  .scroll { overflow-x:auto; margin-bottom:16px; } table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th,td { text-align:left; padding:4px 12px 4px 0; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  select { max-width:100%; padding:8px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
   input { width:84px; padding:8px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
   button { padding:8px 12px; font:inherit; color:var(--card); background:var(--accent); border:0; border-radius:6px; cursor:pointer; }
   ol { list-style:none; margin:0; padding:0; max-height:320px; overflow:auto; font-size:.92rem; }
@@ -29,6 +32,11 @@
   <header><h1 id="name">Haus-Simulator</h1><div class="dim" id="device"></div><div id="status" role="status"></div></header>
   <section><h2>Haus jetzt</h2><div class="values" id="values"></div></section>
   <section><h2>Steuerung durch das Backend</h2><div id="control"></div></section>
+  <section id="mqtt" hidden><h2>MQTT-Smarthome</h2>
+    <p id="mqtt-state" role="status"></p><p id="mqtt-control"></p>
+    <div class="scroll"><table><thead><tr><th>Sollwert</th><th>Earnie</th><th>Gerät</th><th>zuletzt</th></tr></thead><tbody id="setpoints"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Messwert</th><th>gesendet</th></tr></thead><tbody id="telemetry"></tbody></table></div>
+    <h2>MQTT-Störungen</h2><p id="mqtt-faults" class="dim"></p><div class="actions" id="mqtt-actions"></div></section>
   <section><h2>Eingriffe</h2><div class="actions" id="actions"></div><p id="message" role="alert" class="bad"></p></section>
   <section><h2>Ereignisse</h2><ol id="log"></ol></section>
 </main>
@@ -60,6 +68,72 @@ for (const [label, type, fields] of ACTIONS) {
   const button = document.createElement("button"); button.textContent = "Auslösen"; form.append(button);
   form.onsubmit = e => { e.preventDefault(); const event = {type}; for (const [name] of fields) event[name] = Number(form[name].value); send(event); };
   $("actions").append(form);
+}
+const SWITCH = ["active", [["true", "ein"], ["false", "aus"]]];
+const MQTT_ACTIONS = [
+  ["Signal bleibt aus", "mqtt_silence", ["signal", SWITCH]],
+  ["Zahlenformat", "mqtt_format", ["signal", ["format", [["unit", "mit Einheit"], ["comma", "Dezimalkomma"], ["normal", "normal"]]]]],
+  ["Mit „retain“ senden", "mqtt_retain", ["signal", SWITCH]],
+  ["Rückmeldung", "mqtt_ack", [["mode", [["off", "aus"], ["late", "verspätet"], ["normal", "normal"]]], "seconds"]],
+  ["Sollwerte ignorieren", "mqtt_ignore_setpoints", [SWITCH]],
+  ["Vom Broker trennen (0 = beenden)", "mqtt_disconnect", ["seconds"]],
+  ["Lauf von Earnie anfordern", "mqtt_request_run", []],
+];
+function select(name, options, label) {
+  const element = document.createElement("select");
+  element.name = name; element.setAttribute("aria-label", label);
+  element.append(...options.map(([value, text]) => new Option(text, value)));
+  return element;
+}
+function buildMqttActions(signals) {
+  for (const [label, type, fields] of MQTT_ACTIONS) {
+    const form = document.createElement("form"), text = document.createElement("span");
+    text.textContent = label; form.append(text);
+    for (const field of fields) {
+      if (field === "signal") form.append(select("signal", [["all", "alle Signale"], ...signals.map(s => [s, s])], label + ": Signal"));
+      else if (field === "seconds") {
+        const input = document.createElement("input");
+        Object.assign(input, {type:"number", name:"seconds", value:60, min:0, step:"any", required:true});
+        input.setAttribute("aria-label", label + " in s"); form.append(input, "s");
+      } else form.append(select(field[0], field[1], label));
+    }
+    const button = document.createElement("button"); button.textContent = "Auslösen"; form.append(button);
+    form.onsubmit = e => {
+      e.preventDefault(); const event = {type};
+      for (const element of form.elements) if (element.name)
+        event[element.name] = element.name === "seconds" ? Number(element.value) : element.name === "active" ? element.value === "true" : element.value;
+      send(event);
+    };
+    $("mqtt-actions").append(form);
+  }
+}
+const plain = value => value === null || value === undefined ? "–" : value.toLocaleString("de-DE", {maximumFractionDigits:1});
+function row(...cells) {
+  const tr = document.createElement("tr");
+  tr.append(...cells.map(text => { const td = document.createElement("td"); td.textContent = text; return td; }));
+  return tr;
+}
+function faultText(f) {
+  const short = names => names.length > 3 ? names.length + " Signale" : names.join(", ");
+  return [f.silent.length && "bleibt aus: " + short(f.silent),
+    Object.keys(f.formats).length && "falsches Format: " + short(Object.keys(f.formats)),
+    f.retained.length && "mit „retain“: " + short(f.retained),
+    f.ack_mode === "off" && "keine Rückmeldung", f.ack_mode === "late" && `Rückmeldung ${f.ack_delay_s} s verspätet`,
+    f.ignore_setpoints && "Sollwerte werden ignoriert",
+    f.disconnected_for_s > 0 && `noch ${Math.ceil(f.disconnected_for_s)} s getrennt`].filter(Boolean).join("; ") || "Keine Störung aktiv.";
+}
+function showMqtt(m) {
+  $("mqtt").hidden = !m;
+  if (!m) return;
+  if (!$("mqtt-actions").children.length) buildMqttActions(m.signals);
+  $("mqtt-state").textContent = m.connected ? `Verbunden mit ${m.broker}, Topics unter ${m.base_topic}` : `Nicht verbunden mit ${m.broker}: ${m.reason}`;
+  $("mqtt-state").className = m.connected ? "dim" : "bad";
+  const beat = m.heartbeat_age_s === null ? "kein Heartbeat" : `Heartbeat vor ${Math.round(m.heartbeat_age_s)} s`;
+  $("mqtt-control").textContent = (m.fallback ? "Rückfall aktiv: " + m.fallback_reason : `Earnie steuert (${beat})`) + (m.write_error ? `. Sollwerte nicht übernommen: ${m.write_error}` : "") + ".";
+  $("mqtt-control").className = m.fallback || m.write_error ? "bad" : "";
+  $("setpoints").replaceChildren(...m.setpoints.map(s => row(s.id, plain(s.value), plain(s.applied), s.age_s === null ? "nie" : `vor ${Math.round(s.age_s)} s` + (s.valid ? "" : ", abgelaufen"))));
+  $("telemetry").replaceChildren(...Object.entries(m.telemetry).map(([id, text]) => row(id, text)));
+  $("mqtt-faults").textContent = faultText(m.faults);
 }
 let rejecting = false;
 const rejectForm = document.createElement("form");
@@ -93,6 +167,7 @@ function show(s) {
     tile("Verbrauch", watt(p.load_w)),
     tile("Netz", watt(Math.abs(p.grid_w)), p.grid_w > 0 ? "Bezug" : "Einspeisung"));
   $("control").textContent = controlText(s) + (s.window.grid_charging ? "" : " Laden aus dem Netz ist am Gerät gesperrt.");
+  showMqtt(s.mqtt);
   $("log").replaceChildren(...s.log.map(entry => {
     const li = document.createElement("li"), time = document.createElement("time");
     time.textContent = entry.time.slice(11, 19); li.append(time, entry.text); return li;

@@ -41,7 +41,6 @@ def _child(target: Node, key: str) -> Node:
 
 
 def _merge(target: Node, updates: dict[str, Any]) -> Node:
-    """Plotly's update: ``a_b=1`` means ``a={"b": 1}``, objects merge, ``None`` removes."""
     for key, value in updates.items():
         if "_" in key and key not in _WHOLE_KEYS:
             head, rest = key.split("_", 1)
@@ -135,7 +134,6 @@ class Figure:
     # --- lines and bands across a plot ------------------------------------------------------
 
     def _span_rows(self, row: int | None) -> list[int]:
-        """Plots a line or band goes into: the given one, else every plot that has a trace."""
         if row is not None:
             return [row]
         if not self._is_grid:
@@ -144,7 +142,6 @@ class Figure:
         return [number for number in range(1, self.rows + 1) if _axis_id("y", number) in used]
 
     def _add_shape(self, shape: Node, letter: str, row: int) -> None:
-        """``letter``: the axis the position is on; the shape spans the other one."""
         other = "y" if letter == "x" else "x"
         shape = Node(shape)
         shape[f"{letter}ref"] = _axis_id(letter, row)

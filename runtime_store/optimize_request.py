@@ -8,7 +8,7 @@ import urllib.request
 from typing import Callable
 
 import config
-from integrations.ehal_request_http import REQUEST_OPTIMIZE_PATH
+from integrations.ehal_request_http import COCKPIT_CHANGED_PATH, REQUEST_OPTIMIZE_PATH
 from runtime_store import run_state
 from runtime_store.persist_paths import (
     resolve_backtesting_scenarios_json_path,
@@ -64,8 +64,17 @@ def plan_inputs_changed_since_last_run(
 
 def request_optimize(*, port: int | None = None) -> None:
     """POST the Request-Optimize route of the local daemon; raises on failure."""
+    _post(REQUEST_OPTIMIZE_PATH, port)
+
+
+def request_run_after_cockpit_change(*, port: int | None = None) -> None:
+    """Ask the local daemon for one run shortly after the last Cockpit change; raises on failure."""
+    _post(COCKPIT_CHANGED_PATH, port)
+
+
+def _post(path: str, port: int | None) -> None:
     target_port = int(port) if port is not None else config.get_ehal_http_port()
-    url = f"http://127.0.0.1:{target_port}{REQUEST_OPTIMIZE_PATH}"
+    url = f"http://127.0.0.1:{target_port}{path}"
     request = urllib.request.Request(url, data=b"", method="POST")
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SEC):

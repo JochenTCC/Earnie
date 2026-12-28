@@ -55,7 +55,6 @@ def page() -> dict[str, Any]:
 
 
 def _parse_request(payload: bytes) -> tuple[dict[str, Any], list[tuple[str, bytes]]]:
-    """First line: JSON with the texts and ``files`` as [name, size]; then the files."""
     head, _, rest = payload.partition(b"\n")
     fields = json.loads(head)
     if not isinstance(fields, dict) or not isinstance(fields.get("files"), list):
@@ -81,7 +80,6 @@ def config_only_zip(payload: bytes) -> tuple[str, bytes]:
 
 
 def _add_chart_data() -> str | None:
-    """Hand the charts of the running window to ``save_full_support_package``; says why not."""
     from ui.web.payload import _bundle
 
     try:
@@ -121,7 +119,6 @@ def package_path(name: str) -> Path:
 
 
 def _contact(body: dict[str, Any]) -> dict[str, Any]:
-    """Links for the filled form; Earnie sends nothing."""
     if body.get("type") not in ISSUE_KIND_LABELS:
         raise ValueError(f"Unbekannte Art: {body.get('type')!r}.")
     topic, text = str(body.get("topic") or ""), str(body.get("text") or "")

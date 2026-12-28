@@ -19,6 +19,7 @@ Damit zeigen Cursor und VS Code für viele Felder **Hover-Beschreibungen** aus [
 | `system` | Timeouts für HTTP und den Optimierungszyklus |
 | `market_prices` | Strategie für fehlende Zukunftspreise (`forecast` / `mirror`), siehe [Preise](preise.md) |
 | `ui` | Streamlit-Port, Refresh-Intervalle, optionale Dev-Seiten |
+| `ehal` | Smarthome-Backend und seine Verbindung, siehe [Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md) |
 | `loxone_blocks` | Optional, darf leer bleiben; das Mapping läuft über `plant.ehal_bindings` bzw. die `ehal_bindings` der Verbraucher (EHAL-Com) |
 | `live_scenario_id` | ID des **Ist-Szenarios** in `backtesting_scenarios.json` (Default: `live`) |
 | `earnie_env/config/components.json` | Technische Anlagenteile (`inverters[]`, `batteries[]`, `pv_systems[]`, `wallboxes[]`, `heating_systems[]`); Referenz über IDs |

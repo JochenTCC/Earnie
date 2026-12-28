@@ -51,8 +51,7 @@ def test_normalize_backend_defaults_to_loxone():
     assert ehal_setup.normalize_backend("openems") == "openems"
     with pytest.raises(ValueError, match="ehal.backend"):
         ehal_setup.normalize_backend("homeassistant")
-    with pytest.raises(ValueError, match="ehal.backend"):
-        ehal_setup.normalize_backend("mqtt")
+    assert ehal_setup.normalize_backend("MQTT") == "mqtt"
 
 
 def test_load_ehal_params_defaults_to_loxone_backend():
@@ -225,3 +224,19 @@ def test_build_telemetry_rows():
     assert "Mapping" not in rows[0]
     assert rows[0]["Wert"] == "—"
     assert rows[0]["Wert (EHAL)"] == "55 %"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
+def test_saved_backend_is_read_in_every_encoding_the_config_loader_takes(tmp_path, monkeypatch, encoding):
+    path = tmp_path / "config.json"
+    path.write_text('{"name": "Wärmepumpe", "ehal": {"backend": "ha"}}', encoding=encoding)
+    monkeypatch.setattr(ehal_setup, "resolve_config_json_path", lambda: str(path))
+    assert ehal_setup.saved_ehal_backend() == "ha"
+
+
+@pytest.mark.parametrize("content", [b"{", b'{"a": "\x81"}', b"[]"])
+def test_saved_backend_is_unknown_for_an_unreadable_config(tmp_path, monkeypatch, content):
+    path = tmp_path / "config.json"
+    path.write_bytes(content)
+    monkeypatch.setattr(ehal_setup, "resolve_config_json_path", lambda: str(path))
+    assert ehal_setup.saved_ehal_backend() is None

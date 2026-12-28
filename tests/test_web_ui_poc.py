@@ -43,7 +43,6 @@ def answers(tmp_path_factory) -> dict[str, dict]:
 
 
 def _comparable(value):
-    """Without the default template of the Plotly package (``static/app.js`` sets the part in use)."""
     if isinstance(value, dict) and "bdata" in value:  # the package's packed number arrays
         return _comparable(np.frombuffer(base64.b64decode(value["bdata"]), dtype=value["dtype"]).tolist())
     if isinstance(value, dict):
@@ -129,7 +128,6 @@ def test_web_ui_is_off_without_a_port(monkeypatch):
 @pytest.fixture
 def web_server(monkeypatch):
     monkeypatch.setenv(server.EXPERT_ENV, "1")
-    """The real server; ``payload`` runs here with the packages this test process has loaded."""
     import threading
 
     instance = server.WebServer(0, "127.0.0.1")

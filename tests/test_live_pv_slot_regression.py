@@ -36,6 +36,7 @@ class Plant:
         self.pv_systems = [_pv("roof", "a")]
         self.scoped_w: dict[str, float] = {}
         self.house_export_kw: float | None = None
+        self.batteries: list[dict[str, Any]] = [_BATTERY]
 
     def row(self, forecast: dict[str, float], *, k_push: float = 5.0) -> dict[str, Any]:
         return {"hour": 12, "expected_p_pv": sum(forecast.values()), "expected_p_pv_by_system": dict(forecast),
@@ -64,7 +65,8 @@ def plant(monkeypatch: pytest.MonkeyPatch) -> Plant:
     monkeypatch.setattr(live_export_limit, "load_house_doc", lambda: {})
     monkeypatch.setattr(live_export_limit, "plant_max_export_power_kw", lambda _doc: state.house_export_kw)
     monkeypatch.setattr(live_pv_slot, "_last_export_cap_kw", None)
-    monkeypatch.setattr(ehal_live_inv, "_curtailed_ids", frozenset())
+    monkeypatch.setattr("config.get_battery_params_list", lambda: state.batteries)
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {})
     return state
 
 
@@ -148,9 +150,75 @@ def test_curtailment_does_not_oscillate(plant: Plant, monkeypatch: pytest.Monkey
             matrix_row=rows[0], pv_systems=plant.pv_systems, pv_kwp_by_inverter={"a": 10.0},
             force_discharge_kw_by_inverter={"a": 5.0}, planned_discharge_by_inverter={}, planned_charge_by_inverter={},
         )["a"]  # fmt: skip
-        monkeypatch.setattr(ehal_live_inv, "_curtailed_ids", frozenset({"a"} if limit < 8.0 else ()))
+        monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": limit} if limit < 8.0 else {})
         limits.append(limit)
     assert limits == pytest.approx([0.5] * 5, abs=0.02)
+
+
+@pytest.mark.parametrize(
+    ("measured", "battery", "expected_dc"),
+    [
+        (3.0, 0.0, 6.0),
+        (2.8, 0.0, 6.0),
+        (0.5, 0.0, 0.5 / 0.97),
+        (5.0, 0.0, 6.0),
+        (1.0, 2.0, 6.0),
+        (4.0, -1.0, 6.0),
+        (3.0, -2.0, 3.0 / 0.97),
+    ],
+)
+def test_an_ac_limit_counts_only_while_the_inverter_reaches_it(plant, monkeypatch, measured, battery, expected_dc):
+    """AC limit 3 kW, 6 kW forecast; the output is PV plus battery discharge."""
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": 3.0})
+    row = plant.apply(plant.row({"roof": 6.0}), measured, battery=battery)
+    assert row["expected_p_pv_by_system"]["roof"] == pytest.approx(expected_dc)
+
+
+@pytest.mark.parametrize(("owners", "expected_dc"), [(("b",), 1.0 / 0.97), (("a", "b"), 6.0)])
+def test_the_battery_of_another_inverter_does_not_fill_the_limit(plant, monkeypatch, owners, expected_dc):
+    plant.inverters = [_inverter("a"), _inverter("b", type="battery")]
+    plant.batteries = [{**_BATTERY, "id": f"bat_{owner}", "inverter_id": owner} for owner in owners]
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": 3.0})
+    row = plant.apply(plant.row({"roof": 6.0}), 1.0, battery=2.0)
+    assert row["expected_p_pv_by_system"]["roof"] == pytest.approx(expected_dc)
+
+
+@pytest.mark.parametrize(("measured", "expected_dc"), [(9.6, 14.0), (9.4, 9.4 / 0.97)])
+def test_the_margin_grows_with_the_limit(plant, monkeypatch, measured, expected_dc):
+    """10 kW limit, 14 kW forecast: a device that settles 4 % below its limit still follows it."""
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": 10.0})
+    row = plant.apply(plant.row({"roof": 14.0}), measured)
+    assert row["expected_p_pv_by_system"]["roof"] == pytest.approx(expected_dc)
+
+
+@pytest.mark.parametrize(
+    ("scoped_w", "measured", "keeps_forecast"),
+    [
+        ({}, 4.0, True),
+        ({}, 2.0, False),
+        ({"inv.a.sens_inv_power_pv": 3000.0, "inv.b.sens_inv_power_pv": 1000.0}, 3.88, True),
+        ({"inv.a.sens_inv_power_pv": 1000.0, "inv.b.sens_inv_power_pv": 3000.0}, 3.88, False),
+    ],
+)
+def test_without_a_measurement_per_inverter_the_plant_sum_decides(
+    plant, monkeypatch, scoped_w, measured, keeps_forecast
+):
+    """Inverter a is limited to 3 kW; both inverters have a forecast of 6 kW."""
+    plant.inverters = [_inverter("a"), _inverter("b")]
+    plant.pv_systems = [_pv("roof", "a"), _pv("shed", "b")]
+    plant.scoped_w = scoped_w
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": 3.0})
+    row = plant.apply(plant.row({"roof": 6.0, "shed": 6.0}), measured)
+    assert (row["expected_p_pv_by_system"]["roof"] == pytest.approx(6.0)) is keeps_forecast
+    assert row["expected_p_pv_by_system"]["shed"] < 6.0
+
+
+def test_a_battery_on_an_island_does_not_blur_the_output_of_the_house_inverter(plant, monkeypatch) -> None:
+    plant.inverters = [_inverter("a"), _inverter("hut", ac_connection="island")]
+    plant.batteries = [_BATTERY, {**_BATTERY, "id": "bat_hut", "inverter_id": "hut"}]
+    monkeypatch.setattr(ehal_live_inv, "_curtailed_limits_kw", {"a": 3.0})
+    row = plant.apply(plant.row({"roof": 6.0}), 3.0, battery=-2.0)
+    assert row["expected_p_pv_by_system"]["roof"] == pytest.approx(3.0 / 0.97)
 
 
 @pytest.mark.parametrize("fails", [False, True])
@@ -171,9 +239,9 @@ def test_a_lowered_ac_limit_is_remembered_until_the_release(plant, monkeypatch, 
     monkeypatch.setattr(ehal_live, "persist_write_error", lambda _error: None)
     monkeypatch.setattr(ehal_live, "build_ehal_write_records", lambda *_a, **_k: [])
     ehal_live_inv.write_inv_ac_limits_from_plan(plant_curtail_kw=5.0)
-    assert ehal_live_inv.curtailed_inverter_ids() == (frozenset() if fails else {"a"})
+    assert ehal_live_inv.curtailed_limits_kw() == ({} if fails else {"a": 0.5})
     ehal_live_inv.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
-    assert ehal_live_inv.curtailed_inverter_ids() == frozenset()
+    assert ehal_live_inv.curtailed_limits_kw() == {}
 
 
 # --- effect on the decision

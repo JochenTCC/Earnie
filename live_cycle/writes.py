@@ -8,6 +8,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import config
+import optimizer
 from data.live_pv_slot import note_export_cap
 from integrations import ehal_live, ev_assignment_live
 from integrations.loxone_comm_trace import serialize_write_records
@@ -32,9 +33,11 @@ _LAST_POWERS_MAX_AGE = timedelta(minutes=30)
 def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
     """Write the powerstation charge and source setpoints of slot 0 and return them."""
     from optimizer.powerstation_live import (
+        advance_physical_reserves,
         cycle_powerstation_charge_kw,
         cycle_standby_source_selects,
         physical_charge_setpoints_kw,
+        powerstations_with_charge_sent,
         write_cycle_powerstation_setpoints,
     )
     from optimizer.powerstation_standby import live_source_and_charge
@@ -58,6 +61,11 @@ def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoint
         )
     powerstation_writes = write_cycle_powerstation_setpoints(
         phys_charge, standby_sources
+    )
+    advance_physical_reserves(
+        prepared.active_reserves,
+        dt_h=optimizer.hours_to_book(),
+        sent_ids=powerstations_with_charge_sent(),
     )
     return PowerstationSetpoints(
         phys_charge=phys_charge, standby_sources=standby_sources, writes=powerstation_writes
@@ -88,6 +96,7 @@ def dispatch_setpoints(
                 loxone_writes=None,
             )
         else:
+            ehal_live.require_loxone_backend()
             writes = SetpointWrites(
                 ehal_writes=None,
                 loxone_writes=_write_loxone_setpoints(
@@ -111,6 +120,9 @@ def _release_not_renewed(cycle_mark: str) -> None:
 
 
 def _log_silent_setpoints() -> None:
+    if config.awaits_mqtt_confirmation():
+        logger.info("Backend MQTT: Steuerwerte werden nicht gesendet (Bestätigung fehlt noch).")
+        return
     if ehal_live.is_ehal_network_backend():
         logger.info(
             "Silent-Modus: Steuerwerte (EHAL ESS+EVCS) werden nicht gesendet."
@@ -128,7 +140,7 @@ def _write_network_setpoints(
     min_soc_cycle = prepared.min_soc_cycle
     optimization_matrix = prepared.optimization_matrix
     milp_plan = solved.milp_plan
-    backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+    backend = ehal_live.network_backend_label()
     openems = ehal_live.get_openems_adapter() if ehal_live.is_openems_backend() else None
     cycle_mark = openems.mark_cycle_start() if openems is not None else 0
     logger.info("Sende EHAL ESS-Limits an %s...", backend)
@@ -163,7 +175,7 @@ def _write_network_setpoints(
             cycle_mark, keep_chargers=ev_assignment_live.testing_charger_ids()
         )
     flex_enable_records: list[dict] = []
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         logger.info("Sende EHAL Flex-Freigaben an %s...", backend)
         flex_enable_records = ehal_live.write_flex_enables_for_ha(
             solved.consumer_powers,
@@ -173,7 +185,11 @@ def _write_network_setpoints(
             heat_forced_charge=control.heat_forced_charge,
             room_offsets=control.room_offsets,
         )
-    if err_ess is None and err_evcs is None and err_inv is None:
+    err_flex = ehal_live.flex_write_error(
+        flex_enable_records, (err_ess, err_evcs, err_inv)
+    )
+    errors = (err_ess, err_evcs, err_inv, err_flex)
+    if all(error is None for error in errors) and not _broker_unreachable():
         ehal_live.clear_write_error()
     return (
         list(ess_records)
@@ -181,6 +197,12 @@ def _write_network_setpoints(
         + list(inv_records)
         + list(flex_enable_records)
     )
+
+
+def _broker_unreachable() -> bool:
+    from integrations.ehal_transport import setpoint_link_error
+
+    return ehal_live.is_mqtt_backend() and setpoint_link_error() is not None
 
 
 def _write_loxone_setpoints(
@@ -254,6 +276,7 @@ def measure_live_flex(
             c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
         }
     else:
+        ehal_live.require_loxone_backend()
         live_flex = ehal_live.resolve_flexible_consumers_live_power(
             fallbacks=_powers_before_this_cycle(),
             consumers=live_consumers,

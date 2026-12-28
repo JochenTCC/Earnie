@@ -64,16 +64,16 @@ def collect_scoped_pv_live_w() -> dict[str, float]:
     )
 
     components = load_components_for_attribution()
-    backend = str(live.config.get("EHAL_BACKEND") or "loxone").strip().lower()
-    if backend == "ha":
+    if live.is_openems_backend():
+        return {}
+    if live.is_ehal_push_backend():
         return collect_scoped_pv_live_from_bindings(
             components, read_value=read_scoped_pv_ha
         )
-    if backend == "loxone":
-        return collect_scoped_pv_live_from_bindings(
-            components, read_value=read_scoped_pv_loxone
-        )
-    return {}
+    live.require_loxone_backend()
+    return collect_scoped_pv_live_from_bindings(
+        components, read_value=read_scoped_pv_loxone
+    )
 
 
 def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
@@ -122,14 +122,13 @@ def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
     eligible = grid_tied_inverters_with_pv(inverters, pv_systems)
     if not eligible:
         return 0.0
-    backend = str(live.config.get("EHAL_BACKEND") or "loxone").strip().lower()
-    if backend == "openems" and not scoped:
+    if live.is_openems_backend() and not scoped:
         return live._openems_production_ac_w()
     if plant_pv_derive_coverage_complete(
         inverters, pv_systems, scoped_live=scoped
     ):
         return derive_plant_pv_ac_w(scoped, inverters, pv_systems)
-    if backend == "openems":
+    if live.is_openems_backend():
         return live._openems_production_ac_w()
     return derive_plant_pv_ac_w(scoped, inverters, pv_systems)
 

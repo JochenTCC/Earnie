@@ -1,5 +1,7 @@
 import os
+import signal
 import sys
+import threading
 import time
 from datetime import datetime
 import logging
@@ -210,9 +212,34 @@ def _make_signal_thread():
         before_sample=(_refresh_openems_setpoints,),
         after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
         heartbeat=touch_daemon_heartbeat,
-        always=(_release_setpoints_when_due,),
+        always=(_release_setpoints_when_due, _sync_ehal_transport),
+        fast=(_send_mqtt_heartbeat,),
         sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,
     )
+
+
+def _sync_ehal_transport() -> None:
+    from integrations.ehal_transport import sync_ehal_transport
+
+    sync_ehal_transport()
+
+
+def _send_mqtt_heartbeat() -> None:
+    from integrations.ehal_transport import send_mqtt_heartbeat
+
+    send_mqtt_heartbeat()
+
+
+def _end_service(_signum, _frame) -> None:
+    raise SystemExit(0)
+
+
+def _sync_stop_signal() -> None:
+    if threading.current_thread() is not threading.main_thread():
+        return
+    handler = _end_service if ehal_live.is_mqtt_backend() else signal.SIG_DFL
+    if signal.getsignal(signal.SIGTERM) != handler:
+        signal.signal(signal.SIGTERM, handler)
 
 
 def _release_setpoints_when_due() -> None:
@@ -445,6 +472,7 @@ def _main_cycle(
             solved.consumer_powers,
             solved.consumer_pv_follow,
         )
+        _sync_stop_signal()
         writes = dispatch_setpoints(control, solved, prepared, powerstation.writes)
         heat_pump_runs.record_sent_targets(control.heat_storage_targets, run_planning_now())
         from optimizer.powerstation_live import update_reserve_fill_basis
@@ -525,7 +553,7 @@ if __name__ == "__main__":
         run_pv_power_plausibility_on_startup,
         run_tariff_plausibility_on_startup,
     )
-    from integrations.ehal_request_http import start_ehal_request_http
+    from integrations.ehal_transport import sync_ehal_transport
 
     from runtime_store.clock_skew import install_requests_hook
 
@@ -539,10 +567,11 @@ if __name__ == "__main__":
 
     start_configured_web_ui()
     prepare_loxone_push_inbox_for_startup(
-        start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
+        start_http_fn=sync_ehal_transport,
     )
     run_loxone_verify_on_startup()
     ev_assignment_live.start()
+    _sync_stop_signal()
     ehal_live.push_safe_setpoints_on_startup()
 
     _setup_gate_state: dict = {}
@@ -560,6 +589,7 @@ if __name__ == "__main__":
         if not _setup_gates_open(signal_thread, _setup_gate_state):
             continue
         _setup_gate_state.clear()
+        _sync_stop_signal()
         signal_thread.resume_sampling()
         try:
             from runtime_store.shadow.hooks import (

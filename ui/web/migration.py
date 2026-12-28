@@ -26,7 +26,6 @@ PAGE = "migration"
 
 
 def _plan_id(plan: MigrationPlan) -> str:
-    """Changes with everything the page shows: only a plan someone has seen is carried out."""
     return hashlib.sha256(repr(plan).encode("utf-8")).hexdigest()[:16]
 
 
@@ -65,7 +64,6 @@ def page() -> dict[str, Any]:
 
 
 def _checked(question: Question, value: Any) -> Any:
-    """One answer in the type its Streamlit widget would return; ``None`` = not answered."""
     if question.kind == "bool" and isinstance(value, bool):
         return value
     if value is None and question.kind != "bool":
@@ -107,7 +105,6 @@ def run(raw: bytes) -> dict[str, Any]:
 
 
 def _restart() -> str | None:
-    """The migration is done and its report has to be shown, also when the restart is refused."""
     try:
         restart_soon()
     except ValueError as exc:

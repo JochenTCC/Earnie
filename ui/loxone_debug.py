@@ -57,8 +57,9 @@ def _render_parts(parts: Parts) -> None:
 
 
 def network_reads_caption() -> str:
-    hub = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
-    return f"Backend **{hub}/EHAL** — nur `sens_*` / `get_*` Telemetrie über REST."
+    hub = ehal_live.network_backend_label()
+    way = "über den Broker" if ehal_live.is_mqtt_backend() else "über REST"
+    return f"Backend **{hub}/EHAL** — nur `sens_*` / `get_*` Telemetrie {way}."
 
 
 
@@ -79,6 +80,9 @@ def mapping_column_label() -> str:
         return "Mapping auf Home Assistant"
     if ehal_live.is_openems_backend():
         return "Mapping auf OpenEMS"
+    if ehal_live.is_mqtt_backend():
+        return "MQTT-Topic"
+    ehal_live.require_loxone_backend()
     return "Mapping auf Loxone"
 
 
@@ -88,8 +92,20 @@ def mapping_column_label() -> str:
 
 
 
+def _mqtt_read_topics() -> dict[str, str]:
+    from ehal.loxone_push_source import get_ehal_index
+    from integrations.mqtt_contract import telemetry_topic
+    from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
+
+    try:
+        base = load_mqtt_settings(config.get("EHAL_MQTT")).base_topic
+    except MqttSettingsError:
+        return {}
+    return {ehal_id: telemetry_topic(base, ehal_id) for ehal_id in get_ehal_index()}
+
+
 def _network_write_mapping() -> dict[str, str]:
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         from integrations.ehal_debug_mapping import ha_entity_scoped_live_mapping
 
         return ha_entity_scoped_live_mapping()
@@ -98,6 +114,7 @@ def _network_write_mapping() -> dict[str, str]:
             ess_component=str(config.get("EHAL_OPENEMS_ESS_COMPONENT") or "ess0"),
             evcs_channels=ehal_live.get_openems_adapter().cfg.evcs_channels,
         )
+    ehal_live.require_loxone_backend()
     return {}
 
 
@@ -123,10 +140,12 @@ def _omitted_write_caption(raw_count: int, rows: list[dict[str, str]]) -> str | 
 
 
 def _telemetry_mapping_for_adapter(adapter: Any) -> dict[str, str]:
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         from integrations.ehal_debug_mapping import ha_entity_scoped_live_mapping
 
-        mapping = ha_entity_scoped_live_mapping()
+        mapping = (
+            _mqtt_read_topics() if ehal_live.is_mqtt_backend() else ha_entity_scoped_live_mapping()
+        )
         if "sens_power_consumers" not in mapping:
             mapping = dict(mapping)
             mapping["sens_power_consumers"] = "—(abgeleitet)"
@@ -252,7 +271,7 @@ def telemetry_parts() -> Parts:
     mapping = _telemetry_mapping_for_adapter(adapter)
     telemetry_payload = dict(telemetry)
     expected = None
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         from integrations.ehal_debug_mapping import (
             expand_ha_telemetry_for_live,
             expected_live_read_fields,

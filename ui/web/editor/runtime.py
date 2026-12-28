@@ -94,7 +94,6 @@ def _active() -> _Run:
 
 
 def _refuse(call: str, **given: Any) -> None:
-    """Parameters that would change the behaviour and are not covered."""
     unknown = sorted(name for name, value in given.items() if value is not None)
     if unknown:
         raise NotImplementedError(f"st.{call}: {', '.join(unknown)} is not covered by the web UI.")
@@ -111,7 +110,6 @@ def _one_of(value: str, allowed: tuple[str, ...], name: str) -> str:
 
 
 def _identity(kind: str, key: Any, parts: Iterable[Any]) -> str:
-    """With a key the key alone; else the parameters, as in Streamlit."""
     if key is not None:
         return widget_id(kind, f"key:{key}")
     digest = hashlib.sha256(repr(list(parts)).encode("utf-8")).hexdigest()[:20]
@@ -141,7 +139,6 @@ def _option_at(label: str, choices: list[Any], index: int | None) -> Any:
 
 
 def _is_whole(label: str, given: list[Any]) -> bool:
-    """Streamlit's rule for ``number_input``: all int or all float; nothing given means float."""
     numbers = [item for item in given if item is not None and not isinstance(item, str)]
     whole = [isinstance(item, Integral) for item in numbers]
     if any(whole) and not all(whole):
@@ -457,7 +454,6 @@ class Elements(Tables):
         self, kind: str, label: str, value: Any, limits: "_Limits", step: int | None, key: Any, help: str | None,
         on_change: Callable | None, args: tuple | None, kwargs: dict | None, disabled: bool, label_visibility: str,
     ) -> Any:
-        """A date or a time: ISO text in the browser."""
         cls = {"date": date, "time": time}[kind]
         if type(value) is not cls:
             raise NotImplementedError(f"st.{kind}_input: value={value!r}")
@@ -518,7 +514,6 @@ class Elements(Tables):
         key: Any, help: str | None, on_change: Callable | None, args: tuple | None, kwargs: dict | None,
         disabled: bool, label_visibility: str, **attributes: Any,
     ) -> Any:
-        """One of the options. The browser sends the text of an option, as Streamlit's does."""
         choices = list(options)
         shown = [_text(format_func(option)) for option in choices]
         if _starts_empty(key):
@@ -544,7 +539,6 @@ class Elements(Tables):
 
     @staticmethod
     def _shown(value: Any, format_func: Callable[[Any], Any]) -> str | None:
-        """Text of a stored value; ``None`` when the function no longer knows the value."""
         try:
             return _text(format_func(value))
         except Exception:  # noqa: BLE001 - Streamlit's rule: such a value is reset
@@ -687,7 +681,6 @@ _components: dict[str, dict[str, str]] = {}
 
 
 def _component(name: str, *, html: str = "", css: str = "", js: str = "", **unknown: Any) -> Callable[..., Any]:
-    """``st.components.v2.component``: the browser gets the same HTML, CSS and JS module."""
     _refuse("components.v2.component", **unknown)
     _components[name] = {"html": html, "css": css, "js": js}
 
@@ -716,7 +709,6 @@ def _component(name: str, *, html: str = "", css: str = "", js: str = "", **unkn
 
 
 def _state_name(callback: str) -> str:
-    """``on_<name>_change`` -> ``<name>``, the value of the component it belongs to."""
     if not (callback.startswith("on_") and callback.endswith("_change")):
         raise NotImplementedError(f"st.components.v2: {callback} is not covered by the web UI.")
     return callback[len("on_"):-len("_change")]
@@ -747,8 +739,6 @@ def _switch_page(page: str) -> None:
 
 
 def _dialog(title: str) -> Callable[[Callable], Callable]:
-    """A card where the page calls it, not a window above the page: nothing has to be closed first."""
-
     def decorate(body: Callable) -> Callable:
         @functools.wraps(body)
         def show(*args: Any, **kwargs: Any) -> None:
@@ -762,13 +752,11 @@ def _dialog(title: str) -> Callable[[Callable], Callable]:
 
 
 def _fragment(func: Callable | None = None, *, run_every: Any = None) -> Any:
-    """The whole page runs instead of the part: the same result, only slower."""
     _refuse("fragment", run_every=run_every)
     return func if func is not None else (lambda inner: inner)
 
 
 def _cache_data(func: Callable | None = None, *, show_spinner: Any = None, max_entries: int = 64, **unknown: Any):
-    """Results by arguments, the oldest leaves first."""
     _refuse("cache_data", **unknown)
     del show_spinner
     if func is None:
@@ -834,7 +822,6 @@ def streamlit_module() -> ModuleType:
 
 
 def _render_once(page: Callable[[], None], session: Session, changes: dict[str, Any]) -> list[dict] | None:
-    """The tree, or ``None`` when the page asked for another run."""
     global _run
     run = _Run(session)
     _run = run

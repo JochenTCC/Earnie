@@ -19,7 +19,7 @@ POWER_FLOW_KINDS: frozenset[str] = frozenset(
     }
 )
 
-PUSH_BACKENDS: frozenset[str] = frozenset({"loxone", "ha"})
+PUSH_BACKENDS: frozenset[str] = frozenset({"loxone", "ha", "mqtt"})
 
 
 def _bound_power_flow_ids() -> set[str]:
@@ -42,7 +42,11 @@ def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for eid in sorted(ids):
         row = signals.get(eid)
-        state, value = inbox.derive_state(eid, row, link=link, now=ref, silent_zero=silent_zero)
+        state, value = (
+            (inbox.STATE_READ_ERROR, None)
+            if inbox.lost_in_outage(signals, eid, now=ref)
+            else inbox.derive_state(eid, row, link=link, now=ref, silent_zero=silent_zero)
+        )
         rows.append(
             {
                 "ehal_id": eid,

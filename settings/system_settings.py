@@ -75,6 +75,41 @@ def write_silent_mode_to_local_settings(local_settings_path: str, silent: bool) 
     write_json_atomic(path, document)
 
 
+_MQTT_CONFIRMED_KEY = "mqtt_setpoints_confirmed"
+
+
+def load_mqtt_setpoints_confirmed(local_settings: dict, local_settings_path: str) -> bool:
+    """Whether the user has allowed setpoints over MQTT (default False)."""
+    if _MQTT_CONFIRMED_KEY not in local_settings:
+        return False
+    return _validate_ui_bool(
+        local_settings[_MQTT_CONFIRMED_KEY], f"{local_settings_path} ({_MQTT_CONFIRMED_KEY})"
+    )
+
+
+def confirm_mqtt_setpoints(local_settings_path: str) -> None:
+    """Allow setpoints over MQTT and switch Silent mode off."""
+    document = load_local_settings_document(local_settings_path)
+    document[_MQTT_CONFIRMED_KEY] = True
+    document["silent_mode"] = False
+    document.pop("loxone_silent_mode", None)
+    write_json_atomic(local_settings_path, document)
+
+
+def withdraw_mqtt_setpoint_confirmation(local_settings_path: str) -> None:
+    """Forget the permission; the next use of MQTT asks again."""
+    document = load_local_settings_document(local_settings_path)
+    if document.pop(_MQTT_CONFIRMED_KEY, None) is not None:
+        write_json_atomic(local_settings_path, document)
+
+
+def restore_mqtt_setpoint_confirmation(local_settings_path: str) -> None:
+    """Put a withdrawn permission back; Silent mode stays as it is."""
+    document = load_local_settings_document(local_settings_path)
+    document[_MQTT_CONFIRMED_KEY] = True
+    write_json_atomic(local_settings_path, document)
+
+
 def load_ehal_http_port(raw_config: dict) -> int:
     """Daemon HTTP port for request optimize, telemetry and status.json (default 8541)."""
     system = raw_config.get("system") if isinstance(raw_config.get("system"), dict) else {}

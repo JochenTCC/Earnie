@@ -177,9 +177,13 @@ def persist_cycle(
     outputs: CycleOutputs,
 ) -> None:
     """Persist cons_data, run state, display snapshot, history, ledger, cap report and recorder line."""
-    if not run.out_of_band:
-        _record_cons_data(measured, outputs.pv_delta)
     consumption_snapshot = _consumption_snapshot(measured)
+    if not run.out_of_band:
+        _record_cons_data(
+            measured,
+            outputs.pv_delta,
+            outage=bool(measured.live_power) and consumption_snapshot is None,
+        )
     _save_cycle_outputs(
         run,
         inputs,
@@ -199,10 +203,12 @@ def persist_cycle(
     _finish_recording(run, prepared, solved, control, outputs.recorder_token, cap_report)
 
 
-def _record_cons_data(measured: LiveMeasurement, pv_delta: float) -> None:
+def _record_cons_data(measured: LiveMeasurement, pv_delta: float, *, outage: bool) -> None:
     try:
+        if outage:
+            cons_data_store.add_pv_to_last_sample(pv_delta)
         written = cons_data_store.record_and_maybe_flush(
-            total_kw=measured.total_kw,
+            total_kw=None if outage else measured.total_kw,
             pv_kwh_interval=pv_delta,
             flex_kw=measured.flex_kw,
         )
@@ -447,6 +453,18 @@ def _known_cloud_cover() -> dict[str, float]:
         return {}
 
 
+def _known_outdoor_temp() -> dict[str, float]:
+    from datetime import datetime, timezone
+
+    from data.outdoor_forecast import known_outdoor_temp_c
+
+    try:
+        return known_outdoor_temp_c(datetime.now(timezone.utc))
+    except Exception as exc:
+        logger.warning("Außentemperatur für das Cockpit nicht lesbar: %s", exc)
+        return {}
+
+
 def _save_display_snapshot(
     run_payload: dict,
     savings: SavingsForecast,
@@ -480,6 +498,7 @@ def _save_display_snapshot(
                 planning_window=serialize_planning_window(planning_window),
             )
             debug_payload["cloud_cover_pct"] = _known_cloud_cover()
+            debug_payload["outdoor_temp_c"] = _known_outdoor_temp()
             live_optimization_debug.save_debug_snapshot(debug_payload)
             logger.info(
                 "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",

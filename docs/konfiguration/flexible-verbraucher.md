@@ -128,7 +128,7 @@ Die Einstrahlung auf die Fenster kommt je Himmelsrichtung von Open-Meteo. Der Vo
 
 **Gewinne und Jahresbedarf.** Der HWB ist bereits ein Netto-Wert nach Gewinnen. Der Jahresbedarf bleibt deshalb mit Gewinnen gleich (HWB × BGF), er verteilt sich nur anders: mehr Heizung in kalten Nächten und im Winter, weniger an sonnigen Tagen und in der Übergangszeit. Überschüssige Gewinne heizen das Haus etwas über die Solltemperatur hinaus, bis gelüftet oder verschattet wird. Ein fest eingetragenes H (`house_heat_loss_kw_per_k`) bleibt unverändert; dann senken die Gewinne den Jahresbedarf.
 
-Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt aus der Open-Meteo-Prognose; fällt sie aus, nimmt Earnie die Werte des Vorjahres und schreibt eine Warnung ins Log.
+Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt aus der Open-Meteo-Prognose; fällt sie aus und ist auch keine gespeicherte Prognose unter 6 h da, nimmt Earnie die Werte des Vorjahres und schreibt eine Warnung ins Log.
 
 Solare Gewinne brauchen stündliche Wetterdaten. Ohne Open-Meteo-Archiv, also nur mit dem Offline-Klima aus Tageswerten, bricht die Berechnung mit einer Meldung ab.
 
@@ -469,7 +469,7 @@ Der Sollwert der Regelung muss der normale sein, ohne den Boost: Enthielte er ih
 
 **Wärmebedarf im Live-Betrieb:** Earnie schätzt den Wärmebedarf für den Planungshorizont aus der Außentemperatur **und der Kollektor-Einstrahlung der Open-Meteo-Wetterprognose** (Neigung/Ausrichtung aus `solar_thermal_tilt_deg` / `solar_thermal_azimuth_deg`). Ein Haus auf oder über der Solltemperatur braucht dabei laufend die Wärme, die es bei Solltemperatur verliert, abzüglich der [Gewinne](#heizwaerme-und-gewinne).
 
-- **Einstrahlungsprognose fällt aus:** Earnie nutzt dann die Werte des letzten vollständigen Kalenderjahres am selben Tag und zur selben Stunde und schreibt eine Warnung ins `earnie.log`. Die verwendete Quelle steht je Lauf in `optimization_history.jsonl` (`collector_solar_source`: `open_meteo`, `fallback_archive_year` oder `none`).
+- **Einstrahlungsprognose fällt aus:** Earnie nutzt die letzte Prognose weiter, solange sie weniger als 6 h alt ist. Danach nutzt es die Werte des letzten vollständigen Kalenderjahres am selben Tag und zur selben Stunde und schreibt eine Warnung ins `earnie.log`. Die verwendete Quelle steht je Lauf in `optimization_history.jsonl` (`collector_solar_source`: `open_meteo`, `fallback_archive_year` oder `none`).
 - **Wärmeverlust des Gebäudes:** Ohne eigenen Wert in `house_heat_loss_kw_per_k` gilt der HWB; als Wetter dient das **letzte vollständige Kalenderjahr** des Open-Meteo-Archivs. Das laufende, unvollständige Jahr fließt nicht ein.
 - **Hauskonfigurator beim ersten Öffnen:** Für den Jahresbedarf einer Wärmepumpe (`thermal_annual`) lädt der Hauskonfigurator die Klimadaten des Archivs einmal von Open-Meteo und legt sie im Cache ab (`data/cache/open_meteo_utc`, anderes Verzeichnis über `EARNIE_OPEN_METEO_CACHE_PATH`). Währenddessen zeigt die Seite einen Hinweis. Dauert der Abruf länger als 30 s (langsames Netz, Ratenlimit), bricht Earnie ab und zeigt eine Fehlermeldung; ein erneutes Öffnen versucht es noch einmal.
 

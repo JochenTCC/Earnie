@@ -9,7 +9,7 @@ from typing import Any
 
 from house_config import ev_week_plan as plan
 from runtime_store import ev_assignments
-from runtime_store.optimize_request import OptimizeRequestError, request_optimize
+from ui import cockpit_run_request as run_request
 from ui import cockpit_week_plan_panel as week
 from ui import ev_assignment_panel as wallbox
 from ui import pv_snow_panel as snow
@@ -53,7 +53,6 @@ def week_plan(ev_id: str) -> dict[str, Any]:
 
 
 def _restore(body: dict[str, Any]) -> dict | None:
-    """The day plan the browser saw before it was switched off (checked again on saving)."""
     last = body.get("restore")
     if last is not None and not isinstance(last, dict):
         raise ValueError("'restore' muss ein Tagesplan sein.")
@@ -61,11 +60,7 @@ def _restore(body: dict[str, Any]) -> dict | None:
 
 
 def change_week(ev_id: str, body: dict[str, Any]) -> str | None:
-    """Save one day type; the daemon reads the house profile again with its next run.
-
-    The configuration of this process is not reloaded here (see ``payload``), so a run is
-    asked for right away. The text says so when that did not work.
-    """
+    """Save one day type; the daemon reads the house profile again with its next run."""
     day = text_field(body, "day")
     if "ready" in body:
         if type(body["ready"]) is not int:
@@ -81,11 +76,7 @@ def change_week(ev_id: str, body: dict[str, Any]) -> str | None:
         raise ValueError(str(exc.args[0])) from exc
     except ConfigReadOnlyError as exc:
         raise ValueError(str(exc)) from exc
-    try:
-        request_optimize()
-    except OptimizeRequestError as exc:
-        return f"Wochenplan gespeichert; Earnie plant damit ab dem nächsten Takt ({exc})."
-    return None
+    return run_request.run_or_notice(run_request.ev_card(ev_id))
 
 
 # --- wallboxes -----------------------------------------------------------------------------

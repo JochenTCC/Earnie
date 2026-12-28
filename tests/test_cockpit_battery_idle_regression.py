@@ -49,7 +49,7 @@ def test_picture_and_status_agree_on_a_held_battery(battery_kw):
 def test_a_battery_with_only_its_own_consumption_waits(battery_kw):
     now, still = _picture(battery_kw), _picture(0.0)
     assert "wartet 15%" in _labels(now)
-    assert "Batterie wartet 0,0 kW" in field.alt_text(now)
+    assert "Batterie wartet 0 W" in field.alt_text(now)
     assert _moving_lines(now) == _moving_lines(still)
     assert "chx-in" not in field.field_svg(now).split("</style>")[1]
     assert "chx-out" not in field.field_svg(now).split("</style>")[1]
@@ -57,4 +57,4 @@ def test_a_battery_with_only_its_own_consumption_waits(battery_kw):
 
 
 def test_several_idle_batteries_wait_together():
-    assert "wartet 0,0 kW" in _labels(replace(_picture(0.08), battery_socs=(15.0, 40.0)))
+    assert "wartet 0 W" in _labels(replace(_picture(0.08), battery_socs=(15.0, 40.0)))

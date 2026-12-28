@@ -54,6 +54,7 @@ from runtime_store.loxone_push_shadow_feed import (  # noqa: F401  (re-exported)
     _shadow_feed_signals_for_read,
 )
 from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
+    BEFORE_OUTAGE,
     DEFAULT_REPEAT_S,
     LAST_KNOWN_MAX_S,
     POWER_KINDS,
@@ -81,6 +82,8 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
     expected_repeat_s,
     is_stale,
     link_alive,
+    lost_in_outage,
+    push_outage,
     resolve_push_read,
     silent_power_is_zero,
 )
@@ -215,9 +218,26 @@ def record_push(
     text = str(raw if raw is not None else "").strip()
     if not _is_valid_raw(ehal_id, text):
         return "bad_raw"
+    return record_parsed_push(ehal_id, text, parse_push_value(text), peer, now=now)
+
+
+def record_parsed_push(
+    ehal_id: str,
+    raw: str,
+    value: float | None,
+    peer: str = "",
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Store one push with its parsed value (``None``: not readable); ``ok``, ``new`` or ``full``."""
+    text = raw[:MAX_RAW_LEN]
     stamp = now if now is not None else datetime.now(timezone.utc)
     with _lock:
         rows = dict(_memory) if _memory else load_inbox()
+        if ehal_id != REQUEST_OPTIMIZE_ID and push_outage(rows, now=stamp):
+            rows = {eid: {**old, BEFORE_OUTAGE: True} for eid, old in rows.items()}
+            _memory.update(rows)
+            _last_known.clear()
         row = rows.get(ehal_id)
         is_new = row is None
         if is_new:
@@ -225,7 +245,6 @@ def record_push(
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
         _note_no_alarm(ehal_id, row, text)
-        value = parse_push_value(text)
         _note_value_change(row, value, stamp)
         _note_push_interval(row, stamp)
         row.update(
@@ -238,6 +257,7 @@ def record_push(
                 "peer": str(peer or "").strip() or "?",
             }
         )
+        row.pop(BEFORE_OUTAGE, None)
         rows[ehal_id] = row
         _memory[ehal_id] = dict(row)
         if value is not None:
@@ -375,16 +395,18 @@ def read_push_value(
         if feed_overlay:
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
-        link = link_alive(signals, repeat_s=repeat_s, now=ref)
-        state, value = resolve_push_read(
-            eid,
-            row,
-            link=link,
-            repeat_s=repeat_s,
-            now=ref,
-            last_known=_last_known.get(eid),
-            silent_zero=silent_power_is_zero(),
-        )
+        if lost_in_outage(signals, eid, now=ref):
+            state, value = STATE_READ_ERROR, None
+        else:
+            state, value = resolve_push_read(
+                eid,
+                row,
+                link=link_alive(signals, repeat_s=repeat_s, now=ref),
+                repeat_s=repeat_s,
+                now=ref,
+                last_known=_last_known.get(eid),
+                silent_zero=silent_power_is_zero(),
+            )
         if value is not None and state in (
             STATE_ZERO_ASSUMED_SILENT,
             STATE_ZERO_ASSUMED_NEVER,
@@ -500,6 +522,8 @@ def _read_push_ready_by_time_live(
         signals = dict(_memory) if _memory else load_inbox()
         if feed_overlay:
             signals = {**signals, **feed_overlay}
+        if lost_in_outage(signals, eid, now=ref):
+            return None
         row = signals.get(eid)
         held = _last_known.get(eid)
         if row is not None and not is_stale(row, repeat_s=repeat_s, now=ref):
@@ -507,11 +531,31 @@ def _read_push_ready_by_time_live(
         _state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
     if value is not None and value > 0:
         return float(value)
-    return None if row is None else _held_ready_by_time(eid, row, now=now)
+    if row is None or not _alarm_outlives_its_pushes():
+        return None
+    return _held_ready_by_time(eid, row, now=now)
 
 
-def push_says_no_alarm(ehal_id: str) -> bool:
-    """True when the last push of a ready-by time says that no alarm is set; False in replay."""
+def _alarm_outlives_its_pushes() -> bool:
+    from integrations import ehal_live
+
+    return not ehal_live.is_ha_backend()
+
+
+def _silent_alarm_is_off(
+    signals: dict[str, dict[str, Any]],
+    row: dict[str, Any],
+    held: tuple[float, datetime] | None,
+    *,
+    now: datetime,
+) -> bool:
+    if _alarm_outlives_its_pushes() or not is_stale(row, now=now):
+        return False
+    return _hold_last_known(held, now=now)[1] is None and link_alive(signals, now=now)
+
+
+def push_says_no_alarm(ehal_id: str, *, now: datetime | None = None) -> bool:
+    """True when the smarthome has no alarm set for a ready-by time; False in replay."""
     eid = str(ehal_id or "").strip()
     if replay_active() or not eid or not is_valid_ehal_id(eid):
         return False
@@ -521,8 +565,12 @@ def push_says_no_alarm(ehal_id: str) -> bool:
         if feed_overlay:
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
+        held = _last_known.get(eid)
     if row is None:
         return False
+    ref = now if now is not None else datetime.now(timezone.utc)
+    if _silent_alarm_is_off(signals, row, held, now=ref):
+        return True
     if row.get("parse_ok", True) and row.get("value") is not None:
         return float(row["value"]) <= 0
     return str(row.get("raw") or "").strip() in _NO_ALARM_RAW

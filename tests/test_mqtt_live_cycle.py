@@ -1,0 +1,104 @@
+"""A plant with ``ehal.backend = mqtt`` runs a Live cycle, reading and writing over the broker only."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from tests.mqtt_cycle_runner import LOGIN
+from tests.mqtt_test_broker import TestBroker
+
+pytest.importorskip("time_machine", reason="time-machine is not installed or blocked on this PC")
+
+ROOT = Path(__file__).resolve().parents[1]
+PLANT = {
+    "heartbeat_smarthome": "1",
+    "grid.meter.sens_grid_power_active": "-300",
+    "inv.wr_main.sens_inv_power_pv": "2400.0",
+    "ess.test_battery.sens_ess_power": "-500",
+    "ess/test_battery/sens_ess_soc": "62.5",
+}
+
+
+def _send_until(broker: TestBroker, done: threading.Event) -> None:
+    while not done.is_set():
+        for ehal_id, payload in PLANT.items():
+            broker.send(f"earnie/telemetry/{ehal_id}", payload)
+        done.wait(1.0)
+
+
+def _run_cycle(tmp_path, *, confirmed: bool) -> tuple[dict, TestBroker]:
+    broker = TestBroker(login=LOGIN).start()
+    done = threading.Event()
+    sender = threading.Thread(target=_send_until, args=(broker, done), daemon=True)
+    sender.start()
+    out = tmp_path / "out.json"
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    try:
+        process = subprocess.run(
+            [sys.executable, "-m", "tests.mqtt_cycle_runner", "--runtime", str(runtime),
+             "--port", str(broker.port), "--out", str(out), *(["--confirmed"] if confirmed else [])],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=240, check=False,
+        )
+    finally:
+        done.set()
+        sender.join()
+        broker.stop()
+    assert process.returncode == 0, process.stderr[-4000:]
+    return json.loads(out.read_text(encoding="utf-8")), broker
+
+
+def _assert_read_and_planned(result: dict) -> None:
+    assert result["completed"] is True
+    pv_ac_kw = 2.4 * 0.97
+    assert result["live_power"] == pytest.approx(
+        {"pv": pv_ac_kw, "house": pv_ac_kw - 0.8, "battery": -0.5, "grid": -0.3}
+    )
+    assert result["planned_soc"] == pytest.approx(62.5)
+    assert result["planned_slots"] > 24
+    assert result["mqtt"]["state"] == "connected"
+    state = result["run_state"]
+    assert state["success"] is True
+    assert state["soc_percent"] == pytest.approx(62.5)
+
+
+def test_unconfirmed_cycle_reads_and_sends_no_setpoint(tmp_path) -> None:
+    result, broker = _run_cycle(tmp_path, confirmed=False)
+    _assert_read_and_planned(result)
+    state = result["run_state"]
+    assert state["silent_mode"] is True, "the run must not look as if setpoints had been sent"
+    assert not state["ehal_writes"] and not state["loxone_writes"]
+    assert result["ledger_written"] is False
+    earnie_topics = {topic for topic, _payload, _retain, sender in broker.published if sender != "smarthome"}
+    assert earnie_topics == {"earnie/info", "earnie/status"}
+    assert broker.retained["earnie/status"] == b"offline"
+
+
+def test_live_cycle_reads_and_writes_over_mqtt_only(tmp_path) -> None:
+    result, broker = _run_cycle(tmp_path, confirmed=True)
+    _assert_read_and_planned(result)
+    state = result["run_state"]
+    assert state["silent_mode"] is False
+    assert result["stop_handler"], "a stop right after the first cycle with MQTT has to release"
+    assert result["blocking_threads"] == ["MainThread"], "another one would delay the release at the end"
+    assert state["ehal_writes"] and all(row["success"] for row in state["ehal_writes"])
+    sent = broker.received("earnie/set/")
+    assert sent and not any(retain for _qid, _payload, retain in sent)
+    planned = {row["field"]: float(row["value"]) for row in state["ehal_writes"]}
+    last = {qid: float(payload) for qid, payload, _retain in sent}
+    limits = ("set_ess_charge_power_limit", "set_ess_discharge_power_limit")
+    in_cycle = {qid: float(value) for qid, value in result["cycle_ledger"].items()}
+    for kind in limits:
+        assert in_cycle[f"ess.test_battery.{kind}"] == pytest.approx(planned[kind])
+        assert last[f"ess.test_battery.{kind}"] >= 1000.0, "released at the end, in W"
+    limit = "inv.wr_main.set_inv_ac_power_limit"
+    assert in_cycle[limit] == pytest.approx(planned[limit])
+    for qid, value in in_cycle.items():
+        assert value in [pytest.approx(float(p)) for q, p, _r in sent if q == qid], qid
+    assert last["ess.test_battery.set_ess_mode"] == 0.0
+    assert broker.retained["earnie/status"] == b"offline"

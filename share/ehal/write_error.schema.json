@@ -30,19 +30,10 @@
       "minItems": 1,
       "items": {
         "type": "string",
-        "enum": [
-          "set_ess_active_power",
-          "set_ess_charge_power_limit",
-          "set_ess_discharge_power_limit",
-          "set_ess_mode",
-          "set_ess_source_select",
-          "set_evcs_max_current",
-          "set_evcs_mode",
-          "set_grid_export_power_limit"
-        ]
+        "pattern": "^([a-z]+\\.[^.\\s]+\\.)?set_[a-z0-9_]+$|^unknown$"
       },
       "uniqueItems": true,
-      "description": "EHAL setpoint field names that failed."
+      "description": "EHAL setpoints that failed: field name (set_ess_mode) or qualified ID (ess.house.set_ess_mode)."
     },
     "message": {
       "type": "string",

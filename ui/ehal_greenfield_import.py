@@ -232,7 +232,6 @@ def new_profile_grid_areas() -> dict[str, dict] | None:
 
 
 def _render_new_profile_grid_area() -> tuple[str | None, bool]:
-    """No house profile yet: the import creates one and needs its grid area (no default)."""
     areas = new_profile_grid_areas()
     if areas is None:
         return None, True
@@ -272,11 +271,7 @@ def _render_new_heat_pump_power() -> float | None:
 def import_from_miniserver(
     grid_area_id: str | None, heating_power_kw: float | None
 ) -> dict[str, Any]:
-    """Read the Miniserver, write house profiles and backend; returns the report.
-
-    ``ValueError`` with the text for the user when it failed; ``HeatingPowerRequiredError``
-    when it would create a heat pump and ``heating_power_kw`` is ``None`` (nothing saved).
-    """
+    """Read the Miniserver, write house profiles and backend; returns the report."""
     from runtime_store.ehal_setup import BACKEND_LOXONE
     from ui.ehal_connection import persist_ehal_backend
 

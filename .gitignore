@@ -106,6 +106,8 @@ ha_lab/homeassistant/*
 
 # HA testbed (scripts/ha_testbed.py) working dir
 ha_lab/testbed/
+# MQTT lab (scripts.mqtt_lab): logins, Earnie config and runtime
+/mqtt_lab/
 # Local full pack for the testbed gate (copy of ha_lab/config + EV/heat pump/pool; may hold a .env)
 ha_lab/config_full/
 

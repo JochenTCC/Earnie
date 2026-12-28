@@ -407,6 +407,13 @@ function showService(data) {
   Object.assign($('service-silent'), { checked: data.silent.on, disabled: data.silent.disabled });
   setText($('service-silent-label'), data.silent.label);
   setHtml($('service-silent-caption'), markdown(data.silent.caption));
+  $('mqtt-release').hidden = !data.mqtt_release;
+  if (data.mqtt_release) {
+    setHtml($('mqtt-release-warning'), markdown(data.mqtt_release.warning));
+    setHtml($('mqtt-release-check'), markdown(data.mqtt_release.check));
+    setText($('mqtt-release-allow'), data.mqtt_release.button);
+  } else $('mqtt-release-ready').checked = false;
+  $('mqtt-release-allow').disabled = !$('mqtt-release-ready').checked;
   showConsumption(data.consumption);
   $('service-performance').innerHTML = paragraphs(data.performance.lines);
   show($('service-performance-warning'), data.performance.warning);
@@ -516,6 +523,8 @@ $('service-restart').addEventListener('click', () => saveService({ kind: 'restar
 $('consumption-generate').addEventListener('click', () => run(generateConsumption, true));
 $('service-recompute').addEventListener('click', () => saveService({ kind: 'recompute' }));
 $('service-silent').addEventListener('change', (e) => saveService({ kind: 'silent', on: e.target.checked }));
+$('mqtt-release-ready').addEventListener('change', (e) => { $('mqtt-release-allow').disabled = !e.target.checked; });
+$('mqtt-release-allow').addEventListener('click', () => saveService({ kind: 'mqtt_release', fallback_ready: $('mqtt-release-ready').checked }));
 $('usage-on').addEventListener('change', (e) => saveService({ kind: 'usage_ping', on: e.target.checked }));
 for (const [id, event] of [['service-log', 'toggle'], ['service-log-levels', 'change'], ['service-log-refresh', 'click']]) $(id).addEventListener(event, () => run(loadServiceLog));
 
@@ -531,6 +540,7 @@ function showBackend(data) {
   show($('backend-shadow'), data.shadow);
   $('backend-status-card').hidden = !data.configured;
   setHtml($('backend-status'), markdown(data.status));
+  setHtml($('backend-notices'), data.notices.map(({ kind, text }) => `<p class="notice ${kind}">${markdown(text)}</p>`).join(''));
   setText($('backend-released'), data.released);
   $('backend-callback').hidden = !data.callback;
   setText($('backend-callback'), data.callback);
@@ -544,14 +554,20 @@ function showBackend(data) {
   showBackendImport(data.import);
 }
 
+function backendField(field, ip) {
+  const help = field.help ? `<small class="caption">${markdown(field.help)}</small>` : '';
+  if (field.type === 'checkbox') return `<label class="switch"><input type="checkbox" name="${field.key}"${field.checked ? ' checked' : ''}> ${escapeHtml(field.label)}${help}</label>`;
+  const range = field.type === 'number' ? ` min="${field.min}" max="${field.max}" required` : '';
+  return `<label>${escapeHtml(field.label)} <input type="${field.type ?? 'text'}" name="${field.key}" value="${escapeHtml(field.key === 'ip' && ip ? ip : field.value)}"${range} placeholder="${escapeHtml(field.placeholder ?? '')}" autocomplete="${field.type === 'password' ? 'new-password' : 'off'}" autocapitalize="off" spellcheck="false">${help}</label>`;
+}
+
 function drawBackendForm(choice, ip = null) {
   const { data } = backend, form = data.forms[choice], switching = data.active && data.active !== choice;
   backend.drawn = choice;
   setText($('backend-access-title'), `Zugangsdaten: ${data.labels[choice]}`);
   show($('backend-switch'), switching ? `Noch nicht gespeichert, aktiv ist weiter **${data.labels[data.active]}**. Mit dem Speichern wechselt Earnie zu **${data.labels[choice]}**.` : null);
   $('backend-captions').innerHTML = form.captions.map((text) => `<p class="caption">${markdown(text)}</p>`).join('');
-  $('backend-form').innerHTML = form.fields.map((field) =>
-    `<label>${escapeHtml(field.label)} <input type="${field.type ?? 'text'}" name="${field.key}" value="${escapeHtml(field.key === 'ip' && ip ? ip : field.value)}" placeholder="${escapeHtml(field.placeholder ?? '')}" autocomplete="${field.type ? 'new-password' : 'off'}" autocapitalize="off" spellcheck="false">${field.help ? `<small class="caption">${escapeHtml(field.help)}</small>` : ''}</label>`).join('');
+  $('backend-form').innerHTML = form.fields.map((field) => backendField(field, ip)).join('');
   $('backend-conflicts').innerHTML = choice !== 'loxone' ? '' : data.conflicts.map(({ label, path, text }) =>
     `<p class="notice warning">${markdown(text)}</p><button data-take-over="${escapeHtml(label)}">Zugangsdaten aus ${escapeHtml(path)} übernehmen</button>`).join('');
   $('backend-verify').hidden = choice !== 'loxone' || data.active !== 'loxone';
@@ -690,7 +706,7 @@ function addressForm(form, section) {
     <label>HTTP-Port <input type="number" name="port" min="1" max="65535" value="${section.port}" required></label>
     <label>Push-Token <input type="text" name="token" placeholder="${escapeHtml(section.token_hint)}" autocomplete="off" autocapitalize="off" spellcheck="false"><small class="caption">${escapeHtml(section.token_help)}</small></label>`);
 }
-const address = (form) => ({ host: form.elements.host.value, port: form.elements.port.valueAsNumber, token: form.elements.token.value });
+const address = (form) => !form.elements.host ? {} : ({ host: form.elements.host.value, port: form.elements.port.valueAsNumber, token: form.elements.token.value });
 
 function testRow(row) {
   let input = `<span class="caption">${escapeHtml(row.note ?? '')}</span>`;
@@ -789,8 +805,11 @@ function showSignals(data) {
   choices($('signals-order'), Object.keys(data.orders).map((order) => [order, order]));
   showSwitches();
   setHtml($('export-caption'), markdown(data.export.caption));
-  setHtml($('export-modes'), `<legend>Umfang</legend>${Object.entries(data.export.modes).map(([mode, label], index) => `<label class="switch"><input type="radio" name="mode" value="${mode}"${index ? '' : ' checked'}> ${escapeHtml(label)}</label>`).join('')}`);
-  addressForm($('export-form'), data.export);
+  setHtml($('export-note'), data.export.note ? partsHtml([data.export.note]) : '');
+  setText($('export-download'), data.export.label);
+  setHtml($('export-modes'), !data.export.modes ? '' : `<legend>Umfang</legend>${Object.entries(data.export.modes).map(([mode, label], index) => `<label class="switch"><input type="radio" name="mode" value="${mode}"${index ? '' : ' checked'}> ${escapeHtml(label)}</label>`).join('')}`);
+  if (data.export.address) addressForm($('export-form'), data.export.address);
+  else setHtml($('export-form').querySelector('.fields'), '');
 }
 
 function showEhal(data) {

@@ -13,6 +13,7 @@ Diese Seiten gehören nicht zur [Anwender-Dokumentation](../README.md). Sie sind
 - [Greenfield Dev-Stack](greenfield-dev-stack.md) – lokale Ersteinrichtung für Hauskonfigurator und Backtesting.
 - [HA + evcc lab setup](ha-lab-setup.md) – Compose-Umgebung Earnie ↔ Home Assistant.
 - [OpenEMS lab setup](openems-lab-setup.md) – Compose-Umgebung Earnie ↔ OpenEMS; Kurzfassung auf Deutsch: [OpenEMS-Lab](../einrichtung/openems-lab.md).
+- [MQTT lab](mqtt-lab-setup.md) – simuliertes Haus, Mosquitto und ein eigenes Earnie mit dem Backend MQTT.
 
 ## Release und gesendete Daten
 

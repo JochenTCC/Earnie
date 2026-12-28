@@ -15,7 +15,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "HouseSim bench: Mode A golden fixtures (mock HA REST) or "
             "Binding P5d contract mode (push telemetry to Earnie), or simulated "
-            "devices on Modbus TCP with a web UI (device mode)."
+            "devices on Modbus TCP and / or MQTT with a web UI (device mode)."
         ),
     )
     parser.add_argument(
@@ -24,7 +24,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="fixture",
         help=(
             "fixture = Mode A goldens + mock REST; contract = activated-key push harness; "
-            "device = simulated devices on Modbus TCP"
+            "device = simulated devices on Modbus TCP and / or MQTT"
         ),
     )
     parser.add_argument(

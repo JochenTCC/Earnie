@@ -1,7 +1,6 @@
-"""Hub readiness for EHAL backends (Loxone / HA / OpenEMS)."""
+"""Hub readiness for EHAL backends (Loxone / HA / OpenEMS / MQTT)."""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from runtime_store.dotenv_io import loxone_credentials_configured
@@ -10,6 +9,7 @@ from runtime_store.persist_paths import resolve_config_json_path
 BACKEND_LOXONE = "loxone"
 BACKEND_HA = "ha"
 BACKEND_OPENEMS = "openems"
+BACKEND_MQTT = "mqtt"
 
 HA_TRANSPORT_PULL = "pull"
 HA_TRANSPORT_PUSH = "push"
@@ -25,12 +25,14 @@ _BACKEND_LABELS = {
     BACKEND_LOXONE: "Loxone",
     BACKEND_HA: "Home Assistant",
     BACKEND_OPENEMS: "OpenEMS",
+    BACKEND_MQTT: "MQTT",
 }
 
 _DEFAULT_ADAPTER_ID = {
     BACKEND_LOXONE: "loxone-home",
     BACKEND_HA: "earnie-hems",
     BACKEND_OPENEMS: "openems-lab",
+    BACKEND_MQTT: "mqtt-home",
 }
 _KNOWN_DEFAULT_ADAPTER_IDS = frozenset(_DEFAULT_ADAPTER_ID.values())
 
@@ -54,13 +56,13 @@ def normalize_ha_transport(raw: object) -> str:
 
 
 def normalize_backend(raw: object) -> str:
-    """``ehal.backend`` as ``loxone`` (also empty/``none``), ``ha`` or ``openems``; unknown values raise."""
+    """``ehal.backend`` as ``loxone`` (also empty/``none``), ``ha``, ``openems`` or ``mqtt``; else raises."""
     value = str(raw or "").strip().lower()
     if value in ("", "loxone", "none"):
         return BACKEND_LOXONE
-    if value in (BACKEND_HA, BACKEND_OPENEMS):
+    if value in (BACKEND_HA, BACKEND_OPENEMS, BACKEND_MQTT):
         return value
-    allowed = f"{BACKEND_HA!r}, {BACKEND_OPENEMS!r}, {BACKEND_LOXONE!r}, or 'none'"
+    allowed = f"{BACKEND_HA!r}, {BACKEND_OPENEMS!r}, {BACKEND_MQTT!r}, {BACKEND_LOXONE!r}, or 'none'"
     raise ValueError(f"ehal.backend must be {allowed}, got {raw!r}")
 
 
@@ -79,20 +81,36 @@ def resolve_adapter_id(stored: object, backend: str) -> str:
 
 
 def _read_config_json() -> dict[str, Any]:
-    path = resolve_config_json_path()
+    from settings.json_io import read_json_dict
+
     try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+        data = read_json_dict(resolve_config_json_path())
+    except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
 def active_ehal_backend(raw_config: dict[str, Any] | None = None) -> str:
-    """Return active hub: loxone | ha | openems."""
+    """Return active hub: loxone | ha | openems | mqtt."""
     data = raw_config if isinstance(raw_config, dict) else _read_config_json()
     ehal = data.get("ehal") if isinstance(data.get("ehal"), dict) else {}
     return normalize_backend(ehal.get("backend"))
+
+
+def saved_ehal_backend() -> str | None:
+    """Backend in ``config.json`` on disk, or None when the file cannot be read."""
+    data = _read_config_json()
+    if not data:
+        return None
+    try:
+        return active_ehal_backend(data)
+    except ValueError:
+        return None
+
+
+def mqtt_deselected() -> bool:
+    """True when ``config.json`` names another backend than MQTT, also before the service loads it."""
+    return saved_ehal_backend() not in (BACKEND_MQTT, None)
 
 
 def _ha_credentials_configured(ehal: dict[str, Any]) -> bool:
@@ -120,9 +138,22 @@ def hub_credentials_configured(
         return _ha_credentials_configured(ehal)
     if resolved == BACKEND_OPENEMS:
         return _openems_credentials_configured(ehal)
-    return False
+    if resolved == BACKEND_MQTT:
+        return mqtt_settings_error(ehal) is None
+    raise ValueError(f"unknown ehal.backend {resolved!r}")
+
+
+def mqtt_settings_error(ehal: dict[str, Any]) -> str | None:
+    """What is wrong with ``ehal.mqtt`` and the broker login, or None."""
+    from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
+
+    try:
+        load_mqtt_settings(ehal.get("mqtt"))
+    except MqttSettingsError as exc:
+        return str(exc)
+    return None
 
 
 def is_network_backend(backend: str | None = None) -> bool:
     resolved = normalize_backend(backend) if backend is not None else active_ehal_backend()
-    return resolved in (BACKEND_HA, BACKEND_OPENEMS)
+    return resolved in (BACKEND_HA, BACKEND_OPENEMS, BACKEND_MQTT)

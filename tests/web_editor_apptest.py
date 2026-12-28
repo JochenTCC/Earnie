@@ -32,7 +32,6 @@ _NOTICES = ("info", "success", "warning", "error")
 
 
 def _remember_formats() -> None:
-    """The browser only knows the texts of the options; a test names their values."""
     choice, multi = runtime.Elements._choice, runtime.Elements.multiselect
 
     def remember(session_children: list[dict], format_func) -> None:
@@ -53,7 +52,6 @@ def _remember_formats() -> None:
 
 
 def _remember_frames() -> None:
-    """The browser gets formatted columns; a test reads the frame of the page, with its index."""
     dataframe = runtime.Elements.dataframe
 
     def recorded(self, data=None, **kwargs):

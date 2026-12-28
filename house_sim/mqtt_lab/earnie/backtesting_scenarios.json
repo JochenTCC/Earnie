@@ -1,0 +1,23 @@
+{
+  "earnie_data_model": 6,
+  "cbc_gap_rel": 0.1,
+  "commit_hours": 24,
+  "cbc_strict_time_limit_sec": 3,
+  "scenarios": [
+    {
+      "id": "live",
+      "label": "Live",
+      "settings": {
+        "battery_ids": [
+          "haus"
+        ],
+        "pv_system_ids": [
+          "dach"
+        ],
+        "import_tariff_id": "at_smartenergy_smartcontrol",
+        "export_tariff_id": "at_oemag_gesetzlicher_marktpreis",
+        "house_profile_id": "testhaus"
+      }
+    }
+  ]
+}

@@ -30,7 +30,6 @@ def _own_logs(runtime: Path) -> list[Path]:
 
 
 def _templates(runtime: Path) -> tuple[list[tuple[datetime, str]], datetime]:
-    """The newest usable entries with their time, and the time of the very first entry."""
     first: datetime | None = None
     found: list[tuple[datetime, str]] = []
     unreadable = 0
@@ -80,7 +79,6 @@ def shifted(line: str, by: timedelta) -> str:
 
 
 def _by_quarter(templates: list[tuple[datetime, str]]) -> list[list[tuple[datetime, str]]]:
-    """For each quarter hour of the day the entries logged then, else those of the nearest one."""
     logged: dict[int, list[tuple[datetime, str]]] = {}
     for moment, line in templates:
         logged.setdefault((moment.hour * 60 + moment.minute) // 15, []).append((moment, line))

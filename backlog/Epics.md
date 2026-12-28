@@ -10,6 +10,7 @@ Valid names of epics and their phases (rule `.claude/rules/roadmap-nomenclature.
 * **Opt-in install counter (`UsagePing`, 2.7):** P1 (client), P2 (milestones), P3 (consent UI), P4 (receiver + deployment), P5 (docs + privacy)
 * **HA contract testbed (`HA Testbed`, 2.7):** Phases P0–P5
 * **HouseSim exogenous series (`HouseSim Series`):** P1 (series format), P2 (HA history import / replay)
+* **HouseSim on MQTT (`HouseSim MQTT`, 2.9):** P1 (PV, battery, load, grid + lab), P2 (EV charger + heat pump), P3 (permanent test stack)
 * **Release Regression Suite (`Regression`):** Phases P1–P3
 * **Planning calculator (`SUSI`, 2.8 + 2.9 + 2.+1):** P1 (heat sources + heating rod), P2 (solar + internal gains), P3a (horizon), P3b (PV temperature), P4 (annuity), P5 (battery ageing), P6 (consumption reference values), P7 (heat pump efficiency by temperature)
 * **Earnie-TarEd integration (`Earnie-TarEd`, 2.8):** Phases P0–P8

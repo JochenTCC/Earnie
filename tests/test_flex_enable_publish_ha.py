@@ -105,6 +105,8 @@ def _patch_network_branch(monkeypatch, *, ha: bool):
     patch_main_run(monkeypatch, silent=False)
     monkeypatch.setattr(main_module.ehal_live, "is_ehal_network_backend", lambda: True)
     monkeypatch.setattr(main_module.ehal_live, "is_ha_backend", lambda: ha)
+    monkeypatch.setattr(main_module.ehal_live, "is_openems_backend", lambda: not ha)
+    monkeypatch.setattr(main_module.ehal_live, "get_openems_adapter", MagicMock())
     monkeypatch.setattr(main_module.ehal_live, "write_ess_setpoints_from_control", lambda *a, **k: (None, []))
     monkeypatch.setattr(main_module.ehal_live, "write_evcs_max_current_from_consumers", lambda *a, **k: (None, []))
     monkeypatch.setattr(main_module.ehal_live, "write_inv_ac_limits_from_plan", lambda *a, **k: (None, []))

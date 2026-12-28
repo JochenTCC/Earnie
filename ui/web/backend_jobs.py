@@ -17,9 +17,11 @@ from runtime_store.ehal_setup import BACKEND_HA, BACKEND_LOXONE, BACKEND_OPENEMS
 from runtime_store.migration.gate import migration_blocks_normal_startup, plan_for_active_config
 from runtime_store.persist_paths import (
     resolve_backtesting_scenarios_json_path, resolve_components_json_path, resolve_config_json_path,
-    resolve_dotenv_path, resolve_house_profiles_json_path,
+    resolve_dotenv_path, resolve_house_profiles_json_path, resolve_local_settings_json_path,
 )
-from ui import ehal_connection, ehal_greenfield_import, setup_dotenv
+from settings.mqtt_settings import read_mqtt_login
+from settings import system_settings
+from ui import ehal_connection, ehal_greenfield_import, mqtt_connection, setup_dotenv
 from ui.house_config_io import load_main_config
 from ui.pages import page_smarthome_backend as shared
 from ui.web import write_test
@@ -38,10 +40,6 @@ def _text(params: dict[str, Any], key: str) -> str:
 
 
 def _password(params: dict[str, Any], stored: str, *, same_target: bool) -> str:
-    """An empty field keeps the stored password, but only for the place it was entered for.
-
-    Otherwise anyone in the home network could have it sent to an address of their own.
-    """
     entered = _text(params, "password")
     if entered or not stored:
         return entered
@@ -119,6 +117,38 @@ def save_openems(params: dict[str, Any]) -> dict[str, Any]:
     return {"message": ehal_connection.OPENEMS_SAVED}
 
 
+def _port(params: dict[str, Any]) -> int:
+    text = _text(params, "port").strip()
+    if not (text.isascii() and text.isdigit()):
+        raise ValueError("Port: ganze Zahl von 1 bis 65535 erwartet.")
+    return int(text)
+
+
+def _broker_password(params: dict[str, Any], block: dict[str, Any], old: dict[str, Any], user: str) -> str:
+    if not user:
+        return _text(params, "password")
+    old_user, stored = read_mqtt_login()
+    target = ("host", "port", "tls", "ca_file")
+    known = mqtt_connection.broker_block(
+        str(old.get("host") or ""), old.get("port"), tls=old.get("tls") is True,
+        ca_file=str(old.get("ca_file") or ""), base_topic="",
+    )
+    same = user == old_user and all(block.get(key) == known.get(key) for key in target)
+    return _password(params, stored, same_target=same)
+
+
+def save_mqtt(params: dict[str, Any]) -> dict[str, Any]:
+    data = load_main_config()
+    block = mqtt_connection.broker_block(
+        _text(params, "host"), _port(params), tls=params.get("tls") == "on",
+        ca_file=_text(params, "ca_file"), base_topic=_text(params, "base_topic"),
+    )
+    user = _text(params, "username").strip()
+    password = _broker_password(params, block, mqtt_connection.saved_broker_block(data), user)
+    mqtt_connection.save_broker(data, block, user, password)
+    return {"message": "MQTT gespeichert (`ehal.backend=mqtt`)."}
+
+
 def take_over(params: dict[str, Any]) -> dict[str, Any]:
     """Credentials of another .env; only of a file the page has named."""
     label, conflict = _text(params, "label"), loxone_dotenv_conflict() or {"conflicts": []}
@@ -137,7 +167,6 @@ def save_lan(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _heating_power(params: dict[str, Any]) -> float | None:
-    """The field shown after an import that found a new heat pump; ``None`` while it is empty."""
     value = params.get("heating_power_kw")
     if value is None:
         return None
@@ -168,6 +197,11 @@ def _written_files() -> list[Path]:
     )]
 
 
+def _is_mqtt_released() -> bool:
+    path = resolve_local_settings_json_path()
+    return system_settings.load_mqtt_setpoints_confirmed(system_settings.load_local_settings_document(path), path)
+
+
 def _check_start() -> None:
     plan = plan_for_active_config()
     if migration_blocks_normal_startup(plan):
@@ -177,27 +211,35 @@ def _check_start() -> None:
         )
 
 
-def run(params: dict[str, Any]) -> dict[str, Any]:
-    """Run ``params["job"]``. A saving one leaves every file as it was when it fails.
+def _contents() -> dict[Path, bytes | None]:
+    return {path: path.read_bytes() if path.is_file() else None for path in _written_files()}
 
-    It also fails when Earnie would refuse to start with the result (pending migration): the
-    restart follows at once, and without Streamlit there is no wizard to help out of that.
-    """
+
+def _put_back(before: dict[Path, bytes | None], was_released: bool) -> bool:
+    now = _contents()
+    changed = [path for path, old in before.items() if now[path] != old]
+    for path in changed:
+        if before[path] is None:
+            path.unlink()
+        else:
+            path.write_bytes(before[path])
+    withdrawn = was_released and not _is_mqtt_released()
+    if withdrawn:
+        system_settings.restore_mqtt_setpoint_confirmation(resolve_local_settings_json_path())
+    return bool(changed) or withdrawn
+
+
+def run(params: dict[str, Any]) -> dict[str, Any]:
+    """Run ``params["job"]``. A saving one leaves every file as it was when it fails."""
     if params["job"] in READING:
         return READING[params["job"]](params)
-    before = {path: path.read_bytes() if path.is_file() else None for path in _written_files()}
+    before, was_released = _contents(), _is_mqtt_released()
     try:
         answer = WRITING[params["job"]](params)
         _check_start()
         return answer
     except Exception as exc:
-        changed = [path for path, old in before.items() if (path.read_bytes() if path.is_file() else None) != old]
-        for path in changed:
-            if before[path] is None:
-                path.unlink()
-            else:
-                path.write_bytes(before[path])
-        if not changed:
+        if not _put_back(before, was_released):
             raise
         raise ValueError(f"Nicht gespeichert, die bisherige Konfiguration gilt weiter. Grund: {exc}") from exc
 
@@ -208,6 +250,7 @@ WRITING: dict[str, Callable] = {
     "save_loxone": save_loxone,
     "save_ha": save_ha,
     "save_openems": save_openems,
+    "save_mqtt": save_mqtt,
     "take_over": take_over,
     "import": import_loxone,
 }

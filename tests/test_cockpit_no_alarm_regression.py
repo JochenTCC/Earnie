@@ -189,3 +189,32 @@ def test_a_stored_entry_without_value_needs_the_no_alarm_mark():
     state = {"schema_version": 1, "signals": {READY: {"cockpit": None, "smarthome": entry}}}
     with pytest.raises(ValueError):
         store.validate_state(state)
+
+
+def _ha_tick(monkeypatch, now: datetime, push: str | None, *, link: bool = True) -> dict:
+    backend = {"EHAL_BACKEND": "ha"}
+    monkeypatch.setattr("config.get", lambda key, default=None: backend.get(key, default))
+    if link:
+        inbox.record_push("ess.house.sens_ess_soc", "50", now=now)
+    says_no_alarm = inbox.push_says_no_alarm
+    monkeypatch.setattr(inbox, "push_says_no_alarm", lambda eid: says_no_alarm(eid, now=now))
+    try:
+        return _tick(monkeypatch, now, push)
+    finally:
+        monkeypatch.setattr(inbox, "push_says_no_alarm", says_no_alarm)
+
+
+def test_on_home_assistant_an_alarm_without_a_value_leaves_the_cockpit(monkeypatch):
+    assert _shown(_ha_tick(monkeypatch, T0, _alarm()), T0) == ALARM
+    now = T0 + timedelta(minutes=2)
+    assert _shown(_ha_tick(monkeypatch, now, None), now) == ALARM
+    now = T0 + TICK
+    assert _shown(_ha_tick(monkeypatch, now, None), now) == PROFILE
+    now = T0 + 2 * TICK
+    assert _shown(_ha_tick(monkeypatch, now, _alarm()), now) == ALARM
+
+
+def test_on_home_assistant_a_lost_link_keeps_the_stored_alarm(monkeypatch):
+    _ha_tick(monkeypatch, T0, _alarm())
+    now = T0 + TICK
+    assert _shown(_ha_tick(monkeypatch, now, None, link=False), now) == ALARM

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
+import math
 import threading
 import time
 from typing import Any, Callable, Sequence
@@ -12,6 +13,7 @@ logger = logging.getLogger(__name__)
 THREAD_NAME = "earnie-signal"
 # [s]
 HEARTBEAT_INTERVAL_SEC = 60.0
+FAST_INTERVAL_SEC = 10.0
 
 
 class SignalThread:
@@ -25,6 +27,8 @@ class SignalThread:
         after_sample: Sequence[Callable[[], Any]] = (),
         heartbeat: Callable[[], Any],
         always: Sequence[Callable[[], Any]] = (),
+        fast: Sequence[Callable[[], Any]] = (),
+        fast_interval_sec: float = FAST_INTERVAL_SEC,
         sample_interval_sec: float,
         heartbeat_interval_sec: float = HEARTBEAT_INTERVAL_SEC,
         clock: Callable[[], float] = time.monotonic,
@@ -37,6 +41,8 @@ class SignalThread:
         self._after_sample = tuple(after_sample)
         self._heartbeat = heartbeat
         self._always = tuple(always)
+        self._fast = tuple(fast)
+        self._fast_interval = float(fast_interval_sec) if self._fast else math.inf
         self._sample_interval = float(sample_interval_sec)
         self._heartbeat_interval = float(heartbeat_interval_sec)
         self._clock = clock
@@ -93,19 +99,22 @@ class SignalThread:
 
     def _loop(self) -> None:
         next_heartbeat = next_sample = self._clock()
+        next_fast = next_sample if self._fast else math.inf
         while not self._stop.is_set():
             now = self._clock()
+            if now >= next_fast:
+                self._run_all(self._fast)
+                next_fast = now + self._fast_interval
             if now >= next_heartbeat:
                 self._run("heartbeat", self._heartbeat)
-                for task in self._always:
-                    self._run(getattr(task, "__name__", repr(task)), task)
+                self._run_all(self._always)
                 next_heartbeat = now + self._heartbeat_interval
             if now >= next_sample:
                 self._sample_once()
                 next_sample += self._sample_interval
                 if next_sample <= now:
                     next_sample = now + self._sample_interval
-            wait = min(next_heartbeat, next_sample) - self._clock()
+            wait = min(next_heartbeat, next_sample, next_fast) - self._clock()
             if self._stop.wait(max(0.0, wait)):
                 return
 
@@ -119,6 +128,10 @@ class SignalThread:
                 return
             for task in self._after_sample:
                 self._run(getattr(task, "__name__", repr(task)), task)
+
+    def _run_all(self, tasks: Sequence[Callable[[], Any]]) -> None:
+        for task in tasks:
+            self._run(getattr(task, "__name__", repr(task)), task)
 
     def _run(self, label: str, task: Callable[[], Any]) -> Any:
         try:

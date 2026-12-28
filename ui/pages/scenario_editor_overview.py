@@ -193,7 +193,6 @@ def _render_row(
 
 
 def _render_short_list(rows: list[dict], *, active: str, live_id: str, catalogs: dict) -> None:
-    """Without the Szenario-Explorer nothing calculates the other scenarios: only open and remove them."""
     if len(rows) < 2:
         return
     with st.container(key=OVERVIEW_KEY):

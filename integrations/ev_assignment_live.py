@@ -323,6 +323,7 @@ def _charger_adapter():
 
     if ehal_live.is_ehal_network_backend():
         return ehal_live.get_network_adapter()
+    ehal_live.require_loxone_backend()
     return ehal_live.get_loxone_adapter()
 
 

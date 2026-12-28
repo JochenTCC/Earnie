@@ -23,6 +23,8 @@ _MEAN_KEYS = (
     "flex_kw",
 )
 
+_PLANT_POWER_KEYS = ("house_kw", "pv_kw", "grid_kw", "battery_kw")
+
 
 def slot_key(moment: datetime) -> datetime:
     """Naive quarter-hour start of ``moment`` (tzinfo dropped)."""
@@ -44,14 +46,17 @@ def _parse_interval_start(value: Any) -> datetime | None:
 
 
 def closed_interval_usable(closed: dict[str, Any] | None) -> bool:
-    """True when slot-mean Ist should replace the decision-time snapshot."""
+    """True when slot-mean Ist should replace the decision-time snapshot; False when all plant powers are 0."""
     if not closed or not isinstance(closed, dict):
         return False
     try:
         count = int(closed.get("sample_count") or 0)
     except (TypeError, ValueError):
         return False
-    return count >= MIN_SAMPLE_COUNT_FOR_MEAN
+    if count < MIN_SAMPLE_COUNT_FOR_MEAN:
+        return False
+    all_powers_logged = all(closed.get(key) is not None for key in _PLANT_POWER_KEYS)
+    return not (all_powers_logged and is_dead_telemetry_snapshot(closed))
 
 
 def snapshot_from_closed_interval(closed: dict[str, Any]) -> dict[str, Any]:
