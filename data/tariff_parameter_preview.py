@@ -91,26 +91,27 @@ def _append_common_meta(rows: list[tuple[str, str]], tariff: dict) -> None:
     currency = tariff.get("currency")
     if currency:
         rows.append(("Währung", str(currency)))
+    per_month = " CHF/Monat" if currency == "CHF" else " €/Monat"
     _append_if_present(
         rows,
         tariff,
         "monthly_fee_eur",
         "Lieferant-Grundpreis (ca.)",
-        suffix=" €/Monat",
+        suffix=per_month,
     )
     _append_if_present(
         rows,
         tariff,
         "metering_monthly_fee_eur",
         "Messstellengebühr (ca.)",
-        suffix=" €/Monat",
+        suffix=per_month,
     )
     _append_if_present(
         rows,
         tariff,
         "other_monthly_fee_eur",
         "Sonstige Fixkosten (ca.)",
-        suffix=" €/Monat",
+        suffix=per_month,
     )
     supplier_id = tariff.get("supplier_id")
     if supplier_id:
@@ -134,7 +135,7 @@ def _append_type_specific_rows(
 ) -> None:
     if tariff_type == "fixed_cent":
         _append_if_present(
-            rows, tariff, "price_cent_kwh", "Arbeitspreis", suffix=" Cent/kWh"
+            rows, tariff, "fix_cent_kwh", "Arbeitspreis", suffix=" Cent/kWh"
         )
     elif tariff_type == "spot_hourly":
         _append_fee_vat_fields(rows, tariff)

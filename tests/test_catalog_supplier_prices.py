@@ -6,8 +6,10 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from tared import api
 
 from data.tared_slot_prices import price_points, pricing_reference
+from house_config import tared_tariffs as eb
 
 SHARE = Path(__file__).resolve().parents[1] / "share" / "config"
 CATALOG = SHARE / "tariffs.json"
@@ -54,10 +56,10 @@ def test_import_price_matches_the_price_sheet(tariff_id, slot, expected):
     assert _cent("import", tariff_id, slot) == pytest.approx(expected)
 
 
-def test_ekz_feed_in_follows_the_market_price():
-    low, high = (_cent("export", EKZ_FEED_IN, "2027-01-12T12:00", epex) for epex in (5.0, 10.0))
-    assert low > 0
-    assert high == pytest.approx(2 * low, abs=1e-3)
+def test_ekz_feed_in_pays_the_market_price_in_francs(monkeypatch, tmp_path):
+    monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
+    monkeypatch.setattr(eb.api, "exchange_rates", lambda *_a, **_kw: api.ExchangeRates({(2027, 1): 0.9}))
+    assert _cent("export", EKZ_FEED_IN, "2027-01-12T12:00", 10.0) == pytest.approx(9.0)
 
 
 @pytest.mark.parametrize(
