@@ -86,7 +86,7 @@ The tariff can also have a **monthly fee** (aWATTar AT: about 4.79 € net per m
 
 ### Example: VKW Strom Dynamisch
 
-Catalog: +1.20 cent/kWh **net**, no markup, `prices_include_vat` = no. At an exchange price of 10.00 cent/kWh this gives (10.00 + 1.20) × 1.20 = **13.44 cent/kWh** gross.
+Catalog: +1.24 cent/kWh **net**, no markup, `prices_include_vat` = no. At an exchange price of 10.00 cent/kWh this gives (10.00 + 1.24) × 1.20 = **13.49 cent/kWh** gross.
 
 ## 3. Feed-in tariff
 
@@ -184,7 +184,7 @@ The formulas for recalculating are on this page; the technical mapping is in [pr
 
 | Product | Formula (energy) | Catalog ID |
 | ------- | ---------------- | ---------- |
-| Strom Dynamisch | EPEX + 1.20 ct net | `at_vkw_strom_dynamisch` |
+| Strom Dynamisch | EPEX + 1.24 ct net | `at_vkw_strom_dynamisch` |
 | Strom Duo | Fixed price as `monthly_table`: Oct–Mar 9.40 ct net; Apr–Sep 9.15 ct net (blend of the normal rate 9.40 and the summer window 8.40, 10:00–16:00) | `at_vkw_strom_duo` |
 | Strom Duo ohne Sonderrabatt | Normal price as `monthly_table`: Oct–Mar 12.20 ct net; Apr–Sep 11.95 ct net (blend of 12.20 and the summer window 11.20, 10:00–16:00) | `at_vkw_strom_duo_normalpreis` |
 | Strom Einfach | Fixed price around the clock: 17.20 ct net (normal price without the temporary special discount of 7.30 ct valid until 2027-03-31) | `at_vkw_strom_einfach` |
@@ -195,21 +195,32 @@ The formulas for recalculating are on this page; the technical mapping is in [pr
 
 Day-ahead live: optionally [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/) (personal token); otherwise [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-## 7. Audit / deviations (as of 2026-10-17, catalog as of 2026-09-28)
+## 7. Audit / deviations (as of 2026-12-28, catalog as of 2026-12-28)
 
-This section makes catalog maintenance transparent: it compares public sources with `tariffs.json`. The table values were last checked against the catalog (`catalog_as_of` 2026-09-28); the supplier pages were not fetched again for that check. Secondary sites sometimes omit base fees or assign VAT incorrectly. Primary sources (product page, tariff sheet) therefore take precedence.
+This section makes catalog maintenance transparent: it compares public sources with `tariffs.json`. Rows that name 2026-12-28 were read on the supplier page or price sheet on that day; the other rows are from 2026-10-17 or earlier. Secondary sites sometimes omit base fees or assign VAT incorrectly. Primary sources (product page, tariff sheet) therefore take precedence.
 
 ### Monthly fees (prefilled, approximation)
 
 | Catalog ID | `monthly_fee_eur` | Basis | Source |
 | ---------- | ----------------- | ----- | ------ |
 | `awattar_at` | 4.79 | net | [awattar.at/tariffs/hourly](https://www.awattar.at/tariffs/hourly) |
-| `at_vkw_strom_dynamisch` | 3.00 | net | [vkw.at Strom Dynamisch](https://www.vkw.at/produkte/strom/strom-dynamisch) (36 €/year net) |
+| `at_vkw_strom_dynamisch` | 3.10 | net | [vkw.at Strom Dynamisch](https://www.vkw.at/produkte/strom/strom-dynamisch) (37.20 €/year net, 2026-12-28) |
 | `at_vkw_strom_duo` | 3.00 | net | [vkw.at Strom Duo](https://www.vkw.at/produkte/strom/strom-duo) (36 €/year net) |
 | `at_vkw_strom_duo_normalpreis` | 3.00 | net | [vkw.at Produktblatt Strom Duo](https://www.vkw.at/vkw/dokumente/strom/produktblaetter/produktblatt-strom-duo.pdf) (36 €/year net, as of 04/2026) |
 | `at_vkw_strom_einfach` | 1.75 | net | [vkw.at Produktblatt Strom Einfach](https://www.vkw.at/vkw/dokumente/strom/produktblaetter/produktblatt-strom-einfach.pdf) (21 €/year net, as of 01/2026) |
 | `at_smartenergy_smartcontrol` | 2.49 | net | [smartenergy.at/smartcontrol](https://smartenergy.at/smartcontrol) (2.99 gross) |
 | `at_spotty_smart_active` | 2.00 | net | Spotty invoice / portals (2.40 gross) |
+| `at_tiwag_flex_privat` | 2.50 | net | [tiwag.at flex privat](https://www.tiwag.at/privat/strom/stromprodukt/flex-privat/) (30 €/year net, 2026-12-28) |
+| `at_aae_naturstrom_naturstrom_spot_stunde_ii` | 1.80 | net | [aae.at Natur.spot](https://aae.at/blog/stromtarif/aae-natur-spot/) (2026-12-28) |
+| `at_oekostrom_oeko_spot` | 1.80 | net | [oekostrom.at](https://oekostrom.at/spot-preis/) (2.16 gross, 2026-12-28) |
+| `at_elektrizitaetswerk_perg_heimatstrom_spot` | 3.00 | net | [ewerk-perg.at](https://www.ewerk-perg.at/Formulare/Heimatstrom_SPOT_inkl_Netzkosten_Haushalt.pdf) (36 €/year net, 2026-12-28) |
+| `at_wuesterstrom_wuesterstrom_spot` | 4.98 | net | [wuesterstrom.at](https://wuesterstrom.at/produkt/wuesterstrom-spot/) (5.98 gross, 2026-12-28) |
+| `at_avia_energy_avia_strom_plus_stundenfloater` | 3.50 | net | [avia.at](https://www.avia.at/dokumente/eigl/strom/avia-naturstrom-15min-floater.pdf) (2026-12-28) |
+| `at_energie_ag_oberoesterreich_oekostrom_spot` | 4.50 | net | [energieag.at](https://www.energieag.at/privat/strom/flexible-tarife/spot) (5.40 gross, 2026-12-28) |
+| `at_wels_strom_privat_strom_spot` | 2.90 | net | [eww.at](https://www.eww.at/privat/strom/strompreise/smart-meter) (2026-12-28) |
+| `at_energie_steiermark_first_energy_steirerstrom_spot` | 3.18 | net | [e-steiermark.com](https://www.e-steiermark.com/privat/produkte/strom/spottarif) (3.82 gross, 2026-12-28) |
+| `at_energie_steiermark_steirerstrom_fix` | 6.24 | gross | [e-steiermark.com](https://www.e-steiermark.com/privat/produkte/strom/) (2026-12-28) |
+| `at_wien_energie_optima_entspannt_plus` | 6.02 | gross, without the 7 % usage levy in Vienna | [wienenergie.at](https://www.wienenergie.at/privat/produkte/strom/optima-entspannt-plus/) (2026-12-28) |
 | `at_verbund_v_strom_spot` | 3.99 | net | Selectra / Verbund base fee (about 4.79 gross) |
 | `de_tibber_tibber_dynamic` | 5.03 | net | [Tibber Support](https://support.tibber.com/de/articles/12310314-grund-und-arbeitspreis-bei-tibber) (5.99 incl. VAT) |
 | `de_awattar_de_hourly_de` | 4.58 | net (approximation) | [awattar.de HOURLY](https://www.awattar.de/tariffs/hourly) (may depend on the postcode) |
@@ -221,7 +232,7 @@ This section makes catalog maintenance transparent: it compares public sources w
 | ID | Catalog | Check | Status |
 | -- | ------- | ----- | ------ |
 | `awattar_at` | 1.5 ct + 3 % markup, net | Tariff sheet includes 3 %; marketing page often without 3 % | Match (catalog more complete) |
-| `at_vkw_strom_dynamisch` | 1.2 ct net | Official +1.20 ct net | Match |
+| `at_vkw_strom_dynamisch` | 1.24 ct net | Official +1.24 ct net (2026-12-28) | Match |
 | `at_vkw_pv_dynamisch` / `at_vkw_pv_flex` | Deduction 0.62; `vat_percent` 0 (without VAT) | Official 0.62 ct without VAT (vkw.at, checked 2026-12-18) | Match |
 | `at_smartenergy_smartcontrol` | 1.20 ct net (`prices_include_vat` false) | Official 1.20 net / 1.44 incl. VAT | Match |
 | `at_spotty_smart_active` | 1.49 ct net | ≈ 1.79 incl. VAT / 1.2 | Match |

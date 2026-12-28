@@ -1,7 +1,7 @@
 {
     "$schema": "./tariffs.schema.json",
     "tariff_format": 1,
-    "catalog_as_of": "2026-09-28",
+    "catalog_as_of": "2026-12-28",
     "oemag_monthly_feed_in_rates": [
         {
             "year": 2024,
@@ -122,6 +122,16 @@
             "year": 2026,
             "month": 9,
             "tariff_cent_kwh": 10.168
+        },
+        {
+            "year": 2026,
+            "month": 10,
+            "tariff_cent_kwh": 14.874
+        },
+        {
+            "year": 2026,
+            "month": 11,
+            "tariff_cent_kwh": 14.874
         }
     ],
     "monthly_float_reference_cent_kwh": 7.15,
@@ -137,8 +147,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "Viertelstuendliche Neufestsetzung des Arbeitspreises je EPEX Spot AT Day-Ahead-Viertelstunde. Quelle: tiwag.at Produkt- und Preisblatt, gueltig ab 01.10.2025.",
-            "supplier_id": "tiwag"
+            "notes": "Viertelstuendliche Neufestsetzung des Arbeitspreises je EPEX Spot AT Day-Ahead-Viertelstunde. Quelle: tiwag.at Produkt- und Preisblatt, gueltig ab 01.10.2025. Grundpreis 30,00 EUR/Jahr netto, Preisblatt gueltig ab 01.12.2026 (geprueft 28.12.2026).",
+            "supplier_id": "tiwag",
+            "monthly_fee_eur": 2.5
         },
         {
             "id": "at_aae_naturstrom_naturstrom_spot_stunde_ii",
@@ -151,8 +162,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "Trotz \"Stunde\" im Produktnamen: Abrechnungsformel ist EPEX SPOT AT 1/4-Stundenpreis x Verbrauch je Viertelstunde; nur die Rechnungsdarstellung zeigt einen aufsummierten Durchschnittspreis. Quelle: aae.at Preisblatt Naturstrom SPOT Stunde II V2, gueltig ab 07.10.2025.",
-            "supplier_id": "aae_naturstrom"
+            "notes": "Trotz \"Stunde\" im Produktnamen: Abrechnungsformel ist EPEX SPOT AT 1/4-Stundenpreis x Verbrauch je Viertelstunde; nur die Rechnungsdarstellung zeigt einen aufsummierten Durchschnittspreis. Quelle: aae.at Preisblatt Naturstrom SPOT Stunde II V2, gueltig ab 07.10.2025. Heute angeboten als Natur.spot 2.0: 1,30 ct netto, Grundgebuehr 1,80 EUR/Monat netto (geprueft 28.12.2026).",
+            "supplier_id": "aae_naturstrom",
+            "monthly_fee_eur": 1.8
         },
         {
             "id": "at_pullstrom_pullstrom_ora",
@@ -194,8 +206,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "\"Tarif mit viertelstuendlicher Abrechnung zum Boersenpreis\", explizit von der stuendlich abgerechneten Einspeisung abgegrenzt. Quelle: oekostrom.at/spot-preis/.",
-            "supplier_id": "oekostrom"
+            "notes": "\"Tarif mit viertelstuendlicher Abrechnung zum Boersenpreis\", explizit von der stuendlich abgerechneten Einspeisung abgegrenzt. Quelle: oekostrom.at/spot-preis/. Grundpreis 2,16 EUR/Monat brutto (geprueft 28.12.2026).",
+            "supplier_id": "oekostrom",
+            "monthly_fee_eur": 1.8
         },
         {
             "id": "at_spotty_smart_active",
@@ -236,8 +249,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "\"Arbeitspreis aendert sich 96-mal am Tag\" (viertelstuendlicher SPOT-Preis + Handling Fee). Quelle: ewerk-perg.at Preisblatt HeimatstromSPOT, gueltig ab 01.01.2026.",
-            "supplier_id": "elektrizitaetswerk_perg"
+            "notes": "\"Arbeitspreis aendert sich 96-mal am Tag\" (viertelstuendlicher SPOT-Preis + Handling Fee). Quelle: ewerk-perg.at Preisblatt HeimatstromSPOT, gueltig ab 01.01.2026. Grundpreis Energie 36,00 EUR/Jahr netto (geprueft 28.12.2026).",
+            "supplier_id": "elektrizitaetswerk_perg",
+            "monthly_fee_eur": 3.0
         },
         {
             "id": "at_hofer_gruenstrom_hofer_gruenstrom_spot",
@@ -279,8 +293,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "60min",
-            "notes": "\"Std. Preis EPEX Spot AT + 1,5ct/kWh\", Preisanpassung stuendlich (\"so wie er auf dem europaeischen Grossmarkt jede Stunde ausgehandelt wird\"). Quelle: wuesterstrom.at/produkt/wuesterstrom-spot/.",
-            "supplier_id": "wuesterstrom"
+            "notes": "\"Std. Preis EPEX Spot AT + 1,5ct/kWh\", Preisanpassung stuendlich (\"so wie er auf dem europaeischen Grossmarkt jede Stunde ausgehandelt wird\"). Quelle: wuesterstrom.at/produkt/wuesterstrom-spot/. Grundgebuehr 5,98 EUR/Monat brutto (geprueft 28.12.2026).",
+            "supplier_id": "wuesterstrom",
+            "monthly_fee_eur": 4.98
         },
         {
             "id": "at_kittel_muehle_aquavento_flex_smart",
@@ -317,12 +332,13 @@
             "land": "AT",
             "currency": "EUR",
             "settlement_fee_cent_kwh": 1.95,
-            "markup_percent": 3.0,
+            "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "Trotz \"Stundenfloater\" in ID/Label: Produkt wurde auf viertelstuendliche Abrechnung umgestellt und im aktuellen Preisblatt in \"AVIA STROM PLUS 15min FLOATER\" umbenannt (\"viertelstuendlich am Boersenpreis angepasst\"). Quelle: eigl.at (AVIA-Partner) Produktseite + Produktblatt AVIA-Strom-Plus-15min-Floater V1, Stand 2026-06-05. Label/ID hier noch nicht nachgezogen.",
-            "supplier_id": "avia_energy"
+            "notes": "Trotz \"Stundenfloater\" in ID/Label: Produkt wurde auf viertelstuendliche Abrechnung umgestellt und im aktuellen Preisblatt in \"AVIA STROM PLUS 15min FLOATER\" umbenannt (\"viertelstuendlich am Boersenpreis angepasst\"). Quelle: eigl.at (AVIA-Partner) Produktseite + Produktblatt AVIA-Strom-Plus-15min-Floater V1, Stand 2026-06-05. Label/ID hier noch nicht nachgezogen. Preisblatt gueltig ab 01.04.2026: EPEX + 1,95 ct netto ohne Prozentaufschlag, Grundpreis 3,50 EUR/Monat netto (geprueft 28.12.2026).",
+            "supplier_id": "avia_energy",
+            "monthly_fee_eur": 3.5
         },
         {
             "id": "awattar_at",
@@ -349,8 +365,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "\"Der Arbeitspreis aendert sich daher 96-mal am Tag\" (viertelstuendliche Preisaenderung auf Basis von Boersenpreisen). Quelle: energieag.at Preisblatt Oekostrom Spot, Stand April 2026.",
-            "supplier_id": "energie_ag_oberoesterreich"
+            "notes": "\"Der Arbeitspreis aendert sich daher 96-mal am Tag\" (viertelstuendliche Preisaenderung auf Basis von Boersenpreisen). Quelle: energieag.at Preisblatt Oekostrom Spot, Stand April 2026. Grundpreis 5,40 EUR/Monat brutto, ohne Rabatte (geprueft 28.12.2026).",
+            "supplier_id": "energie_ag_oberoesterreich",
+            "monthly_fee_eur": 4.5
         },
         {
             "id": "at_wels_strom_privat_strom_spot",
@@ -363,8 +380,9 @@
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "15min",
-            "notes": "\"Preisaenderung viertelstuendlich\", Smart Meter uebermittelt exakten viertelstuendlichen Verbrauch. Quelle: eww.at/privat/strom/strompreise/smart-meter.",
-            "supplier_id": "wels_strom"
+            "notes": "\"Preisaenderung viertelstuendlich\", Smart Meter uebermittelt exakten viertelstuendlichen Verbrauch. Quelle: eww.at/privat/strom/strompreise/smart-meter. Grundpreis 2,90 EUR/Monat netto, Preisblatt Stand 01.12.2026 (geprueft 28.12.2026).",
+            "supplier_id": "wels_strom",
+            "monthly_fee_eur": 2.9
         },
         {
             "id": "at_stadtwerke_klagenfurt_ekg_strom_flex",
@@ -399,13 +417,14 @@
             "type": "spot_hourly",
             "land": "AT",
             "currency": "EUR",
-            "settlement_fee_cent_kwh": 8.18,
+            "settlement_fee_cent_kwh": 1.2,
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "settlement_mtu": "60min",
-            "notes": "\"Mit SteirerStrom Spot wird Ihr Energiepreis stuendlich in Abhaengigkeit zum aktuellen Boersenpreis angepasst.\" (Hinweis auf 15-Minuten-Messung betrifft nur das Smart-Meter-Intervall, nicht die Abrechnung.) Quelle: e-steiermark.com/privat/produkte/strom/spottarif.",
-            "supplier_id": "energie_steiermark_first_energy"
+            "notes": "\"Mit SteirerStrom Spot wird Ihr Energiepreis stuendlich in Abhaengigkeit zum aktuellen Boersenpreis angepasst.\" (Hinweis auf 15-Minuten-Messung betrifft nur das Smart-Meter-Intervall, nicht die Abrechnung.) Quelle: e-steiermark.com/privat/produkte/strom/spottarif. Abwicklungsgebuehr 1,44 ct brutto = 1,20 ct netto, Grundpauschale 3,18 EUR/Monat netto; Tarifblatt gueltig ab 01.06.2026 (geprueft 28.12.2026).",
+            "supplier_id": "energie_steiermark_first_energy",
+            "monthly_fee_eur": 3.18
         },
         {
             "id": "de_tibber_tibber_dynamic",
@@ -502,8 +521,10 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 20.0,
-            "fix_cent_kwh": 12.83,
-            "supplier_id": "wien_energie"
+            "fix_cent_kwh": 13.188,
+            "supplier_id": "wien_energie",
+            "monthly_fee_eur": 6.02,
+            "notes": "10,99 ct netto mit Rabatt fuer 12 Monate Bindung (Vertragsbeginn Dezember 2026), brutto ohne Gebrauchsabgabe; in Wien kommen 7 % Gebrauchsabgabe dazu (14,11 ct, 6,44 EUR/Monat). Quelle: wienenergie.at, OPTIMA Entspannt plus (geprueft 28.12.2026)."
         },
         {
             "id": "at_smartenergy_smarttimes",
@@ -541,8 +562,10 @@
             "markup_percent": 0.0,
             "prices_include_vat": true,
             "vat_percent": 20.0,
-            "fix_cent_kwh": 12.9,
-            "supplier_id": "energie_steiermark"
+            "fix_cent_kwh": 17.88,
+            "supplier_id": "energie_steiermark",
+            "monthly_fee_eur": 6.24,
+            "notes": "Bruttopreise inkl. 20 % USt. Quelle: e-steiermark.com/privat/produkte/strom (geprueft 28.12.2026)."
         },
         {
             "id": "at_energie_ag_ober_sterreich_kostrom_garant_12",
@@ -589,12 +612,12 @@
             "type": "spot_hourly",
             "land": "AT",
             "currency": "EUR",
-            "settlement_fee_cent_kwh": 1.2,
+            "settlement_fee_cent_kwh": 1.24,
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 20.0,
-            "notes": "Vorarlberg (ohne Kleinwalsertal). EPEX Spot AT Day-Ahead + 1,20 ct netto; USt 20 %. Monatsgebuehr 3,00 EUR netto (36 EUR/Jahr netto). Viertelstundenpreise EPEX Spot Day-Ahead AT. Quelle: vkw.at/produkte/strom/strom-dynamisch",
-            "monthly_fee_eur": 3.0,
+            "notes": "Vorarlberg (ohne Kleinwalsertal). EPEX Spot AT Day-Ahead + 1,24 ct netto; USt 20 %. Monatsgebuehr 3,10 EUR netto (37,20 EUR/Jahr netto). Viertelstundenpreise EPEX Spot Day-Ahead AT. Quelle: vkw.at/produkte/strom/strom-dynamisch Aufschlag und Grundpreis VPI-wertgesichert, vorher 1,20 ct und 36 EUR/Jahr; Produktblatt (geprueft 28.12.2026).",
+            "monthly_fee_eur": 3.1,
             "settlement_mtu": "15min",
             "supplier_id": "vkw"
         },
@@ -1010,13 +1033,15 @@
             "type": "spot_hourly",
             "land": "AT",
             "currency": "EUR",
-            "settlement_fee_cent_kwh": 1.2,
+            "settlement_fee_cent_kwh": 0.0,
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 0.0,
             "settlement_mtu": "60min",
-            "notes": "Stuendlich dynamischer Einspeisetarif abzueglich fixer Servicepauschale pro kWh. Bestaetigt (Recherche 2026-08-14): \"Stuendliche Preisanpassung (EPEX Spot AT)\". Kein Produkt namens \"smartSUN SPOT\" mehr auf smartenergy.at auffindbar — aktueller Name des stuendlich abgerechneten Einspeisetarifs ist \"smartSUNHOURLY\" (Kundeninformation und Preisblatt smartSUNHOURLY, smartenergy.at). Label/ID hier vermutlich veraltet, aber inhaltlich (stuendlich) weiterhin zutreffend.",
-            "supplier_id": "smartenergy"
+            "notes": "Stuendlich dynamischer Einspeisetarif abzueglich 20 % des absoluten EPEX-Preises (Preisblatt smartSUNHOURLY, gueltig ab 01.02.2024, geprueft 28.12.2026). Bestaetigt (Recherche 2026-08-14): \"Stuendliche Preisanpassung (EPEX Spot AT)\". Kein Produkt namens \"smartSUN SPOT\" mehr auf smartenergy.at auffindbar — aktueller Name des stuendlich abgerechneten Einspeisetarifs ist \"smartSUNHOURLY\" (Kundeninformation und Preisblatt smartSUNHOURLY, smartenergy.at). Label/ID hier vermutlich veraltet, aber inhaltlich (stuendlich) weiterhin zutreffend.",
+            "supplier_id": "smartenergy",
+            "feed_in_fee_factor": 0.2,
+            "feed_in_fix_cent": 0.0
         },
         {
             "id": "at_oemag_gesetzlicher_marktpreis",
@@ -1153,6 +1178,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 10.168
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 14.874
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 14.874
                 }
             ],
             "supplier_id": "oemag"
@@ -1341,6 +1376,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 9.03
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 16.21
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 23.73
                 }
             ],
             "supplier_id": "energie_ag_ober_sterreich"
@@ -1480,6 +1525,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 9.1014
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 13.3138
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 13.3138
                 }
             ],
             "supplier_id": "evn"
@@ -1619,6 +1674,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 9.8836
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 14.4579
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 14.4579
                 }
             ],
             "supplier_id": "wien_energie"
@@ -1786,6 +1851,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 8.6748
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 12.6897
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 12.6897
                 }
             ],
             "supplier_id": "tibber"
@@ -1832,7 +1907,7 @@
                 {
                     "year": 2024,
                     "month": 12,
-                    "tariff_cent_kwh": 12.182
+                    "tariff_cent_kwh": 9.205
                 },
                 {
                     "year": 2025,
@@ -1857,7 +1932,7 @@
                 {
                     "year": 2025,
                     "month": 5,
-                    "tariff_cent_kwh": 3.695
+                    "tariff_cent_kwh": 2.755
                 },
                 {
                     "year": 2025,
@@ -1872,12 +1947,12 @@
                 {
                     "year": 2025,
                     "month": 8,
-                    "tariff_cent_kwh": 3.11
+                    "tariff_cent_kwh": 5.648
                 },
                 {
                     "year": 2025,
                     "month": 9,
-                    "tariff_cent_kwh": 4.166
+                    "tariff_cent_kwh": 3.854
                 },
                 {
                     "year": 2025,
@@ -1887,7 +1962,7 @@
                 {
                     "year": 2025,
                     "month": 11,
-                    "tariff_cent_kwh": 9.2
+                    "tariff_cent_kwh": 8.79
                 },
                 {
                     "year": 2025,
@@ -1897,7 +1972,7 @@
                 {
                     "year": 2026,
                     "month": 1,
-                    "tariff_cent_kwh": 10.821
+                    "tariff_cent_kwh": 10.969
                 },
                 {
                     "year": 2026,
@@ -1922,7 +1997,7 @@
                 {
                     "year": 2026,
                     "month": 6,
-                    "tariff_cent_kwh": 2.268
+                    "tariff_cent_kwh": 3.622
                 },
                 {
                     "year": 2026,
@@ -1932,7 +2007,7 @@
                 {
                     "year": 2026,
                     "month": 8,
-                    "tariff_cent_kwh": 6.464
+                    "tariff_cent_kwh": 5.491
                 },
                 {
                     "year": 2026,
@@ -1943,9 +2018,19 @@
                     "year": 2026,
                     "month": 10,
                     "tariff_cent_kwh": 11.8
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 18.36
+                },
+                {
+                    "year": 2026,
+                    "month": 12,
+                    "tariff_cent_kwh": 23.781
                 }
             ],
-            "notes": "Web-Recherche awattar.at/tariffs/sunny + Wayback/Tarifblätter (Cent/kWh netto=brutto). Bekannte Monate: 2024-09..11, 2025-01..04/06/07/10/12, 2026-02..05/07/09/10. 2026-08 = Platzhalter (Juli-Wert, Tarifblatt nicht mehr abrufbar). Lücken (2024-12, 2025-05/08/09/11, 2026-01/06) geschätzt: monthly_sunny × linear interpoliertes web/sunny-Ratio (Pearson≈0.69). Grundgebühr 4,79 €/Monat netto. Nicht mit SUNNY Spot 60min verwechseln.",
+            "notes": "Web-Recherche awattar.at/tariffs/sunny + Wayback/Tarifblätter (Cent/kWh netto=brutto). Alle Monate aus der aWATTar-Preistabelle „Berechnungsmethodik & Preise“ (geprüft 28.12.2026). Februar und März 2026: Preis für Verträge bis 25.02.2026; für neuere Verträge 9,95 und 5,415 ct. Grundgebühr 4,79 €/Monat netto. Nicht mit SUNNY Spot 60min verwechseln.",
             "supplier_id": "awattar_at"
         },
         {
@@ -2145,6 +2230,16 @@
                     "year": 2026,
                     "month": 9,
                     "tariff_cent_kwh": 9.91
+                },
+                {
+                    "year": 2026,
+                    "month": 10,
+                    "tariff_cent_kwh": 17.09
+                },
+                {
+                    "year": 2026,
+                    "month": 11,
+                    "tariff_cent_kwh": 24.61
                 }
             ],
             "notes": "Vorarlberg, bis 100 kWp. RefMarkt PV (§13 EAG) − 0,62 ct, ohne USt. Seed aus econtrol_referenzmarktwert_pv_monthly. Quelle: vkw.at/pv-einspeisetarif-flex",
@@ -2321,6 +2416,16 @@
             "year": 2026,
             "month": 9,
             "tariff_cent_kwh": 10.53
+        },
+        {
+            "year": 2026,
+            "month": 10,
+            "tariff_cent_kwh": 17.71
+        },
+        {
+            "year": 2026,
+            "month": 11,
+            "tariff_cent_kwh": 25.23
         }
     ]
 }
