@@ -804,6 +804,7 @@ def _main_cycle(
             )
         cycle_recorder.record_ess_limits(recorder_token, battery_params)
         from optimizer.powerstation_live import (
+            advance_physical_reserves,
             advance_virtual_reserves_from_plan,
             apply_reserves_to_battery_params,
             cycle_powerstation_charge_kw,
@@ -930,6 +931,8 @@ def _main_cycle(
             dt_h=DEFAULT_DT_H,
             reserves=active_reserves,
         )
+        # The regular run of the quarter hour has booked the slot; an extra run adds no energy.
+        advance_physical_reserves(active_reserves, dt_h=0.0 if out_of_band else DEFAULT_DT_H)
         from optimizer.ess_min_soc import hold_mode_with_device_floor
 
         # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.

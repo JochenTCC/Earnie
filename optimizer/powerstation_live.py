@@ -21,6 +21,7 @@ from optimizer.powerstation_reserve import (
     physical_reserves,
     prepare_battery_params_for_reserves,
     protected_kwh_from_state,
+    set_physical_stored_energy,
     virtual_asap_charge_kwh,
 )
 from runtime_store.powerstation_reserves import (
@@ -162,10 +163,14 @@ def load_cycle_reserves(
         load_active_reserves(), absent_active=absent_active
     )
     sync_triggers_from_telemetry(telemetry, reserves)
+    with_soc = sync_physical_reserves_from_soc(reserves)
     # Re-load after trigger updates so MILP sees discharging state.
-    return without_absent_virtual_reserves(
+    reserves = without_absent_virtual_reserves(
         load_active_reserves(), absent_active=absent_active
     )
+    for reserve in physical_reserves(reserves):
+        reserve["level_from_soc"] = str(reserve["powerstation_id"]) in with_soc
+    return reserves
 
 
 def apply_reserves_to_battery_params(
@@ -332,6 +337,69 @@ def _release_now(ps_id: str, kind: str | None, *, running: bool, now: datetime |
     return confirm_power_signal(ps_id, now=now)
 
 
+def _pack_output_kw(
+    telemetry: dict[str, Any] | None, reserve: dict[str, Any]
+) -> float | None:
+    """Output power of the reserve's own pack [kW] (EHAL: W, ``+`` = discharge)."""
+    ps_id = str(reserve["powerstation_id"])
+    power_w = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
+    if power_w is None and _binding_for_ps(ps_id, "sens_ess_power"):
+        from integrations import ehal_live
+
+        power_w = ehal_live.read_ess_power_w({"id": ps_id})
+    return None if power_w is None else power_w / 1000.0
+
+
+def advance_physical_reserves(
+    reserves: list[dict[str, Any]],
+    *,
+    dt_h: float,
+    now: datetime | None = None,
+) -> None:
+    """Book the coming slot of the physical packs and end finished appliance runs.
+
+    A pack whose own SoC arrived in this cycle (``level_from_soc``, set by
+    ``load_cycle_reserves``) is not booked here: the SoC says what it holds. A mapped SoC
+    without a value does not count, otherwise the pack would be charged without end.
+    """
+    charge_kw = physical_charge_setpoints_kw(reserves)
+    for reserve in physical_reserves(reserves):
+        ps_id = str(reserve["powerstation_id"])
+        advance_reserve_after_slot(
+            powerstation_id=ps_id,
+            charged_kwh=0.0 if reserve["level_from_soc"] else charge_kw[ps_id] * dt_h,
+            now=now,
+        )
+
+
+def sync_physical_reserves_from_soc(reserves: list[dict[str, Any]]) -> set[str]:
+    """Take the stored energy of the physical packs from their own SoC, when mapped.
+
+    Returns the ids of the packs whose SoC arrived. Without a value the last known energy
+    stays, and ``advance_physical_reserves`` books the power sent.
+    """
+    from integrations import ehal_live
+
+    packs = {str(ps.get("id")): ps for ps in _planning_powerstations()}
+    with_soc: set[str] = set()
+    for reserve in physical_reserves(reserves):
+        ps_id = str(reserve["powerstation_id"])
+        if not _binding_for_ps(ps_id, "sens_ess_soc"):
+            continue
+        soc = ehal_live.read_mapped_ess_soc(packs[ps_id])
+        if soc is None:
+            logger.warning(
+                "Powerstation '%s': Ladestand (ess.%s.sens_ess_soc) ohne Wert – Füllstand der "
+                "Reserve wird aus der gesendeten Ladeleistung gerechnet.",
+                ps_id,
+                ps_id,
+            )
+            continue
+        set_physical_stored_energy(ps_id, packs[ps_id], soc)
+        with_soc.add(ps_id)
+    return with_soc
+
+
 def sync_triggers_from_telemetry(
     telemetry: dict[str, Any] | None,
     reserves: list[dict[str, Any]],
@@ -374,8 +442,7 @@ def sync_triggers_from_telemetry(
         triggered = _release_now(ps_id, kind, running=running, now=now)
         if not triggered:
             # Physical pack out power as free meter (2.7.g bonus); releases at once.
-            power = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
-            triggered = detect_trigger_from_power(power)
+            triggered = detect_trigger_from_power(_pack_output_kw(telemetry, reserve))
         if triggered:
             set_trigger(ps_id, active=True, now=now)
 

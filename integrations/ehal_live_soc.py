@@ -87,6 +87,17 @@ def _soc_address_for_battery(bat: dict) -> str:
     return str(binding_address(bindings, ess_id, "sens_ess_soc") or "").strip()
 
 
+def _read_push_ha(addr: str) -> float | None:
+    from integrations.ha_push_read import PushReadError, read_push_ehal_value
+
+    try:
+        adapter = live.get_ha_adapter()
+        sign = dict(getattr(adapter.cfg, "sign", {}) or {})
+        return float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
+    except PushReadError:
+        return None
+
+
 def _read_soc_from_address(address: str) -> float | None:
     addr = str(address or "").strip()
     if not addr:
@@ -103,16 +114,7 @@ def _read_soc_from_address(address: str) -> float | None:
                 raw = adapter.read_channel("_sum", "EssSoc")
             return None if raw is None else float(raw)
         if live.is_ha_backend():
-            from integrations.ha_push_read import PushReadError, read_push_ehal_value
-
-            try:
-                adapter = live.get_ha_adapter()
-                sign = dict(getattr(adapter.cfg, "sign", {}) or {})
-                return float(
-                    read_push_ehal_value(addr, sign=sign, adapter_field=addr)
-                )
-            except PushReadError:
-                return None
+            return _read_push_ha(addr)
         if live.is_loxone_backend() or not live.is_ehal_network_backend():
             from ehal.field_registry import apply_loxone_read, loxone_spec
 
@@ -226,3 +228,26 @@ def read_ess_soc_by_id() -> dict[str, float]:
             continue
         out[ess_id] = float(soc)
     return out
+
+
+def read_mapped_ess_soc(battery: dict) -> float | None:
+    """SoC (%) of one battery or powerstation, ``None`` when it does not arrive."""
+    return live._read_soc_from_address(live._soc_address_for_battery(battery))
+
+
+def read_ess_power_w(battery: dict) -> float | None:
+    """Own power (W, ``+`` = discharge) of one battery or powerstation; ``None`` = no value.
+
+    Not on OpenEMS: its packs have no channel mapping of their own.
+    """
+    from ehal.field_registry import apply_loxone_read, loxone_spec
+    from ehal.qualified_ids import qualified_battery_id
+
+    ess_id = str(battery.get("id") or "").strip()
+    if not ess_id or live.is_openems_backend():
+        return None
+    address = qualified_battery_id(ess_id, "sens_ess_power")
+    if live.is_ha_backend():
+        return _read_push_ha(address)
+    raw = live.loxone_client.fetch_loxone_generic_value(address)
+    return apply_loxone_read(raw, loxone_spec("sens_ess_power"))

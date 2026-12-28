@@ -44,8 +44,10 @@ from integrations.ehal_live_soc import (  # noqa: F401 — façade re-exports
     _soc_address_for_battery,
     _warn_soc_missing_once,
     filter_planning_batteries_with_soc,
+    read_ess_power_w,
     read_ess_soc,
     read_ess_soc_by_id,
+    read_mapped_ess_soc,
 )
 from integrations.ehal_live_ess_limits import (  # noqa: F401 — façade re-exports
     enrich_telemetry_with_ess_live_limits,
