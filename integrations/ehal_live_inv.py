@@ -135,20 +135,23 @@ def released_inv_limit(inverter_id: str) -> float:
     return float(require_loxone_write("set_inv_ac_power_limit", limit_w))
 
 
-_curtailed_ids: frozenset[str] = frozenset()
+_curtailed_limits_kw: dict[str, float] = {}
 
 
-def curtailed_inverter_ids() -> frozenset[str]:
-    """Inverters whose last written AC limit is below their rating."""
-    return _curtailed_ids
+def curtailed_limits_kw() -> dict[str, float]:
+    """Last written AC limit [kW] of each inverter held below its rating."""
+    return dict(_curtailed_limits_kw)
 
 
 def _note_curtailed(fields_w: dict[str, float], released_w: dict[str, float]) -> None:
     from ehal.inverter_fields import parse_inv_entity_scoped
 
-    global _curtailed_ids
-    lowered = (field for field, watts in fields_w.items() if watts < released_w[field] - 1.0)
-    _curtailed_ids = frozenset(scoped[0] for scoped in map(parse_inv_entity_scoped, lowered) if scoped)
+    global _curtailed_limits_kw
+    _curtailed_limits_kw = {
+        scoped[0]: watts / 1000.0
+        for field, watts in fields_w.items()
+        if watts < released_w[field] - 1.0 and (scoped := parse_inv_entity_scoped(field))
+    }
 
 
 def write_inv_ac_limits_from_plan(

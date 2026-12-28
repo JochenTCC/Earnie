@@ -9,7 +9,7 @@ import pytest
 
 import config
 from integrations import ehal_live, ehal_live_release
-from integrations.ehal_live_inv import curtailed_inverter_ids
+from integrations.ehal_live_inv import curtailed_limits_kw
 from integrations.ehal_write import clear_published_for_tests, load_published, write_field
 from optimizer.export_power_limit import EXPORT_LIMIT_UNCONSTRAINED_W
 
@@ -158,10 +158,10 @@ def test_a_limit_that_is_not_renewed_is_released_once_and_dropped(plant, monkeyp
     monkeypatch.setattr("integrations.ehal_write.fetched_since_published", lambda *_a: fetched["yes"])
     plant.use(backend, {FIELD: ""})
     plant.write(5.0)
-    assert curtailed_inverter_ids() == {"wr_main"}
+    assert curtailed_limits_kw() == {"wr_main": pytest.approx(6.0 * 0.97 - 5.0)}
     plant.use(backend, bindings, control=control)
     plant.write(5.0)
-    assert curtailed_inverter_ids() == frozenset()
+    assert curtailed_limits_kw() == {}
     ehal_live_release.release_not_renewed(_now())
     rated = {FIELD: pytest.approx(RATED_KW * 1000.0 * WIRE[backend])}
     assert load_published() == rated
