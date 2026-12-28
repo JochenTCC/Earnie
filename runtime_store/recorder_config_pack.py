@@ -48,6 +48,27 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _redacted_original(original: bytes) -> bytes | None:
+    """Snapshot bytes without secrets; ``None`` when the snapshot is not readable JSON.
+
+    Snapshots written before the recorder removed secrets still hold them.
+    """
+    from runtime_store.secret_redaction import redact_file_text
+
+    try:
+        doc = json.loads(original.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, dict):
+        return original
+    clean = {
+        name: redact_file_text(name, text) if isinstance(text, str) else text
+        for name, text in files.items()
+    }
+    return original if clean == files else _serialize_snapshot({**doc, "files": clean})
+
+
 def _serialize_snapshot(doc: dict[str, Any]) -> bytes:
     # Same call as cycle_recorder._ensure_config_snapshot (json.dump, ensure_ascii=False).
     return json.dumps(doc, ensure_ascii=False).encode("utf-8")
@@ -85,22 +106,24 @@ def _text_from_runs(lines: list[str], runs: list[list[int]]) -> str:
 def build_config_pack(snapshot_paths: Iterable[Path | str]) -> tuple[bytes, dict[str, Any]]:
     """Pack snapshot files; returns (pack JSON bytes, summary for the manifest).
 
-    A snapshot whose rebuild would not match its original bytes is stored
-    verbatim (``raw``) and counted in the summary, never altered.
+    Secrets are removed first. A snapshot whose rebuild would not match its bytes is then
+    stored verbatim (``raw``) and counted in the summary. One that is not readable JSON
+    cannot be checked for secrets: it is left out and counted.
     """
     table = _LineTable()
     snapshots: dict[str, Any] = {}
     raw_count = 0
     original_bytes = 0
+    unreadable = 0
     for path_like in sorted(Path(p) for p in snapshot_paths):
-        original = path_like.read_bytes()
+        original = _redacted_original(path_like.read_bytes())
+        if original is None:
+            unreadable += 1
+            continue
         original_bytes += len(original)
         name = path_like.stem
         entry: dict[str, Any] = {"sha256": _sha256(original)}
-        try:
-            doc = json.loads(original.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            doc = None
+        doc = json.loads(original.decode("utf-8"))
         files = doc.get("files") if isinstance(doc, dict) else None
         if isinstance(files, dict) and all(isinstance(v, str) for v in files.values()):
             skeleton = dict(doc)
@@ -120,6 +143,7 @@ def build_config_pack(snapshot_paths: Iterable[Path | str]) -> tuple[bytes, dict
         "format": PACK_FORMAT,
         "snapshot_count": len(snapshots),
         "raw_snapshot_count": raw_count,
+        "unreadable_snapshot_count": unreadable,
         "unique_lines": len(table.lines),
         "original_bytes": original_bytes,
         "packed_bytes": len(data),

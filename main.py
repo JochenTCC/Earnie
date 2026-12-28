@@ -643,6 +643,9 @@ def _main_cycle(
         live_consumers = config.get_flexible_consumers()
     else:
         live_consumers = ehal_live.consumers_with_live_nominal_power()
+    # Before the absent-mode filter: ``cons_data`` measures them all, otherwise the load of a
+    # skipped consumer is booked as base load and planned again as such.
+    measured_consumers = list(live_consumers)
     from optimizer.absent_mode import (
         apply_absent_mode_to_live_flex,
         resolve_absent_status,
@@ -804,6 +807,7 @@ def _main_cycle(
             )
         cycle_recorder.record_ess_limits(recorder_token, battery_params)
         from optimizer.powerstation_live import (
+            advance_physical_reserves,
             advance_virtual_reserves_from_plan,
             apply_reserves_to_battery_params,
             cycle_powerstation_charge_kw,
@@ -812,6 +816,7 @@ def _main_cycle(
             load_standby_packs,
             physical_charge_setpoints_kw,
             planned_powerstation_loxone_sent,
+            powerstations_with_charge_sent,
             update_reserve_fill_basis,
             write_cycle_powerstation_setpoints,
         )
@@ -997,6 +1002,12 @@ def _main_cycle(
         powerstation_writes = write_cycle_powerstation_setpoints(
             phys_charge, standby_sources
         )
+        # The regular run of the quarter hour has booked the slot; an extra run adds no energy.
+        advance_physical_reserves(
+            active_reserves,
+            dt_h=0.0 if out_of_band else DEFAULT_DT_H,
+            sent_ids=powerstations_with_charge_sent(),
+        )
 
         logger.info(
             "Berechnete Werte für Loxone -> MODE: %s | TARGET_POWER: %s kW | "
@@ -1125,8 +1136,8 @@ def _main_cycle(
         from optimizer.charging_context import matrix_slot_datetime
 
         if ehal_live.is_ehal_network_backend():
-            measured_flex = ehal_live.fetch_network_flex_live_kw(live_consumers)
-            flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
+            measured_flex = ehal_live.fetch_network_flex_live_kw(measured_consumers)
+            flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in measured_consumers}
             flex_chart_kw = dict(flex_kw)
             live_flex_measured: set[str] = set(measured_flex)
             # An EV session is booked from the plan here: the measured power belongs to the quarter
@@ -1137,7 +1148,7 @@ def _main_cycle(
         else:
             live_flex = ehal_live.resolve_flexible_consumers_live_power(
                 fallbacks=consumer_powers,
-                consumers=live_consumers,
+                consumers=measured_consumers,
                 filter_contexts=filter_contexts,
                 slot_datetime=matrix_slot_datetime(optimization_matrix, 0),
             )

@@ -44,8 +44,10 @@ from integrations.ehal_live_soc import (  # noqa: F401 — façade re-exports
     _soc_address_for_battery,
     _warn_soc_missing_once,
     filter_planning_batteries_with_soc,
+    read_ess_power_w,
     read_ess_soc,
     read_ess_soc_by_id,
+    read_mapped_ess_soc,
 )
 from integrations.ehal_live_ess_limits import (  # noqa: F401 — façade re-exports
     enrich_telemetry_with_ess_live_limits,
@@ -66,6 +68,7 @@ from integrations.ehal_live_ops import (  # noqa: F401 — façade re-exports
     house_profile_power_consumers,
     load_default_house_doc,
     map_ess_setpoints,
+    normalize_loxone_time_to_unix,
     publish_setpoint_traced,
     read_absent_mode,
     read_consumer_meter_kw,

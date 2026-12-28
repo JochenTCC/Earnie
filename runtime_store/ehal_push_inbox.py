@@ -21,6 +21,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ehal.qualified_ids import (
     DIGITAL_KINDS,
@@ -28,6 +29,7 @@ from ehal.qualified_ids import (
     is_digital_id,
 )
 from runtime_store.persist_paths import runtime_path
+from runtime_store.planning_clock import planning_now
 from runtime_store.push_read_replay import (
     KIND_COUNTER,
     KIND_READY_BY_TIME,
@@ -61,6 +63,8 @@ logger = logging.getLogger(__name__)
 INBOX_FILENAME = "ehal_push_inbox.json"
 INBOX_FILENAME_LEGACY = "loxone_push_inbox.json"
 INBOX_FLUSH_INTERVAL_S = 1.0
+READY_BY_KIND = "get_evcs_ready_by_time"
+_NO_ALARM_RAW = ("", "-")  # texts of a ready-by time without an alarm (a number: 0)
 MAX_IDS = 200
 _EMA_MIN_S = 0.5
 _EMA_MAX_S = 3600.0
@@ -271,11 +275,12 @@ def record_push(
     """Store one push. Returns ``"ok"``, ``"new"`` (first time this ID), or a reject reason.
 
     Reject reasons: ``"bad_id"``, ``"bad_raw"`` (empty/oversized), ``"full"`` (ID cap).
+    An empty ready-by time is stored: the smarthome says that no alarm is set.
     """
     if not is_valid_ehal_id(ehal_id):
         return "bad_id"
     text = str(raw if raw is not None else "").strip()
-    if not text or len(text) > MAX_RAW_LEN:
+    if not _is_valid_raw(ehal_id, text):
         return "bad_raw"
     stamp = now if now is not None else datetime.now(timezone.utc)
     with _lock:
@@ -286,6 +291,7 @@ def record_push(
             if len(rows) >= MAX_IDS:
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
+        _note_no_alarm(ehal_id, row, text)
         value = parse_push_value(text)
         _note_value_change(row, value, stamp)
         previous = _parse_ts(row.get("last_ts"))
@@ -323,6 +329,23 @@ def record_push(
     if is_new:
         logger.info("loxone push inbox: new signal %s (peer %s)", ehal_id, row["peer"])
     return "new" if is_new else "ok"
+
+
+def _is_valid_raw(ehal_id: str, text: str) -> bool:
+    """Empty is valid only for the ready-by time (no alarm set)."""
+    if not text:
+        return field_kind(ehal_id) == READY_BY_KIND
+    return len(text) <= MAX_RAW_LEN
+
+
+def _note_no_alarm(ehal_id: str, row: dict[str, Any], text: str) -> None:
+    """A ready-by ``text`` without an alarm ends the held value; logged when it starts (caller
+    holds ``_lock``)."""
+    if text not in _NO_ALARM_RAW or field_kind(ehal_id) != READY_BY_KIND:
+        return
+    _last_known.pop(ehal_id, None)
+    if row.get("raw") not in _NO_ALARM_RAW:
+        logger.info("EHAL push: '%s' ist leer — kein Wecker gestellt", ehal_id)
 
 
 def _note_value_change(row: dict[str, Any], value: float | None, stamp: datetime) -> None:
@@ -802,8 +825,9 @@ def read_push_ready_by_time(
 ) -> str | float | None:
     """FertigUm from the inbox: numeric (Unix/Loxone epoch) or fresh raw text.
 
-    Never invents ``0`` as a deadline. Stale/missing → last-known numeric within the
-    hold window, else ``None``. Non-numeric ``raw`` is returned only while fresh.
+    Never invents ``0`` as a deadline. Stale → the last received time stays valid until it is
+    over (``_held_ready_by_time``); a numeric value that names no future time is held for
+    ``last_known_max_s``. Else ``None``.
     """
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
@@ -834,15 +858,63 @@ def _read_push_ready_by_time_live(
         row = signals.get(eid)
         held = _last_known.get(eid)
         if row is not None and not is_stale(row, repeat_s=repeat_s, now=ref):
-            if row.get("parse_ok", True) and row.get("value") is not None:
-                return float(row["value"])
-            raw = str(row.get("raw") or "").strip()
-            if raw:
-                return raw
-        state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
-        if state == STATE_LAST_KNOWN and value is not None:
-            return float(value)
-    return None
+            return _fresh_ready_by_time(row)
+        _state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
+    if value is not None and value > 0:
+        return float(value)
+    if row is None or not _alarm_outlives_its_pushes():
+        return None
+    return _held_ready_by_time(eid, row, now=now)
+
+
+def _alarm_outlives_its_pushes() -> bool:
+    """Whether silence says nothing about the alarm (Loxone), or that it has no value (HA).
+
+    The HA carrier repeats the time as long as the entity has one and sends nothing for
+    ``unavailable`` / ``unknown``, for example when the phone's alarm is switched off.
+    """
+    import config
+
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
+
+
+def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:
+    """Number or text of a fresh push; ``None`` for 0 and for an empty text (no alarm set)."""
+    if row.get("parse_ok", True) and row.get("value") is not None:
+        number = float(row["value"])
+        return number if number > 0 else None
+    return str(row.get("raw") or "").strip() or None
+
+
+def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) -> float | None:
+    """The last received ready-by time as Unix time while it is still ahead, else ``None``.
+
+    An alarm names a point in time, so it does not age like a measurement. Loxone's AlarmClock
+    output stops repeating its text for hours while the alarm stays set. The text is read
+    against its receive time. An alarm switched off during such a pause goes unnoticed.
+    """
+    import config
+    from optimizer.charging_schedule import parse_loxone_ready_by_time
+
+    received = _parse_ts(row.get("last_ts"))
+    number = row.get("value")
+    if received is None or (number is not None and float(number) <= 0):
+        return None
+    tz = ZoneInfo(config.get_planning_timezone())
+    planned = planning_now(tz) if now is None else now
+    raw = str(row.get("raw") or "") if number is None else float(number)
+    deadline = parse_loxone_ready_by_time(raw, received.astimezone(tz))
+    if deadline is None or deadline <= planned:
+        return None
+    if str(raw).lower().startswith("heute") and deadline.date() != received.astimezone(tz).date():
+        return None  # was over on receipt; the parser's next day is only a guess
+    logger.info(
+        "EHAL push: '%s' seit %s ohne neuen Wert — Fertig-Zeit %s gilt weiter",
+        eid,
+        received.astimezone(tz).strftime("%d.%m. %H:%M"),
+        deadline.strftime("%d.%m. %H:%M"),
+    )
+    return deadline.timestamp()
 
 
 def wait_for_push_link(

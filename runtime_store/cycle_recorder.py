@@ -264,7 +264,12 @@ def _note_lost(cause: str, exc: BaseException) -> None:
 
 
 def _ensure_config_snapshot(config_hash: str) -> None:
+    """Write the input files of ``config_hash`` once, without secrets.
+
+    The name stays the hash of the original files: a redacted snapshot does not hash to it.
+    """
     from runtime_store.debug_dump_inputs import iter_input_files
+    from runtime_store.secret_redaction import redact_file_text
 
     configs_dir().mkdir(parents=True, exist_ok=True)
     path = configs_dir() / f"{config_hash}.json"
@@ -275,7 +280,7 @@ def _ensure_config_snapshot(config_hash: str) -> None:
     snapshot: dict[str, Any] = {"schema": RECORDER_SCHEMA, "files": {}}
     for source_path, archive_name in iter_input_files():
         with open(source_path, encoding="utf-8") as handle:
-            snapshot["files"][archive_name] = handle.read()
+            snapshot["files"][archive_name] = redact_file_text(archive_name, handle.read())
     tmp = path.with_suffix(".json.tmp")
     with tmp.open("w", encoding="utf-8") as handle:
         json.dump(snapshot, handle, ensure_ascii=False)

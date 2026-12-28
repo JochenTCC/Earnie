@@ -113,7 +113,7 @@ def test_a_physical_pack_output_releases_at_once_beside_a_power_spike(store) -> 
 
     telemetry = {
         "consumer.geschirrspueler.sens_power_act": 0.09,
-        "ess.virtual_gs.sens_ess_power": 0.4,
+        "ess.virtual_gs.sens_ess_power": 400.0,
     }
     sync_triggers_from_telemetry(telemetry, _reserves(), now=_T0)
     assert store.load_reserve_states()["virtual_gs"]["state"] == store.STATE_DISCHARGING

@@ -256,6 +256,12 @@ def fetch_ready_by_time(io_name: str) -> str | float | None:
     return loxone_client.fetch_loxone_ready_by_time(io_name)
 
 
+def normalize_loxone_time_to_unix(seconds: float) -> float | None:
+    from integrations import loxone_client
+
+    return loxone_client.normalize_loxone_time_to_unix(seconds)
+
+
 def fetch_filter_native_start_hour(
     io_name: str,
 ) -> tuple[float | None, str, str | None]:
