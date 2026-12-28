@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from integrations.ehal_live_ref import live
+from integrations.ess_min_soc_repeat import align_ledger, forget_decided, note_decided
 
 logger = logging.getLogger("integrations.ehal_live_ess_min_soc")
 
@@ -203,6 +204,23 @@ def plan_cycle(
     now: datetime | None = None,
 ) -> MinSocCycle | None:
     """This cycle's write decision; None when inactive, read-only or, at startup, on a changed reserve state."""
+    cycle = _plan_cycle(
+        battery_params, reserves, soc_reading, telemetry=telemetry, startup=startup, now=now
+    )
+    if cycle is None:
+        forget_decided()
+    return cycle
+
+
+def _plan_cycle(
+    battery_params: dict | list[dict],
+    reserves: list[dict[str, Any]],
+    soc_reading: float,
+    *,
+    telemetry: dict[str, Any] | None,
+    startup: bool,
+    now: datetime | None,
+) -> MinSocCycle | None:
     from house_config.battery_control import (
         BATTERY_CONTROL_READ_ONLY,
         control_from_battery_params,
@@ -341,6 +359,17 @@ def finish_cycle(
             "set_ess_min_soc ess.%s: Zustand nicht gespeichert — Kanal bis zum Neustart aus",
             cycle.battery_id,
         )
+    _note_repeated(cycle, success)
+
+
+def _note_repeated(cycle: MinSocCycle, success: bool | None) -> None:
+    decision = cycle.decision
+    if success is None and decision.last_pct is not None:
+        align_ledger(cycle.battery_id, decision.last_pct)
+    if success is False or decision.blocked_by_cap:
+        forget_decided()
+    else:
+        note_decided(cycle.battery_id, decision.target_pct if success else decision.last_pct)
 
 
 def publish_loxone(cycle: MinSocCycle) -> list[dict[str, Any]]:
@@ -388,6 +417,7 @@ def _finish_from_ha_records(cycle: MinSocCycle, records: list[dict[str, Any]]) -
         return
     rows = [r for r in records if str(r.get("field") or "") == KIND]
     if not rows:
+        forget_decided()
         logger.error(
             "set_ess_min_soc ess.%s: Wert %.1f %% entschieden, aber nicht im HA-Sollwertdokument "
             "gesendet — nicht gezählt, der nächste Zyklus entscheidet neu",

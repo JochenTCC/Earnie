@@ -584,6 +584,65 @@ def test_lab_image_has_the_mqtt_library_of_earnie():
     assert pin in (LAB / "Dockerfile").read_text(encoding="utf-8")
 
 
+def test_lab_with_tls_trusts_only_its_own_certificate(tmp_path):
+    from cryptography import x509
+
+    from scripts.mqtt_lab import prepare
+
+    prepare(tmp_path / "a", tls=True)
+    prepare(tmp_path / "b", tls=True)
+    mqtt = json.loads((tmp_path / "a/config/config.json").read_text(encoding="utf-8"))["ehal"]["mqtt"]
+    assert (mqtt["tls"], mqtt["port"], mqtt["ca_file"]) == (True, 8883, "broker-ca.crt")
+    trusted, other = ((tmp_path / name / "config/broker-ca.crt").read_bytes() for name in "ab")
+    assert trusted == (tmp_path / "a/broker/server.crt").read_bytes() != other
+    names = x509.load_pem_x509_certificate(trusted).extensions.get_extension_for_class(
+        x509.SubjectAlternativeName
+    )
+    assert mqtt["host"] in names.value.get_values_for_type(x509.DNSName)
+    conf = (tmp_path / "a/broker/mosquitto.conf").read_text(encoding="utf-8")
+    assert "listener 1883" in conf and "listener 8883" in conf
+
+
+@pytest.mark.parametrize("now", ["2026-12-28T23:50:00", "2026-12-28T10:07:30"])
+def test_lab_check_has_a_high_feed_in_price_only_now(tmp_path, now):
+    from house_config.tared_tariffs import load_user_tariff_set
+    from scripts.mqtt_lab_stack import high_export_now_tariffs
+
+    moment = datetime.fromisoformat(now)
+    document = high_export_now_tariffs(moment)
+    path = tmp_path / "user_tariffs.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert len(load_user_tariff_set(str(path)).exports) == 1
+    window = document["export_tariffs"][0]["rules"][0]["time"]
+    assert window["from"] <= f"{moment:%H:%M}"
+    assert window == ({"from": "23:45", "to": "00:15"} if moment.hour == 23 else {"from": "10:00", "to": "10:30"})
+
+
+def test_lab_check_pack_publishes_everything_and_needs_no_migration(tmp_path):
+    from runtime_store.migration.planner import plan_migration
+    from scripts.mqtt_lab_stack import prepare_check, set_publishing
+
+    prepare_check(tmp_path / "lab", tls=False)
+    plan = plan_migration(tmp_path / "lab/config")
+    assert not plan.pending_step_ids and not plan.blockers
+
+    def switches() -> tuple[bool, bool]:
+        text = (tmp_path / "lab/config/config.json").read_text(encoding="utf-8")
+        mqtt = json.loads(text)["ehal"]["mqtt"]
+        return mqtt["publish_state"], mqtt["publish_prices"]
+
+    assert switches() == (True, True)
+    set_publishing(tmp_path / "lab", False)
+    assert switches() == (False, False)
+
+
+def test_lab_ports_are_bound_to_this_computer():
+    text = (ROOT / "docker/compose/mqtt-lab.yml").read_text(encoding="utf-8")
+    ports = re.findall(r'- "(.*:\d+)"', text)
+    assert len(ports) == 3
+    assert all(port.startswith("${MQTT_LAB_BIND:-127.0.0.1}:") for port in ports)
+
+
 def test_lab_pack_needs_no_migration(tmp_path):
     from runtime_store.migration.planner import plan_migration
     from runtime_store.migration.validate import validate_migrated_docs

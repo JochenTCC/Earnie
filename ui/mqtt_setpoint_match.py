@@ -9,7 +9,6 @@ from ehal.push_signals import HEARTBEAT_WRITE_ID
 from ehal.qualified_ids import field_kind
 from ehal.signal_list import MatchKind, SignalRow
 from integrations.mqtt_contract import format_setpoint
-from integrations.mqtt_signal_contract import MIN_SOC_KIND
 from integrations.openems_setpoint_hold import MAX_HOLD_SEC
 from runtime_store.signal_thread import FAST_INTERVAL_SEC
 from ui.mqtt_read_match import NOT_CONNECTED, Records, inactive_match, read_match
@@ -61,16 +60,16 @@ def _write_match(
     now: datetime,
 ) -> tuple[MatchKind, str]:
     kind, text = setpoint_match(ehal_id, published, state)
-    is_confirmed = kind not in ("never", "awaiting_fetch")
     if pause is not None:
         return "paused", f"{text}, wird derzeit nicht gesendet ({pause})"
     if f"ack/{ehal_id}" in unreadable:
         kind, text = "stale", f"{text}, letzte Rückmeldung nicht lesbar"
     record = published.get(ehal_id)
-    if record is None or not _is_expired(record, now):
+    lasting = state.get("lasting", {}).get(ehal_id) or {}
+    if record is None or lasting.get("published_at") == record["published_at"]:
         return kind, text
-    if field_kind(ehal_id) == MIN_SOC_KIND and is_confirmed:
-        return kind, f"{text}, wird nicht mehr wiederholt und bleibt im Gerät"
+    if not _is_expired(record, now):
+        return kind, text
     return "stale", f"{text}, nicht erneuert und deshalb nicht mehr gesendet"
 
 

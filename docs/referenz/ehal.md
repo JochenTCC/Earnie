@@ -200,7 +200,7 @@ Machine schema: [share/ehal/setpoint.schema.json](../../share/ehal/setpoint.sche
 
 ### `set_ess_min_soc`: limited writes
 
-When the primary house battery maps this field (Loxone, HA), the device itself holds the virtual reserve: the value is `min_soc` plus the reserve held at the moment, rounded up to 0.1 %. Earnie then does not need Entladesperre or a discharge cap for the reserve.
+When the primary house battery maps this field (Loxone, HA, MQTT), the device itself holds the virtual reserve: the value is `min_soc` plus the reserve held at the moment, rounded up to 0.1 %. Earnie then does not need Entladesperre or a discharge cap for the reserve.
 
 The value is stored in the **flash of the device**, so writes are limited:
 
@@ -477,23 +477,56 @@ Earnie connects to a plain MQTT 3.1.1 broker, reads the activated signals and pu
 | `<base>/plan`, `<base>/state/decision`, `<base>/state/run`, `<base>/state/savings` | Earnie, only with `publish_state` | JSON, see [State and plan](#state-and-plan-mqtt) | yes |
 | `<base>/price/<import\|export>/active/<state\|attributes\|availability>` | Earnie, only with `publish_prices` | See [Prices](#prices-mqtt) | yes |
 
-- **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only.
-- **Numbers:** decimal point, optional sign and exponent, at most 32 characters, no unit. Digital signals `0` / `1`. `get_evcs_ready_by_time`: number or time text; empty, `0` or `-` = no alarm. Anything else is not a value.
-- **Cadence:** every telemetry signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s), except `hub_write_failed` (see Failed writes). `request_optimize` only on demand. Send nothing when there is no value.
-- **Setpoints:** QoS 1, at once on a change and all of them every 30 s; repeats are not new commands. `set_evcs_mode` is sent as `0` / `1` / `2`. A setpoint that is not repeated for 90 s no longer applies, except `set_ess_min_soc`, which stays in the device. Earnie never sends a setpoint from before its own start, and none that was not renewed for 20 minutes.
-- **Fallback (required on the smarthome side):** apply setpoints only while `status` is `online` **and** the last heartbeat arrived less than 60 s ago; otherwise use safe values. When the fallback starts, drop every setpoint received so far except `set_ess_min_soc`; one applies again only after it was newly received. Keep those that arrive during the fallback: Earnie sends all current setpoints right after a connect, the heartbeat up to 10 s later. Table: [mqtt-broker.md](../einrichtung/mqtt-broker.md#rückfall-im-smarthome).
-- **First use:** no setpoint is sent until the user has confirmed the fallback on the page **Optimierer-Dienst**, also after a change from another backend.
-- **Release:** in Silent mode, after 20 minutes without a complete run and on an orderly stop, Earnie publishes safe values for battery, export limit, inverter limit, SG-Ready and heat targets; in Silent mode the setpoint topics then fall silent, `status` and heartbeat go on.
-- **Outage:** setpoints are not queued. Every run reports a write error while the broker is gone; after reconnecting only the current values are sent. Without a confirmation of the broker within 10 s Earnie drops the connection.
-- **Acknowledgement:** optional, shown in EHAL-Com, no influence on the plan. Dots or levels in the topic as for telemetry.
-- **Failed writes:** optional; the smarthome sends `1` on `<base>/telemetry/hub_write_failed` only while it cannot apply a setpoint, otherwise nothing, not even `0`.
-- **Export:** EHAL-Com offers this contract for the activated signals of the installation as a ZIP (topic table and rules).
-- **Retained** telemetry, acknowledgements and commands that the broker delivers on subscribe are ignored.
-- **Silent signals:** the last value holds for 5 minutes, then the signal is a read error; a power is never assumed 0. Digital signals and an explicit 0 are held while other signals arrive; after 5 minutes without any message every signal is a read error.
+### Topics and payloads (MQTT)
+
+- **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only. The same holds for `ack`.
+- **Numbers:** plain number with a decimal point, optional sign and exponent, no unit, at most 32 characters. Digital signals are `0` or `1`. `get_evcs_ready_by_time` takes a number or a time text such as `07:00`; empty, `0` or `-` = no alarm. Anything else is not a value.
+- **Retained:** Earnie ignores telemetry, acknowledgements and commands that are retained on the broker and delivered on subscribe. Do not send them retained.
+
+### Telemetry (MQTT)
+
+- **Cadence:** send every activated signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s), with QoS 0 or 1. Send nothing when there is no value.
+- **On demand only:** `request_optimize` (`1`; `0` does nothing) and `hub_write_failed` (see [Feedback](#feedback-mqtt)).
+- **Silent signal:** the last value holds for 5 minutes, then the signal is a read error. A power is never assumed to be 0. Energy counters are not held. The ready-by time stays until its time.
+- **Zero and digital signals:** a digital value and an explicit 0 are held while other signals arrive.
+- **Outage of the smarthome:** after 5 minutes without any message every signal is a read error until it arrives again.
 - **Unknown signals:** a valid ID that is not activated and a topic without a valid ID are reported in EHAL-Com and in the log, never used.
-- **Several installs** on one broker need different `base_topic` values. Earnie does not connect when another install is `online` under its base topic.
-- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file`, `base_topic`, `publish_state`, `publish_prices`; login as `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
-- **HTTP:** the listener on `system.ehal_http_port` accepts no telemetry and serves no `status.json` with this backend; it is bound to 127.0.0.1 for run requests of the UI.
+
+### Setpoints (MQTT)
+
+- **Sending:** QoS 1, plain number with at most three decimals, at once on a change and all current ones every 30 s. A repeat is not a new command. `set_evcs_mode` is `0` / `1` / `2`.
+- **Never retained:** neither setpoints nor the heartbeat. The smarthome ignores retained messages on these topics.
+- **Lifetime in the smarthome:** a setpoint that has not been repeated for 90 s no longer applies. Exception: `set_ess_min_soc` stays in the device.
+- **Lifetime in Earnie:** Earnie never sends a setpoint from before its own start, and none that was not renewed for 20 minutes. Exception: `set_ess_min_soc` is written on a change only, so Earnie repeats it without the 20 minutes while it controls the battery and the value is the one its last run decided. After a restart or a break in control it is sent again only when a run has decided it.
+- **Battery mode:** `set_ess_mode` is optional but recommended, because 0 W alone does not tell Automatik from a discharge lock.
+
+| `set_ess_mode` | Meaning of `set_ess_active_power` |
+| -------------- | --------------------------------- |
+| `0` (Automatik) | Ignore it |
+| `1` | Charge with a negative power. With 0 W do not discharge; charging from PV stays allowed |
+| `2` | Discharge with this power |
+
+### Fallback, release and outage (MQTT)
+
+- **First use:** no setpoint is sent until the user has confirmed the fallback on the page **Optimierer-Dienst**, also after a change from another backend. `status` and heartbeat are sent already.
+- **Fallback (required on the smarthome side):** apply setpoints only while `status` is `online` **and** the last heartbeat arrived less than 60 s ago; otherwise use safe values. Table: [mqtt-broker.md](../einrichtung/mqtt-broker.md#rückfall-im-smarthome).
+- **Setpoints around a fallback:** when it starts, drop every setpoint received so far except `set_ess_min_soc`; a dropped one applies again only after it was newly received. Keep those that arrive during the fallback: Earnie sends all current setpoints right after a connect, the heartbeat up to 10 s later.
+- **Release:** in Silent mode, after 20 minutes without a complete run and on an orderly stop, Earnie publishes safe values for battery, export limit, inverter limit, SG-Ready and heat targets. EV and releases (`set_enable`) are not changed. In Silent mode the setpoint topics then fall silent; `status` and heartbeat go on.
+- **Broker outage:** setpoints are not queued, and every run reports a write error. Earnie reconnects on its own, with pauses of at most 60 s. Then it sends the current setpoints once and continues with the 30 s repeat.
+- **Late smarthome:** a smarthome that reconnects later than Earnie waits for the next repeat, at most 30 s.
+- **No confirmation:** when the broker does not confirm a setpoint within 10 s, Earnie drops the connection and connects again.
+
+### Feedback (MQTT)
+
+- **Acknowledgement (optional):** the value the device really uses, as a plain number. Send it on every new setpoint, also when nothing changes in the device, and on every change in the device. It is shown in EHAL-Com and has no influence on the plan.
+- **Failed writes (optional):** send `1` on `<base>/telemetry/hub_write_failed` only while a setpoint cannot be applied, repeated at the telemetry cadence. Otherwise send nothing, not even `0`. Earnie logs a warning.
+
+### Connection and configuration (MQTT)
+
+- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file` (only with `tls`), `base_topic`, `publish_state`, `publish_prices`. The login is `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
+- **Several installs** on one broker need different `base_topic` values. Earnie does not connect while another install is `online` under its base topic.
+- **Export:** EHAL-Com offers this contract for the activated signals of the installation as a ZIP (topic table, rules, broker rights and schemas).
+- **HTTP:** with this backend the listener on `system.ehal_http_port` accepts no telemetry and serves no `status.json`. It is bound to 127.0.0.1 for run requests of the UI.
 
 ### State and plan (MQTT)
 
@@ -507,14 +540,20 @@ Sent only with `ehal.mqtt.publish_state = true` (default `false`, because the pl
 | `<base>/state/savings` | `mqtt_savings.schema.json`, `earnie/savings/1` | `total` of the closed days and preliminary `today` [EUR], each with period; baseline `same_plant_without_earnie` |
 
 - **Schema:** the field `schema` names document and version. Unknown versions are not to be interpreted. The schemas describe every field with unit, sign and meaning and are part of the export of EHAL-Com.
-- **Units:** power in W as mean of the slot, grid + import, battery + discharge. Value `i` of a series belongs to the slot that starts at `start + i × slot_minutes`.
-- **Balance:** `grid_w = base_load_w + Σ consumers_w − pv_w − battery_w` per slot, rounding aside. Exception: in a slot with a negative feed-in price Earnie feeds nothing in, `grid_w` is `0` instead of negative, and the difference is unused PV power; `pv_w` stays the forecast. A fixed feed-in limit of the house connection is not applied to the series.
+- **Units:** power in W as mean of the slot, grid + import, battery + discharge. Value `i` of a series belongs to the slot that starts at `start + i × slot_minutes`. The battery series exist only with a house battery.
+- **Balance:** per slot `grid_w = base_load_w + Σ consumers_w − pv_w − battery_w`, rounding aside. Exception: in a slot with a negative feed-in price Earnie feeds nothing in, `grid_w` is `0` instead of negative, and the difference is unused PV power; `pv_w` stays the forecast. A fixed feed-in limit of the house connection is not applied to the series.
 - **IDs:** the first two parts of the qualified EHAL IDs, e.g. `ev.car`. Names are not sent.
-- **Validity:** plan and decision apply only while `<base>/status` is `online`, `status` in the document is `current` and `valid_until` (20 minutes after the run) is not over. `outdated`: the run after this plan failed or none was completed for 20 minutes. `none`: no plan; `reason` says why. After a start Earnie publishes no plan from before.
-- **Sending:** retained, QoS 1, only on a change, checked every 5 s; nothing is queued while the broker is gone.
-- **Removal:** an empty message removes the document. Earnie does that on an orderly stop, when the switch is turned off and when backend, broker or base topic change; after a crash with a changed switch or base topic on the next connect to the same broker.
-- **Refusing broker:** some brokers cut the connection on a write without rights or a message that is too large. When a connection ends while state or plan is unconfirmed, or the broker does not confirm them within 10 s, that is a loss. Earnie then sends `online`, heartbeat and setpoints first and tries them again after that. After the second loss in a row Earnie sends them there no more and removes once what the broker had accepted; heartbeat and setpoints go on. The same count applies to the removal under a former base topic and does not affect the present one. Topics that could not be removed are named in the log and on the MQTT page; `valid_until` limits their content. Earnie tries again after a restart of the service, a change of the broker settings, or switching `publish_state` off and on.
+- **Validity:** plan and decision apply only while `<base>/status` is `online`, `status` in the document is `current` and `valid_until` (20 minutes after the run) is not over. `outdated`: the run after this plan failed or was aborted, or none was completed for 20 minutes. `none`: no plan. `reason` says why. After a start Earnie publishes no plan from before.
+- **Sending:** retained, QoS 1, only on a change, within about 5 s. Nothing is queued while the broker is gone.
+- **Removal:** an empty message removes a document. Earnie removes them on an orderly stop, when the switch is turned off and when backend, broker or base topic change. After a crash with a changed switch or base topic this happens on the next connect to the same broker.
 - **Size:** at most about 16 kB for a plan of two days with eight devices, less than 2 kB for each other document.
+
+A broker may refuse these documents, for example by cutting the connection on a write without rights or on a message that is too large:
+
+- **Loss:** the broker ends the connection within 10 s after such a message and has not confirmed it. Earnie then sends `online`, heartbeat and setpoints first and tries the documents again after that.
+- **Giving up:** after the second loss in a row Earnie sends them there no more and removes once what the broker had accepted. Heartbeat and setpoints go on. Topics that could not be removed are named in the log and on the page **Smarthome-Backend**; `valid_until` limits their content. A removal under a former base topic is counted the same way and does not affect the present one.
+- **Silence is no refusal:** while the broker does not confirm, or the connection fails for another reason, Earnie tries again without a limit, with pauses that grow to 15 minutes. A broker that drops such a message without a word (Mosquitto with an ACL file) looks the same as a working one.
+- **New attempt:** after a restart of the service, a change of the broker settings, or switching `publish_state` off and on.
 
 ### Prices (MQTT)
 

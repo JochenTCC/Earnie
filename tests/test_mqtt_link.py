@@ -1,6 +1,7 @@
 """Broker connection of the service against a local test broker: reading, refusals, outages."""
 from __future__ import annotations
 
+import builtins
 import json
 import socket
 import ssl
@@ -10,9 +11,11 @@ import pytest
 
 from integrations import mqtt_link
 from integrations.mqtt_link import LinkHandlers, MqttLink
-from integrations.mqtt_setpoints import SetpointPublisher
+from integrations.mqtt_setpoints import SetpointPublisher, load_setpoint_state, setpoints_path
 from integrations.mqtt_state import StateBoard, StatePublisher
 from integrations.mqtt_status import LinkReport, load_mqtt_status
+from settings import json_io
+from settings.json_io import write_json_atomic
 from settings.mqtt_settings import MqttSettings
 from tests.mqtt_test_broker import TestBroker
 
@@ -143,7 +146,7 @@ def test_value_with_a_unit_is_stored_as_unreadable(broker, install, caplog):
     _until(lambda: len(earnie.values) == 3)
     assert [value for _id, _raw, value in earnie.values] == [None, None, None]
     assert sum("nicht lesbar" in record.message for record in caplog.records) == 1
-    assert earnie.found("unreadable")
+    assert set(earnie.found("unreadable").values()) == {"„3.2 kW“"}
     broker.send(topic, "3200")
     _until(lambda: not earnie.found("unreadable"))
 
@@ -301,6 +304,33 @@ def test_open_broker_gives_a_warning(broker, install, caplog):
     _connected(install(broker.port))
     assert "ohne Benutzer" in caplog.text
     assert load_mqtt_status()["login"] is False
+
+
+@pytest.mark.parametrize(
+    ("write", "read"),
+    [
+        (lambda: LinkReport(None).state("error", "x"), lambda: load_mqtt_status().get("reason")),
+        (
+            lambda: write_json_atomic(setpoints_path(), {"setpoints": {SOC: {"value": "x"}}}),
+            lambda: load_setpoint_state()["setpoints"].get(SOC, {}).get("value"),
+        ),
+    ],
+    ids=["status", "setpoints"],
+)
+def test_a_file_that_is_being_replaced_is_read_again(tmp_path, monkeypatch, write, read):
+    monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
+    monkeypatch.setattr(json_io, "READ_RETRY_SEC", 0.0, raising=False)
+    write()
+    refusals = [PermissionError(13, "in use")] * 3
+    real_open = builtins.open
+
+    def locked_open(file, *args, **kwargs):
+        if refusals and str(file).startswith(str(tmp_path)):
+            raise refusals.pop()
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", locked_open)
+    assert read() == "x" and not refusals
 
 
 def _certificate(folder, name: str):

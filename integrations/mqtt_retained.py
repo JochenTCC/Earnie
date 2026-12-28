@@ -61,7 +61,7 @@ class _Batch:
     since: float
     is_early: bool = False
     in_silence: bool = False
-    waiting: dict[int, tuple[str, bool]] = field(default_factory=dict)
+    waiting: dict[int, tuple[str, str]] = field(default_factory=dict)
     is_sending: bool = False
 
     @property
@@ -194,6 +194,7 @@ class RetainedPublisher:
             place = self._place(broker, base)
             if place.documents:
                 place.documents = {}
+                place.offline = set()
                 save_places(self._group, self._places)
 
         self._guarded(forget, None)
@@ -402,8 +403,9 @@ class RetainedPublisher:
         while batch.unsent:
             name, text = batch.unsent[0]
             batch.is_sending = True
+            batch.place.sending(name)
             mid = publish(contract.document_topic(batch.place.base, name), text)
-            batch.waiting[mid] = (name, bool(text))
+            batch.waiting[mid] = (name, text)
             batch.is_sending = False
             batch.since = self._clock()
             del batch.unsent[0]
@@ -434,11 +436,10 @@ class RetainedPublisher:
         save_places(self._group, self._places)
 
     @staticmethod
-    def _book(batch: _Batch, name: str, is_stored: bool) -> None:
-        if is_stored:
-            batch.place.documents[name] = True
-        else:
-            batch.place.documents.pop(name, None)
+    def _book(batch: _Batch, name: str, text: str) -> None:
+        batch.place.confirm(name, text)
+        if any(later == name for later, _text in batch.waiting.values()):
+            batch.place.sending(name)
 
 
 class RetainedGroups:

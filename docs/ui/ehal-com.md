@@ -3,7 +3,7 @@
 The **EHAL-Com** page under **Daemon Control** is the place for live connectivity checks and debugging of the active smarthome backend: **Loxone**, **Home Assistant (EHAL)**, **OpenEMS**, or **MQTT**.
 
 - It shows live reads (**Live-Lesen**) and the writes of the last production run of `main.py` (**Live-Schreiben**).
-- The **Signalliste** is the binding UI for **all** backends: qualified EHAL IDs, Pflicht / optional / aktiviert, match status, and SB-specific export (Loxone VO/VI ZIP; HA YAML package). There is no separate HA entity-mapping chapter.
+- The **Signalliste** is the binding UI for **all** backends: qualified EHAL IDs, Pflicht / optional / aktiviert, match status, and SB-specific export (Loxone VO/VI ZIP; HA YAML package; MQTT topic contract ZIP). There is no separate HA entity-mapping chapter.
 - Binding keys on `plant` / consumers / batteries / inverters are activation flags (empty values; the hub-side names live in the Loxone templates or the HA YAML package).
 - An ad hoc optimization run is triggered by the Virtual Output `Earnie_Request_Optimize`, which calls `POST /ehal/loxone/request_optimize` on the daemon HTTP listener. The port is `system.ehal_http_port` (default **8541**; the environment variable `EARNIE_EHAL_HTTP_PORT` takes precedence; the old names `system.ehal_loxone_http_port` / `EARNIE_EHAL_LOXONE_HTTP_PORT` are also read). The receipt ID `request_optimize` appears on the **Signalliste** and in **Live-Lesen**, so you can verify that the hub reached Earnie.
 
@@ -300,6 +300,12 @@ Top to bottom, the page shows:
 1. The path of the active configuration, the Betrieb lock notice (while it applies), and the result of the **live topology check**. A rejected topology appears as the error `Live-Topologie abgelehnt: …`; an unreadable one as a warning.
    Below it, the warning **Zählerstände zu grob — bitte handeln** when an energy counter (PV, grid or a consumer) reported only steps above 0.01 kWh, e.g. whole kWh, in the last day. Such a counter would put a whole step (1 kWh = 4 kW) into one quarter hour and 0 into the others, so Earnie uses the power mean for that channel instead (see [Charts](charts.md)). The fix: send the counter with 3 decimals — Loxone Virtual Output command `<v.3>` instead of `<v>`; if the value already arrives as `…000`, the counter in Loxone itself counts whole kWh. The warning goes once the counter counts finely again. The optimizer log warns once per channel and start.
    Next to it, the warning **Zähler passt nicht zur Leistung — bitte prüfen** when, in the last day, a PV or consumer counter's quarter-hour power differed from the measured power mean by more than 0.5 kW and by more than half of the larger value. It lists both values per counter. Usually the counter carries the wrong register, e.g. a hybrid inverter's total yield (counts battery discharge) instead of the PV yield. For such quarter hours Earnie uses the power mean (see [Charts](charts.md)). The fix: check which counter feeds the value, or stop sending the energy field. The warning goes once counter and power match again in a quarter hour with enough samples; a quarter hour with fewer than 10 samples or more than 90 s without a sample (restart) neither raises nor clears it.
+   With MQTT, the messages about the broker come next, above Live-Lesen:
+   - Setpoints are not allowed yet (Earnie reads and plans, but does not control the plant).
+   - Error when the `ehal.mqtt` settings are invalid; warning when no login is set; warning when the optimizer service is not running (only the service connects to the broker). With invalid settings or a stopped service, no connection state follows.
+   - Connection state: connected (broker, since when, topic prefix), being set up, not reported yet, or no connection with the reason.
+   - Warning when the broker refused state and plan or prices, so that Earnie no longer sends or removes them; the text names the remedy.
+   - Ignored values: unreadable and retained values (warnings); received but not activated, and topics without a valid EHAL ID (notes).
 2. **Live-Lesen** (Live Read) and **Live-Schreiben** (Live Write), including the **Schreibtest** expander.
 3. For Home Assistant: **HA Push-Carrier** / **YAML-Paket** download.
 4. **Signalliste** (all backends) — contract table and export.
@@ -311,7 +317,7 @@ EHAL-Com has no status bar of its own. Write mode and service state live on **Op
 - **Silent-Modus** toggle (section *Schreibzugriffe*): when on, the optimizer does not write setpoints to the hub.
 - **Status**, **PID**, **Lock**, and **Letzter Optimierungslauf**: state of the optimizer service (`main.py`) and the age of its last run.
 
-Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. Switching to Silent releases the last setpoints once (battery automatic without forced power, heat pump normal operation; EV and enables stay); the same happens when no run completes for 20 minutes. With MQTT, EV and enables are not repeated after that, and setpoints need one confirmation before the first use. See [Betrieb](../einrichtung/betrieb.md) (in German). EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
+Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. Switching to Silent releases the last setpoints once (battery automatic without forced power, heat pump normal operation; EV and enables stay); the same happens when no run completes for 20 minutes. With MQTT, EV and enables are no longer repeated after 20 minutes without a run, while the device minimum SoC (`set_ess_min_soc`) the last run decided is repeated without a time limit as long as the service controls the battery. MQTT setpoints need one confirmation before the first use; until then the status line shows `Backend MQTT - Optimierer läuft und liest, Sollwerte sind noch nicht freigegeben (Seite Optimierer-Dienst)`. When setpoints do not reach the broker (no connection, or not before the next run), it shows `Loud-Modus - Optimierer läuft, sendet über MQTT derzeit aber keine Sollwerte`. See [Betrieb](../einrichtung/betrieb.md) (in German). EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
 
 ### Live Read
 
@@ -349,6 +355,8 @@ Only `sens_*` and `get_*` (measurements / inputs). The table lists **all** expec
 
 **OpenEMS:** Live-Lesen uses the OpenEMS adapter channels (`sens_*` / `get_*` in the table).
 
+**MQTT:** Live-Lesen shows the values received on `<base>/telemetry/<EHAL-ID>`, in EHAL units.
+
 Units and signs: see §B. Full role matrix: §C.
 
 ### Live Write
@@ -360,7 +368,7 @@ The table lists **all** expected write fields. Values and success come from the 
 | Column (UI label)      | Meaning |
 | ---------------------- | ------- |
 | `EHAL-Feld` (EHAL field) | Qualified EHAL ID of the `set_*` field, for example `consumer.<slug>.set_enable`. |
-| `Mapping auf Loxone` / `Mapping auf Home Assistant` / `Mapping auf OpenEMS` | Activation / channel column (title follows the active backend). For push backends the binding key may be present with an empty hub name; empty if not activated. |
+| `Mapping auf Loxone` / `Mapping auf Home Assistant` / `Mapping auf OpenEMS` / `MQTT-Topic` | Activation / channel column (title follows the active backend). For push backends the binding key may be present with an empty hub name; empty if not activated. MQTT: the topic `<base>/set/<EHAL-ID>`, `—` if not activated. |
 | `Wert`                 | EHAL / internal setpoint (with EHAL unit). Loxone loud traces that store hub units are normalized here. |
 | `Wert (Hub)`           | Value after conversion to hub units (what is published / mirrored). `—` when no conversion path exists. |
 | `Erfolg` (success)     | `Ja` / `Nein`; Loxone rows can also show `Übersprungen` (skipped). |
@@ -371,6 +379,7 @@ The table lists **all** expected write fields. Values and success come from the 
 - **Loxone:** trace `loxone_writes` (IO name is traced back to the EHAL field); silent: planned setpoints from `loxone_sent` with status "not sent".
 - **HA:** setpoints published to `status.json` (qualified keys); Schreibtest success = published ledger + HA (or test client) fetched `status.json` (`published_fetched_at`). Error banner from `runtime/ehal_write_error.json`.
 - **OpenEMS:** `ehal_writes` (field, value, success, time, message); error banner from `runtime/ehal_write_error.json`.
+- **MQTT:** setpoints published on `<base>/set/<EHAL-ID>`. `Erfolg` is `Nein`, with the reason in `Meldung`, when the setpoint could not go to the broker. `Ja` does not show that the smarthome received it, see [Match with MQTT](#match-with-mqtt).
 
 ### Schreibtest
 
@@ -379,6 +388,7 @@ Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write
 **Preconditions**
 
 - Silent mode **off** (same gate as the daemon). While silent mode is on, the buttons are disabled.
+- MQTT: setpoints allowed on **Optimierer-Dienst**.
 - Rows are all mapped Live-Schreiben fields, including `ess.<id>.set_ess_source_select`, `set_evcs_mode`, and flex `set_enable`.
 - A confirmation dialog precedes every live write.
 
@@ -435,33 +445,46 @@ Shown for **every** backend. This is the binding UI.
 | Qualified EHAL ID | Exchange form (`grid.meter.*`, `ess.{id}.*`, `consumer.` / `heatpump.` / `pool.` / `evcs.` / `ev.` / `inv.{id}.*`) |
 | Meaning | Entity Bezeichnung + field label |
 | Pflicht / aktiviert | Required vs optional; whether the binding key is present |
-| Hub unit | Loxone only — expected hub unit from role `loxone` block (e.g. **kW**); omitted for HA |
+| Hub unit | Loxone only — expected hub unit from role `loxone` block (e.g. **kW**); omitted for HA and MQTT |
 | EHAL unit | EHAL wire unit from the registry (e.g. **W**); `—` if none |
 | Required by | EHAL functions that need the field |
 | Match | Read = last received in the push inbox (age) / never; older than five minutes shows a warning, except for digital signals (0/1 states such as `sens_heating_active`, `sens_evcs_connected`, `sens_absent_mode`): they are pushed on a change only, so their last value stays valid. Write = last hub fetch of `status.json` / never published; a value published after the last fetch shows as waiting for the fetch. `heartbeat_earnie` is not in the publish ledger (`status.json` fills in the current Unix time on every fetch): it shows the last `status.json` fetch, or „status.json noch nicht abgerufen“. A heartbeat push alone does not count as a fetch. MQTT: see [Match with MQTT](#match-with-mqtt). |
-| Export | Loxone: ZIP of VO + VI pilot templates + README; HA: use the **YAML-Paket** section (activated signals); MQTT: ZIP with the topic contract (table + README, and the JSON schemas of state and plan when they are published) |
+| Export | Loxone: ZIP of VO + VI pilot templates + README; HA: use the **YAML-Paket** section (activated signals); MQTT: ZIP with the topic contract, see [Match with MQTT](#match-with-mqtt) |
 
 Optional signals default off; toggle them in the Signalliste (on = add activation key, off = remove). **Gerät** limits the switches to one device, the first part of the EHAL ID (e.g. `ess`; `plant` = IDs without a device part), **Sortierung** orders them by component, EHAL ID or meaning. Both change only the view. The key is spelled as the EHAL mapping stores it: heat-pump and pool read fields (e.g. `sens_temperature_heat_storage`, `sens_temperature_water`) bare, the others qualified. A field stored under either spelling counts as activated, switching it on adds no second key, and switching it off removes every spelling. Only a click writes: each render reseeds the switches from the files, so a switch state left in a browser tab (e.g. kept open over a container restart) never changes the configuration. Packs that already hold both get them merged by the configuration migration (`dm6.consumer_bare_bindings`; two different Merker names block it until one is removed). Required signals are activated when a component is saved in the Hauskonfigurator. For a grid-tied house battery this includes `ess.{id}.sens_ess_power`; changing an inverter's `ac_connection` re-evaluates its batteries. Existing packs get the key through the configuration migration (`dm4.required_signal_activation`); regenerate the HA YAML package afterwards and map the new `ENTITY_ess_<id>_sens_ess_power` placeholder.
 
 #### Match with MQTT
 
-Read = last received value with its age, or why it is not used: silent, too old, unreadable, retained (ignored), received but not activated. Write:
+With MQTT, **Match** is the third column and shows a symbol and a text: for reads the last received value with its age, for writes the last sent value.
 
-| Symbol | Meaning |
-| ------ | ------- |
-| ⏳ | calculated, not confirmed by the broker yet |
-| 📤 | the broker has it; whether the smarthome received it is unknown |
-| ✅ | the smarthome reported the same value on `<base>/ack/<id>` |
-| ⚠️ | the smarthome reported another value, the acknowledgement is unreadable, the setpoint is no longer renewed, or Earnie is not connected |
-| ⏸️ | not sent at the moment, with the reason (Silent mode, not allowed yet, waiting for the next run) |
+| Symbol | Read | Write |
+| ------ | ---- | ----- |
+| ✅ | current value | the smarthome reported the same value on `<base>/ack/<EHAL-ID>` |
+| 📤 | — | the broker has it; no acknowledgement for this value (yet). `heartbeat_earnie`: being sent |
+| ⏳ | — | not confirmed by the broker yet |
+| ⚠️ | last value held for at most 5 minutes, received but not activated, or Earnie is not connected | the smarthome reports another value, the acknowledgement is unreadable, the setpoint is no longer renewed, or Earnie is not connected |
+| ❌ | unreadable, retained (ignored), no longer valid, or the smarthome reports a setpoint not taken over | — |
+| ⏸️ | — | not sent at the moment, with the reason (not allowed yet, Silent mode, waiting for the next run) |
+| ⬜ | never received | never sent; `heartbeat_earnie`: not connected |
+| · | not activated | not activated |
 
-The state is the one at page load. What each text means for the setup (German): [mqtt-broker.md](../einrichtung/mqtt-broker.md#zustand-der-signale-prüfen). The export holds only activated signals and no login; it is refused while a required signal is not activated.
+`set_ess_min_soc` is repeated without a time limit while Earnie controls the battery. It shows as no longer renewed when that ends, e.g. with a read-only battery, or when the last run could not write the value it wants.
+
+The state is the one at page load. What each text means for the setup (German): [mqtt-broker.md](../einrichtung/mqtt-broker.md#zustand-der-signale-prüfen).
+
+**Export** (button **Topic-Vertrag herunterladen (ZIP)**, no login inside):
+
+- `Earnie-MQTT-Topics.csv`: one line per topic – activated signals, status and info topics, acknowledgement topics of the setpoints, and the state, plan and price topics when they are published.
+- `LIESMICH.txt` (German): rules for sending values and applying setpoints, the required fallback with safe values, optional acknowledgements and the broker rights.
+- The JSON schemas of state, plan and prices, when they are published.
+
+The export is refused while a required signal is not activated.
 
 **Wallboxes:** the charger signals are listed under the wallbox (`evcs.<Wallbox>.*`), one set per wallbox an EV uses, and the switches write `components.json` (`wallboxes[].ehal_bindings`). The EV lists its vehicle signals only (`ev.<E-Auto>.*`). `set_evcs_max_current` is required; `sens_evcs_connected` is required at a wallbox a dynamically assigned EV may use.
 
 **Export check:** the export stops with a message naming the Kennung when a qualified ID is not accepted by Earnie (allowed: `a–z`, `0–9`, `_`, at most 64 characters). IDs created in the Hauskonfigurator always fit; a hand-edited or imported id may not.
 
-Always listed as **Pflicht** (not a binding, not in the optional-signals expander): `heartbeat_smarthome` (read / Hub→Earnie) and `heartbeat_earnie` (write / Earnie→Hub, Unix seconds). Control receipt `request_optimize` (VO cmd `Earnie_Request_Optimize` → daemon POST; age stays OK even when older than five minutes).
+Always listed as **Pflicht** (not a binding, not in the optional-signals expander): `heartbeat_smarthome` (read / Hub→Earnie) and `heartbeat_earnie` (write / Earnie→Hub, Unix seconds). Control receipt `request_optimize` (VO cmd `Earnie_Request_Optimize` → daemon POST; MQTT: `1` on `<base>/cmd/request_optimize`; age stays OK even when older than five minutes).
 
 **Loxone import** (on **Smarthome-Backend**) creates typed entities from Merker/EFM names and writes **empty** binding values (activation flags only). Packs that hold Merker names in their bindings get the question from the configuration migration `dm4.loxone_binding_names` (keep or clear; the keys stay activation flags). To clear them outside the migration: `python -m scripts.clear_loxone_binding_names_once --config-dir <config>`.
 
@@ -469,7 +492,7 @@ Always listed as **Pflicht** (not a binding, not in the optional-signals expande
 
 ## Write push-only
 
-Loud writes publish only to `status.json` under qualified EHAL IDs. Loxone VI and HA REST sensors / automations poll on the repeat interval (default **10 s**). Loxone VI templates come from the Signal-list export.
+Loud writes publish only to `status.json` under qualified EHAL IDs. Loxone VI and HA REST sensors / automations poll on the repeat interval (default **10 s**). Loxone VI templates come from the Signal-list export. With MQTT, Earnie instead publishes the setpoints on `<base>/set/<EHAL-ID>`, at once on a change and every 30 seconds.
 
 ## See Also
 

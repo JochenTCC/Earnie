@@ -358,7 +358,8 @@ class MqttLink:
             self._online = None
             self._session = None
             foreign = self._contested.is_set()
-            if not foreign and not session.lost.is_set() and session.client.is_connected():
+            is_up = ending is None and not session.lost.is_set() and session.client.is_connected()
+            if not foreign and is_up:
                 self._sign_off_documents(session)
             session.close(status_topic=None if foreign else contract.status_topic(base))
             self._note_end(session, ending)
@@ -500,7 +501,7 @@ class MqttLink:
             self._report.readable("request_optimize")
             self._handlers.request_optimize()
         elif _text(message.payload) != contract.NO_REQUEST_VALUE:
-            self._report.unreadable("request_optimize", repr(message.payload[:40]))
+            self._report.unreadable("request_optimize", _shown(message.payload))
 
     def _on_ack(self, topic: str, message: Any) -> None:
         ehal_id = contract.ehal_id_of_topic(self._settings.base_topic, topic, "ack") or ""
@@ -512,7 +513,7 @@ class MqttLink:
         elif not self._setpoints.is_known(ehal_id):
             self._report.not_activated(name)
         elif value is None:
-            self._report.unreadable(name, repr(message.payload[:40]))
+            self._report.unreadable(name, _shown(message.payload))
         else:
             self._report.readable(name)
             self._setpoints.acknowledge(ehal_id, value)
@@ -538,7 +539,7 @@ class MqttLink:
         if accepted:
             self._report.readable(ehal_id)
         else:
-            self._report.unreadable(ehal_id, repr(payload[:40]))
+            self._report.unreadable(ehal_id, _shown(payload))
         self._handlers.record(ehal_id, text or "", value)
 
 
@@ -547,6 +548,10 @@ def _text(payload: bytes) -> str | None:
         return payload.decode("utf-8").strip()
     except UnicodeDecodeError:
         return None
+
+
+def _shown(payload: bytes) -> str:
+    return f"„{payload[:40].decode('utf-8', errors='replace')}“"
 
 
 def _instance_of(payload: bytes) -> str:

@@ -14,7 +14,7 @@ from ehal.signal_list import SignalRow, build_signal_rows, signals_for_export
 from ehal.validate import load_schema, schema_path
 from integrations import mqtt_contract as contract
 from integrations.mqtt_setpoints import REPEAT_S
-from integrations.mqtt_signal_contract import MIN_SOC_KIND, field_contract, safe_value
+from integrations.mqtt_signal_contract import ESS_MODE_KIND, MIN_SOC_KIND, field_contract, safe_value
 from runtime_store.ehal_push_inbox import READY_BY_KIND
 from runtime_store.push_signal_state import expected_repeat_s
 from runtime_store.signal_thread import FAST_INTERVAL_SEC
@@ -91,7 +91,7 @@ def _ack_row(setpoint: ContractRow, base: str) -> ContractRow:
         sign=setpoint.sign,
         values=setpoint.values,
         required="optional",
-        cadence="bei Änderung",
+        cadence="bei jedem neuen Sollwert und bei Änderung im Gerät",
         retained="nein",
         qos="0 oder 1",
     )
@@ -255,6 +255,18 @@ def _exception_lines(rows: list[ContractRow]) -> list[str]:
     ]
 
 
+def _mode_lines(rows: list[ContractRow]) -> list[str]:
+    if not any(field_kind(row.ehal_id) == ESS_MODE_KIND for row in rows):
+        return []
+    return [
+        f"- {ESS_MODE_KIND} sagt, wie set_ess_active_power gilt:",
+        "  0: Die Batterie regelt selbst, set_ess_active_power nicht beachten.",
+        "  1: Bei einer negativen Leistung laden, auch aus dem Netz. Bei 0 W nicht entladen; Laden aus PV",
+        "     bleibt erlaubt.",
+        "  2: Mit der Leistung entladen.",
+    ]
+
+
 def _document_lines(base: str) -> list[str]:
     names = [schema_path(kind).name for kind in contract.STATE_DOCUMENTS.values()]
     return [
@@ -325,6 +337,8 @@ def _readme(
         "- Nur bei einer Änderung in das Gerät schreiben. Wiederholungen sind keine neuen Befehle.",
         f"- Ein Sollwert, der {contract.SETPOINT_LIMIT_S} s nicht mehr kommt, gilt nicht mehr: sicheren Wert schreiben.",
         f"  Ausnahme: {MIN_SOC_KIND} bleibt im Gerät.",
+        f"- Vom Broker gespeicherte Nachrichten (retain) unter {base}/set/ und {heartbeat} nicht beachten.",
+        *_mode_lines(rows),
         "",
         "3. Rückfall im Smarthome (Pflicht)",
         "----------------------------------",
@@ -343,7 +357,8 @@ def _readme(
         "4. Rückmeldung (optional)",
         "-------------------------",
         f"Unter {base}/ack/ und der EHAL-ID den Wert zurücksenden, den das Gerät wirklich übernommen",
-        "hat. Ohne Rückmeldung zeigt Earnie nur, dass der Broker den Sollwert bestätigt hat.",
+        "hat: bei jedem neuen Sollwert, auch wenn sich im Gerät nichts ändert, und bei jeder Änderung",
+        "im Gerät. Ohne Rückmeldung zeigt Earnie nur, dass der Broker den Sollwert bestätigt hat.",
         "",
         "5. Rechte am Broker",
         "-------------------",

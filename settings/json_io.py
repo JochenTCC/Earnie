@@ -7,6 +7,7 @@ import os
 import stat
 import tempfile
 import time
+from typing import Any
 
 
 def read_json_dict(path: str) -> dict:
@@ -85,6 +86,8 @@ logger = logging.getLogger(__name__)
 
 REPLACE_RETRIES = 10
 REPLACE_RETRY_SEC = 0.05
+READ_ATTEMPTS = 10
+READ_RETRY_SEC = 0.02
 
 
 def replace_with_retry(tmp_path: str, path: str) -> None:
@@ -99,6 +102,18 @@ def replace_with_retry(tmp_path: str, path: str) -> None:
             if attempt == 1:
                 logger.info("%s ist gerade geöffnet — Ersetzen wird kurz wiederholt.", path)
             time.sleep(REPLACE_RETRY_SEC)
+
+
+def read_json_with_retry(path: str) -> Any:
+    """JSON content of ``path``; waits briefly while the file is being replaced (Windows)."""
+    for _ in range(READ_ATTEMPTS - 1):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except PermissionError:
+            time.sleep(READ_RETRY_SEC)
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 def write_bytes_atomic(path: str, content: bytes) -> None:

@@ -1,7 +1,6 @@
 """State of the broker connection for log and UI (``runtime/mqtt_status.json``)."""
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
@@ -9,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
-from settings.json_io import write_json_atomic
+from settings.json_io import read_json_with_retry, write_json_atomic
 from settings.mqtt_settings import USER_ENV, MqttSettings
 
 logger = logging.getLogger(__name__)
@@ -37,8 +36,7 @@ def status_path() -> str:
 def load_mqtt_status() -> dict[str, Any]:
     """Last reported state; ``{}`` when the service never ran with MQTT."""
     try:
-        with open(status_path(), encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = read_json_with_retry(status_path())
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:

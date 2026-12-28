@@ -1,4 +1,4 @@
-"""Prepare the folder of the MQTT lab: ``python -m scripts.mqtt_lab [--dir mqtt_lab]``.
+"""Prepare the folder of the MQTT lab: ``python -m scripts.mqtt_lab [--dir mqtt_lab] [--tls]``.
 
 Writes the broker files, the simulated house and the Earnie configuration with new passwords.
 Then start ``docker/compose/mqtt-lab.yml``; guide: ``docs/entwicklung/mqtt-lab-setup.md``.
@@ -8,19 +8,32 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import ipaddress
 import json
 import secrets
 import shutil
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import logger_config
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "house_sim" / "mqtt_lab"
 _ITERATIONS = 1000
 _HISTORY_DAYS = 365
+_CERTIFICATE_DAYS = 365
+TLS_PORT = 8883
+CA_FILENAME = "broker-ca.crt"
+_TLS_LISTENER = f"""
+listener {TLS_PORT}
+certfile /mosquitto/config/server.crt
+keyfile /mosquitto/config/server.key
+"""
 
 
 def mosquitto_password_line(user: str, password: str) -> str:
@@ -54,7 +67,46 @@ def _write_consumption(runtime: Path, load_w_by_hour: list[float], today: date) 
         _write(runtime / name, "\n".join(profile) + "\n")
 
 
-def prepare(target: Path) -> None:
+def self_signed_certificate() -> tuple[bytes, bytes]:
+    """New certificate for the broker of the lab and its private key (PEM)."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Earnie MQTT lab")])
+    now = datetime.now(timezone.utc)
+    hosts = [
+        x509.DNSName("broker"), x509.DNSName("localhost"),
+        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+    ]
+    usage = x509.KeyUsage(True, False, False, False, False, True, True, False, False)
+    certificate = (
+        x509.CertificateBuilder(name, name, key.public_key(), x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=_CERTIFICATE_DAYS))
+        .add_extension(x509.SubjectAlternativeName(hosts), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(usage, critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    private = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    return certificate.public_bytes(serialization.Encoding.PEM), private
+
+
+def _use_tls(target: Path) -> None:
+    certificate, key = self_signed_certificate()
+    (target / "broker" / "server.crt").write_bytes(certificate)
+    (target / "broker" / "server.key").write_bytes(key)
+    (target / "config" / CA_FILENAME).write_bytes(certificate)
+    conf = target / "broker" / "mosquitto.conf"
+    _write(conf, conf.read_text(encoding="utf-8") + _TLS_LISTENER)
+    path = target / "config" / "config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config["ehal"]["mqtt"].update(port=TLS_PORT, tls=True, ca_file=CA_FILENAME)
+    _write(path, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+
+
+def prepare(target: Path, *, tls: bool = False) -> None:
     """Create the lab folder; ``FileExistsError`` when the target is in use."""
     if target.exists() and not (target.is_dir() and not any(target.iterdir())):
         raise FileExistsError(f"{target} is not empty; nothing was changed. Name a new folder with --dir")
@@ -81,15 +133,19 @@ def prepare(target: Path) -> None:
     _write_consumption(
         target / "runtime", house["true_plant"]["load_w_by_hour"], datetime.now().date()
     )
+    if tls:
+        _use_tls(target)
 
 
 def main(argv: list[str] | None = None) -> int:
     logger_config.configure_utf8_stdio()
     parser = argparse.ArgumentParser(prog="python -m scripts.mqtt_lab", description=__doc__)
     parser.add_argument("--dir", type=Path, default=ROOT / "mqtt_lab", help="folder of the lab")
-    target = parser.parse_args(argv).dir.resolve()
+    parser.add_argument("--tls", action="store_true", help="Earnie connects with TLS (new certificate)")
+    args = parser.parse_args(argv)
+    target = args.dir.resolve()
     try:
-        prepare(target)
+        prepare(target, tls=args.tls)
     except FileExistsError as exc:
         print(exc, file=sys.stderr)
         return 1

@@ -957,9 +957,10 @@ def test_a_removal_that_is_cut_costs_two_connections_with_the_switch_off(plant, 
     assert broker.cuts == 2 and broker.published[-1][:2] == ("earnie/status", b"offline")
 
 
+@pytest.mark.parametrize("base", ["earnie", "old"])
 @pytest.mark.parametrize("sent_first", [False, True])
-def test_a_loss_seen_first_by_a_failed_publish_counts(plant, broker, monkeypatch, sent_first):
-    broker.cuts_on = ("earnie/plan", "earnie/state/#")
+def test_a_loss_seen_first_by_a_failed_publish_counts(plant, broker, monkeypatch, sent_first, base):
+    broker.cuts_on = (f"{base}/plan", f"{base}/state/#")
     real = mqtt_link._Session.publish
     seen: set[int] = set()
 
@@ -976,7 +977,7 @@ def test_a_loss_seen_first_by_a_failed_publish_counts(plant, broker, monkeypatch
     monkeypatch.setattr(mqtt_link._Session, "publish", publish)
     monkeypatch.setattr(mqtt_link.paho.Client, "is_connected", lambda _self: True)
     monkeypatch.setattr(mqtt_link, "RETRY_MAX_S", 60.0)
-    service = _with_leftovers(plant, broker)
+    service = _with_leftovers(plant, broker, base=base)
     service.state.set_enabled(False)
     service.link._delay = 1.0
     service.link.start()

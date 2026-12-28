@@ -13,7 +13,7 @@ from typing import Any, Callable
 from integrations import mqtt_contract as contract
 from integrations.openems_setpoint_hold import MAX_HOLD_SEC
 from runtime_store.persist_paths import runtime_path
-from settings.json_io import write_json_atomic
+from settings.json_io import read_json_with_retry, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +35,9 @@ def setpoints_path() -> str:
 
 
 def load_setpoint_state() -> dict[str, Records]:
-    """``{"setpoints": {id: value, published_at, confirmed_at, value_at}, "acks": {id: value, at}}``."""
+    """``{"setpoints": {id: row}, "acks": {id: {value, at}}, "lasting": {id: {published_at}}}``."""
     try:
-        with open(setpoints_path(), encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = read_json_with_retry(setpoints_path())
     except FileNotFoundError:
         data = {}
     except (OSError, ValueError) as exc:
@@ -47,7 +46,8 @@ def load_setpoint_state() -> dict[str, Records]:
     if not isinstance(data, dict):
         data = {}
     return {
-        key: data[key] if isinstance(data.get(key), dict) else {} for key in ("setpoints", "acks")
+        key: data[key] if isinstance(data.get(key), dict) else {}
+        for key in ("setpoints", "acks", "lasting")
     }
 
 
@@ -80,6 +80,16 @@ def _sending_allowed(all_confirmed: Callable[[], bool]) -> bool:
     return RELEASE.sends_to_broker(all_confirmed)
 
 
+def _stays_valid(qualified_id: str, value: float) -> bool:
+    from integrations.ess_min_soc_repeat import is_decided
+
+    try:
+        return is_decided(qualified_id, value)
+    except (OSError, ValueError) as exc:
+        logger.warning("MQTT: %s nicht verlängert: %s", qualified_id, exc)
+        return False
+
+
 class SetpointPublisher:
     """Sends the setpoints of this run of the service; ``before_start`` are the ones it found."""
 
@@ -89,8 +99,10 @@ class SetpointPublisher:
         *,
         load: Callable[[], Records] = _load_ledger,
         allowed: Callable[[Callable[[], bool]], bool] = _sending_allowed,
+        stays_valid: Callable[[str, float], bool] = _stays_valid,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._stays_valid = stays_valid
         self._before_start = dict(before_start)
         self._load = load
         self._allowed = allowed
@@ -122,9 +134,21 @@ class SetpointPublisher:
     # -- called by any thread
 
     def observe(self) -> None:
-        """Note new setpoints, so that their age counts without a connection too."""
+        """Note new setpoints and renew the lasting ones."""
+        lasting = {
+            qid: {"published_at": record["published_at"]}
+            for qid, record in self._load().items()
+            if self._stays_valid(qid, record["value"])
+        }
         with self._lock:
+            now = self._clock()
+            for qid, record in lasting.items():
+                self._before_start.pop(qid, None)
+                self._seen[qid] = (record["published_at"], now)
             self.current()
+            if self._state["lasting"] != lasting:
+                self._state["lasting"] = lasting
+                self._dirty = True
 
     # -- called by the connection thread
 

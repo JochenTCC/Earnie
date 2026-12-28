@@ -74,6 +74,12 @@ def _enrich_read_row(
 
 
 
+def _setpoints_go_out() -> bool:
+    from integrations.ehal_transport import setpoint_link_error
+
+    return not ehal_live.is_mqtt_backend() or setpoint_link_error() is None
+
+
 def status_strip_banner(silent: bool, daemon_running: bool) -> tuple[str, str]:
     """Return (streamlit_level, message) for Silent/Loud × daemon state."""
     from runtime_store.shadow.mode import is_shadow_mode
@@ -101,6 +107,11 @@ def status_strip_banner(silent: bool, daemon_running: bool) -> tuple[str, str]:
         )
     if silent:
         return ("warning", "Silent-Modus - Optimierer-Dienst läuft nicht")
+    if daemon_running and not _setpoints_go_out():
+        return (
+            "warning",
+            "Loud-Modus - Optimierer läuft, sendet über MQTT derzeit aber keine Sollwerte",
+        )
     if daemon_running:
         return (
             "success",

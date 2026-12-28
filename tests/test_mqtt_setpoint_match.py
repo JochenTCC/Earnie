@@ -44,7 +44,7 @@ MIN_SOC = "ess.house.set_ess_min_soc"
 NOW = "2026-12-27T10:06:00+00:00"
 
 
-def _shown(qid: str, *, now: str = NOW, ack=None, **changes) -> tuple[str, str]:
+def _shown(qid: str, *, now: str = NOW, ack=None, lasting=None, **changes) -> tuple[str, str]:
     from datetime import datetime
 
     from ehal.signal_list import build_signal_rows
@@ -55,7 +55,7 @@ def _shown(qid: str, *, now: str = NOW, ack=None, **changes) -> tuple[str, str]:
     broker = {"inbox": {}, "status": {}, "connected": True, "pause": None, **changes}
     published = {qid: {"value": 1.0, "published_at": LATE}}
     done = with_broker_state(
-        rows, published, _state(qid, 1.0, ack), now=datetime.fromisoformat(now), **broker
+        rows, published, {**_state(qid, 1.0, ack), "lasting": lasting or {}}, now=datetime.fromisoformat(now), **broker
     )
     row = next(r for r in done if r.ehal_id == qid)
     return row.match_kind, row.match_text
@@ -74,12 +74,14 @@ def test_a_setpoint_that_is_not_sent_now_says_why():
 def test_a_setpoint_not_renewed_for_20_minutes_is_no_longer_current():
     later = "2026-12-27T10:26:00+00:00"
     assert _shown(MODE, now=later)[0] == "stale" and "nicht mehr gesendet" in _shown(MODE, now=later)[1]
-    kind, text = _shown(MIN_SOC, now=later)
-    assert kind == "published" and text.endswith("bleibt im Gerät")
+    assert _shown(MIN_SOC, now=later)[0] == "stale"
+    kind, text = _shown(MIN_SOC, now=later, lasting={MIN_SOC: {"published_at": LATE}})
+    assert kind == "published" and "nicht" not in text, "it is repeated without a time limit"
+    assert _shown(MIN_SOC, now=later, lasting={MIN_SOC: {"published_at": "older"}})[0] == "stale"
 
 
 def test_an_unreadable_acknowledgement_is_named():
-    kind, text = _shown(MODE, status={"unreadable": {f"ack/{MODE}": "b'ON'"}})
+    kind, text = _shown(MODE, status={"unreadable": {f"ack/{MODE}": "„ON“"}})
     assert kind == "stale" and "Rückmeldung nicht lesbar" in text
 
 
@@ -89,8 +91,8 @@ def test_without_a_connection_no_setpoint_looks_current(connected, kind):
     assert shown[0] == kind and ("nicht verbunden" in shown[1]) is not connected
 
 
-@pytest.mark.parametrize("unreadable", [{}, {f"ack/{MIN_SOC}": "b'ON'"}])
-def test_an_unconfirmed_minimum_soc_is_not_shown_as_kept_in_the_device(unreadable):
+@pytest.mark.parametrize("unreadable", [{}, {f"ack/{MIN_SOC}": "„ON“"}])
+def test_an_unconfirmed_minimum_soc_is_shown_as_unconfirmed(unreadable):
     from datetime import datetime
 
     from ui.mqtt_setpoint_match import _write_match
@@ -99,4 +101,4 @@ def test_an_unconfirmed_minimum_soc_is_not_shown_as_kept_in_the_device(unreadabl
     published = {MIN_SOC: {"value": 1.0, "published_at": LATE}}
     kind, text = _write_match(MIN_SOC, published, {"setpoints": {}, "acks": {}}, unreadable, None, now)
     assert kind == "stale"
-    assert "noch nicht bestätigt" in text and "bleibt im Gerät" not in text
+    assert "noch nicht bestätigt" in text

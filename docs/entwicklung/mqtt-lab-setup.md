@@ -9,11 +9,11 @@ The house follows the topic contract in [mqtt-broker.md](../einrichtung/mqtt-bro
 
 | Container | Content | Port on the host |
 | --- | --- | --- |
-| `earnie-mqtt-lab-broker` | Mosquitto with login and the access rights of the user docs | 18830 |
+| `earnie-mqtt-lab-broker` | Mosquitto 2.1.4 with login and the access rights of the user docs | 18830 |
 | `earnie-mqtt-lab-house` | Simulated house with web page | 8096 |
 | `earnie-mqtt-lab-earnie` | Earnie built from the working tree | 8509 |
 
-All ports are bound to 127.0.0.1. The page of the house has no login: set `MQTT_LAB_BIND` to another address only in a trusted network. The lab shares no name, port, folder or volume with another Earnie.
+All ports are bound to 127.0.0.1. The page of the house has no login: set `MQTT_LAB_BIND` to another address only in a trusted network. The lab shares no name, port, folder or volume with another Earnie. For a second lab at the same time set `MQTT_LAB_NAME`, `MQTT_LAB_DIR`, `MQTT_LAB_BROKER_PORT`, `MQTT_LAB_HOUSE_PORT` and `MQTT_LAB_EARNIE_PORT`.
 
 ## Start
 
@@ -25,7 +25,7 @@ All ports are bound to 127.0.0.1. The page of the house has no login: set `MQTT_
 docker compose --project-directory . -f docker/compose/mqtt-lab.yml up -d --build
 ```
 
-The first command creates the folder `mqtt_lab/` with new passwords, the Earnie configuration and one year of consumption data that matches the load of the house. Git ignores the folder, wherever it is. The command stops without a change when the folder exists and is not empty. For another place use `--dir <folder>` and set `MQTT_LAB_DIR` to the same folder before `docker compose`.
+The first command creates the folder `mqtt_lab/` with new passwords, the Earnie configuration and one year of consumption data that matches the load of the house. Git ignores the folder, wherever it is. The command stops without a change when the folder exists and is not empty. For another place use `--dir <folder>` and set `MQTT_LAB_DIR` to the same folder before `docker compose`. With `--tls` Earnie connects over TLS with a new self-signed certificate; the house stays on the port without TLS.
 
 - House: <http://127.0.0.1:8096/>
 - Earnie: <http://127.0.0.1:8509/>
@@ -38,13 +38,32 @@ Stop and remove the containers and the stored messages of the broker:
 docker compose --project-directory . -f docker/compose/mqtt-lab.yml down -v
 ```
 
-## Check
+## Automated check
+
+```powershell
+.venv\Scripts\python.exe -m scripts.mqtt_lab_check
+```
+
+One command builds the images and runs four scenarios side by side against a real Mosquitto, each with containers, ports and a folder of its own; a running lab is not touched. It prints one line per step, `ok` or `FAIL`, and ends with exit code 0 only when every step passed. After that nothing is left. After a failure the containers are removed as well, but logs and lab passwords stay in the folder it names; delete it afterwards.
+
+| Scenario | Checked |
+| --- | --- |
+| `outage` | Live cycle: setpoints arrive, act in the house and are acknowledged. State, plan and prices match their schemas. Earnie killed: `offline`, fallback of the house. Started again: until the first run only safe values are sent and applied, then control returns. Orderly end: safe values, plan and prices gone |
+| `broker` | The same Live cycle over TLS. Broker restarted, and frozen for 75 s: fallback, then everything is current again |
+| `switch` | Run on request of the house. Prices too large for the broker: refused and reported, the rest goes on. Publishing switched off: topics gone |
+| `refusals` | Wrong password, wrong certificate, TLS on a plain port, missing rights with an ACL file (silent) and with the dynamic security plugin of Mosquitto (reported) |
+
+Name scenarios to run only those, e.g. `… mqtt_lab_check broker refusals`; `--no-build` uses the images as they are. It takes about three minutes with built images, a first build some minutes more. Requirements: Docker and internet access.
+
+Run it by hand after a change to the MQTT code and before a release. It is no part of the test suite or of CI: it needs Docker and an image of more than 1 GB, waits for real time limits and depends on the weather service. The suite covers the same rules with a local test broker.
+
+## Check by hand
 
 1. The page of the house shows **Earnie steuert** and the last setpoints; column **Gerät** is the value the battery really uses.
 2. **Lauf von Earnie anfordern** starts a run at once.
 3. Stop Earnie hard: `docker kill earnie-mqtt-lab-earnie`. The house shows **Rückfall aktiv**, and the battery regulates by itself again.
 4. EHAL-Com of the lab Earnie shows the received values, wrong formats and the acknowledged setpoints.
-5. State and plan: tick **Zustand und Plan veröffentlichen** on the Smarthome-Backend page of the lab Earnie and request a run. `earnie/plan` and `earnie/state/#` then hold retained JSON; after a hard stop `earnie/status` is `offline`, after unticking the topics are empty.
+5. State, plan and prices: tick **Zustand und Plan veröffentlichen** and **Preise veröffentlichen** on the Smarthome-Backend page of the lab Earnie and request a run. `earnie/plan`, `earnie/state/#` and `earnie/price/#` then hold retained messages; after a hard stop `earnie/status` is `offline`, after unticking the topics are empty.
 
 ## Faults
 

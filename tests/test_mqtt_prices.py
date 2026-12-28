@@ -415,6 +415,35 @@ def test_prices_refused_later_are_removed_with_the_availability_first(wire):
     assert set(wire.groups.given_up()[0]["left"]) == left
 
 
+def test_withdrawn_price_rights_name_the_availability_that_stays_online(wire):
+    wire.run()
+    wire.refuses = ("/price/",)
+    _new_prices(wire)
+    assert wire.run() == 3, "two tries and the removal"
+    assert {wire.stored[f"earnie/{name}"] for name in OFFLINE} == {"online"}
+    assert set(wire.groups.given_up()[0]["left"]) == TOPICS
+
+
+def test_a_stop_without_price_rights_names_the_availability_that_stays_online(wire):
+    wire.run()
+    left = wire.groups.sign_off(lambda topic, text: wire.publish(topic, text), 0.05)
+    assert TOPICS <= set(left)
+
+
+def test_an_offline_followed_by_online_is_not_taken_for_the_last_word(wire):
+    wire.run()
+    place, name = wire.prices._current, next(iter(OFFLINE))
+    batch = mqtt_retained._Batch(place, [], one_by_one=False, since=0.0)
+    batch.waiting = {1: (name, "offline"), 2: (name, "online")}
+    wire.prices._batch = batch
+    wire.prices.confirm(1)
+    wire.prices._book_confirmations()
+    assert name not in place.offline
+    wire.prices.confirm(2)
+    wire.prices._book_confirmations()
+    assert name not in place.offline
+
+
 def test_after_a_loss_only_one_group_is_on_the_way(wire):
     wire.connect()
     wire.groups.pump(wire.publish, served=False)
@@ -614,7 +643,7 @@ def test_a_stop_takes_the_prices_offline_although_the_broker_is_silent(wire, con
     left = wire.groups.sign_off(broker.publish, 0.2)
     assert broker.sent[:2] == list(STORED_OFFLINE.items())
     assert {topic for topic, text in broker.sent if not text} == CONTENT | STATE_TOPICS
-    assert set(left) == STATE_TOPICS | (set() if confirms_prices else CONTENT)
+    assert set(left) == STATE_TOPICS | (set() if confirms_prices else TOPICS)
 
 
 def test_an_error_in_the_prices_does_not_stop_the_state(wire, monkeypatch, caplog):

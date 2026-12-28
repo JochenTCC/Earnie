@@ -487,7 +487,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 - **Loxone:** [Loxone-Anbindung](../einrichtung/loxone-anbindung.md) · [Loxone-Signale und Vorlagen](../referenz/loxone-signals.md) (auf Englisch). Optional und **nur Loxone:** Loxone-Import auf **Smarthome-Backend** (siehe Hinweis unter [Vorbereitung](#vorbereitung-der-smarthome-konfiguration)); zusätzlich `python -m scripts.verify_loxone_setup`.
 - **Home Assistant:** [Home Assistant + evcc](../einrichtung/ha-evcc.md)
 - **OpenEMS:** [OpenEMS-Lab](../einrichtung/openems-lab.md)
-- **MQTT:** [MQTT-Broker](../einrichtung/mqtt-broker.md) – mit dem Pflichtschritt „Rückfall im Smarthome“; erst danach gibst du die Sollwerte frei
+- **MQTT:** [MQTT-Broker](../einrichtung/mqtt-broker.md) – mit dem Pflichtschritt „Rückfall im Smarthome“; die Freigabe der Sollwerte folgt danach
 - **Alle Backends:** Signalnamen, Feldlisten und vollständige Checkliste unter [EHAL-Com](../ui/ehal-com.md).
 
 ---

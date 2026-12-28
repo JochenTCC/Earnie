@@ -33,7 +33,7 @@ Einrichtungspfad: [Smarthome-Backend wählen](../einrichtung/smarthome-backend-w
 
 Ist ein Backend verbunden, zeigt die Seite von oben nach unten:
 
-- Erfolgsmeldung mit dem aktiven Backend (EHAL-Com und Optimierer-Dienst sind freigeschaltet).
+- Erfolgsmeldung mit dem aktiven Backend (EHAL-Com und Optimierer-Dienst sind freigeschaltet). Bei MQTT folgt der Zustand der Verbindung zum Broker.
 - **Zugangsdaten** (zuklappbar): Zugangsdaten erneut eingeben oder prüfen. Bei einem Loxone-Auth-Fehler öffnet sich der Bereich automatisch.
 - **Backend ändern:** Die Netzwerksuche startet hier erst mit **Im Netzwerk nach Backends suchen**; die manuelle Auswahl steht sofort bereit. Das aktive Backend bleibt, bis die Zugangsdaten des neuen Backends gespeichert sind. `ehal.backend` wechselt also erst mit **Speichern**; **Andere Auswahl** lässt die bisherige Anbindung unverändert.
 - **Loxone-Import:** nur bei Loxone.
@@ -54,7 +54,13 @@ Speicherorte:
 - **Loxone:** `LOXONE_IP` darf einen optionalen HTTP-Port enthalten (`192.168.178.1:85`). Ohne Port gilt 80.
 - **OpenEMS:** Der HTTP-Port steht in der Base-URL (`ehal.openems.base_url`); ein separates Port-Feld gibt es nicht. Der Default enthält `:8084`. Lauscht der Hub auf einem anderen Port, die URL entsprechend anpassen, z. B. `http://openems-edge:8085`. **Home Assistant** ruft Earnie über den Daemon-Port 8541 auf.
 
-**MQTT:** Die Seite zeigt den Zustand der Verbindung zum Broker und den Grund, wenn sie fehlt. Der Optimierer-Dienst baut die Verbindung auf, er muss dafür laufen. Mit dem Häkchen **Zustand und Plan veröffentlichen** unter **Zugangsdaten** sendet Earnie außerdem Plan, Entscheidungen, Betriebszustand und Ersparnis an den Broker; anfangs ist es aus, weil der Plan verrät, wann niemand zu Hause ist. Einrichtung und Topics: [MQTT-Broker](../einrichtung/mqtt-broker.md).
+**MQTT:**
+
+- **Verbindung:** Die Seite zeigt den Zustand der Verbindung zum Broker und den Grund, wenn sie fehlt. Der Optimierer-Dienst baut die Verbindung auf und muss dafür laufen.
+- **Zustand und Plan veröffentlichen:** Mit diesem Häkchen unter **Zugangsdaten** sendet Earnie Plan, Entscheidungen, Betriebszustand und Ersparnis an den Broker. Anfangs ist es aus, weil der Plan verrät, wann niemand zu Hause ist.
+- **Preise veröffentlichen:** Mit diesem Häkchen an derselben Stelle sendet Earnie Bezugs- und Einspeisepreis des aktiven Tarifs an den Broker. Auch dieses Häkchen ist anfangs aus.
+
+Einrichtung und Topics: [MQTT-Broker](../einrichtung/mqtt-broker.md).
 
 Das Speichern der Zugangsdaten setzt `ehal.backend` und schaltet **EHAL-Com** sowie **Optimierer-Dienst** frei.
 

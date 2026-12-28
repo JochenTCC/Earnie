@@ -216,6 +216,17 @@ def test_readme_names_the_signals_with_another_cadence_or_format():
     assert READY_BY_KIND not in lab
 
 
+def test_readme_explains_the_battery_modes_only_with_the_mode_signal():
+    rules = _unpack(*_docs(LAB))[1].split("2. Sollwerte")[1].split("3. Rückfall")[0]
+    assert "set_ess_active_power nicht beachten" in rules and "nicht entladen" in rules
+    house, components = _docs(LAB)
+    for battery in components["batteries"]:
+        battery["ehal_bindings"] = {
+            key: value for key, value in battery["ehal_bindings"].items() if not key.endswith("set_ess_mode")
+        }
+    assert "nicht entladen" not in _unpack(house, components)[1]
+
+
 def test_no_login_and_no_broker_address_in_the_file(monkeypatch):
     monkeypatch.setenv("EARNIE_MQTT_USER", "geheimer_benutzer")
     monkeypatch.setenv("EARNIE_MQTT_PASSWORD", "geheimes_passwort")

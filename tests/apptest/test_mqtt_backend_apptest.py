@@ -113,7 +113,7 @@ def test_status_shows_error_reason_and_findings(running):
         "state": "error", "reason": "Benutzer oder Passwort falsch", "since": "2026-12-27T12:00:00+00:00",
         "broker": "192.168.1.20:1884", "base_topic": "earnie/house2",
         "retained_ignored": {"ess.house.sens_ess_soc": "x"}, "not_activated": {"ess.b.sens_ess_soc": "x"},
-        "invalid_topics": {"earnie/telemetry/lamp": "x"}, "unreadable": {"grid.meter.a": "b'3 kW'"},
+        "invalid_topics": {"earnie/telemetry/lamp": "x"}, "unreadable": {"grid.meter.a": "„3 kW“"},
     }
     Path(status_path()).write_text(json.dumps(report), encoding="utf-8")
     at = _run("run_form_mqtt.py")

@@ -454,6 +454,15 @@ def test_status_strip_banner(silent, daemon_running, level, fragment):
     assert ("Silent-Modus" if silent else "Loud-Modus") in message
 
 
+@pytest.mark.parametrize(("reason", "level"), [(None, "success"), ("keine Verbindung", "warning")])
+def test_the_banner_does_not_claim_sending_while_no_setpoint_reaches_the_broker(monkeypatch, reason, level):
+    monkeypatch.setattr("integrations.ehal_live.is_mqtt_backend", lambda: True)
+    monkeypatch.setattr("integrations.ehal_transport.setpoint_link_error", lambda: reason)
+    got_level, message = status_strip_banner(False, True)
+    assert got_level == level
+    assert ("sendet Daten" in message) is (reason is None)
+
+
 def test_status_strip_banner_unknown_daemon_treated_as_not_running():
     """With daemon_running False the status strip warns that the daemon is not running."""
     level, message = status_strip_banner(False, False)
@@ -750,6 +759,17 @@ def test_hub_write_failure_notice_is_a_warning_not_an_error():
     warning.assert_called_once()
     assert "nicht angewendet" in warning.call_args.args[0] and "vor 26 s" in warning.call_args.args[0]
     error.assert_not_called()
+
+
+def test_hub_write_failure_notice_names_no_home_assistant_with_mqtt():
+    from ui import loxone_debug
+
+    with patch("runtime_store.ehal_push_inbox.hub_write_failure_age_s", return_value=26.0), patch.object(
+        loxone_debug.st, "warning"
+    ) as warning, patch.object(loxone_debug.config, "get", return_value="mqtt"):
+        loxone_debug._render_hub_write_failure()
+    text = warning.call_args.args[0]
+    assert text.startswith("Das Smarthome meldet") and "HA" not in text and "Home Assistant" not in text
 
 
 def test_hub_write_failure_notice_is_silent_without_a_report():

@@ -48,6 +48,7 @@ class Place:
     base: str
     documents: dict[str, bool] = field(default_factory=dict)
     losses: int = 0
+    offline: set[str] = field(default_factory=set)
 
     @property
     def is_refused(self) -> bool:
@@ -84,7 +85,24 @@ class Place:
         """Topics that may still be stored after giving up."""
         names = self.confirmed() if wanted else self.stored()
         keeps = wanted if keeps_offline is None else keeps_offline
-        return [contract.document_topic(self.base, name) for name in self._without_offline(names, keeps)]
+        return [
+            contract.document_topic(self.base, name)
+            for name in names
+            if not (keeps and name in self.offline)
+        ]
+
+    def sending(self, name: str) -> None:
+        """A message for the topic is on the way."""
+        self.offline.discard(name)
+
+    def confirm(self, name: str, text: str) -> None:
+        """The broker confirmed the message for the topic (empty text: removed)."""
+        if text:
+            self.documents[name] = True
+        else:
+            self.documents.pop(name, None)
+        if text == contract.OFFLINE and name in self.group.availability:
+            self.offline.add(name)
 
 
 def load_places(group: DocumentGroup) -> list[Place]:

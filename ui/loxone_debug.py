@@ -72,7 +72,27 @@ def _mqtt_read_topics() -> dict[str, str]:
     return {ehal_id: telemetry_topic(base, ehal_id) for ehal_id in get_ehal_index()}
 
 
+def _mqtt_write_topics() -> dict[str, str]:
+    from ehal.signal_list import build_signal_rows
+    from integrations.mqtt_contract import signal_topic
+    from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
+    from ui.house_config_io import _load_components_document, load_house_profiles
+
+    try:
+        base = load_mqtt_settings(config.get("EHAL_MQTT")).base_topic
+    except MqttSettingsError:
+        return {}
+    rows = build_signal_rows(load_house_profiles(), _load_components_document(), backend="mqtt")
+    return {
+        row.ehal_id: signal_topic(base, row.ehal_id, row.direction)
+        for row in rows
+        if row.direction == "write" and row.is_activated
+    }
+
+
 def _network_write_mapping() -> dict[str, str]:
+    if ehal_live.is_mqtt_backend():
+        return _mqtt_write_topics()
     if ehal_live.is_ehal_push_backend():
         from integrations.ehal_debug_mapping import ha_entity_scoped_live_mapping
 
@@ -338,12 +358,16 @@ def _render_hub_write_failure() -> None:
     from runtime_store.ehal_push_inbox import hub_write_failure_age_s
 
     age = hub_write_failure_age_s()
-    if age is not None:
-        st.warning(
-            f"Home Assistant meldet: mindestens ein Sollwert wurde nicht angewendet "
-            f"(zuletzt vor {age:.0f} s). Ziel-Entity und HA-Log prüfen — „Erfolg“ unten "
-            "heißt nur: veröffentlicht."
-        )
+    if age is None:
+        return
+    if config.get("EHAL_BACKEND") == "mqtt":
+        source, advice, meaning = "Das Smarthome", "Log des Smarthomes", "vom Broker bestätigt"
+    else:
+        source, advice, meaning = "Home Assistant", "Ziel-Entity und HA-Log", "veröffentlicht"
+    st.warning(
+        f"{source} meldet: mindestens ein Sollwert wurde nicht angewendet "
+        f"(zuletzt vor {age:.0f} s). {advice} prüfen — „Erfolg“ unten heißt nur: {meaning}."
+    )
 
 
 def _render_ehal_writes(

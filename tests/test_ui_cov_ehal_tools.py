@@ -147,6 +147,20 @@ def test_network_write_mapping_per_backend(monkeypatch) -> None:
     assert "evcs0/SetChargePower" in mapping.values()
 
 
+def test_write_table_names_the_mqtt_topic_of_activated_setpoints(monkeypatch) -> None:
+    monkeypatch.setattr(ehal_live, "is_mqtt_backend", lambda: True)
+    monkeypatch.setattr(
+        loxone_debug.config, "get",
+        lambda key, *a, **k: {"host": "h", "port": 1883, "base_topic": "earnie/h2"} if key == "EHAL_MQTT" else None,
+    )
+    monkeypatch.setattr("ui.house_config_io.load_house_profiles", lambda: {"profiles": [], "plant": {}})
+    battery = {"id": "haus", "label": "B", "ehal_bindings": {"ess.haus.set_ess_mode": "", "ess.haus.sens_ess_soc": ""}}
+    monkeypatch.setattr("ui.house_config_io._load_components_document", lambda: {"batteries": [battery]})
+    mapping = loxone_debug._network_write_mapping()
+    assert mapping["ess.haus.set_ess_mode"] == "earnie/h2/set/ess.haus.set_ess_mode"
+    assert "ess.haus.set_ess_active_power" not in mapping and "ess.haus.sens_ess_soc" not in mapping
+
+
 def test_telemetry_mapping_for_ha_adds_derived_consumers(monkeypatch) -> None:
     _backend(monkeypatch, ha=True, openems=False)
     monkeypatch.setattr(

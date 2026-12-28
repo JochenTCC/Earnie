@@ -8,6 +8,7 @@ import threading
 import time
 
 import config
+from integrations.ess_min_soc_repeat import forget_decided
 from integrations.mqtt_status import (
     STATE_CONFIG_ERROR,
     STATE_CONNECTED,
@@ -237,6 +238,7 @@ def _sync_link() -> None:
     if _link is not None and wanted == _link_settings:
         return
     _stop_link()
+    forget_decided()
     if config.awaits_mqtt_confirmation():
         logger.warning(
             "Backend MQTT: Earnie sendet noch keine Sollwerte an den Broker %s. Erst auf der Seite "
