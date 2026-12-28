@@ -756,6 +756,22 @@ function showCarrier(data) {
   addressForm($('carrier-form'), data);
 }
 
+function showSwitches() {
+  const data = ehal.data.signals;
+  const [device, order] = [$('signals-device').value, $('signals-order').value];
+  const byId = new Map(data.optional.map((signal) => [signal.id, signal]));
+  const shown = data.orders[order].map((id) => byId.get(id)).filter((signal) => !device || signal.device === device);
+  setHtml($('signals-switches'), shown.map((signal) => `<label class="switch"><input type="checkbox" value="${escapeHtml(signal.id)}"> ${escapeHtml(signal.label)}</label>`).join(''));
+  // Always the stored state, also after a refused switch.
+  [...$('signals-switches').querySelectorAll('input')].forEach((box, index) => Object.assign(box, { checked: shown[index].on, disabled: Boolean(data.readonly) }));
+}
+
+function choices(select, options) {
+  const chosen = select.value;
+  setHtml(select, options.map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join(''));
+  select.value = options.some(([value]) => value === chosen) ? chosen : options[0][0];
+}
+
 function showSignals(data) {
   show($('signals-error'), data.error);
   $('signals-body').hidden = Boolean(data.error);
@@ -767,9 +783,11 @@ function showSignals(data) {
   setText($('signals-optional-title'), data.optional_title);
   setText($('signals-optional-caption'), data.optional_caption);
   show($('signals-readonly'), data.readonly);
-  setHtml($('signals-switches'), data.optional.map((signal) => `<label class="switch"><input type="checkbox" value="${escapeHtml(signal.id)}"> ${escapeHtml(signal.label)}</label>`).join(''));
-  // Always the stored state, also after a refused switch.
-  [...$('signals-switches').querySelectorAll('input')].forEach((box, index) => Object.assign(box, { checked: data.optional[index].on, disabled: Boolean(data.readonly) }));
+  setText($('signals-device-label'), data.device_label);
+  choices($('signals-device'), [['', data.all_devices], ...data.devices.map((device) => [device, device])]);
+  setText($('signals-order-label'), data.order_label);
+  choices($('signals-order'), Object.keys(data.orders).map((order) => [order, order]));
+  showSwitches();
   setHtml($('export-caption'), markdown(data.export.caption));
   setHtml($('export-modes'), `<legend>Umfang</legend>${Object.entries(data.export.modes).map(([mode, label], index) => `<label class="switch"><input type="radio" name="mode" value="${mode}"${index ? '' : ' checked'}> ${escapeHtml(label)}</label>`).join('')}`);
   addressForm($('export-form'), data.export);
@@ -869,6 +887,7 @@ $('ehal-test-form').addEventListener('submit', async (event) => {
   run(loadEhal);
 });
 $('ehal-refresh').addEventListener('click', () => run(loadEhalLive));
+for (const id of ['signals-device', 'signals-order']) $(id).addEventListener('change', showSwitches);
 $('signals-switches').addEventListener('change', (e) => saveEhal({ kind: 'signal', signal: e.target.value, on: e.target.checked }));
 $('carrier-safe').addEventListener('submit', (event) => {
   event.preventDefault();

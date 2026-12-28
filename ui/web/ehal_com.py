@@ -114,6 +114,7 @@ def _signals(backend: str) -> dict[str, Any]:
     except (ValueError, OSError) as exc:
         return {"error": signals.unreadable_text(exc)}
     rows = signals.signal_rows(house, components, backend=backend)
+    optional = signals.optional_rows(rows)
     readonly = is_shadow_config_readonly()
     return {
         "error": None,
@@ -121,9 +122,22 @@ def _signals(backend: str) -> dict[str, Any]:
         "empty": None if rows else signals.NO_COMPONENTS,
         "table": _table(signals._table_records(rows, backend=backend)),
         "optional": [
-            {"id": signals._toggle_key(row), "label": f"{row.ehal_id} — {row.meaning}", "on": bool(row.is_activated)}
-            for row in signals.optional_rows(rows)
+            {
+                "id": signals._toggle_key(row),
+                "label": f"{row.ehal_id} — {row.meaning}",
+                "on": bool(row.is_activated),
+                "device": signals.signal_device(row),
+            }
+            for row in optional
         ],
+        "device_label": signals.DEVICE_LABEL,
+        "all_devices": signals.ALL_DEVICES,
+        "devices": signals.signal_devices(optional),
+        "order_label": signals.ORDER_LABEL,
+        "orders": {
+            order: [signals._toggle_key(row) for row in signals.sorted_signals(optional, order)]
+            for order in signals.SIGNAL_ORDERS
+        },
         "optional_title": signals.OPTIONAL_TITLE,
         "optional_caption": signals.OPTIONAL_CAPTION,
         "readonly": SHADOW_READONLY_CAPTION if readonly else None,

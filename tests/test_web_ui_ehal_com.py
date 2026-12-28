@@ -116,6 +116,14 @@ def test_only_an_optional_signal_can_be_switched(monkeypatch):
     assert len(done) == len(asked) == 1
 
 
+def test_every_order_holds_all_switches_and_each_has_a_device():
+    data = ehal_com.page()["signals"]
+    ids = [signal["id"] for signal in data["optional"]]
+    assert ids and all(sorted(order) == sorted(ids) for order in data["orders"].values())
+    assert data["devices"] == sorted({signal["device"] for signal in data["optional"]})
+    assert list(data["orders"].values())[0] == ids
+
+
 def test_fail_safe_values_are_saved_all_at_once_or_refused(monkeypatch, ha):
     from types import SimpleNamespace
 
