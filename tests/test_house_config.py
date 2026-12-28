@@ -497,7 +497,7 @@ def test_awattar_tariff_spec_includes_surcharges():
     awattar = doc["import_tariffs"]["awattar_at"]
     assert awattar["type"] == "spot_hourly"
     assert awattar["settlement_fee_cent_kwh"] == pytest.approx(1.5)
-    assert awattar["markup_percent"] == pytest.approx(3.0)
+    assert awattar["markup_percent"] == pytest.approx(0.0)
     assert awattar["vat_percent"] == pytest.approx(20.0)
     assert awattar.get("prices_include_vat") is False
     dynamic = doc["export_tariffs"]["dynamic_epex"]

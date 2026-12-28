@@ -347,12 +347,13 @@
             "land": "AT",
             "currency": "EUR",
             "settlement_fee_cent_kwh": 1.5,
-            "markup_percent": 3.0,
+            "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 20.0,
             "monthly_fee_eur": 4.79,
             "settlement_mtu": "60min",
-            "supplier_id": "awattar_at"
+            "supplier_id": "awattar_at",
+            "notes": "EPEX Spot AT je Stunde + 1,5 ct netto, ohne Prozentaufschlag; die 3 % im Tarifblatt gelten nur fuer MONTHLY. Quelle: awattar.at/tariffs/hourly, Tarifblatt HOURLY (geprueft 28.12.2026)."
         },
         {
             "id": "at_energie_ag_oberoesterreich_oekostrom_spot",

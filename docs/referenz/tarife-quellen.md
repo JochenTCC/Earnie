@@ -74,13 +74,12 @@ The custom fixed price has no catalog preview and no fixed costs from the tariff
 
 ### Example: aWATTar HOURLY (AT)
 
-Catalog (`awattar_at`): surcharge 1.5 cent/kWh net, markup 3 %, prices **without** VAT, VAT 20 %.
+Catalog (`awattar_at`): surcharge 1.5 cent/kWh net, no markup, prices **without** VAT, VAT 20 %.
 
 Assumed exchange price: **5.00** cent/kWh.
 
-1. 5.00 × 1.03 = 5.15
-2. 5.15 + 1.50 = 6.65
-3. 6.65 × 1.20 = **7.98 cent/kWh** (gross; Earnie uses this price in the cost calculation)
+1. 5.00 + 1.50 = 6.50
+2. 6.50 × 1.20 = **7.80 cent/kWh** (gross; Earnie uses this price in the cost calculation)
 
 The tariff can also have a **monthly fee** (aWATTar AT: about 4.79 € net per month). It enters only the SE total and monthly costs, not the hourly price.
 
@@ -231,7 +230,7 @@ This section makes catalog maintenance transparent: it compares public sources w
 
 | ID | Catalog | Check | Status |
 | -- | ------- | ----- | ------ |
-| `awattar_at` | 1.5 ct + 3 % markup, net | Tariff sheet includes 3 %; marketing page often without 3 % | Match (catalog more complete) |
+| `awattar_at` | 1.5 ct net, no markup | Product page and tariff sheet HOURLY: EPEX + 1.5 ct net; the 3 % in the sheet belongs to MONTHLY (2026-12-28) | Match |
 | `at_vkw_strom_dynamisch` | 1.24 ct net | Official +1.24 ct net (2026-12-28) | Match |
 | `at_vkw_pv_dynamisch` / `at_vkw_pv_flex` | Deduction 0.62; `vat_percent` 0 (without VAT) | Official 0.62 ct without VAT (vkw.at, checked 2026-12-18) | Match |
 | `at_smartenergy_smartcontrol` | 1.20 ct net (`prices_include_vat` false) | Official 1.20 net / 1.44 incl. VAT | Match |
