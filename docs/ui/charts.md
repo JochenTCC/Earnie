@@ -135,7 +135,7 @@ Beide Warnungen und ihre Abhilfe beschreibt [EHAL-Com](ehal-com.md) (auf Englisc
 
 Hält der Wechselrichter die Batterie an seinem eigenen Min-SoC, sendet Earnie Automatik statt Entladesperre. Verlauf und Plan zeigen dort deshalb kein Underlay.
 
-**Reserve-Boden:** Das Band markiert Slots, in denen der Plan den minimalen SoC der Hausbatterie für eine virtuelle Powerstation über den eingestellten Minimal-SoC hebt, weil sich die Reserve dort lohnt. Der geplante SoC sinkt durch Entladen nicht unter diesen Boden und nicht unter den Min-SoC, den der Wechselrichter hält. Das Band erscheint nur im Plan, nicht im Verlauf und nicht beim Zwangsladen.
+**Reserve-Boden:** Für eine virtuelle Powerstation hebt der Plan den minimalen SoC der Hausbatterie über den eingestellten Minimal-SoC, solange sich die Reserve lohnt. Das Band markiert die Slots, in denen der geplante SoC auf diesem Boden liegt und die Batterie deshalb nicht weiter entlädt. Liegt der SoC darüber, bleibt die Linie ohne Band. Der geplante SoC sinkt durch Entladen nicht unter diesen Boden und nicht unter den Min-SoC, den der Wechselrichter hält. Das Band erscheint nur im Plan, nicht im Verlauf und nicht beim Zwangsladen.
 
 **SoC BL Ziel:** Links von **Jetzt** zeigt die Linie den gebuchten Verlauf des laufenden SA-Tages aus dem Ersparnis-Buch. Rechts davon läuft der Plan an derselben Stelle weiter. Die Linie springt deshalb weder bei **Jetzt** noch beim SA-Tageswechsel. Ohne Ersparnis-Buch (erster Start, nicht lesbar) gibt es keine Linie, ein Hinweis unter dem Chart sagt das. Im Szenario-Explorer gibt es kein Buch: Dort beginnt die Linie bei **Jetzt** am SoC aus dem Log.
 
