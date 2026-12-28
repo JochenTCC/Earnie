@@ -106,7 +106,7 @@ def test_restart_is_refused_when_earnie_would_not_come_up(web, files, monkeypatc
     assert started == [restart._replace_process]
 
 
-def test_restart_runs_the_same_command_in_the_same_process(tmp_path):
+def test_restart_runs_the_same_command_and_keeps_the_process_id_except_on_windows(tmp_path):
     script = tmp_path / "again.py"
     script.write_text(
         "import os, sys\nsys.path.insert(0, sys.argv[1])\nprint(os.getpid(), sys.argv[2], flush=True)\n"
@@ -117,8 +117,9 @@ def test_restart_runs_the_same_command_in_the_same_process(tmp_path):
 
     done = subprocess.run([sys.executable, str(script), str(ROOT), "x y"], capture_output=True, text=True,
                           env={**os.environ, "FIRST": "1"}, timeout=60, check=True)
-    first, second = done.stdout.splitlines()
-    assert first == second and first.endswith("x y")
+    (first_pid, first), (second_pid, second) = (line.split(" ", 1) for line in done.stdout.splitlines())
+    assert first == second == "x y"
+    assert os.name == "nt" or first_pid == second_pid
 
 
 # --- backup and support --------------------------------------------------------------------

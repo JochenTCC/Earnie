@@ -5,6 +5,7 @@ import gzip
 import http.client
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -19,6 +20,14 @@ from ui.web.server import WRITE_HEADER, WebServer
 
 ROOT = Path(__file__).resolve().parents[1]
 st = runtime.streamlit_module()
+CONFIG_FILES = {
+    "EARNIE_CONFIG_PATH": "config.json",
+    "EARNIE_TARIFFS_PATH": "tariffs.json",
+    "EARNIE_HOUSE_PROFILES_PATH": "house_profiles.json",
+    "EARNIE_BACKTESTING_SCENARIOS_PATH": "backtesting_scenarios.json",
+    "EARNIE_COMPONENTS_PATH": "components.json",
+    "EARNIE_GRID_FEES_PATH": "grid_fees.json",
+}
 
 
 def _nodes(tree):
@@ -235,6 +244,10 @@ def test_stop_ends_the_page_with_what_was_drawn():
 
 @pytest.fixture
 def editor(monkeypatch, tmp_path):
+    config_dir = tmp_path / "config"
+    shutil.copytree(ROOT / "tests/fixtures/backtesting", config_dir)
+    for name, file in CONFIG_FILES.items():
+        monkeypatch.setenv(name, str(config_dir / file))
     process = client.EditorProcess()
     monkeypatch.setattr(client, "editor", process)
     yield process

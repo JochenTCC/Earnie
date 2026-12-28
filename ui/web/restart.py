@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
 import threading
 
@@ -26,7 +27,10 @@ def _replace_process() -> None:
     logger.info("Neustart über die Weboberfläche")
     logging.shutdown()
     sys.stdout.flush()
-    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
+    command = [sys.executable, *sys.orig_argv[1:]]
+    if os.name == "nt":
+        command = [subprocess.list2cmdline([part]) for part in command]
+    os.execv(sys.executable, command)
 
 
 def check_restart() -> None:

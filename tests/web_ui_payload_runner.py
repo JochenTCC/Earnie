@@ -83,7 +83,7 @@ def main() -> None:
     out.write_text(json.dumps({
         "answers": answers,
         "packages": sorted({m.split(".")[0] for m in sys.modules} & {"streamlit", "plotly"}),
-    }).replace(str(runtime), "<runtime>"), encoding="utf-8")
+    }).replace(json.dumps(str(runtime))[1:-1], "<runtime>"), encoding="utf-8")
 
 
 if __name__ == "__main__":
