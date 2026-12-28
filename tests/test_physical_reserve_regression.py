@@ -48,7 +48,7 @@ def pack(pack_setup):
     def cycle(now=T0, telemetry=None):
         reserves = live.load_cycle_reserves(telemetry, absent_active=False)
         charge = live.physical_charge_setpoints_kw(reserves)["ps"]
-        live.advance_physical_reserves(reserves, dt_h=0.25, now=now)
+        live.advance_physical_reserves(reserves, dt_h=0.25, sent_ids={"ps"}, now=now)
         return reserves[0]["state"], charge
 
     return values, cycle, store
@@ -67,6 +67,7 @@ def test_the_live_cycle_stops_charging_at_the_target(pack_setup, monkeypatch):
     monkeypatch.setattr(
         live, "write_cycle_powerstation_setpoints", lambda charge, _src: sent.append(charge["ps"]) or []
     )
+    monkeypatch.setattr(live, "powerstations_with_charge_sent", lambda: {"ps"})
     for _ in range(6):
         main_module.main(run_trigger=TRIGGER_QUARTER_HOUR)
     assert sent == [1.2, 1.2, 1.2, 1.2, 0.0, 0.0]
@@ -82,6 +83,7 @@ def test_an_extra_run_books_no_energy(pack_setup, monkeypatch):
     patch_main_run(monkeypatch, silent=True)
     monkeypatch.setattr(main_module.run_state, "save_run_state", lambda _payload: None)
     monkeypatch.setattr(live, "write_cycle_powerstation_setpoints", lambda *_a: [])
+    monkeypatch.setattr(live, "powerstations_with_charge_sent", lambda: {"ps"})
     main_module.main(run_trigger=TRIGGER_QUARTER_HOUR)
     main_module.main(run_trigger=TRIGGER_RESERVE_RELEASE)
     assert store.load_reserve_states()["ps"]["stored_kwh"] == pytest.approx(0.3)

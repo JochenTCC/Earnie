@@ -816,6 +816,7 @@ def _main_cycle(
             load_standby_packs,
             physical_charge_setpoints_kw,
             planned_powerstation_loxone_sent,
+            powerstations_with_charge_sent,
             update_reserve_fill_basis,
             write_cycle_powerstation_setpoints,
         )
@@ -934,8 +935,6 @@ def _main_cycle(
             dt_h=DEFAULT_DT_H,
             reserves=active_reserves,
         )
-        # The regular run of the quarter hour has booked the slot; an extra run adds no energy.
-        advance_physical_reserves(active_reserves, dt_h=0.0 if out_of_band else DEFAULT_DT_H)
         from optimizer.ess_min_soc import hold_mode_with_device_floor
 
         # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.
@@ -1002,6 +1001,12 @@ def _main_cycle(
             )
         powerstation_writes = write_cycle_powerstation_setpoints(
             phys_charge, standby_sources
+        )
+        # The regular run of the quarter hour has booked the slot; an extra run adds no energy.
+        advance_physical_reserves(
+            active_reserves,
+            dt_h=0.0 if out_of_band else DEFAULT_DT_H,
+            sent_ids=powerstations_with_charge_sent(),
         )
 
         logger.info(

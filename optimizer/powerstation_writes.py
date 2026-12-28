@@ -32,10 +32,23 @@ def _planning_powerstations() -> list[dict]:
 # Pattern-B ``ess.{slug}.{kind}`` (incl. Quellenwahl). Never a flat house limit /
 # mode key — those belong to the house battery.
 _last_powerstation_sent: dict[str, float] = {}
+# Fields that went out with the last cycle write (Shadow: that would have gone out).
+_fields_sent: set[str] = set()
 
 
 def last_powerstation_sent() -> dict[str, float]:
     return dict(_last_powerstation_sent)
+
+
+def powerstations_with_charge_sent() -> set[str]:
+    """Ids of the packs whose charge setpoint went out with the last cycle write."""
+    from ehal.ess_fields import ess_field
+
+    return {
+        ps_id
+        for ps_id in _physical_powerstation_ids()
+        if ess_field(ps_id, "set_ess_charge_power_limit") in _fields_sent
+    }
 
 
 def _status_key(field_key: str, kind: str) -> str:
@@ -240,6 +253,8 @@ def _write_powerstation_ha(fields: dict[str, float], ehal_live: Any) -> list:
     if remapped:
         writer = getattr(adapter, "write_mapped_fields", None)
         error = writer(remapped) if callable(writer) else adapter.write_setpoints(remapped)
+        failed = set(error["failed_fields"]) if error is not None else set()
+        _fields_sent.update(set(remapped) - failed)
     if missing:
         _persist_ps_write_error(
             adapter_id=str(getattr(adapter.cfg, "adapter_id", None) or "ha"),
@@ -286,9 +301,10 @@ def _write_powerstation_loxone(fields: dict[str, float]) -> list:
         send_val = _loxone_ps_wire_value(kind, float(value_w))
         status_key = _status_key(field_key, kind)
         _last_powerstation_sent[status_key] = send_val
-        records.append(
-            publish_setpoint_traced(status_key, send_val, io_name=marker)
-        )
+        record = publish_setpoint_traced(status_key, send_val, io_name=marker)
+        records.append(record)
+        if record.success:
+            _fields_sent.add(field_key)
     if missing:
         _persist_ps_write_error(
             adapter_id="loxone",
@@ -308,11 +324,14 @@ def _write_powerstation_fields(fields: dict[str, float]) -> list:
     try:
         from integrations import ehal_live
         from runtime_store.shadow.hooks import should_invoke_setpoint_writes
+        from runtime_store.shadow.mode import is_shadow_mode
     except Exception as exc:  # noqa: BLE001
         logger.warning("powerstation write skipped: %s", exc)
         return []
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
         return []
+    if is_shadow_mode():
+        _fields_sent.update(fields)
 
     if ehal_live.is_ha_backend():
         return _write_powerstation_ha(fields, ehal_live)
@@ -379,6 +398,7 @@ def write_cycle_powerstation_setpoints(
     source_by_id: dict[str, int] | None = None,
 ) -> list:
     """Refresh every mapped PS ``set_*`` Merker; return Loxone write records."""
+    _fields_sent.clear()
     fields = build_cycle_powerstation_fields(charge_kw_by_id, source_by_id)
     if fields:
         logger.info(
