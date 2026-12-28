@@ -18,7 +18,7 @@ Wo Earnie läuft, ist davon unabhängig: als [Home-Assistant-Add-on](homeassista
 ## Voraussetzungen
 
 - **Port `8541`:** Der Daemon-Port für das Push-Verfahren muss von Home Assistant aus erreichbar sein (`system.ehal_http_port`, Standard `8541`). Läuft Earnie außerhalb von Home Assistant, braucht Home Assistant dafür die Host-IP bzw. den Container-Namen von Earnie.
-- **Push-Token:** `EARNIE_PUSH_TOKEN` (Alias `EARNIE_PILOT_PUSH_TOKEN`) ist optional. Ist der Token gesetzt, muss er bei jedem Push mitgeschickt werden; ohne gesetztes Token akzeptiert Earnie Telemetrie ohne Authentifizierung (offenes LAN).
+- **Push-Token:** `EARNIE_PUSH_TOKEN` (Alias `EARNIE_PILOT_PUSH_TOKEN`) ist optional. Ist der Token gesetzt, muss er bei jedem Push mitgeschickt werden; ohne gesetztes Token akzeptiert Earnie Telemetrie ohne Authentifizierung (offenes LAN). Sonderzeichen wie `+` oder `&` sind erlaubt, wenn der Token beim Export des YAML-Pakets im Feld **Push-Token** steht; das Paket enthält ihn dann in kodierter Form.
 
 <a id="entity-mapping-human-in-the-loop"></a>
 
@@ -55,7 +55,7 @@ Die Modi und Schalter laufen im Paket als Zahl (`number`-Entity oder `input_numb
 
 | Signal | Fail-safe | Warum |
 | --- | --- | --- |
-| Batteriemodus `set_ess_mode` | fest, ohne Eingabe: `0` = Automatik | Der Wechselrichter regelt dann selbst, wie ohne Earnie. Ist für die Batterie ein Fail-safe-Wert eingetragen, passt der Modus dazu wie bei einem Sollwert von Earnie: Batterieleistung negativ oder Entladegrenze 0 → `1`, Batterieleistung positiv → `2`. Ein gesetzter Modus widerspricht so nie den übrigen Werten. Überspringt der Watchdog den Wert, aus dem der Modus folgt (Einheit passt nicht), setzt er den Modus zurück auf `0`. |
+| Batteriemodus `set_ess_mode` | fest, ohne Eingabe: `0` = Automatik | Der Wechselrichter regelt dann selbst, wie ohne Earnie. Ist für die Batterie ein Fail-safe-Wert eingetragen, passt der Modus dazu wie bei einem Sollwert von Earnie: Batterieleistung negativ oder Entladegrenze 0 → `1`, Batterieleistung positiv → `2`. Ein gesetzter Modus widerspricht so nie den übrigen Werten. Überspringt der Watchdog die Batterieleistung oder die Entladegrenze (Einheit passt nicht), setzt er den Modus auf `0`, auch wenn der andere Wert allein einen Zwang ergäbe. |
 | Quellenwahl `set_ess_source_select` | fest, ohne Eingabe: Netz (`0`; mit `"boolean_invert": {"set_ess_source_select": "invert"}` in `config.json` schreibt das Paket `1`, wie Earnie selbst) | Im Inselbetrieb würde die Powerstation die Batterie leeren, ohne dass Earnie nachsteuert. |
 | SG-Ready `set_sg_ready_state` | fest: `2` = Normalbetrieb | Die Wärmepumpe regelt mit ihren eigenen Sollwerten. |
 | Speicher-Ladeziel `set_temperature_heat_storage_target` | fest: `0` = kein Ziel | |

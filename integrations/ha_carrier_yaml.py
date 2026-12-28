@@ -6,6 +6,7 @@ patch a moved name in the sibling that uses it.
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from ehal.push_signals import (
     HUB_WRITE_FAILED_ID,
@@ -241,7 +242,7 @@ def build_carrier_yaml(
     """HA YAML package; ``watchdog_s`` [s], 0 = no watchdog; ``ValueError`` on an unusable fail-safe value."""
     cadence = _repeat_s(repeat_s)
     base = f"http://{earnie_host}:{earnie_port}"
-    token_q = f"?t={token}"
+    token_q = f"?t={quote(token, safe='')}"
     reads = read_signals_from_docs(house, components)
     writes = write_signals_from_docs(house, components)
     force = _ha_ess_force(house)

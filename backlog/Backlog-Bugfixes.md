@@ -111,6 +111,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bug — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18)*: the replay stops because the recorded outdoor forecast is one or two hours too short. Seen with a pool heated by its thermal model. Control and plan are not affected, only the analysis of support packages.
+  - **Acceptance:** a run of a new support package replays without changes to the package.
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
   - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.

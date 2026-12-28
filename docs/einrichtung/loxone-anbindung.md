@@ -15,7 +15,7 @@ Die **Einrichtung** beschreibt [Loxone-Signale und Vorlagen](../referenz/loxone-
 - **Vorlagen:** Virtual-In/Out-Vorlagen auf EHAL-Com aus der Signalliste exportieren und in Loxone Config einspielen. Earnie erzeugt sie passend zur aktuellen Konfiguration.
 - **Rückfallebene und Import:** Verhalten bei ausgefallenem Earnie und Import der Struktur.
 
-Beim Export aus der Signalliste stehen Adresse, Port und Push-Token schon in den Vorlagen; sie lassen sich ohne Nacharbeit importieren. Das Feld **Push-Token** ist mit `EARNIE_PUSH_TOKEN` vorbelegt, wenn der Token gesetzt ist. Ist ein Pflichtsignal nicht aktiviert, bricht der Export „nur aktivierte“ mit einer Meldung ab, statt die Vorlage ohne das Signal zu erzeugen; dann Haus und Komponenten im Hauskonfigurator speichern oder den [Migrations-Assistenten](betrieb.md#update-und-migration) ausführen.
+Beim Export aus der Signalliste stehen Adresse, Port und Push-Token schon in den Vorlagen; sie lassen sich ohne Nacharbeit importieren. Das Feld **Push-Token** ist mit `EARNIE_PUSH_TOKEN` vorbelegt, wenn der Token gesetzt ist. Für Loxone muss der Token aus mindestens 8 Zeichen bestehen und darf nur Buchstaben ohne Umlaute, Ziffern, `_` und `-` enthalten; bei jedem anderen Token stoppt der Export mit einer Meldung ([Token erzeugen](../referenz/loxone-signals.md#5-earnie-address-and-push-token), auf Englisch). Ist ein Pflichtsignal nicht aktiviert, bricht der Export „nur aktivierte“ mit einer Meldung ab, statt die Vorlage ohne das Signal zu erzeugen; dann Haus und Komponenten im Hauskonfigurator speichern oder den [Migrations-Assistenten](betrieb.md#update-und-migration) ausführen.
 
 ## Rückfallebene bei ausgefallenem Earnie
 

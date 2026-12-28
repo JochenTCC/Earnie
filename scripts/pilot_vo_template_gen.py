@@ -1,7 +1,7 @@
 """Generate Loxone Virtual Output templates for Earnie push telemetry.
 
 Reads the *read* bindings (``sens_*`` / ``get_*``) of an Earnie config dir and writes
-one ``VO_Earnie_*.xml`` per entity group plus ``Earnie-VO-Signalliste.csv``. Every new VO
+one ``VO_Earnie_*.xml`` per entity group, ``VO_Earnie_Status.xml`` and ``Earnie-VO-Signalliste.csv``. Every new VO
 Cmd pushes its value to ``/ehal/telemetry/<EHAL-ID>/<v.N>?t=<token>`` (decimals per field, see
 ``value_placeholder``; digital signals: fixed 1 for On, 0 for Off; analog outputs have no Off command) and is
 titled ``Push_<qualified-id>`` (dots → ``_``) so it can run in parallel to Merker Cmds.
@@ -18,7 +18,7 @@ containing ``device_detection``.
 
 Usage:
     python -m scripts.pilot_vo_template_gen --config-dir <earnie_env/config> \
-        --host 192.168.178.137 --port 8542 --env-file greenfield/config/.env --out-dir <dir>
+        --host 192.168.178.137 --port 8541 --env-file <earnie_env/config>/.env --out-dir <dir>
     python -m scripts.pilot_vo_template_gen --grid-phases --host 192.168.178.137 --out-dir <dir>
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ from ehal.push_signals import (  # noqa: F401 — re-exported for callers and te
     heartbeat_signal,
     pilot_id,
     read_signals_from_docs,
+    request_optimize_signal,
     title_from_qualified_id,
 )
 from integrations.ehal_request_http import REQUEST_OPTIMIZE_PATH
@@ -269,7 +270,7 @@ def main() -> int:
     parser.add_argument("--grid-phases", action="store_true",
                         help="dev: only the grid meter per-phase VO (device detection); no config dir")
     parser.add_argument("--host", required=True, help="IP of the Earnie host (not a hostname)")
-    parser.add_argument("--port", type=int, default=8542)
+    parser.add_argument("--port", type=int, default=8541)
     parser.add_argument("--env-file", type=Path, default=None,
                         help=f"optional .env containing {TOKEN_ENV}; default: write a placeholder")
     parser.add_argument("--out-dir", required=True, type=Path)
@@ -297,6 +298,12 @@ def main() -> int:
                                              repeat=args.repeat, repeat_rate=args.repeat_rate,
                                              token_in_address=args.token_in_address))
         print(f"{path.name}: {len(items)} Cmds")
+    if not args.grid_phases:
+        status = request_optimize_signal()
+        groups[status.group] = [status]
+        path = args.out_dir / f"VO_Earnie_{status.group}.xml"
+        write_template(path, render_status_template(host=args.host, port=args.port))
+        print(f"{path.name}: 1 Cmds")
     with open(args.out_dir / "Earnie-VO-Signalliste.csv", "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle, delimiter=";")
         writer.writerow(["Datei", "VO-Cmd-Titel", "EHAL-ID", "Bisheriger Name (Poll)", "Typ"])
@@ -304,7 +311,7 @@ def main() -> int:
             for sig in items:
                 writer.writerow([f"VO_Earnie_{group}.xml", sig.title, sig.ehal_id, sig.old_name,
                                  "digital" if sig.digital else "analog"])
-    print(f"{len(signals)} signals in {len(groups)} files -> {args.out_dir}")
+    print(f"{sum(map(len, groups.values()))} signals in {len(groups)} files -> {args.out_dir}")
     plain = [s.ehal_id for s in signals if not s.digital and value_placeholder(s.ehal_id) == "<v>"]
     if plain:
         print("Sent without decimals (<v>, integer or text): " + ", ".join(plain))

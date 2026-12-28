@@ -89,9 +89,17 @@ _MODE_RANGE = {
     "MaxVal": "2147483647",
     "Unit": "<v>",
 }
+_PERCENT_RANGE = {
+    **_MODE_RANGE,
+    "Unit": "<v.1> %",
+}
 _EXPORT_LIMIT_RANGE = {
     **_KW_RANGE,
     "DefVal": "1000",
+}
+_INV_AC_LIMIT_RANGE = {
+    **_KW_RANGE,
+    "DefVal": "22",
 }
 _SOURCE_SELECT_RANGE = {
     "SourceValLow": "0",
@@ -131,6 +139,10 @@ def _cmd_range(ehal_id: str) -> dict[str, str]:
         "set_ess_discharge_power_limit",
     ):
         return dict(_KW_RANGE)
+    if kind == "set_inv_ac_power_limit":
+        return dict(_INV_AC_LIMIT_RANGE)
+    if kind in ("set_ess_target_soc", "set_ess_min_soc"):
+        return dict(_PERCENT_RANGE)
     if kind.startswith("set_ess_"):
         return dict(_MODE_RANGE)
     return dict(_MODE_RANGE)

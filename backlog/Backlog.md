@@ -72,7 +72,6 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - **Decision (2026-12-21, maintainer):** one view, the Cockpit; the time axis of „Mein Tag“ is a collapsible part of the card „So plant Earnie“. 2.9 ships it even if it is not perfect yet. The user test asks how understandable each tile is and in which order the test persons would put the tiles.
   - **Note:** savings shown in the Cockpit come only from the savings ledger, never from plan values; expected values are labelled as expected. No comparison with other households, no badges.
   - **Open:** German user docs on a page of its own (`docs/ui/cockpit.md`) before the release; live check of the device names in the picture „Energie gerade“.
-  - [ ] **Own order of the tiles:** the user moves the tiles („Kacheln anordnen“); the status sentence stays on top. **Done when:** the order survives a reload.
   - [ ] **Cockpit P5 — Prototype A „Auf einen Blick“** `[dev]`: status, energy now, savings, battery, EV with its inputs, next steps, price and sun, absence as cards, mobile first. Implemented 2026-12-12, live checks passed except the one below.
     - **Tracker:** with the car plugged in, set the smarthome's immediate minimum above its SoC and check that it charges at once up to it; after the next dev build, switch „Jetzt laden“ off and check that the car stops at once.
   - [ ] **Cockpit P5b — Nudges for the user test** `[dev]` *(after the user test of 2027-01-14)*: „Jetzt laden“ shows beforehand what it costs compared with „Earnie entscheidet“; short feedback after an input.
@@ -95,7 +94,7 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - **Done when:** at most 35 weather requests on a normal day and an unchanged PV forecast.
 - [ ] **Smarthome templates — outage fail-safe for modes and complete Loxone export** `[feat]` *(2026-12-15; due 2027-01-31)*: the HA YAML package and the Loxone VI/VO templates can be imported without hand edits and bring the hub back to a defined state when Earnie is unreachable.
   - [x] **HA watchdog for modes and switches**, **Loxone export carries the push token**, **Loxone export fails loud for a required signal that is not activated**, **Docs** *(2026-12-15)*
-  - [ ] **Open (from the second review):** the Loxone export refuses a push token Earnie itself accepts (shorter than 8 characters, or with `+` / `=`): document the format or encode the token.
-  - [ ] **Live check HA:** import a regenerated package on the HA lab (`docs/entwicklung/ha-lab-setup.md`), stop Earnie for > 300 s and check that mode, source select, EV mode and enables reach their fail-safe state, then that Earnie's values return.
+  - [x] **Push token** *(2026-12-28)*: the format the Loxone export needs is documented; the Home Assistant package accepts tokens with special characters.
+  - [x] **Live check HA** *(2026-12-28)*: in the simulated lab all modes, enables and limits reached their fail-safe state after 300 s without Earnie, and Earnie's values returned after the restart.
   - [ ] **Live check Loxone:** import the exported VI/VO templates into Loxone Config without edits (with a push token set) and check that pushes are accepted and the VIs read `status.json`.
-  - [ ] **Open (smaller):** some VI templates show the default unit `<v>`; the VO command line tool uses port 8542 and writes no `VO_Earnie_Status.xml` (the UI export is correct).
+  - [x] **Smaller points** *(2026-12-28)*: units for the inverter AC limit and the battery charge levels in the VI templates (storage target and room offset still show none); the inverter AC limit has a default value of 22 kW instead of 0; the VO command line tool uses port 8541 and writes `VO_Earnie_Status.xml`.

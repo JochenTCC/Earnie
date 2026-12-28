@@ -124,6 +124,12 @@ Host and port are already in the exported templates. If Earnie's address changes
 
 The VO commands carry the push token as `?t=<token>`. The export form has a field **Push-Token**, filled with `EARNIE_PUSH_TOKEN` when it is set; the token is then already in every command. Left empty, the commands carry the placeholder `PUSH_TOKEN_HIER_ERSETZEN`, which Earnie ignores as long as no token is set. If a token is set later, export the templates again.
 
+**Token format for Loxone:** at least 8 characters, only `A-Z`, `a-z`, `0-9`, `_` and `-`. The token stands unencoded in every VO command, so the export stops with a message for any other token. Set a matching token in `config/.env`, restart Earnie and export again. This command prints a suitable one:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(16))"
+```
+
 Example of a Virtual In address (status JSON):
 
 `http://192.168.178.10:8541/ehal/loxone/status.json`
@@ -183,7 +189,7 @@ Recommended approach (logic blocks in Config, no Earnie code):
 2. **Threshold:** e.g. 2–3 × the polling time of the Virtual In, typically ≥ 30 s with a 10 s poll.
 3. **When the fallback triggers** (Virtual Input titles as in the exported templates; the Home Assistant package's watchdog sets mode, source select, SG Ready, storage target and room offset the same way, limits, EV and enables only with a fail-safe value the user entered):
    - **ESS mode** (`ess_<id>_set_ess_mode`): `0` (automatic), and ignore the **active power** (`ess_<id>_set_ess_active_power`). Release the charge and discharge limits to the device maximum, unless the plant needs other safe values.
-   - **Inverter AC limit** (`inv_<id>_set_inv_ac_power_limit`): the rated power, otherwise a curtailment stays in force.
+   - **Inverter AC limit** (`inv_<id>_set_inv_ac_power_limit`): the rated power, otherwise a curtailment stays in force. The template sets the default value of this input to 22 kW; for an inverter with a higher rating, raise it in Config.
    - **Source select** (`ess_<id>_set_ess_source_select`, powerstation): `0` (grid).
    - **SG Ready state** (`heatpump_<id>_set_sg_ready_state`): `2` (normal operation). The controller then continues with its own setpoints.
    - **Storage charge target** (`heatpump_<id>_set_temperature_heat_storage_target`): `0` (no target).
@@ -202,7 +208,7 @@ Earnie needs no change for this. The fallback is pure Config logic around the Me
 - [ ] Signal contract checked on EHAL-Com (required signals enabled, optional ones chosen)
 - [ ] Templates exported on EHAL-Com (host and port checked)
 - [ ] `VI_` / `VO_` XMLs copied into the Config template folders, Config restarted
-- [ ] Push token entered in the export form (or no token set in Earnie)
+- [ ] Push token entered in the export form, in the [format for Loxone](#5-earnie-address-and-push-token) (or no token set in Earnie)
 - [ ] Devices inserted and wired; titles unchanged
 - [ ] Program saved to the Miniserver
 - [ ] Heartbeat watchdog + fallback programmed (recommended; the templates cannot carry logic)
