@@ -207,7 +207,8 @@ def format_ready_by_display(value: str | float) -> str:
 def fetch_loxone_ready_by_time(io_name: str) -> str | float | None:
     """FertigUm: push inbox only (Q7 — SpecialState10 / Tna / Merker poll retired).
 
-    Returns numeric Unix or fresh Tna text for ``parse_loxone_ready_by_time``.
+    Returns numeric Unix (also for a text no longer repeated) or fresh Tna text for
+    ``parse_loxone_ready_by_time``.
     ``io_name`` may be a Merker name (resolved to a push binding) or a qualified ID.
     """
     name = str(io_name or "").strip()

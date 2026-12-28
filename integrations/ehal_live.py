@@ -68,6 +68,7 @@ from integrations.ehal_live_ops import (  # noqa: F401 — façade re-exports
     house_profile_power_consumers,
     load_default_house_doc,
     map_ess_setpoints,
+    normalize_loxone_time_to_unix,
     publish_setpoint_traced,
     read_absent_mode,
     read_consumer_meter_kw,
