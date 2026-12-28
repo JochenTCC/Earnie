@@ -429,11 +429,12 @@ def set_physical_stored_energy(powerstation_id: str, pack: dict, soc_percent: fl
     min_soc = float(pack.get("battery_min_soc") or 0.0)
     max_soc = float(pack.get("battery_max_soc") or 100.0)
     target = float(entry["target_kwh"])
-    stored = max(0.0, (float(soc_percent) - min_soc) / 100.0 * capacity)
-    if float(soc_percent) >= max_soc - 0.5:
-        stored = target
+    soc = float(soc_percent)
     if entry["state"] == STATE_STANDBY:
-        stored += STANDBY_DROP_SOC_PCT / 100.0 * capacity
+        soc += STANDBY_DROP_SOC_PCT
+    stored = max(0.0, (soc - min_soc) / 100.0 * capacity)
+    if soc >= max_soc - 0.5:
+        stored = target
     entry["stored_kwh"] = min(target, stored)
     save_reserve_states(states)
     advance_reserve_after_slot(powerstation_id=powerstation_id)

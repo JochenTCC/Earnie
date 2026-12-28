@@ -153,3 +153,13 @@ def test_the_power_comes_from_the_push_inbox_in_watt(monkeypatch):
     )
     assert ehal_live.read_ess_power_w({"id": "ps"}) == pytest.approx(400.0)
     assert seen == ["ess.ps.sens_ess_power"]
+
+
+def test_a_target_as_large_as_the_pack_does_not_switch_the_charger_with_every_soc_step(pack_setup, pack, monkeypatch):
+    """2 kWh target, 1.8 kWh above the minimum SoC: full at 100 %, refilled below 97 %."""
+    values, cycle, _store = pack
+    appliance = {**pack_setup[1]._reserve_appliances()[0], "default_runtime_h": 4.0}
+    monkeypatch.setattr(pack_setup[1], "_reserve_appliances", lambda report=None: [appliance])
+    for soc, expected in ((99.0, 1.2), (100.0, 0.0), (99.0, 0.0), (97.0, 0.0), (96.0, 1.2), (99.0, 1.2)):
+        values["sens_ess_soc"] = soc
+        assert cycle()[1] == expected, f"SoC {soc}"
