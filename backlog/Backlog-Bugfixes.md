@@ -107,6 +107,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bugfix — web UI: a refused request can look like a lost connection** *(found 2026-12-28 in a test run; open)*: when Earnie refuses a request before reading it, the page may say „Keine Verbindung zu Earnie“ instead of the reason. Rare, because the pages check the size of a file themselves. Nothing is changed or lost.
+  - **Done when:** a refused request always gets its reason as the answer.
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
   - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
