@@ -220,7 +220,12 @@ This section makes catalog maintenance transparent: it compares public sources w
 | `at_energie_steiermark_first_energy_steirerstrom_spot` | 3.18 | net | [e-steiermark.com](https://www.e-steiermark.com/privat/produkte/strom/spottarif) (3.82 gross, 2026-12-28) |
 | `at_energie_steiermark_steirerstrom_fix` | 6.24 | gross | [e-steiermark.com](https://www.e-steiermark.com/privat/produkte/strom/) (2026-12-28) |
 | `at_wien_energie_optima_entspannt_plus` | 6.02 | gross, without the 7 % usage levy in Vienna | [wienenergie.at](https://www.wienenergie.at/privat/produkte/strom/optima-entspannt-plus/) (2026-12-28) |
-| `at_verbund_v_strom_spot` | 3.99 | net | Selectra / Verbund base fee (about 4.79 gross) |
+| `at_verbund_v_strom_spot` | 3.99 | net | VERBUND product folder V-Strom 08/26 (4.79 gross, 2026-12-28) |
+| `at_verbund_v_strom_sterreich` | 4.79 | gross | VERBUND product folder V-Strom 08/26 (2026-12-28) |
+| `at_tiwag_tiwag_komfort_strom` | 3.00 | gross | [tiwag.at](https://www.tiwag.at/privat/strom/stromprodukte/) (now "comfort privat", 36 €/year gross, 2026-12-28) |
+| `at_hofer_gruenstrom_hofer_gruenstrom_spot` | 4.125 | net | HOFER GRÜNSTROM SPOT price sheet (4.95 gross, 2026-12-28) |
+| `at_smartenergy_smarttimes` | 2.99 | gross | smartTIMES price sheet from 2026-12-01 (2026-12-28) |
+| `ch_ekz_elektrizit_tswerke_des_kantons_z_rich_ekz_mix_standard` | 3.24, metering 6.70 | gross, CHF | EKZ electricity tariffs 2027 (2026-12-28) |
 | `de_tibber_tibber_dynamic` | 5.03 | net | [Tibber Support](https://support.tibber.com/de/articles/12310314-grund-und-arbeitspreis-bei-tibber) (5.99 incl. VAT) |
 | `de_awattar_de_hourly_de` | 4.58 | net (approximation) | [awattar.de HOURLY](https://www.awattar.de/tariffs/hourly) (may depend on the postcode) |
 
@@ -236,7 +241,15 @@ This section makes catalog maintenance transparent: it compares public sources w
 | `at_smartenergy_smartcontrol` | 1.20 ct net (`prices_include_vat` false) | Official 1.20 net / 1.44 incl. VAT | Match |
 | `at_spotty_smart_active` | 1.49 ct net | ≈ 1.79 incl. VAT / 1.2 | Match |
 | `de_tibber_tibber_dynamic` | 1.81 ct net | Support 2.15 ct gross / 1.19 | Match |
-| `at_verbund_v_strom_spot` | 1.3 + 4 % | Selectra suggests a fixed ct value; formula uncertain | Open, only the monthly fee is prefilled |
+| `at_verbund_v_strom_spot` | 1.3 ct net + 4 % | Verbund product sheet Strom-SPOT: 1.3 ct net + 4 % of the EPEX amount (2026-12-28) | Match |
+| `at_hofer_gruenstrom_hofer_gruenstrom_spot` | 1.5833 ct net | Price sheet: 1.90 ct gross (2026-12-28) | Match |
+| `at_verbund_v_strom_sterreich` | 15.00 ct gross | Product folder 08/26; the new-customer bonus of 3.6 ct in the first year is not included (2026-12-28) | Match |
+| `at_tiwag_tiwag_komfort_strom` | 15.36 ct gross | Product page (2026-12-28) | Match |
+| `at_smartenergy_smarttimes` | 30.01 / 34.51 / 42.01 ct gross in three time zones | Price sheet from 2026-12-01; the prices change every month, the zones every February (2026-12-28) | Match for December 2026 |
+| `ch_ekz_elektrizit_tswerke_des_kantons_z_rich_ekz_mix_standard` | 25.74 Rp. (Q1, Q4) / 21.20 Rp. (Q2, Q3) incl. grid, levies and VAT | EKZ electricity tariffs 2027 (2026-12-28) | Match |
+| `ch_ekz_elektrizitaetswerke_des_kantons_zuerich_ekz_ruecklieferung_fix` | Day-ahead price CH | EKZ feed-in tariffs 2027; payment for guarantees of origin and the minimum-price premium are not included (2026-12-28) | Match for the base payment |
+| `ch_groupe_e_vario` | Day-ahead price CH | Groupe E sets its own prices from the grid load, 7 to 39 Rp. in 2027 (2026-12-28) | Approximation |
+| `at_wien_energie_optima_sonnenstrom_float`, `at_evn_evn_sonnenstrom_garant_float` | Derived from the OeMAG price | No price sheet for these products; the products offered today use another index and pay other prices (2026-12-28) | Open |
 | `de_awattar_de_hourly_de` | 2.25 + 3 % | Page emphasizes EPEX + 3 %; 2.25 unclear | Open, monthly fee about 4.58 |
 
 Technical types and APIs: [Preise und Marktdaten](../konfiguration/preise.md) (German).
