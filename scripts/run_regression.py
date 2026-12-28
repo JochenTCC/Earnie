@@ -434,8 +434,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.backfill_baseline:
         return _backfill_baselines(cases)
     if args.compare_at:
-        with queued_slot(f"run_regression --compare-at {args.compare_at} [{ROOT.name}]"):
-            return _compare_at(args, cases)
+        with queued_slot(f"run_regression --compare-at {args.compare_at} [{ROOT.name}]", root=ROOT) as slot:
+            code = _compare_at(args, cases)
+            slot.record_duration = code == 0
+            return code
 
     new_baseline: dict[str, Any] | None = None
     if args.update_golden:
@@ -456,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
         for case in cases
     ]
     raw_results: list[dict[str, Any]] = []
-    with queued_slot(f"run_regression {len(payloads)} case(s) [{ROOT.name}]"):
+    with queued_slot(f"run_regression {len(payloads)} case(s) [{ROOT.name}]", root=ROOT):
         if workers == 1 or len(payloads) == 1:
             for payload in payloads:
                 raw_results.append(_run_one_case_payload(payload))

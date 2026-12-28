@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path[:1]:
+    sys.path.insert(0, str(ROOT))
 
 _SEQUENTIAL_FLAGS = frozenset(
     {
@@ -146,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from scripts.suite_queue import queued_slot
 
-    with queued_slot(_label(args)) as slot:
+    with queued_slot(_label(args), root=ROOT) as slot:
         code = subprocess.call(cmd, cwd=ROOT)
         slot.record_duration = code == 0
         return code
