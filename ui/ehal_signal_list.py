@@ -1,6 +1,7 @@
 """EHAL-Com signal list: the signal contract table for all backends."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import streamlit as st
@@ -38,6 +39,38 @@ _MQTT_LEGEND = (
     "✅ = beim Lesen aktuell, beim Schreiben vom Smarthome zurückgemeldet."
 )
 _DASH = "—"
+
+
+PLANT_DEVICE = "plant"
+DEVICE_LABEL = "Gerät"
+ALL_DEVICES = "alle"
+ORDER_LABEL = "Sortierung"
+_UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+
+
+def _alphabetic(text: str) -> str:
+    return text.casefold().translate(_UMLAUTS)
+
+
+SIGNAL_ORDERS: dict[str, Callable[[SignalRow], Any]] = {
+    "Komponente": lambda row: (row.group, row.direction, row.ehal_id),
+    "EHAL-ID (A–Z)": lambda row: _alphabetic(row.ehal_id),
+    "Bedeutung (A–Z)": lambda row: (_alphabetic(row.meaning), _alphabetic(row.ehal_id)),
+}
+
+
+def signal_device(row: SignalRow) -> str:
+    """Device part of the EHAL-ID (``ess``, ``evcs``, …), ``plant`` for an ID without one."""
+    head, dot, _rest = row.ehal_id.partition(".")
+    return head if dot else PLANT_DEVICE
+
+
+def signal_devices(rows: list[SignalRow]) -> list[str]:
+    return sorted({signal_device(row) for row in rows})
+
+
+def sorted_signals(rows: list[SignalRow], order: str) -> list[SignalRow]:
+    return sorted(rows, key=SIGNAL_ORDERS[order])
 
 
 def render_ehal_signal_list_section() -> None:
@@ -236,6 +269,20 @@ def _on_toggle(key: str, row: SignalRow) -> None:
         st.session_state[_TOGGLE_ERROR_KEY] = ("error", str(exc))
 
 
+_DEVICE_KEY = "ehal_sig_device"
+_ORDER_KEY = "ehal_sig_order"
+
+
+def _select_shown(optional: list[SignalRow]) -> list[SignalRow]:
+    devices = [ALL_DEVICES, *signal_devices(optional)]
+    if st.session_state.get(_DEVICE_KEY) not in devices:
+        st.session_state[_DEVICE_KEY] = ALL_DEVICES
+    left, right = st.columns(2)
+    device = left.selectbox(DEVICE_LABEL, devices, key=_DEVICE_KEY)
+    order = right.selectbox(ORDER_LABEL, list(SIGNAL_ORDERS), key=_ORDER_KEY)
+    return [row for row in sorted_signals(optional, order) if device in (ALL_DEVICES, signal_device(row))]
+
+
 def _render_optional_toggles(
     house: dict, components: dict, rows: list[SignalRow]
 ) -> None:
@@ -259,7 +306,7 @@ def _render_optional_toggles(
         if notice:
             level, text = notice
             (st.caption if level == "caption" else st.error)(text)
-        for row in optional:
+        for row in _select_shown(optional):
             key = _toggle_key(row)
             st.session_state[key] = bool(row.is_activated)
             st.checkbox(
