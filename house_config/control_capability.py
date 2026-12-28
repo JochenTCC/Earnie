@@ -67,7 +67,7 @@ def inverter_control_capability_warnings(
     if "inverter_limit" in available:
         return []
     return [
-        "Steuerbarkeit „full“ erfordert Wechselrichter-AC-Limit "
+        "„Earnie sendet ein AC-Limit“ erfordert das Wechselrichter-AC-Limit "
         "(set_inv_ac_power_limit), aber die Funktion „Wechselrichter "
         "AC-Leistung begrenzen“ ist nicht verfügbar."
     ]

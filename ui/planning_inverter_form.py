@@ -67,21 +67,22 @@ _TYPE_HELP_DE = (
     "er steht im PV-Formular nicht zur Auswahl."
 )
 _INV_CONTROL_LABELS_DE = {
-    "full": "Abregelbar (Earnie setzt das AC-Limit)",
-    "read_only": "Nur lesen (keine Abregelung durch Earnie)",
-    "limits_only": "Nur Grenzen (wirkt beim Wechselrichter wie „Nur lesen“)",
+    "full": "Earnie sendet ein AC-Limit",
+    "read_only": "Kein AC-Limit senden",
+    "limits_only": "Kein AC-Limit senden (alter Wert „Nur Grenzen“)",
 }
 _INV_CONTROL_OFFERED = ("full", "read_only")
 _INV_CONTROL_HELP_DE = (
-    "Abregelbar: Earnie senkt das AC-Limit des Wechselrichters "
-    "(set_inv_ac_power_limit), wenn der Plan PV abregelt, sonst schreibt es die "
-    "Nennleistung (nur netzgekoppelte Wechselrichter). "
-    "Nur lesen: Earnie schreibt kein AC-Limit und regelt diese PV nie ab."
+    "Betrifft nur das AC-Limit dieses Wechselrichters (set_inv_ac_power_limit, "
+    "nur netzgekoppelt): Earnie senkt es, wenn der Plan PV abregelt, sonst sendet "
+    "es die Nennleistung. Batterie und Einspeisegrenze steuert Earnie unabhängig "
+    "davon. Ein AC-Limit ist nur nötig, wenn das Smarthome bei negativen Preisen "
+    "keine Einspeisegrenze umsetzt."
 )
 
 
 def inverter_control_options(current_label: object) -> list[str]:
-    """Select options for Steuerbarkeit; ``limits_only`` only when it is the current value."""
+    """Select options for the AC limit; ``limits_only`` only when it is the current value."""
     options = [_INV_CONTROL_LABELS_DE[v] for v in _INV_CONTROL_OFFERED]
     limits_label = _INV_CONTROL_LABELS_DE["limits_only"]
     if current_label == limits_label:
@@ -363,7 +364,7 @@ def _render_inv_choice_fields(session_scope: str) -> tuple[str, str, str, str]:
     ac = label_to_ac.get(str(ac_label), DEFAULT_AC_CONNECTION)
     control_key = _scoped_key(session_scope, "planning_inv_control")
     control_label = labeled_selectbox(
-        "Steuerbarkeit",
+        "AC-Limit durch Earnie",
         options=inverter_control_options(st.session_state.get(control_key)),
         key=control_key,
         help=_INV_CONTROL_HELP_DE,
