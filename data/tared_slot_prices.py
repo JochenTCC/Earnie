@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from data.price_capture import note_series
 from house_config import tared_tariffs as eb
 
 logger = logging.getLogger(__name__)
@@ -137,6 +138,13 @@ def _hour_quarters(slot_utc: datetime, ctx: Any) -> list[datetime]:
     return [hour + _SLOT * index for index in range(4)]
 
 
+def market_quarters(tariff_obj: Any, slot_utc: datetime, ctx: Any) -> list[datetime]:
+    """UTC quarter hours whose market price the slot is settled with."""
+    if tariff_obj.is_spot and tariff_obj.settlement_mtu == "60min":
+        return _hour_quarters(slot_utc, ctx)
+    return [slot_utc]
+
+
 def _fill_partial_hours(
     tariff_obj: Any,
     ctx: Any,
@@ -168,6 +176,7 @@ def price_points(
     *,
     market_for: MarketFor | None = None,
     warnings_out: list[str] | None = None,
+    rates: Any = None,
 ) -> list[Any]:
     """Earnie-TarEd ``PricePoint`` per slot, in input order (naive slots = house time)."""
     if len(slot_datetimes) != len(epex_values):
@@ -184,7 +193,8 @@ def price_points(
         if value is not None
     }
     _fill_partial_hours(tariff_obj, ctx, utc_slots, market, market_for)
-    rates = _exchange_rates(tariff_obj, ctx, min(utc_slots), max(utc_slots) + _SLOT)
+    if rates is None:
+        rates = _exchange_rates(tariff_obj, ctx, min(utc_slots), max(utc_slots) + _SLOT)
     points: list[Any] = []
     for start, end in _runs(utc_slots):
         series = eb.price_series(
@@ -200,6 +210,7 @@ def price_points(
         if warnings_out is not None:
             warnings_out.extend(eb.warning_text(warning) for warning in series.warnings)
         points.extend(series.points)
+    note_series(direction, tariff_obj, ref, points, rates)
     return points
 
 

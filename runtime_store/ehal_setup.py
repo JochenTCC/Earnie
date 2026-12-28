@@ -113,14 +113,14 @@ def mqtt_deselected() -> bool:
     return saved_ehal_backend() not in (BACKEND_MQTT, None)
 
 
-def mqtt_state_switched_off() -> bool:
-    """True when ``config.json`` has ``publish_state`` off, also before the service loads it."""
+def mqtt_switched_off(key: str) -> bool:
+    """True when ``config.json`` has ``ehal.mqtt.<key>`` off, also before the service loads it."""
     data = _read_config_json()
     if not data:
         return False
     ehal = data.get("ehal") if isinstance(data.get("ehal"), dict) else {}
     mqtt = ehal.get("mqtt") if isinstance(ehal.get("mqtt"), dict) else {}
-    return mqtt.get("publish_state", False) is not True
+    return mqtt.get(key, False) is not True
 
 
 def _ha_credentials_configured(ehal: dict[str, Any]) -> bool:

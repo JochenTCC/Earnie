@@ -131,7 +131,7 @@ _DOCUMENT_MEANINGS = {
 def _document_rows(base: str) -> list[ContractRow]:
     return [
         ContractRow(
-            topic=contract.state_topic(base, name),
+            topic=contract.document_topic(base, name),
             direction=FROM_EARNIE,
             ehal_id="",
             entity="Zustand und Plan",
@@ -150,8 +150,49 @@ def _document_rows(base: str) -> list[ContractRow]:
     ]
 
 
+_PRICE_MEANINGS = {
+    "availability": ("Preis gültig oder nicht", "online oder offline", ""),
+    "state": ("Preis der laufenden Viertelstunde", "Zahl", "EUR/kWh (Schweizer Tarif: CHF/kWh)"),
+    "attributes": (
+        "Preise für heute und morgen, Preisbestandteile, Prognose",
+        f"JSON, Schema {schema_path(contract.PRICE_SCHEMA_KIND).name}",
+        "im Schema",
+    ),
+}
+_PRICE_LABELS = {"import": "Bezugspreis", "export": "Einspeisepreis"}
+
+
+def _price_rows(base: str) -> list[ContractRow]:
+    rows = []
+    for name in contract.PRICE_DOCUMENTS:
+        _price, direction, _tariff, leaf = name.split("/")
+        meaning, values, unit = _PRICE_MEANINGS[leaf]
+        rows.append(
+            ContractRow(
+                topic=contract.document_topic(base, name),
+                direction=FROM_EARNIE,
+                ehal_id="",
+                entity=_PRICE_LABELS[direction],
+                meaning=meaning,
+                unit=unit,
+                sign="",
+                values=values,
+                required="optional",
+                cadence="bei Änderung",
+                retained="ja",
+                qos="1",
+            )
+        )
+    return rows
+
+
 def contract_rows(
-    house: dict[str, Any], components: dict[str, Any], base: str, *, publish_state: bool
+    house: dict[str, Any],
+    components: dict[str, Any],
+    base: str,
+    *,
+    publish_state: bool,
+    publish_prices: bool,
 ) -> list[ContractRow]:
     """Every topic Earnie reads or publishes for the activated signals; a missing required one raises."""
     signals_for_export(house, components, mode="needed", backend="mqtt")
@@ -164,7 +205,8 @@ def contract_rows(
     writes = [row for row in signals if row.direction == FROM_EARNIE]
     acks = [_ack_row(row, base) for row in writes if row.safe]
     documents = _document_rows(base) if publish_state else []
-    return [*reads, *writes, *_state_rows(base), *documents, *acks]
+    prices = _price_rows(base) if publish_prices else []
+    return [*reads, *writes, *_state_rows(base), *documents, *prices, *acks]
 
 
 def _csv_text(rows: list[ContractRow]) -> str:
@@ -186,10 +228,10 @@ def _fallback_lines(rows: list[ContractRow]) -> list[str]:
     ]
 
 
-def _rights_lines(base: str, *, publish_state: bool) -> list[str]:
+def _rights_lines(rights_by_account: dict[str, dict[str, tuple[str, ...]]]) -> list[str]:
     lines = []
     for account, label in (("earnie", "Earnie"), ("smarthome", "Smarthome")):
-        rights = contract.broker_rights(base, publish_state=publish_state)[account]
+        rights = rights_by_account[account]
         lines += [
             f"  Benutzer für {label}",
             f"    schreiben: {', '.join(rights['write'])}",
@@ -217,10 +259,10 @@ def _document_lines(base: str) -> list[str]:
     names = [schema_path(kind).name for kind in contract.STATE_DOCUMENTS.values()]
     return [
         "",
-        "6. Zustand und Plan anzeigen (optional)",
-        "---------------------------------------",
+        "Zustand und Plan anzeigen (optional)",
+        "------------------------------------",
         *(
-            f"- {contract.state_topic(base, name)}: {_DOCUMENT_MEANINGS[name]}"
+            f"- {contract.document_topic(base, name)}: {_DOCUMENT_MEANINGS[name]}"
             for name in contract.STATE_DOCUMENTS
         ),
         "",
@@ -234,7 +276,28 @@ def _document_lines(base: str) -> list[str]:
     ]
 
 
-def _readme(rows: list[ContractRow], base: str, version: str, *, publish_state: bool) -> str:
+def _price_lines(base: str) -> list[str]:
+    return [
+        "",
+        "Preise (optional)",
+        "-----------------",
+        f"Unter {base}/price/import/active/ steht der Bezugspreis, unter {base}/price/export/active/ der",
+        "Einspeisepreis des Tarifs, mit dem Earnie gerade plant:",
+        "- state: Preis der laufenden Viertelstunde je kWh, nur die Zahl",
+        f"- attributes: JSON, beschrieben in {schema_path(contract.PRICE_SCHEMA_KIND).name}",
+        "- availability: online oder offline",
+        "Der Broker speichert die Nachrichten (retain). Ein Preis gilt nur, solange",
+        f"{contract.status_topic(base)} und availability beide online sind. Eine leere Nachricht heißt:",
+        "Earnie hat den Inhalt gelöscht. Prognosepreise stehen nur in attributes unter forecast.",
+    ]
+
+
+def _readme(
+    rows: list[ContractRow], base: str, version: str, *, publish_state: bool, publish_prices: bool
+) -> str:
+    rights = contract.broker_rights(
+        base, publish_state=publish_state, publish_prices=publish_prices
+    )
     status, heartbeat = contract.status_topic(base), contract.heartbeat_topic(base)
     lines = [
         "Earnie: Topic-Vertrag für MQTT",
@@ -284,8 +347,9 @@ def _readme(rows: list[ContractRow], base: str, version: str, *, publish_state: 
         "",
         "5. Rechte am Broker",
         "-------------------",
-        *_rights_lines(base, publish_state=publish_state),
+        *_rights_lines(rights),
         *(_document_lines(base) if publish_state else []),
+        *(_price_lines(base) if publish_prices else []),
         "",
         "Diese Dateien enthalten keine Zugangsdaten.",
         "Anleitung: docs/einrichtung/mqtt-broker.md in der Earnie-Dokumentation.",
@@ -300,15 +364,24 @@ def build_contract_zip(
     base: str,
     version: str,
     publish_state: bool,
+    publish_prices: bool,
 ) -> bytes:
     """ZIP with the topic table and the rules of the contract."""
-    rows = contract_rows(house, components, base, publish_state=publish_state)
+    rows = contract_rows(
+        house, components, base, publish_state=publish_state, publish_prices=publish_prices
+    )
+    schemas = [
+        *(contract.STATE_DOCUMENTS.values() if publish_state else ()),
+        *((contract.PRICE_SCHEMA_KIND,) if publish_prices else ()),
+    ]
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(TOPICS_FILENAME, "\ufeff" + _csv_text(rows))
-        readme = _readme(rows, base, version, publish_state=publish_state)
+        readme = _readme(
+            rows, base, version, publish_state=publish_state, publish_prices=publish_prices
+        )
         archive.writestr(README_FILENAME, "\ufeff" + readme)
-        for kind in contract.STATE_DOCUMENTS.values() if publish_state else ():
+        for kind in schemas:
             text = json.dumps(load_schema(kind), indent=2, ensure_ascii=False)
             archive.writestr(schema_path(kind).name, text + "\n")
     return out.getvalue()

@@ -14,7 +14,7 @@ DEFAULT_BASE_TOPIC = "earnie"
 PORT_PLAIN = 1883
 PORT_TLS = 8883
 
-_KEYS = frozenset({"host", "port", "tls", "ca_file", "base_topic", "publish_state"})
+_KEYS = frozenset({"host", "port", "tls", "ca_file", "base_topic", "publish_state", "publish_prices"})
 _LOGIN_KEYS = frozenset({"user", "username", "password"})
 _HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$")
 _BASE_TOPIC_RE = re.compile(r"^[^\s+#$/][^\s+#/]*(/[^\s+#/]+)*$")
@@ -36,6 +36,7 @@ class MqttSettings:
     username: str = ""
     password: str = field(default="", repr=False)
     publish_state: bool = field(default=False, compare=False)
+    publish_prices: bool = field(default=False, compare=False)
 
     @property
     def broker(self) -> str:
@@ -69,11 +70,11 @@ def _tls(block: dict[str, Any]) -> bool:
     return tls
 
 
-def _publish_state(block: dict[str, Any]) -> bool:
-    publish = block.get("publish_state", False)
+def _switch(block: dict[str, Any], key: str) -> bool:
+    publish = block.get(key, False)
     if not isinstance(publish, bool):
         raise MqttSettingsError(
-            f"ehal.mqtt.publish_state muss true oder false sein, nicht {publish!r}."
+            f"ehal.mqtt.{key} muss true oder false sein, nicht {publish!r}."
         )
     return publish
 
@@ -127,7 +128,8 @@ def parse_mqtt_block(block: object, *, username: str = "", password: str = "") -
         base_topic=_base_topic(block),
         username=username,
         password=password,
-        publish_state=_publish_state(block),
+        publish_state=_switch(block, "publish_state"),
+        publish_prices=_switch(block, "publish_prices"),
     )
 
 

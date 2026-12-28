@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import config
@@ -17,6 +17,7 @@ from data import (
     pv_forecast,
     tared_live_market,
 )
+from data.price_capture import capture_prices
 from integrations import ehal_live, ev_assignment_live
 from live_cycle.context import ConsumerSetup, CycleInputs, CycleRun
 from optimizer import schedule as optimization_schedule
@@ -170,7 +171,7 @@ def _read_planning_window():
 
 
 def _build_planning_matrix(timing: CycleTimer, planning_window):
-    with timing.phase("prices_matrix"):
+    with timing.phase("prices_matrix"), capture_prices() as captured:
         market_data = tared_live_market.fetch_live_day_ahead_prices(planning_end=planning_window.end)
         if not market_data:
             logger.error("Optimierung abgebrochen: Keine Day-Ahead-Preise empfangen.")
@@ -186,6 +187,7 @@ def _build_planning_matrix(timing: CycleTimer, planning_window):
         ) as exc:
             logger.error("Optimierung abgebrochen: %s", exc)
             return None
+        _publish_prices(captured, market_data, optimization_matrix)
         cycle_duration_stats.set_horizon_slots(len(optimization_matrix))
         pv_api_status = pv_forecast.get_api_status()
         _log_pv_forecast_status(pv_api_status)
@@ -194,6 +196,13 @@ def _build_planning_matrix(timing: CycleTimer, planning_window):
         sunrise_soc_min_index = sunrise_anchor_slot_index(planning_window)
         pv_forecast_kw_for_log = float(optimization_matrix[0]["expected_p_pv"])
     return optimization_matrix, pv_api_status, sunrise_soc_min_index, pv_forecast_kw_for_log
+
+
+def _publish_prices(captured, market_data: list, optimization_matrix: list) -> None:
+    from integrations.mqtt_prices import note_planned_prices, prices_wanted
+
+    if prices_wanted():
+        note_planned_prices(captured, market_data, optimization_matrix, datetime.now(timezone.utc))
 
 
 def _log_pv_forecast_status(pv_api_status: dict) -> None:

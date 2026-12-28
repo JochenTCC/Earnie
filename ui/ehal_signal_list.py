@@ -15,6 +15,7 @@ from runtime_store.shadow.errors import ConfigReadOnlyError
 from runtime_store.shadow.mode import is_shadow_config_readonly
 from scripts.pilot_vo_template_gen import TOKEN_RE as VO_TOKEN_RE
 from scripts.pilot_vo_template_gen import TOKEN_PLACEHOLDER
+from settings.mqtt_settings import MqttSettings, MqttSettingsError, load_mqtt_settings
 from ui.auto_persist import SHADOW_READONLY_CAPTION
 from ui.ehal_unit_display import units_for_field
 
@@ -150,22 +151,16 @@ def _setpoint_pause(status: dict[str, Any], *, connected: bool) -> str | None:
 
 
 def _render_mqtt_contract(house: dict, components: dict) -> None:
-    from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
-
     try:
         settings = load_mqtt_settings(config.get("EHAL_MQTT"))
     except MqttSettingsError as exc:
         st.error(str(exc))
         return
-    _render_mqtt_topic_note(settings.base_topic, publish_state=settings.publish_state)
-    _render_mqtt_export(
-        house, components, settings.base_topic, publish_state=settings.publish_state
-    )
+    _render_mqtt_topic_note(settings)
+    _render_mqtt_export(house, components, settings)
 
 
-def _render_mqtt_export(
-    house: dict, components: dict, base: str, *, publish_state: bool
-) -> None:
+def _render_mqtt_export(house: dict, components: dict, settings: MqttSettings) -> None:
     from integrations.mqtt_contract_export import build_contract_zip
     from version import __version__
 
@@ -177,7 +172,12 @@ def _render_mqtt_export(
     )
     try:
         payload = build_contract_zip(
-            house, components, base=base, version=__version__, publish_state=publish_state
+            house,
+            components,
+            base=settings.base_topic,
+            version=__version__,
+            publish_state=settings.publish_state,
+            publish_prices=settings.publish_prices,
         )
     except ValueError as exc:
         st.error(f"Export nicht möglich: {exc}")
@@ -191,7 +191,8 @@ def _render_mqtt_export(
     )
 
 
-def _render_mqtt_topic_note(base: str, *, publish_state: bool) -> None:
+def _render_mqtt_topic_note(settings: MqttSettings) -> None:
+    base = settings.base_topic
     st.caption(
         f"Topic zum Lesen: `{base}/telemetry/` + EHAL-ID, Inhalt nur die Zahl in der "
         "EHAL-Einheit, ohne „retain“, mindestens alle 10 s. Lauf anfordern: `1` auf "
@@ -199,10 +200,15 @@ def _render_mqtt_topic_note(base: str, *, publish_state: bool) -> None:
         "sofort bei Änderung und alle 30 s. Optional meldet das Smarthome den übernommenen Wert "
         f"unter `{base}/ack/` + EHAL-ID zurück."
     )
-    if publish_state:
+    if settings.publish_state:
         st.caption(
             f"Zustand und Plan zum Anzeigen im Smarthome: `{base}/plan` und `{base}/state/`, "
             "JSON, gespeichert (retain). Der Export enthält die Schemas dazu."
+        )
+    if settings.publish_prices:
+        st.caption(
+            f"Preise des aktiven Tarifs: `{base}/price/import/active/` (Bezug) und "
+            f"`{base}/price/export/active/` (Einspeisung), gespeichert (retain)."
         )
 
 

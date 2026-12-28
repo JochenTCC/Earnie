@@ -49,6 +49,7 @@ NO_LOGIN_WARNING = (
 
 
 STATE_LABEL = "Zustand und Plan veröffentlichen"
+PRICES_LABEL = "Preise veröffentlichen"
 STATE_PRIVACY_NOTE = (
     "Aus dem Plan lässt sich ablesen, wann niemand zu Hause ist: Jeder mit Leserechten am Broker "
     "kann ihn mitlesen."
@@ -104,6 +105,14 @@ def _form_inputs(form_key: str, block: dict[str, Any]) -> tuple[dict[str, Any], 
             "am Broker.",
         )
         st.caption(STATE_PRIVACY_NOTE)
+        publish_prices = st.checkbox(
+            PRICES_LABEL,
+            value=block.get("publish_prices") is True,
+            key=f"{form_key}_publish_prices",
+            help="Sendet Bezugs- und Einspeisepreis des aktiven Tarifs unter "
+            "`<Topic-Präfix>/price/`. Earnie braucht dort am Broker Schreibrechte. Beim "
+            "Ausschalten löscht Earnie sie am Broker.",
+        )
         submitted = st.form_submit_button("Speichern", type="primary", key=f"{form_key}_submit")
     values: dict[str, Any] = {
         "host": host.strip(),
@@ -113,6 +122,8 @@ def _form_inputs(form_key: str, block: dict[str, Any]) -> tuple[dict[str, Any], 
     }
     if publish_state:
         values["publish_state"] = True
+    if publish_prices:
+        values["publish_prices"] = True
     if ca_file.strip():
         values["ca_file"] = ca_file.strip()
     return values, username.strip(), new_password, bool(submitted)

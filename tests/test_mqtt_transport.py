@@ -58,8 +58,9 @@ def plant(monkeypatch, tmp_path):
     monkeypatch.setattr(ehal_transport, "_config_error", "")
     monkeypatch.setattr(ehal_transport, "_publisher", None)
     monkeypatch.setattr(ehal_transport, "_state_publisher", None)
+    monkeypatch.setattr(ehal_transport, "_price_publisher", None)
     monkeypatch.setattr(
-        "runtime_store.ehal_setup.mqtt_state_switched_off", lambda: values.get("state_off", False)
+        "runtime_store.ehal_setup.mqtt_switched_off", lambda key: values.get(f"{key}_off", False)
     )
     monkeypatch.setattr(ehal_transport, "_ledger_at_start", None)
     monkeypatch.setattr(
@@ -403,21 +404,26 @@ def test_other_backends_do_not_wait_for_a_broker(plant, monkeypatch, backend):
     assert _start_with_fresh_inbox(monkeypatch, ["Broker aus"]) == []
 
 
-def test_the_switch_for_state_and_plan_works_without_a_new_connection(plant, monkeypatch):
+@pytest.mark.parametrize(
+    ("switch", "name"), [("publish_state", "_state_publisher"), ("publish_prices", "_price_publisher")]
+)
+def test_each_switch_works_alone_and_without_a_new_connection(plant, monkeypatch, switch, name):
     values, links, _port = plant
+    other = {"_state_publisher": "_price_publisher", "_price_publisher": "_state_publisher"}[name]
 
     def enabled() -> bool:
         ehal_transport.sync_ehal_transport()
-        return ehal_transport._state_publisher._enabled
+        assert getattr(ehal_transport, other)._enabled is False
+        return getattr(ehal_transport, name)._enabled
 
     assert enabled() is False
-    values["EHAL_MQTT"] = {**values["EHAL_MQTT"], "publish_state": True}
+    values["EHAL_MQTT"] = {**values["EHAL_MQTT"], switch: True}
     assert enabled() is True
-    values["state_off"] = True
+    values[f"{switch}_off"] = True
     assert enabled() is False, "switched off in config.json, not loaded by the service yet"
     assert len(links) == 1 and links[0].running
     tries: list[int] = []
-    monkeypatch.setattr(ehal_transport._state_publisher, "try_again", lambda: tries.append(1))
+    monkeypatch.setattr(getattr(ehal_transport, name), "try_again", lambda: tries.append(1))
     ehal_transport.sync_ehal_transport()
     assert not tries, "the regular sync does not try a refusing broker again"
     values["EHAL_MQTT"] = {**values["EHAL_MQTT"], "base_topic": "earnie/house2"}

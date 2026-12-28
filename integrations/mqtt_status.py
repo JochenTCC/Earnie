@@ -24,6 +24,10 @@ STATE_STOPPED = "stopped"
 
 MAX_LISTED = 50
 WRITE_INTERVAL_S = 5.0
+_GIVEN_UP_DOCUMENTS = {
+    "state": ("Zustand und Plan", "{base}/plan und {base}/state/#"),
+    "prices": ("Preise", "{base}/price/#"),
+}
 
 
 def status_path() -> str:
@@ -50,19 +54,21 @@ def _now() -> str:
 def given_up_text(broker: str, place: dict[str, Any]) -> str:
     """Message for one place of ``LinkReport.state_given_up``."""
     base, left = place["base_topic"], ", ".join(place["left"])
+    label, topics = _GIVEN_UP_DOCUMENTS[place.get("kind", "state")]
+    topics = topics.format(base=base)
     if place["sending"]:
         head = (
-            f"Verbindung zu {broker} zweimal hintereinander beim Senden von Zustand und Plan "
-            "abgebrochen. Zustand und Plan werden dort nicht mehr gesendet, Sollwerte laufen weiter. "
-            f"Am Broker die Schreibrechte für {base}/plan und {base}/state/# und die erlaubte "
-            "Nachrichtengröße prüfen, dann den Optimierer-Dienst neu starten."
+            f"{broker} hat {label} zweimal hintereinander nicht angenommen (Verbindung dabei "
+            f"abgebrochen). {label} werden dort nicht mehr gesendet, alles andere läuft "
+            f"weiter. Am Broker die Schreibrechte für {topics} und die erlaubte Nachrichtengröße "
+            "prüfen, dann den Optimierer-Dienst neu starten."
         )
         return f"{head} Noch am Broker gespeichert: {left}" if left else head
     return (
-        f"Verbindung zu {broker} zweimal hintereinander beim Löschen von Zustand und Plan unter "
-        f"{base}/ abgebrochen. Earnie löscht dort nichts mehr. Eventuell noch am Broker "
-        f"gespeichert: {left}. Dort von Hand löschen, oder die Schreibrechte ergänzen und den "
-        "Optimierer-Dienst neu starten."
+        f"{broker} hat das Löschen von {label} unter {base}/ zweimal hintereinander nicht angenommen "
+        "(Verbindung dabei abgebrochen). Earnie löscht dort nichts mehr. Eventuell "
+        f"noch am Broker gespeichert: {left}. Dort von Hand löschen, oder die Schreibrechte ergänzen "
+        "und den Optimierer-Dienst neu starten."
     )
 
 
@@ -117,7 +123,7 @@ class LinkReport:
             self._write()
 
     def state_given_up(self, places: list[dict[str, Any]]) -> None:
-        """Places where state and plan are not sent or removed any more."""
+        """Places where a group of documents is not sent or removed any more."""
         before = self._head.get("state_given_up") or []
         if places == before:
             return

@@ -5,12 +5,13 @@ import json
 import subprocess
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from ehal.validate import validate_mqtt_state
-from integrations.mqtt_contract import STATE_DOCUMENTS
+from integrations.mqtt_contract import PRICE_DOCUMENTS, STATE_DOCUMENTS
 from tests.mqtt_cycle_runner import LOGIN
 from tests.mqtt_test_broker import TestBroker
 
@@ -33,7 +34,7 @@ def _send_until(broker: TestBroker, done: threading.Event) -> None:
         done.wait(1.0)
 
 
-def _run_cycle(tmp_path, *, confirmed: bool, publish_state: bool = False) -> tuple[dict, TestBroker]:
+def _run_cycle(tmp_path, *, confirmed: bool, publish: tuple[str, ...] = ()) -> tuple[dict, TestBroker]:
     broker = TestBroker(login=LOGIN).start()
     done = threading.Event()
     sender = threading.Thread(target=_send_until, args=(broker, done), daemon=True)
@@ -45,7 +46,7 @@ def _run_cycle(tmp_path, *, confirmed: bool, publish_state: bool = False) -> tup
         process = subprocess.run(
             [sys.executable, "-m", "tests.mqtt_cycle_runner", "--runtime", str(runtime),
              "--port", str(broker.port), "--out", str(out), *(["--confirmed"] if confirmed else []),
-             *(["--publish-state"] if publish_state else [])],
+             *(["--publish", *publish] if publish else [])],
             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=240, check=False,
         )
     finally:
@@ -107,8 +108,30 @@ def test_live_cycle_reads_and_writes_over_mqtt_only(tmp_path) -> None:
     assert broker.retained["earnie/status"] == b"offline"
 
 
+def _assert_prices_are_those_of_the_plan(result: dict) -> None:
+    sent = result["prices_sent"]
+    assert set(sent) == set(PRICE_DOCUMENTS)
+    for column, direction in ((1, "import"), (2, "export")):
+        attributes = json.loads(sent[f"price/{direction}/active/attributes"])
+        validate_mqtt_state("mqtt_price", attributes)
+        found = {
+            datetime.fromisoformat(row["start"]): row["value"]
+            for name in ("raw_today", "raw_tomorrow", "forecast")
+            for row in attributes[name]
+        }
+        last = max(found)
+        assert attributes["forecast"] or last.isoformat() == "2026-06-16T23:45:00+02:00"
+        planned_until_then = [p for p in result["planned_prices"] if datetime.fromisoformat(p[0]) <= last]
+        assert len(planned_until_then) > 96
+        for planned in planned_until_then:
+            assert found[datetime.fromisoformat(planned[0])] == pytest.approx(planned[column] / 100, abs=6e-6)
+        first = result["planned_prices"][0][column]
+        assert attributes["current_cent_kwh"] == pytest.approx(first)
+        assert float(sent[f"price/{direction}/active/state"]) == pytest.approx(first / 100, abs=6e-6)
+
+
 def test_live_cycle_publishes_its_plan_and_decisions(tmp_path) -> None:
-    result, broker = _run_cycle(tmp_path, confirmed=True, publish_state=True)
+    result, broker = _run_cycle(tmp_path, confirmed=True, publish=("publish_state", "publish_prices"))
     _assert_read_and_planned(result)
     sent = result["state_sent"]
     assert set(sent) == set(STATE_DOCUMENTS)
@@ -126,4 +149,7 @@ def test_live_cycle_publishes_its_plan_and_decisions(tmp_path) -> None:
         balance = plan["base_load_w"][slot] + flex - plan["pv_w"][slot] - plan["battery_w"][slot]
         assert plan["grid_w"][slot] == pytest.approx(balance, abs=60), slot
     assert (sent["state/run"]["health"], sent["state/run"]["mode"]) == ("ok", "controlling")
-    assert not [topic for topic in broker.retained if "/state/" in topic or topic.endswith("/plan")]
+    _assert_prices_are_those_of_the_plan(result)
+    prices = {f"earnie/price/{direction}/active/availability" for direction in ("import", "export")}
+    assert set(broker.retained) == {"earnie/info", "earnie/status", *prices}
+    assert {broker.retained[topic] for topic in prices} == {b"offline"}

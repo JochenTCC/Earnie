@@ -38,10 +38,13 @@ from integrations.mqtt_contract_export import (
 from integrations.mqtt_link import LinkHandlers, MqttLink
 from integrations.mqtt_setpoints import SetpointPublisher, load_setpoint_state
 from integrations.mqtt_signal_contract import SIGN_TEXTS, VALUE_TEXTS, field_contract, safe_value
+from integrations.mqtt_prices import PriceBoard, PricePublisher
+from integrations.mqtt_retained import RetainedGroups
 from integrations.mqtt_state import StateBoard, StatePublisher
 from integrations.mqtt_status import LinkReport, load_mqtt_status
 from runtime_store.ehal_push_inbox import READY_BY_KIND
 from settings.mqtt_settings import MqttSettings
+from tests.mqtt_price_plan import NOON, planned
 from tests.test_mqtt_setpoints import _until, broker, plant  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,31 +67,43 @@ def _docs(folder: Path) -> tuple[dict, dict]:
 
 
 def _unpack(
-    house: dict, components: dict, base: str = BASE, *, publish_state: bool = False
+    house: dict, components: dict, base: str = BASE, *, publish_state: bool = False,
+    publish_prices: bool = False,
 ) -> tuple[list[dict[str, str]], str]:
     data = build_contract_zip(
-        house, components, base=base, version="2.9.0", publish_state=publish_state
+        house, components, base=base, version="2.9.0", publish_state=publish_state,
+        publish_prices=publish_prices,
     )
     archive = zipfile.ZipFile(io.BytesIO(data))
-    schemas = [schema_path(kind).name for kind in mqtt_contract.STATE_DOCUMENTS.values()]
-    assert archive.namelist() == [TOPICS_FILENAME, README_FILENAME, *(schemas if publish_state else [])]
+    schemas = [
+        *([schema_path(kind).name for kind in mqtt_contract.STATE_DOCUMENTS.values()] if publish_state else []),
+        *(["mqtt_price.schema.json"] if publish_prices else []),
+    ]
+    assert archive.namelist() == [TOPICS_FILENAME, README_FILENAME, *schemas]
     for name in archive.namelist()[2:]:
         jsonschema.Draft7Validator.check_schema(json.loads(archive.read(name)))
     table, readme = (archive.read(name).decode("utf-8-sig") for name in (TOPICS_FILENAME, README_FILENAME))
     return list(csv.DictReader(io.StringIO(table), delimiter=";")), readme
 
 
+@pytest.mark.parametrize("publish_prices", [False, True], ids=["prices-off", "prices-on"])
 @pytest.mark.parametrize("publish_state", [False, True], ids=["state-off", "state-on"])
 @pytest.mark.parametrize("folder", [LAB, FULL_PLANT], ids=["lab", "full"])
 def test_exported_topics_are_those_the_link_reads_and_uses_for_written_setpoints(
-    plant, broker, monkeypatch, folder, publish_state  # noqa: F811
+    plant, broker, monkeypatch, folder, publish_state, publish_prices  # noqa: F811
 ):
     house, components = _docs(folder)
     index = loxone_push_source.build_ehal_index(house, components)
     monkeypatch.setattr(loxone_push_source, "get_ehal_index", lambda: index)
-    exported, _readme = _unpack(house, components, publish_state=publish_state)
+    exported, _readme = _unpack(
+        house, components, publish_state=publish_state, publish_prices=publish_prices
+    )
     state = StatePublisher(StateBoard(zone=lambda: timezone.utc))
     state.set_enabled(publish_state)
+    board = PriceBoard(now=lambda: NOON)
+    board.note(planned(NOON))
+    prices = PricePublisher(board)
+    prices.set_enabled(publish_prices)
     settings = MqttSettings(host="127.0.0.1", port=broker.port)
     read: set[str] = set()
     requests: list[int] = []
@@ -97,7 +112,7 @@ def test_exported_topics_are_those_the_link_reads_and_uses_for_written_setpoints
         LinkHandlers(
             ehal_transport._is_activated, lambda qid, *_row: read.add(qid), lambda: requests.append(1)
         ),
-        LinkReport(settings), SetpointPublisher({}, allowed=lambda _confirmed: True), state,
+        LinkReport(settings), SetpointPublisher({}, allowed=lambda _confirmed: True), RetainedGroups(state, prices),
     )
     link.start()
     try:
@@ -126,13 +141,13 @@ def test_exported_topics_are_those_the_link_reads_and_uses_for_written_setpoints
 @pytest.mark.parametrize("folder", [LAB, FULL_PLANT], ids=["lab", "full"])
 def test_every_topic_has_its_fields(folder):
     house, components = _docs(folder)
-    exported, readme = _unpack(house, components, "earnie/haus2", publish_state=True)
+    exported, readme = _unpack(house, components, "earnie/haus2", publish_state=True, publish_prices=True)
     assert tuple(exported[0]) == HEADER
     for row in exported:
         assert row["Topic"].startswith("earnie/haus2/")
         assert all(row[name] for name in ("Bedeutung", "Erlaubte Werte", "Pflicht", "Senden", "QoS")), row
         assert not any(value.startswith(("=", "+", "-", "@")) for value in row.values()), row
-        is_state = row["Topic"].endswith(("/status", "/info", "/plan")) or "/state/" in row["Topic"]
+        is_state = row["Topic"].endswith(("/status", "/info", "/plan")) or "/state/" in row["Topic"] or "/price/" in row["Topic"]
         assert row["Retained"] == ("ja" if is_state else "nein")
         assert bool(row["Sicherer Wert im Rückfall"]) is ("/set/" in row["Topic"])
         if "/set/" in row["Topic"]:
@@ -157,6 +172,9 @@ def test_lab_house_rows_in_detail():
     assert not any("/state/" in topic or topic.endswith("/plan") for topic in rows)
     _rows, with_state = _unpack(*_docs(LAB), publish_state=True)
     assert "earnie/info, earnie/plan, earnie/state/#\n" in with_state
+    assert not any("/price/" in topic for topic in rows) and "Preise" not in readme
+    _rows, with_prices = _unpack(*_docs(LAB), publish_prices=True)
+    assert "earnie/info, earnie/price/#\n" in with_prices
 
 
 POWERSTATION = {
@@ -203,7 +221,7 @@ def test_no_login_and_no_broker_address_in_the_file(monkeypatch):
     monkeypatch.setenv("EARNIE_MQTT_PASSWORD", "geheimes_passwort")
     house, components = _docs(LAB)
     house["plant"]["ehal_bindings"]["sens_grid_power_active"] = "alter_merker"
-    data = build_contract_zip(house, components, base=BASE, version="2.9.0", publish_state=True)
+    data = build_contract_zip(house, components, base=BASE, version="2.9.0", publish_state=True, publish_prices=True)
     archive = zipfile.ZipFile(io.BytesIO(data))
     text = "".join(archive.read(name).decode("utf-8") for name in archive.namelist())
     assert not re.search(r"geheim|alter_merker|EARNIE_MQTT|\d+\.\d+\.\d+\.\d+", text)
@@ -213,7 +231,7 @@ def test_a_missing_required_signal_stops_the_export():
     house, components = _docs(LAB)
     house["plant"]["ehal_bindings"].pop("sens_grid_power_active")
     with pytest.raises(ValueError, match="grid.meter.sens_grid_power_active"):
-        contract_rows(house, components, BASE, publish_state=False)
+        contract_rows(house, components, BASE, publish_state=False, publish_prices=False)
 
 
 def _all_kinds() -> set[str]:
@@ -270,7 +288,9 @@ def _acl(text: str) -> dict[str, dict[str, set[str]]]:
 def test_broker_rights_match_user_docs_and_lab():
     wanted = {
         account: {access: set(topics) for access, topics in rights.items()}
-        for account, rights in mqtt_contract.broker_rights(BASE, publish_state=True).items()
+        for account, rights in mqtt_contract.broker_rights(
+            BASE, publish_state=True, publish_prices=True
+        ).items()
     }
     assert _acl(USER_DOC.read_text(encoding="utf-8")) == wanted
     assert _acl((LAB.parent / "acl").read_text(encoding="utf-8")) == wanted

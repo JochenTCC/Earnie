@@ -25,6 +25,14 @@ STATE_DOCUMENTS = {
     "state/savings": "mqtt_savings",
 }
 
+# order of their removal
+PRICE_DOCUMENTS = tuple(
+    f"price/{direction}/active/{leaf}"
+    for leaf in ("availability", "state", "attributes")
+    for direction in ("import", "export")
+)
+PRICE_SCHEMA_KIND = "mqtt_price"
+
 _NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 
 
@@ -64,16 +72,21 @@ def request_optimize_topic(base: str) -> str:
     return f"{base}/cmd/request_optimize"
 
 
-def state_topic(base: str, name: str) -> str:
-    """Topic of a document in ``STATE_DOCUMENTS``."""
-    if name not in STATE_DOCUMENTS:
+def document_topic(base: str, name: str) -> str:
+    """Topic of a document in ``STATE_DOCUMENTS`` or ``PRICE_DOCUMENTS``."""
+    if name not in STATE_DOCUMENTS and name not in PRICE_DOCUMENTS:
         raise KeyError(name)
     return f"{base}/{name}"
 
 
 def state_filters(base: str) -> tuple[str, ...]:
     """Topic filters that cover every document in ``STATE_DOCUMENTS``."""
-    return (state_topic(base, "plan"), f"{base}/state/#")
+    return (document_topic(base, "plan"), f"{base}/state/#")
+
+
+def price_filter(base: str) -> str:
+    """Topic filter that covers every document in ``PRICE_DOCUMENTS``."""
+    return f"{base}/price/#"
 
 
 def signal_topic(base: str, ehal_id: str, direction: str) -> str:
@@ -85,14 +98,17 @@ def signal_topic(base: str, ehal_id: str, direction: str) -> str:
     return telemetry_topic(base, ehal_id) if direction == "read" else set_topic(base, ehal_id)
 
 
-def broker_rights(base: str, *, publish_state: bool) -> dict[str, dict[str, tuple[str, ...]]]:
+def broker_rights(
+    base: str, *, publish_state: bool, publish_prices: bool
+) -> dict[str, dict[str, tuple[str, ...]]]:
     """Topic filters per broker account: ``{"earnie" | "smarthome": {"write" | "read": filters}}``."""
     from_smarthome = (telemetry_filter(base), f"{base}/cmd/#", ack_filter(base))
     own = (status_topic(base), info_topic(base))
     state = state_filters(base) if publish_state else ()
+    prices = (price_filter(base),) if publish_prices else ()
     return {
         "earnie": {
-            "write": (f"{base}/set/#", heartbeat_topic(base), *own, *state),
+            "write": (f"{base}/set/#", heartbeat_topic(base), *own, *state, *prices),
             "read": (*from_smarthome, *own),
         },
         "smarthome": {"write": from_smarthome, "read": (f"{base}/#",)},

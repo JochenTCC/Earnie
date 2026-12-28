@@ -15,6 +15,7 @@ from tared import api
 
 import config
 from data.market_prices import MAX_MIRROR_LOOKBACK_DAYS, normalize_price_slot
+from data.price_capture import note_market
 from data.tared_market_range import market_cache_dir
 from house_config.tared_tariffs import market_zone
 from runtime_store.cycle_duration_stats import (
@@ -198,6 +199,7 @@ def fetch_live_day_ahead_prices(
         save_status(checked_at=now, available=False)
         return None
     _save_price_status(now, data)
+    note_market(data)
     for note in data.notes:
         logger.warning("Day-Ahead %s: %s (%s)", zone, note.message, note.code)
     logger.info(

@@ -92,6 +92,11 @@ def _known_quarter_hours(
     return {slot.astimezone(UTC): price for slot, price in known.items()}
 
 
+def known_market_prices(market_data: list[dict[str, Any]]) -> dict[datetime, float]:
+    """Day-ahead prices [ct/kWh] per UTC quarter hour, without mirrored or predicted ones."""
+    return _known_quarter_hours(index_market_data_by_slot(market_data))
+
+
 def _append_mirrored_slot(
     resolved: list[dict[str, Any]],
     slot: datetime,

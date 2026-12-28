@@ -220,6 +220,7 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `mqtt_status.json`              | Backend MQTT: Zustand der Verbindung zum Broker und Liste der ignorierten Werte.            |
 | `mqtt_setpoints.json`           | Backend MQTT: vom Broker bestätigte Sollwerte und Rückmeldungen des Smarthomes.             |
 | `mqtt_state_topics.json`        | Backend MQTT: wo Zustand und Plan am Broker gespeichert sind, damit Earnie sie dort löschen kann. |
+| `mqtt_price_topics.json`        | Backend MQTT: dasselbe für die Preise.                                                     |
 | `mqtt_instance_id`              | Backend MQTT: Kennung, mit der sich Earnie am Broker anmeldet. Beim Kopieren auf ein zweites Gerät löschen. |
 | `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**), `mqtt_setpoints_confirmed` (Freigabe der Sollwerte über MQTT) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
 | `recorder/`                     | Cycle-Recorder-Ringpuffer (`cycles_YYYY-MM-DD.jsonl.gz`, Config-Snapshots unter `configs/`). Enthält Lastprofile; bleibt lokal und ist standardmäßig an. |

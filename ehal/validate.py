@@ -27,6 +27,7 @@ _SCHEMA_FILES = {
     "mqtt_decision": "mqtt_decision.schema.json",
     "mqtt_run": "mqtt_run.schema.json",
     "mqtt_savings": "mqtt_savings.schema.json",
+    "mqtt_price": "mqtt_price.schema.json",
 }
 
 
@@ -96,5 +97,5 @@ def validate_write_error(document: dict[str, Any]) -> EhalWriteError:
 
 
 def validate_mqtt_state(kind: str, document: dict[str, Any]) -> dict[str, Any]:
-    """Validate and return a document of the MQTT topics ``plan`` and ``state/…``."""
+    """Validate and return a document of the MQTT topics ``plan``, ``state/…`` and ``price/…``."""
     return _validate(kind, document)

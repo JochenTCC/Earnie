@@ -53,6 +53,7 @@ def test_accepted_base_topics(base):
         ({**BLOCK, "base_topic": "earnie/#"}, "base_topic"),
         ({**BLOCK, "base_topic": "my earnie"}, "base_topic"),
         ({**BLOCK, "publish_state": "yes"}, "publish_state"),
+        ({**BLOCK, "publish_prices": 1}, "publish_prices"),
         ({**BLOCK, "password": "x"}, "config/.env"),
         ({**BLOCK, "username": "x"}, "config/.env"),
         ({**BLOCK, "topic": "x"}, "unbekannter Schlüssel topic"),
@@ -99,11 +100,13 @@ def test_hub_setup_knows_mqtt(monkeypatch, tmp_path):
     assert "sens_ess_soc" in required_kinds_for_battery("full", backend="mqtt")
 
 
-def test_publish_state_is_off_by_default_and_no_reason_to_reconnect():
-    off, on = parse_mqtt_block(BLOCK), parse_mqtt_block({**BLOCK, "publish_state": True})
-    assert (off.publish_state, on.publish_state) == (False, True)
-    assert _schema_errors({**BLOCK, "publish_state": True}) == []
-    assert _schema_errors({**BLOCK, "publish_state": "yes"})
+@pytest.mark.parametrize("switch", ["publish_state", "publish_prices"])
+def test_publishing_is_off_by_default_and_no_reason_to_reconnect(switch):
+    off, on = parse_mqtt_block(BLOCK), parse_mqtt_block({**BLOCK, switch: True})
+    assert (getattr(off, switch), getattr(on, switch)) == (False, True)
+    assert on.publish_state != on.publish_prices
+    assert _schema_errors({**BLOCK, switch: True}) == []
+    assert _schema_errors({**BLOCK, switch: "yes"})
     assert off == on
 
 
@@ -118,4 +121,5 @@ def test_publish_state_is_off_by_default_and_no_reason_to_reconnect():
 )
 def test_switch_on_disk_counts_before_the_service_loads_it(monkeypatch, document, off):
     monkeypatch.setattr(ehal_setup, "_read_config_json", lambda: document)
-    assert ehal_setup.mqtt_state_switched_off() is off
+    assert ehal_setup.mqtt_switched_off("publish_state") is off
+    assert ehal_setup.mqtt_switched_off("publish_prices") is (document != {})

@@ -49,6 +49,7 @@ Die Adresse steht in `config.json`, die Anmeldung in `earnie_env/config/.env`.
 | `ca_file` | CA-Zertifikat des Brokers, Dateiname im Config-Verzeichnis oder voller Pfad; leer = Zertifikate des Systems | leer |
 | `base_topic` | Erster Teil aller Topics; darf mehrere Ebenen haben, z. B. `earnie/haus2` | `earnie` |
 | `publish_state` | Zustand und Plan veröffentlichen, siehe [Zustand und Plan anzeigen](#zustand-und-plan-anzeigen); in der Oberfläche das Häkchen **Zustand und Plan veröffentlichen** | `false` |
+| `publish_prices` | Bezugs- und Einspeisepreis veröffentlichen, siehe [Preise anzeigen](#preise-anzeigen); in der Oberfläche das Häkchen **Preise veröffentlichen** | `false` |
 | `EARNIE_MQTT_USER` (`.env`) | Benutzer am Broker | leer |
 | `EARNIE_MQTT_PASSWORD` (`.env`) | Passwort am Broker | leer |
 
@@ -62,7 +63,7 @@ Laufen mehrere Earnie am selben Broker, braucht jedes ein eigenes `base_topic`. 
 | ----- | ------ |
 | `Earnie-MQTT-Topics.csv` | Eine Zeile je Topic: Richtung, EHAL-ID, Bedeutung, Einheit, Vorzeichen, erlaubte Werte, Pflicht oder optional, Takt, „retain“, QoS und der sichere Wert im Rückfall. Lässt sich in einer Tabellenkalkulation öffnen oder in ein Skript einlesen |
 | `LIESMICH.txt` | Regeln zum Senden und Übernehmen, der Rückfall mit den sicheren Werten der eigenen Signale, die Rechte am Broker |
-| `mqtt_*.schema.json` | Nur wenn [Zustand und Plan](#zustand-und-plan-anzeigen) veröffentlicht werden: Aufbau dieser Nachrichten als JSON-Schema |
+| `mqtt_*.schema.json` | Nur wenn [Zustand und Plan](#zustand-und-plan-anzeigen) veröffentlicht werden: Aufbau dieser Nachrichten als JSON-Schema. Mit [Preisen](#preise-anzeigen) kommt `mqtt_price.schema.json` dazu |
 
 So hilft die Datei beim Einrichten:
 
@@ -213,6 +214,28 @@ Ein Plan über zwei Tage mit acht Geräten hat höchstens etwa 16 kB. Kleine Mik
 
 **Ausschalten:** Häkchen entfernen und speichern. Der laufende Dienst löscht die vier Topics innerhalb von etwa einer Minute am Broker, ebenso beim Wechsel von Backend, Broker oder Topic-Präfix. Lief der Dienst gerade nicht, löscht er sie beim nächsten Verbinden mit demselben Broker. Nur nach einem Absturz und anschließendem Wechsel zu einem anderen Broker oder Backend bleiben sie stehen; dann gilt der Inhalt wegen `offline` und `valid_until` nicht mehr und lässt sich am Broker von Hand löschen.
 
+## Preise anzeigen
+
+Auf Wunsch sendet Earnie die Strompreise, mit denen es plant, z. B. für eine Anzeige oder eine Laderegelung im Smarthome. Einschalten: **Daemon Control → Smarthome-Backend → Zugangsdaten**, Häkchen **Preise veröffentlichen**, dann **Speichern**. Die ersten Preise kommen mit dem nächsten Durchlauf. Der Broker muss Earnie das Schreiben unter `earnie/price/#` erlauben (siehe [Rechte am Broker](#rechte-am-broker)).
+
+| Topic | Inhalt |
+| ----- | ------ |
+| `earnie/price/import/active/state` | Bezugspreis der laufenden Viertelstunde, nur die Zahl, z. B. `0.2431` |
+| `earnie/price/import/active/attributes` | JSON mit allen Preisen für heute und morgen |
+| `earnie/price/import/active/availability` | `online` oder `offline` |
+| `earnie/price/export/active/…` | dasselbe für den Einspeisepreis |
+
+- **Einheit:** EUR/kWh, bei einem Schweizer Tarif CHF/kWh. Der Bezugspreis enthält Netzentgelt, Abgaben und Umsatzsteuer, aber keine Grundgebühr.
+- **Tarif:** `active` ist immer der Tarif, mit dem Earnie gerade plant. Nach einem Tarifwechsel bleiben die Topics gleich; `tariff_id` und `label` in `attributes` nennen den Tarif.
+- **Gültig** ist ein Preis nur, solange `earnie/status` **und** `availability` beide `online` sind. `offline` heißt: Für die laufende Viertelstunde gibt es keinen endgültigen Preis, oder Earnie hat seit 20 Minuten keine Preise mehr berechnet. Dann sind `state` und `attributes` gelöscht. `offline` bleibt am Broker gespeichert, solange das Häkchen gesetzt ist, auch wenn Earnie beendet ist.
+- **Heute und morgen:** `raw_today` enthält den ganzen Tag, `raw_tomorrow` den nächsten, jeweils mit `start`, `end` und `value` je Viertelstunde. Bis die Börsenpreise für morgen da sind (meist am frühen Nachmittag), ist `tomorrow_valid` `false` und `raw_tomorrow` leer.
+- **Prognose:** Geschätzte Preise stehen nur unter `forecast`, nie in `state` oder `raw_…`.
+- **Leere Nachricht:** Earnie hat den Inhalt gelöscht, z. B. weil der Dienst beendet oder das Häkchen entfernt wurde.
+
+Der Broker speichert die Nachrichten („retain“). `attributes` hat je Richtung etwa 20 kB und wird jede Viertelstunde neu gesendet. Kleine Mikrocontroller nehmen besser nur `state` und `availability`.
+
+**Ausschalten:** Häkchen entfernen und speichern. Earnie sendet dann `offline` und löscht alle Preis-Topics.
+
 ## Zustand der Signale prüfen
 
 Die Spalte **Match** der Signalliste auf **EHAL-Com** zeigt den Stand beim Laden der Seite. Zwischen Ankunft und Anzeige können etwa 10 Sekunden liegen.
@@ -244,8 +267,10 @@ Die Spalte **Match** der Signalliste auf **EHAL-Com** zeigt den Stand beim Laden
 | Broker nicht erreichbar | Earnie versucht es laufend weiter und zeigt den Grund auf **Smarthome-Backend** und **EHAL-Com**. Jeder Durchlauf meldet einen Schreibfehler. Nach dem Ausfall sendet Earnie nur die aktuellen Sollwerte, nichts wird nachgeholt |
 | Broker bestätigt einen Sollwert 10 Sekunden lang nicht | Earnie trennt die Verbindung und baut sie neu auf |
 | Verbunden, aber `earnie/plan` bleibt leer | Häkchen **Zustand und Plan veröffentlichen** und die Schreibrechte für `earnie/plan` und `earnie/state/#` prüfen. Der Broker meldet fehlende Schreibrechte nicht |
-| Meldung, dass die Verbindung zweimal beim Senden von **Zustand und Plan** abgebrochen ist | Manche Broker trennen die Verbindung, wenn Schreibrechte fehlen oder eine Nachricht zu groß ist. Nach dem ersten Mal versucht Earnie es noch einmal, sobald Heartbeat und Sollwerte gesendet sind. Nach dem zweiten Mal hintereinander sendet es Zustand und Plan dort nicht mehr und löscht einmal, was der Broker schon gespeichert hat. Sollwerte und Heartbeat laufen weiter. Schreibrechte für `earnie/plan` und `earnie/state/#` und die erlaubte Nachrichtengröße (mindestens 16 kB) prüfen, dann den Optimierer-Dienst neu starten |
-| Meldung, dass die Verbindung zweimal beim **Löschen** abgebrochen ist | Für das genannte Topic-Präfix fehlen Schreibrechte, z. B. nach einem Wechsel des Präfixes. Die genannten Topics am Broker von Hand löschen, oder die Rechte ergänzen und den Dienst neu starten. Nennt die Meldung ein früheres Präfix, laufen Zustand und Plan unter dem aktuellen normal weiter |
+| Verbunden, aber `earnie/price/` bleibt leer | Häkchen **Preise veröffentlichen** und die Schreibrechte für `earnie/price/#` prüfen |
+| Meldung, dass der Broker **Zustand und Plan** oder **Preise** zweimal nicht angenommen hat | Manche Broker trennen die Verbindung, wenn Schreibrechte fehlen oder eine Nachricht zu groß ist. Nach dem ersten Mal versucht Earnie es noch einmal, sobald Heartbeat und Sollwerte gesendet sind. Nach dem zweiten Mal hintereinander sendet es das Genannte dort nicht mehr und löscht einmal, was der Broker schon gespeichert hat. Bei den Preisen bleibt `availability` auf `offline` stehen. Alles andere läuft weiter, auch die Preise ohne Zustand und Plan und umgekehrt. Die genannten Schreibrechte und die erlaubte Nachrichtengröße (mindestens 32 kB) prüfen, dann den Optimierer-Dienst neu starten |
+| Im Log steht, dass der Broker **Zustand und Plan** oder **Preise** nicht bestätigt | Der Broker oder das Netz antwortet gerade nicht. Earnie versucht es von selbst weiter; spätestens 45 Sekunden, nachdem der Broker wieder antwortet, ist alles aktuell. Ein Neustart ist nicht nötig. Bleibt die Meldung bestehen, obwohl die Sollwerte ankommen, nimmt der Broker nur diese Topics nicht an: Schreibrechte und erlaubte Nachrichtengröße prüfen. Earnie versucht es dann seltener, zuletzt alle 15 Minuten |
+| Meldung, dass der Broker das **Löschen** zweimal nicht angenommen hat | Für das genannte Topic-Präfix fehlen Schreibrechte, z. B. nach einem Wechsel des Präfixes. Die genannten Topics am Broker von Hand löschen, oder die Rechte ergänzen und den Dienst neu starten. Nennt die Meldung ein früheres Präfix, läuft unter dem aktuellen alles normal weiter |
 | Verbunden, aber im Smarthome kommt kein Sollwert an | Freigabe und Silent-Modus auf **Optimierer-Dienst** prüfen, dann die Schreibrechte für `earnie/set/#`. Der Broker meldet fehlende Schreibrechte nicht |
 | 20 Minuten kein vollständiger Durchlauf | Earnie gibt Batterie, Einspeisung und Wärmepumpe frei. E-Auto-Strom und Freigaben sendet es nicht weiter |
 | Umschalten auf Silent | Earnie sendet etwa eine Minute lang die sicheren Werte, danach keine Sollwerte mehr. `status` und Heartbeat laufen weiter |
@@ -265,7 +290,7 @@ Wer am Broker schreiben darf, kann Earnie falsche Messwerte und den Geräten fal
 
 | Benutzer | Schreiben | Lesen |
 | -------- | --------- | ----- |
-| Earnie | `earnie/set/#`, `earnie/heartbeat`, `earnie/status`, `earnie/info`; für [Zustand und Plan](#zustand-und-plan-anzeigen) auch `earnie/plan`, `earnie/state/#` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#`, `earnie/status`, `earnie/info` |
+| Earnie | `earnie/set/#`, `earnie/heartbeat`, `earnie/status`, `earnie/info`; für [Zustand und Plan](#zustand-und-plan-anzeigen) auch `earnie/plan`, `earnie/state/#`; für [Preise](#preise-anzeigen) auch `earnie/price/#` | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#`, `earnie/status`, `earnie/info` |
 | Smarthome | `earnie/telemetry/#`, `earnie/cmd/#`, `earnie/ack/#` | `earnie/#` |
 
 Beispiel für die ACL-Datei von Mosquitto:
@@ -278,6 +303,7 @@ topic write earnie/status
 topic write earnie/info
 topic write earnie/plan
 topic write earnie/state/#
+topic write earnie/price/#
 topic read earnie/telemetry/#
 topic read earnie/cmd/#
 topic read earnie/ack/#

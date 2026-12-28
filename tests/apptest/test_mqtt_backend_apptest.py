@@ -126,10 +126,14 @@ def test_status_shows_error_reason_and_findings(running):
     ("given_up", "shown"),
     [
         ([], ()),
-        ([{"base_topic": "earnie/house2", "sending": True, "left": ["earnie/house2/plan"]}],
+        ([{"kind": "state", "base_topic": "earnie/house2", "sending": True, "left": ["earnie/house2/plan"]}],
          ("nicht mehr gesendet", "earnie/house2/state/#", "gespeichert: earnie/house2/plan", "neu starten")),
-        ([{"base_topic": "old", "sending": False, "left": ["old/plan"]}],
+        ([{"base_topic": "earnie/house2", "sending": True, "left": []}],
+         ("Zustand und Plan werden dort nicht mehr gesendet", "earnie/house2/plan")),
+        ([{"kind": "state", "base_topic": "old", "sending": False, "left": ["old/plan"]}],
          ("Löschen", "gespeichert: old/plan", "neu starten")),
+        ([{"kind": "prices", "base_topic": "earnie/house2", "sending": True, "left": []}],
+         ("Preise werden dort nicht mehr gesendet", "earnie/house2/price/#", "neu starten")),
     ],
 )
 def test_a_broker_that_refuses_the_state_is_shown(running, given_up, shown):
@@ -332,6 +336,20 @@ def test_state_and_plan_are_off_until_switched_on_and_the_page_names_the_privacy
     _submit(fresh)
     assert "publish_state" not in _saved_mqtt()
     assert _run("run_form_mqtt.py").checkbox(key="t_mqtt_publish_state").value is False
+
+
+@pytest.mark.parametrize("publish_state", [False, True])
+def test_ehal_com_names_the_price_topics_only_with_the_switch(local_settings, monkeypatch, publish_state):
+    _use_mqtt()
+    if publish_state:
+        form = _run("run_form_mqtt.py")
+        assert form.checkbox(key="t_mqtt_publish_prices").value is False
+        form.checkbox(key="t_mqtt_publish_prices").check()
+        _submit(form)
+        assert _saved_mqtt()["publish_prices"] is True and "publish_state" not in _saved_mqtt()
+    _connected_plant(monkeypatch)
+    captions = _texts(_run("run_page_loxone_debug.py").caption)
+    assert ("`earnie/house2/price/import/active/`" in captions) is publish_state
 
 
 @pytest.mark.parametrize("publish_state", [False, True])

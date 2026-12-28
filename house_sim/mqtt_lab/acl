@@ -5,6 +5,7 @@ topic write earnie/status
 topic write earnie/info
 topic write earnie/plan
 topic write earnie/state/#
+topic write earnie/price/#
 topic read earnie/telemetry/#
 topic read earnie/cmd/#
 topic read earnie/ack/#

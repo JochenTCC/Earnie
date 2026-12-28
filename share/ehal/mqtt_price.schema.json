@@ -1,0 +1,257 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://earnie.local/ehal/mqtt_price.schema.json",
+  "title": "MQTT topic <base>/price/<import|export>/active/attributes (earnie/price/1)",
+  "description": "Prices Earnie plans with. Times are ISO 8601 with time zone.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "earnie/price/1"
+    },
+    "tariff_id": {
+      "type": "string",
+      "description": "ID of the tariff Earnie plans with; changes when the user changes the tariff."
+    },
+    "label": {
+      "type": "string",
+      "description": "Name of the tariff."
+    },
+    "direction": {
+      "enum": [
+        "import",
+        "export"
+      ],
+      "description": "import: price paid for grid energy incl. grid fee, levies and VAT. export: price received for energy fed in."
+    },
+    "unit": {
+      "enum": [
+        "EUR/kWh",
+        "CHF/kWh"
+      ],
+      "description": "Unit of every price except current_cent_kwh."
+    },
+    "resolution_min": {
+      "const": 15,
+      "description": "Length of every interval. A tariff settled per hour has four equal quarter hours."
+    },
+    "current_cent_kwh": {
+      "type": "number",
+      "description": "Price of the current quarter hour in cent (Rappen) per kWh, as in the plan."
+    },
+    "components": {
+      "type": "object",
+      "properties": {
+        "supplier": {
+          "type": "number"
+        },
+        "grid": {
+          "type": "number"
+        },
+        "vat": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "supplier",
+        "grid",
+        "vat"
+      ],
+      "additionalProperties": false,
+      "description": "Parts of the current price; their sum is the price, rounding aside."
+    },
+    "grid_breakdown": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Net parts of the current grid fee. null: tariff without grid fee."
+    },
+    "grid_fixed": {
+      "type": "null",
+      "description": "Not sent by Earnie."
+    },
+    "quality": {
+      "const": "exact",
+      "description": "Quality of the current price; a forecast price is never the current one."
+    },
+    "next": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Price of the next quarter hour; null when it is not final yet."
+    },
+    "average_today": {
+      "type": "number",
+      "description": "Mean of the whole local day."
+    },
+    "min_today": {
+      "type": "number"
+    },
+    "max_today": {
+      "type": "number"
+    },
+    "raw_today": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Final prices of the whole local day (92, 96 or 100 intervals)."
+    },
+    "raw_tomorrow": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Final prices of tomorrow; empty while tomorrow_valid is false."
+    },
+    "tomorrow_valid": {
+      "type": "boolean",
+      "description": "true: every price of tomorrow is final."
+    },
+    "forecast": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Prices after the last final day as far as Earnie plans. Not final."
+    },
+    "forecast_method": {
+      "enum": [
+        "mirror",
+        "forecast",
+        "mixed",
+        null
+      ],
+      "description": "mirror: price of an earlier day. forecast: price forecast of Earnie. null: no forecast."
+    },
+    "market": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "zone": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "fetched_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "attribution": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone",
+        "source",
+        "fetched_at",
+        "complete",
+        "attribution"
+      ],
+      "additionalProperties": false,
+      "description": "Origin of the market prices; null for a tariff without market prices."
+    },
+    "catalog": {
+      "type": "null",
+      "description": "Not sent by Earnie."
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time these attributes were built."
+    }
+  },
+  "required": [
+    "schema",
+    "tariff_id",
+    "label",
+    "direction",
+    "unit",
+    "resolution_min",
+    "current_cent_kwh",
+    "components",
+    "grid_breakdown",
+    "grid_fixed",
+    "quality",
+    "next",
+    "average_today",
+    "min_today",
+    "max_today",
+    "raw_today",
+    "raw_tomorrow",
+    "tomorrow_valid",
+    "forecast",
+    "forecast_method",
+    "market",
+    "catalog",
+    "updated"
+  ],
+  "additionalProperties": false
+}

@@ -547,6 +547,11 @@
               "type": "boolean",
               "default": false,
               "description": "Publish plan, decisions, operating state and savings below <base_topic>/plan and <base_topic>/state/. Off by default: the plan shows when nobody is at home."
+            },
+            "publish_prices": {
+              "type": "boolean",
+              "default": false,
+              "description": "Publish the import and export price Earnie plans with below <base_topic>/price/."
             }
           },
           "required": ["host", "port"],

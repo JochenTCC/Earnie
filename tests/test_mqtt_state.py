@@ -14,7 +14,7 @@ import pytest
 
 import config
 from ehal.validate import EhalValidationError, validate_mqtt_state
-from integrations import ehal_live, mqtt_link, mqtt_state, mqtt_state_payload
+from integrations import ehal_live, mqtt_link, mqtt_retained, mqtt_state, mqtt_state_payload
 from integrations.mqtt_contract import STATE_DOCUMENTS
 from integrations.mqtt_link import LinkHandlers, MqttLink
 from integrations.mqtt_setpoints import SetpointPublisher
@@ -92,7 +92,7 @@ def plant(tmp_path, monkeypatch):
     for name, value in (("RETRY_MIN_S", 0.05), ("RETRY_MAX_S", 0.2), ("RETAINED_WAIT_S", 0.2),
                         ("POLL_S", 0.02), ("CONFIRM_POLL_S", 0.02)):
         monkeypatch.setattr(mqtt_link, name, value)
-    monkeypatch.setattr(mqtt_state, "CHECK_S", 0.0)
+    monkeypatch.setattr(mqtt_retained, "CHECK_S", 0.0)
     block = {"host": "broker", "port": 1883, "publish_state": True}
     state = SimpleNamespace(
         time=Time(), mode="controlling", failed=False, savings=NO_SAVINGS, backend="mqtt",
@@ -635,7 +635,7 @@ def test_a_lasting_error_in_the_state_is_logged_once_and_keeps_the_connection(
     plant, broker, services, monkeypatch, caplog
 ):
     service = services()
-    monkeypatch.setattr(mqtt_state, "CHECK_S", 0.1)
+    monkeypatch.setattr(mqtt_retained, "CHECK_S", 0.1)
     tries = []
 
     def broken() -> dict:
@@ -742,7 +742,7 @@ def test_a_broker_that_always_cuts_on_the_state_is_given_up_after_two(plant, bro
     assert {"earnie/status", "earnie/heartbeat", "earnie/set/ess.house.set_ess_mode"} <= set(first)
     assert len(broker.received("earnie/set/")) >= 2, "again on the connection without state"
     assert not _held_topics(broker), "nothing that looks current stays next to online"
-    assert _given_up(plant) == [{"base_topic": "earnie", "sending": True, "left": []}]
+    assert _given_up(plant) == [{"kind": "state", "base_topic": "earnie", "sending": True, "left": []}]
     assert caplog.text.count("Zustand und Plan werden dort nicht mehr gesendet") == 1
 
 
@@ -1008,7 +1008,7 @@ def test_a_new_base_topic_is_served_when_the_old_one_is_refused(plant, broker, c
         return
     left = [f"old/{name}" for name in STATE_DOCUMENTS]
     assert broker.cuts == 2
-    assert _given_up(plant) == [{"base_topic": "old", "sending": False, "left": left}]
+    assert _given_up(plant) == [{"kind": "state", "base_topic": "old", "sending": False, "left": left}]
     assert "old/plan" in caplog.text and "Löschen" in caplog.text
 
 

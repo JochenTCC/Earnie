@@ -33,6 +33,7 @@ _link_settings: MqttSettings | None = None
 _config_error = ""
 _publisher = None
 _state_publisher = None
+_price_publisher = None
 _ledger_at_start: dict[str, str] | None = None
 _shut_down = False
 
@@ -218,7 +219,7 @@ def stop_ehal_transport() -> None:
 
 def _sync_link() -> None:
     global _link, _link_settings, _config_error
-    from runtime_store.ehal_setup import mqtt_state_switched_off
+    from runtime_store.ehal_setup import mqtt_switched_off
 
     try:
         wanted = load_mqtt_settings(config.get("EHAL_MQTT"))
@@ -230,7 +231,9 @@ def _sync_link() -> None:
         return
     _config_error = ""
     state = _get_state_publisher()
-    state.set_enabled(wanted.publish_state and not mqtt_state_switched_off())
+    state.set_enabled(wanted.publish_state and not mqtt_switched_off("publish_state"))
+    prices = _get_price_publisher()
+    prices.set_enabled(wanted.publish_prices and not mqtt_switched_off("publish_prices"))
     if _link is not None and wanted == _link_settings:
         return
     _stop_link()
@@ -241,6 +244,7 @@ def _sync_link() -> None:
             wanted.broker,
         )
     state.try_again()
+    prices.try_again()
     _link = _new_link(wanted)
     _link_settings = wanted
     _link.start()
@@ -256,6 +260,7 @@ def _stop_link() -> None:
 
 def _new_link(settings: MqttSettings):
     from integrations.mqtt_link import LinkHandlers, MqttLink
+    from integrations.mqtt_retained import RetainedGroups
     from version import __version__
 
     peer = f"mqtt {settings.broker}"
@@ -270,7 +275,7 @@ def _new_link(settings: MqttSettings):
         ),
         LinkReport(settings),
         _setpoint_publisher(),
-        _get_state_publisher(),
+        RetainedGroups(_get_state_publisher(), _get_price_publisher()),
     )
 
 
@@ -290,6 +295,15 @@ def _get_state_publisher():
     if _state_publisher is None:
         _state_publisher = StatePublisher(BOARD)
     return _state_publisher
+
+
+def _get_price_publisher():
+    global _price_publisher
+    from integrations.mqtt_prices import BOARD, PricePublisher
+
+    if _price_publisher is None:
+        _price_publisher = PricePublisher(BOARD)
+    return _price_publisher
 
 
 def _is_activated(ehal_id: str) -> bool:
