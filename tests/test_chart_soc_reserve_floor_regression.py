@@ -45,6 +45,7 @@ from ui.charts import ChartSlotAxis
 
 _PRICES = [20.0] * 16 + [40.0] * 8
 _START_SOC = 18.0
+COL_ACTION = "Geplante Batterie-Aktion (kW)"
 
 
 def _rows(
@@ -205,19 +206,27 @@ def test_plan_start_shows_the_mode_the_live_cycle_sends(below, house) -> None:
     assert command == expected
 
 
-def _band_slots(rows: list[dict]) -> set[int]:
+def _band_figure(rows: list[dict]) -> tuple[pd.DataFrame, list[go.Scatter]]:
     df = _chart_df([row["Steuerbefehl"] for row in rows], [float(row[COL_SOC]) for row in rows])
     df[COL_RESERVE_FLOOR_SOC] = [row.get(COL_RESERVE_FLOOR_SOC, float("nan")) for row in rows]
+    for column in ("Simulierter SoC A (%)", "Simulierter SoC B (%)"):
+        if column in rows[0]:
+            df[column] = [row[column] for row in rows]
+    if COL_ACTION in rows[0]:
+        df[COL_ACTION] = [row[COL_ACTION] for row in rows]
     fig = go.Figure()
     add_ess_mode_soc_underlay_traces(
         fig, df, ChartSlotAxis.from_dataframe(df), battery_params=_BATTERY
     )
     name = _ESS_UNDERLAY_TRACE_NAMES[SOC_UNDERLAY_RESERVE_FLOOR]
+    return df, [trace for trace in fig.data if trace.name == name]
+
+
+def _band_slots(rows: list[dict]) -> set[int]:
+    df, traces = _band_figure(rows)
     starts = [pd.Timestamp(x).replace(tzinfo=None) for x in df["slot_datetime"]]
     marked: set[int] = set()
-    for trace in fig.data:
-        if trace.name != name:
-            continue
+    for trace in traces:
         xs = [pd.Timestamp(x).replace(tzinfo=None) for x in trace.x]
         marked |= {i for i, start in enumerate(starts) if min(xs) <= start < max(xs)}
     return marked
@@ -241,3 +250,39 @@ def test_reserve_band_splits_where_the_soc_leaves_the_floor() -> None:
         {"Steuerbefehl": auto, COL_SOC: value, COL_RESERVE_FLOOR_SOC: 13.0} for value in soc
     ]
     assert _band_slots(rows) == {1, 2, 4, 5, 6}
+
+
+@pytest.mark.parametrize(
+    ("primary", "plant", "expected"),
+    [([20.0] * 4, [12.5] * 4, set()), ([20.0, 13.0, 13.0, 13.0], [36.0] * 4, {0, 1, 2, 3})],
+    ids=["above_the_floor", "at_the_floor"],
+)
+def test_last_slot_of_several_batteries_uses_the_primary_soc(primary, plant, expected) -> None:
+    auto = bat.steuerbefehl_for_mode(bat.MODE_AUTOMATIK, 0.0)
+    rows = [
+        {
+            "Steuerbefehl": auto,
+            COL_SOC: total,
+            "Simulierter SoC A (%)": first,
+            "Simulierter SoC B (%)": 60.0,
+            COL_RESERVE_FLOOR_SOC: 13.0,
+        }
+        for first, total in zip(primary, plant)
+    ]
+    assert _band_slots(rows) == expected
+    drawn = [float(y) for trace in _band_figure(rows)[1] for y in trace.y]
+    assert all(min(primary) <= y <= max(primary) for y in drawn)
+
+
+@pytest.mark.parametrize(
+    ("start", "action_kw", "marked"),
+    [(13.0, 3.0, False), (13.0, 0.0, True), (14.5, -3.0, True)],
+    ids=["charges_away", "stays", "discharges_to_the_floor"],
+)
+def test_last_slot_is_judged_by_its_end(start, action_kw, marked) -> None:
+    auto = bat.steuerbefehl_for_mode(bat.MODE_AUTOMATIK, 0.0)
+    rows = [
+        {"Steuerbefehl": auto, COL_SOC: soc, COL_ACTION: action, COL_RESERVE_FLOOR_SOC: 13.0}
+        for soc, action in ((30.0, 0.0), (start, action_kw))
+    ]
+    assert (1 in _band_slots(rows)) is marked

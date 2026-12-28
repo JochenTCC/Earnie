@@ -46,7 +46,6 @@ from ui.chart_soc_ramps import (
     _resolve_battery_params,
     _soc_at_chart_now,
     _soc_hover_labels_for_times,
-    _soc_tail_y_from_row,
     _soc_y_at_moment,
     _soc_y_for_chart_now,
 )
@@ -274,6 +273,13 @@ def _underlay_ramp_if_overlaps(
         return None
     return ramp
 
+def _underlay_tail_soc(
+    df: pd.DataFrame, soc: pd.Series, battery_params: dict | None
+) -> float | None:
+    from ui.chart_soc import _optimized_soc_tail_y
+
+    return _optimized_soc_tail_y(df, str(soc.name), battery_params=battery_params)
+
 def _add_ess_underlay_run(
     fig: go.Figure,
     *,
@@ -293,7 +299,7 @@ def _add_ess_underlay_run(
 ) -> None:
     seg_tail = None
     if run_end == length:
-        seg_tail = _soc_tail_y_from_row(df.iloc[-1], battery_params=battery_params)
+        seg_tail = _underlay_tail_soc(df, soc, battery_params)
     soc_x, soc_y = _segment_connected_line_xy(
         axis,
         soc,
@@ -529,15 +535,6 @@ def _resolve_underlay_soc_column(
     return primary if primary in df.columns else None
 
 
-def _slot_end_soc(
-    df: pd.DataFrame, soc: pd.Series, index: int, battery_params: dict | None
-) -> float | None:
-    if index + 1 < len(soc):
-        return _optional_float(soc.iloc[index + 1])
-    tail = _soc_tail_y_from_row(df.iloc[index], battery_params=battery_params)
-    return tail if tail is not None else _optional_float(soc.iloc[index])
-
-
 def _reserve_floor_kinds(
     df: pd.DataFrame,
     soc: pd.Series,
@@ -545,9 +542,10 @@ def _reserve_floor_kinds(
     battery_params: dict | None,
 ) -> list[str | None]:
     kinds: list[str | None] = []
+    end_socs = [*soc.iloc[1:], _underlay_tail_soc(df, soc, battery_params)]
     for index, ess_kind in enumerate(ess_kinds):
         floor = _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[index])
-        end_soc = _slot_end_soc(df, soc, index, battery_params)
+        end_soc = _optional_float(end_socs[index])
         holds = (
             floor is not None
             and end_soc is not None
