@@ -11,6 +11,7 @@ from integrations import ehal_live
 from optimizer.consumer_power import power_limits_kw
 from integrations.loxone_value_parse import parse_binary_value
 from optimizer.ev_soc_tracking import fetch_loxone_actual_soc_percent
+from optimizer.slot_duration import SLOTS_PER_HOUR
 from settings.ehal_marker_resolve import (
     marker_charge_immediate,
     resolve_get_evcs_limit_soc,
@@ -25,6 +26,7 @@ from settings.flexible_consumers import (
 logger = logging.getLogger(__name__)
 
 _SECONDS_PER_HOUR = 3600.0
+_MIN_PLANNED_KW = 1.0
 
 
 def fetch_charge_immediate_switch(consumer: dict) -> bool | None:
@@ -69,17 +71,19 @@ def _energy_to_limit_kwh(
     return None if energy is None else float(energy)
 
 
+def _planned_kw(live_kw: float | None, max_kw: float) -> float:
+    if live_kw is not None and float(live_kw) >= min(_MIN_PLANNED_KW, 0.5 * max_kw):
+        return float(live_kw)
+    return float(max_kw)
+
+
 def _charge_power_for_remaining(
     *,
     live_kw: float | None,
     max_kw: float,
     label: object,
 ) -> float | None:
-    threshold = charging_power_threshold_kw()
-    if live_kw is not None and float(live_kw) >= threshold:
-        power_kw = float(live_kw)
-    else:
-        power_kw = float(max_kw)
+    power_kw = _planned_kw(live_kw, max_kw)
     if power_kw <= 1e-9:
         logger.warning(
             "%s: Sofort-Laden — Ladeleistung <= 0, Restzeit nicht berechenbar.",
@@ -144,11 +148,11 @@ def is_immediate_charging_active(
 
 
 def immediate_horizon_slots(remaining_seconds: float | None, matrix_horizon: int) -> int:
-    """Anzahl Matrix-Stunden mit Sofort-Laden aus Loxone-Restzeit (Sekunden)."""
+    """Number of 15-minute slots with immediate charging."""
     if remaining_seconds is None or remaining_seconds <= 0:
         return 0
     hours = float(remaining_seconds) / _SECONDS_PER_HOUR
-    slots = int(math.ceil(hours - 1e-9))
+    slots = int(math.ceil(hours * SLOTS_PER_HOUR - 1e-9))
     return min(max(0, slots), int(matrix_horizon))
 
 
@@ -175,9 +179,9 @@ def build_immediate_context(
         "active": False,
         "immediate_charge": True,
         "skip_loxone_output": True,
-        "immediate_charge_kw": round(max_kw, 3),
+        "immediate_charge_kw": round(_planned_kw(live_kw, max_kw), 3),
         "immediate_charge_current_kw": current_kw,
-        "immediate_horizon_hours": int(horizon_slots),
+        "immediate_horizon_slots": int(horizon_slots),
         "immediate_remaining_seconds": round(float(remaining_seconds), 1),
         "immediate_remaining_hours": remaining_hours,
         "source_label": "loxone (Sofort laden, Volllast)",
@@ -288,9 +292,9 @@ def apply_immediate_charge_to_matrix(
 
         max_kw = float(ctx["immediate_charge_kw"])
         current_kw = float(ctx.get("immediate_charge_current_kw", max_kw))
-        hours = int(ctx.get("immediate_horizon_hours", 1))
+        slots = int(ctx["immediate_horizon_slots"])
 
-        for t in range(min(hours, horizon)):
+        for t in range(min(slots, horizon)):
             row = updated[t]
             flex = dict(row.get("expected_flex_kw") or {})
             flex_eauto = flex_kw_pop_for_consumer(flex, consumer)
@@ -349,11 +353,11 @@ def prepare_optimization_matrix(
 
 
 def immediate_charge_kw_for_hour(hour_index: int, ctx: dict) -> float:
-    """Fixe Sofort-Ladeleistung für eine Chart-/Matrix-Stunde."""
+    """Immediate charging power of one chart or matrix slot [kW]."""
     if not ctx.get("immediate_charge"):
         return 0.0
-    hours = int(ctx.get("immediate_horizon_hours", 0))
-    if hour_index < 0 or hour_index >= hours:
+    slots = int(ctx.get("immediate_horizon_slots", 0))
+    if hour_index < 0 or hour_index >= slots:
         return 0.0
     if hour_index == 0:
         return float(ctx.get("immediate_charge_current_kw", ctx.get("immediate_charge_kw", 0.0)))
@@ -461,7 +465,7 @@ def immediate_charging_labels(contexts: dict[str, dict]) -> list[str]:
         else:
             labels.append(
                 f"{cid}: {ctx.get('immediate_charge_kw')} kW fix "
-                f"(bis {ctx.get('immediate_horizon_hours')} h)"
+                f"(noch {int(ctx['immediate_horizon_slots']) / SLOTS_PER_HOUR:g} h)"
             )
     return labels
 

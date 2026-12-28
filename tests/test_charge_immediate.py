@@ -82,9 +82,9 @@ class TestImmediateChargingActive:
 
 class TestImmediateHorizon:
     def test_slots_from_loxone_remaining_seconds(self):
-        assert ci.immediate_horizon_slots(7200.0, 24) == 2
-        assert ci.immediate_horizon_slots(3600.0, 24) == 1
-        assert ci.immediate_horizon_slots(3601.0, 24) == 2
+        assert ci.immediate_horizon_slots(7200.0, 24) == 8
+        assert ci.immediate_horizon_slots(3600.0, 24) == 4
+        assert ci.immediate_horizon_slots(3601.0, 24) == 5
         assert ci.immediate_horizon_slots(1.0, 24) == 1
 
     def test_zero_or_missing_remaining_seconds(self):
@@ -111,7 +111,7 @@ class TestImmediateMatrix:
                 "immediate_charge": True,
                 "immediate_charge_kw": 3.5,
                 "immediate_charge_current_kw": 3.5,
-                "immediate_horizon_hours": 2,
+                "immediate_horizon_slots": 2,
             }
         }
         updated = ci.apply_immediate_charge_to_matrix(
@@ -144,7 +144,7 @@ class TestPrepareOptimizationMatrix:
                     "immediate_charge": True,
                     "immediate_charge_kw": 3.5,
                     "immediate_charge_current_kw": 3.5,
-                    "immediate_horizon_hours": 2,
+                    "immediate_horizon_slots": 2,
                 }
             },
         ):
@@ -234,7 +234,7 @@ class TestChartDisplay:
                 "immediate_charge": True,
                 "immediate_charge_kw": 3.5,
                 "immediate_charge_current_kw": 3.5,
-                "immediate_horizon_hours": 3,
+                "immediate_horizon_slots": 3,
             }
         }
         consumer = _eauto_consumer()
@@ -263,7 +263,7 @@ class TestEnrichContext:
         assert result["active"] is False
         assert result["skip_loxone_output"] is True
         assert result["immediate_charge_kw"] == 3.5
-        assert result["immediate_horizon_hours"] == 2
+        assert result["immediate_horizon_slots"] == 8
         assert result["immediate_remaining_hours"] == 2.0
 
     def test_enrich_unchanged_when_remaining_seconds_zero(self):

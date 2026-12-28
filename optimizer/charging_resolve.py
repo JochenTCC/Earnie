@@ -560,6 +560,8 @@ def resolve_charging_contexts(
             logged_simulation,
             open_cycle_deadline=parse_open_charging_deadline(open_deadlines, cid),
         )
+        if logged_simulation:
+            continue
         live_kw = flex_kw_lookup(live_flex_kw, consumer)
         contexts[cid] = ci.enrich_context_with_immediate_charge(
             consumer,

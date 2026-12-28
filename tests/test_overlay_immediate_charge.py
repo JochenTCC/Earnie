@@ -42,7 +42,7 @@ def _context(**values) -> dict:
     return {
         "car": {
             "active": False, "immediate_charge": True, "immediate_charge_kw": CAR_KW,
-            "immediate_charge_current_kw": CAR_KW, "immediate_horizon_hours": 2,
+            "immediate_charge_current_kw": CAR_KW, "immediate_horizon_slots": 2,
             "target_kwh": 0.0, **values,
         }
     }

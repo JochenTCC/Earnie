@@ -24,6 +24,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 - [ ] **Bugfix — a filled powerstation switches its charger on and off near 100 %** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: it happened when the appliance reserve needs almost the whole usable capacity.
   - **Live check:** once full, the charger stays off until about 3 % are missing.
+- [ ] **Bugfix — immediate charging is planned for only a quarter of its time** *(found 2026-12-28 while building MQTT P4; fixed 2026-12-28, live check open)*: with 2 hours left the plan expected the car for 30 minutes, so battery and other devices were planned with too little consumption. The charging itself was not affected. Backtesting no longer takes over a car that charges immediately right now.
+  - **Live check:** switch on „Sofort laden“ with a car that needs more than an hour: the plan shows the car until about the time it is really full, with the power it draws now.
 - [ ] **Bugfix — while a car charges immediately, the running quarter hour of the plan shows too little consumption** *(found 2026-12-28 in the review of MQTT P4; fixed 2026-12-28, live check open)*: house load and grid import of the current slot were too low by the charging power in the charts and the Cockpit. Display only; the control and the savings were not affected.
   - **Live check:** switch on „Sofort laden“ with a car plugged in: after the next cycle the running quarter hour in Chart 1 shows the normal house load, and grid import includes the car.
 - [ ] **Bugfix — on Home Assistant a switched-off ready-by time still counts** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: plan and Cockpit kept the old alarm until it was over. They now use the time of the house profile.
@@ -111,6 +113,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bug — without a current state of charge, immediate charging is planned with the full energy until the car is unplugged** *(found 2026-12-28 in a code review, from reading)*: only for a car whose current state of charge Earnie cannot read. While „Sofort laden“ stays on, the plan keeps expecting the full charge, even when the car is already full; battery and other devices are then planned with too much consumption.
+  - **Acceptance:** the planned rest shrinks with the energy already charged and is zero once the car is full.
 - [ ] **Bug — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18)*: the replay stops because the recorded outdoor forecast is one or two hours too short. Seen with a pool heated by its thermal model. Control and plan are not affected, only the analysis of support packages.
   - **Acceptance:** a run of a new support package replays without changes to the package.
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.

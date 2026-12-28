@@ -248,7 +248,7 @@ def test_documents_carry_no_names_and_no_error_texts(plant):
 
 
 def test_an_immediately_charging_car_is_named_with_its_power(plant):
-    context = {"immediate_charge": True, "immediate_charge_kw": 11.0, "immediate_horizon_hours": 2}
+    context = {"immediate_charge": True, "immediate_charge_kw": 11.0, "immediate_horizon_slots": 2}
     run = _run(
         consumer_powers_kw={"wp": 0.336}, consumer_pv_follow={}, charging_contexts={"car": context},
         flex_live_kw={"car": 10.504},
@@ -926,7 +926,7 @@ def test_an_orderly_stop_right_after_giving_up_removes_the_plan(plant, broker, s
     broker.cuts_on = ("earnie/state/#",)
     _cycle(plant.board)
     service = services()
-    _until(lambda: broker.cuts == 1 and service.link.setpoint_error() is None)
+    _until(lambda: service.state._current.losses == 1 and service.link.setpoint_error() is None)
     service.link.send_heartbeat()
     _until(lambda: service.state._current.losses == 2)
     _until(lambda: service.link.setpoint_error() is None)
