@@ -4,6 +4,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -93,16 +95,15 @@ def test_moved_run_waits_for_the_run_ranked_first(qdir: Path, monkeypatch: pytes
     out = io.StringIO()
     later = "99999999999999999999-later"
 
-    def promote_then_leave(_seconds: float) -> None:
-        path = qdir / f"{later}{tq.TICKET_SUFFIX}"
-        if "ahead: pytest " + later in out.getvalue():
-            path.unlink()
+    def leave(_seconds: float) -> None:
+        (qdir / f"{later}{tq.TICKET_SUFFIX}").unlink()
 
     _ticket(qdir, later)
     (qdir / tq.ORDER_NAME).write_text(json.dumps([later]), encoding="utf-8")
-    monkeypatch.setattr(tq.time, "sleep", promote_then_leave)
+    monkeypatch.setattr(tq.time, "sleep", leave)
     with tq.queued_slot("mine [Earnie]", out=out):
         assert "position 2/2" in out.getvalue()
+        assert f"ahead: pytest {later}" in out.getvalue()
 
 
 def test_slot_records_session_and_duration(qdir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -160,6 +161,46 @@ def test_damaged_order_file_is_named(qdir: Path, content: str) -> None:
     (qdir / tq.ORDER_NAME).write_text(content, encoding="utf-8")
     with pytest.raises(ValueError, match=r"order\.json is damaged .* delete it"):
         tq.live_tickets(qdir)
+
+
+def test_output_options_do_not_split_kinds(qdir: Path) -> None:
+    plain = tq.run_kind("pytest -n auto tests [Earnie]")
+    assert tq.run_kind("pytest -n auto tests -q --tb=short --color=no [Earnie]") == plain
+    assert tq.run_kind("pytest -n auto tests -k quick [Earnie]") != plain
+    entry = {"kind": "pytest -n auto tests -q --tb=short", "seconds": 150, "finished": 1}
+    (qdir / tq.HISTORY_NAME).write_text(json.dumps([entry]), encoding="utf-8")
+    assert tq.estimate_seconds(qdir, plain) == 150
+
+
+def test_runner_started_by_path_uses_its_own_checkout(tmp_path: Path) -> None:
+    runner = Path(tq.__file__).with_name("run_pytest.py")
+    code = f"import runpy, sys; runpy.run_path({str(runner)!r}, run_name='runner'); print(sys.path[0])"
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, check=True)
+    assert Path(done.stdout.strip()) == runner.parents[1]
+
+
+def test_ticket_names_the_tested_checkout(qdir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from scripts import run_pytest
+
+    seen = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_pytest.subprocess, "call", lambda *_a, **_k: seen.append(tq.snapshot()["runs"][0]["cwd"]) or 0)
+    run_pytest.main(["tests", "-n", "0"])
+    assert seen == [str(run_pytest.ROOT)]
+
+
+@pytest.mark.parametrize(("code", "recorded"), [(0, True), (2, False)])
+def test_failed_compare_run_is_not_timed(
+    qdir: Path, monkeypatch: pytest.MonkeyPatch, code: int, recorded: bool
+) -> None:
+    from scripts import run_regression
+    from tests.regression import loader
+
+    monkeypatch.setattr(run_regression, "_case_roots", lambda _args: ([], [], None))
+    monkeypatch.setattr(loader, "load_cases", lambda *_a, **_k: [object()])
+    monkeypatch.setattr(run_regression, "_compare_at", lambda *_a: code)
+    assert run_regression.main(["--compare-at", "abc"]) == code
+    assert (tq.estimate_seconds(qdir, "run_regression --compare-at") is not None) is recorded
 
 
 def test_compare_runs_share_one_kind() -> None:

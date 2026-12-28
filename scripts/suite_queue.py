@@ -37,6 +37,7 @@ HISTORY_MAX = 200
 ESTIMATE_RUNS = 10
 FILE_RETRIES = 20
 FILE_RETRY_SECONDS = 0.05
+DISPLAY_OPTIONS = re.compile(r" (?:-q+|-v+|--(?:color|tb|junitxml|maxfail)=\S+)(?= |$)")
 DIRECTIONS = ("up", "down", "first", "last")
 
 
@@ -171,8 +172,9 @@ class Ticket:
 
 
 def run_kind(label: str) -> str:
-    """Label without the trailing checkout name and the compared git ref."""
-    return re.sub(r"(--compare-at) \S+", r"\1", label.rsplit(" [", 1)[0])
+    """Label without checkout name, compared git ref and options that only change the output."""
+    kind = re.sub(r"(--compare-at) \S+", r"\1", label.rsplit(" [", 1)[0])
+    return DISPLAY_OPTIONS.sub("", kind)
 
 
 @dataclass
@@ -306,7 +308,7 @@ def _record_duration(directory: Path, label: str, seconds: float) -> None:
 
 def estimate_seconds(directory: Path, kind: str) -> float | None:
     """Median duration in seconds of the last runs of this kind; None without history."""
-    seconds = [e["seconds"] for e in _read_json_list(directory / HISTORY_NAME) if e["kind"] == kind]
+    seconds = [e["seconds"] for e in _read_json_list(directory / HISTORY_NAME) if run_kind(e["kind"]) == kind]
     return statistics.median(seconds[-ESTIMATE_RUNS:]) if seconds else None
 
 
@@ -377,6 +379,7 @@ class _Heartbeat(threading.Thread):
 def queued_slot(
     label: str,
     *,
+    root: Path | None = None,
     out: IO[str] | None = None,
     poll_seconds: float = POLL_SECONDS,
 ) -> Iterator[Slot]:
@@ -394,7 +397,7 @@ def queued_slot(
     payload: dict[str, Any] = {
         "pid": os.getpid(),
         "label": label,
-        "cwd": os.getcwd(),
+        "cwd": str(root or Path.cwd()),
         "created": created,
         "running_since": None,
         "session": os.environ.get(SESSION_ENV),
