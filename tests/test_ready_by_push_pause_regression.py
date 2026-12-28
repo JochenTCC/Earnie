@@ -85,3 +85,14 @@ def test_an_empty_value_of_another_signal_is_still_rejected():
 def test_today_text_that_is_over_is_not_held_for_the_next_day():
     inbox.record_push(EID, "Heute, 07:00", now=_at(0, 7) + timedelta(seconds=5))
     assert inbox.read_push_ready_by_time(EID, now=_at(0, 12)) is None
+
+
+@pytest.mark.parametrize(("backend", "held"), [("ha", False), ("loxone", True), ("mqtt", True)])
+def test_only_home_assistant_does_not_hold_a_ready_by_time_without_a_value(monkeypatch, backend, held):
+    monkeypatch.setattr("config.get", lambda key, default=None: backend if key == "EHAL_BACKEND" else default)
+    alarm = str(int(_at(5, 7).timestamp()))
+    inbox.record_push(EID, alarm, now=_at(0, 17, 47))
+    assert inbox.read_push_ready_by_time(EID, now=_at(0, 17, 48)) == float(alarm)
+    for minute in range(48, 241, 4):
+        inbox.record_push("ess.house.sens_ess_soc", "50", now=_at(0, 17) + timedelta(minutes=minute))
+    assert inbox.read_push_ready_by_time(EID, now=_at(0, 21)) == (float(alarm) if held else None)

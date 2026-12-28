@@ -49,6 +49,7 @@ from optimizer.powerstation_writes import (  # noqa: F401  (re-exported: setpoin
     cycle_standby_source_selects,
     last_powerstation_sent,
     planned_powerstation_loxone_sent,
+    powerstations_with_charge_sent,
     write_cycle_powerstation_setpoints,
     write_physical_powerstation_charges,
     write_standby_source_selects,
@@ -348,15 +349,17 @@ def advance_physical_reserves(
     reserves: list[dict[str, Any]],
     *,
     dt_h: float,
+    sent_ids: set[str],
     now: datetime | None = None,
 ) -> None:
-    """Book the coming slot of the physical packs and end finished appliance runs."""
+    """Book the charge sent to the physical packs and end finished appliance runs."""
     charge_kw = physical_charge_setpoints_kw(reserves)
     for reserve in physical_reserves(reserves):
         ps_id = str(reserve["powerstation_id"])
+        booked = ps_id in sent_ids and not reserve["level_from_soc"]
         advance_reserve_after_slot(
             powerstation_id=ps_id,
-            charged_kwh=0.0 if reserve["level_from_soc"] else charge_kw[ps_id] * dt_h,
+            charged_kwh=charge_kw[ps_id] * dt_h if booked else 0.0,
             now=now,
         )
 

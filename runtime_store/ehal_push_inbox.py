@@ -531,11 +531,31 @@ def _read_push_ready_by_time_live(
         _state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
     if value is not None and value > 0:
         return float(value)
-    return None if row is None else _held_ready_by_time(eid, row, now=now)
+    if row is None or not _alarm_outlives_its_pushes():
+        return None
+    return _held_ready_by_time(eid, row, now=now)
 
 
-def push_says_no_alarm(ehal_id: str) -> bool:
-    """True when the last push of a ready-by time says that no alarm is set; False in replay."""
+def _alarm_outlives_its_pushes() -> bool:
+    from integrations import ehal_live
+
+    return not ehal_live.is_ha_backend()
+
+
+def _silent_alarm_is_off(
+    signals: dict[str, dict[str, Any]],
+    row: dict[str, Any],
+    held: tuple[float, datetime] | None,
+    *,
+    now: datetime,
+) -> bool:
+    if _alarm_outlives_its_pushes() or not is_stale(row, now=now):
+        return False
+    return _hold_last_known(held, now=now)[1] is None and link_alive(signals, now=now)
+
+
+def push_says_no_alarm(ehal_id: str, *, now: datetime | None = None) -> bool:
+    """True when the smarthome has no alarm set for a ready-by time; False in replay."""
     eid = str(ehal_id or "").strip()
     if replay_active() or not eid or not is_valid_ehal_id(eid):
         return False
@@ -545,8 +565,12 @@ def push_says_no_alarm(ehal_id: str) -> bool:
         if feed_overlay:
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
+        held = _last_known.get(eid)
     if row is None:
         return False
+    ref = now if now is not None else datetime.now(timezone.utc)
+    if _silent_alarm_is_off(signals, row, held, now=ref):
+        return True
     if row.get("parse_ok", True) and row.get("value") is not None:
         return float(row["value"]) <= 0
     return str(row.get("raw") or "").strip() in _NO_ALARM_RAW
