@@ -73,7 +73,7 @@ def pending(tmp_path, monkeypatch):
     return lambda: [s["total_kw"] for s in cons_data_store._load_pending_state()["samples"]]
 
 
-def _persist(monkeypatch, house_kw):
+def _persist(monkeypatch, house_kw, pv_delta=0.0):
     monkeypatch.setattr(persist, "_save_cycle_outputs", lambda *_: None)
     monkeypatch.setattr(persist, "save_import_cap_report", lambda *_: None)
     monkeypatch.setattr(persist, "_finish_recording", lambda *_: None)
@@ -87,7 +87,7 @@ def _persist(monkeypatch, house_kw):
         None,
         _measured(house_kw),
         None,
-        SimpleNamespace(pv_delta=0.0, recorder_token=None),
+        SimpleNamespace(pv_delta=pv_delta, recorder_token=None),
     )
 
 
@@ -108,3 +108,19 @@ def test_outage_cycle_still_writes_the_finished_hour(pending, monkeypatch, tmp_p
     _persist(monkeypatch, 0.0)
     assert pending() == []
     assert list(cons_data_store.load_cons_data(str(tmp_path / "cons.csv"))["total_kw"]) == [2.0]
+
+
+def test_pv_energy_up_to_the_outage_stays_in_the_finished_hour(pending, monkeypatch, tmp_path):
+    cons_data_store.record_live_sample(
+        total_kw=2.0, pv_kwh_interval=2.0, sample_time=datetime(2026, 9, 19, 9, 45)
+    )
+    _persist(monkeypatch, 0.0, pv_delta=1.0)
+    hours = cons_data_store.load_cons_data(str(tmp_path / "cons.csv"))
+    assert list(hours["pv_kw"]) == [3.0]
+    assert list(hours["total_kw"]) == [2.0]
+
+
+def test_pv_energy_without_a_pending_sample_is_reported(pending, monkeypatch, caplog):
+    _persist(monkeypatch, 0.0, pv_delta=1.0)
+    assert pending() == []
+    assert "1.000 kWh" in caplog.text

@@ -455,6 +455,19 @@ def record_live_sample(
     _save_pending_state(state)
 
 
+def add_pv_to_last_sample(pv_kwh: float) -> None:
+    """Add PV energy [kWh] to the newest pending sample; without one only a warning."""
+    if pv_kwh <= 0.0:
+        return
+    state = _load_pending_state()
+    if not state["samples"]:
+        logger.warning("cons_data: %.3f kWh PV ohne Messpunkt, nicht gespeichert.", pv_kwh)
+        return
+    last = state["samples"][-1]
+    last["pv_kwh"] = round(float(last["pv_kwh"]) + float(pv_kwh), 4)
+    _save_pending_state(state)
+
+
 def _aggregate_samples_to_hours(samples: Iterable[dict]) -> list[dict]:
     buckets: dict[datetime, dict] = {}
 

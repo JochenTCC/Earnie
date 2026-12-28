@@ -179,8 +179,11 @@ def persist_cycle(
     """Persist cons_data, run state, display snapshot, history, ledger, cap report and recorder line."""
     consumption_snapshot = _consumption_snapshot(measured)
     if not run.out_of_band:
-        total_kw = None if consumption_snapshot is None else measured.total_kw
-        _record_cons_data(measured, total_kw, outputs.pv_delta)
+        _record_cons_data(
+            measured,
+            outputs.pv_delta,
+            outage=bool(measured.live_power) and consumption_snapshot is None,
+        )
     _save_cycle_outputs(
         run,
         inputs,
@@ -200,10 +203,12 @@ def persist_cycle(
     _finish_recording(run, prepared, solved, control, outputs.recorder_token, cap_report)
 
 
-def _record_cons_data(measured: LiveMeasurement, total_kw: float | None, pv_delta: float) -> None:
+def _record_cons_data(measured: LiveMeasurement, pv_delta: float, *, outage: bool) -> None:
     try:
+        if outage:
+            cons_data_store.add_pv_to_last_sample(pv_delta)
         written = cons_data_store.record_and_maybe_flush(
-            total_kw=total_kw,
+            total_kw=None if outage else measured.total_kw,
             pv_kwh_interval=pv_delta,
             flex_kw=measured.flex_kw,
         )
