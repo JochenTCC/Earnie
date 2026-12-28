@@ -48,7 +48,7 @@ def test_overlay_main_run_on_rows_consumer_columns(monkeypatch):
     calls = []
     monkeypatch.setattr(
         optimizer,
-        "apply_immediate_charge_chart_display",
+        "set_immediate_charge_columns",
         lambda row, idx, contexts, flex_live_kw=None: calls.append((idx, contexts, flex_live_kw)),
     )
     monkeypatch.setattr(optimizer, "sync_chart_row_netzbezug", lambda row: row.__setitem__("synced", True))

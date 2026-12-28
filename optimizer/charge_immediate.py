@@ -360,6 +360,50 @@ def immediate_charge_kw_for_hour(hour_index: int, ctx: dict) -> float:
     return float(ctx.get("immediate_charge_kw", 0.0))
 
 
+def shown_immediate_charge_kw(
+    consumer: dict,
+    hour_index: int,
+    charging_contexts: dict[str, dict],
+    *,
+    flex_live_kw: dict[str, float] | None = None,
+) -> float:
+    """Immediate charging power of a consumer in one slot [kW]; 0 when it does not charge immediately."""
+    ctx = charging_contexts.get(consumer["id"]) or {}
+    kw = immediate_charge_kw_for_hour(hour_index, ctx)
+    if hour_index == 0 and flex_live_kw is not None and ctx.get("immediate_charge"):
+        live = flex_kw_lookup(flex_live_kw, consumer)
+        if live >= charging_power_threshold_kw():
+            kw = max(kw, float(live))
+    return kw if kw > 1e-6 else 0.0
+
+
+def set_immediate_charge_columns(
+    chart_row: dict,
+    hour_index: int,
+    charging_contexts: dict[str, dict] | None,
+    *,
+    flex_live_kw: dict[str, float] | None = None,
+) -> float:
+    """Set power and marker of immediate charging in a chart row; returns their sum [kW]."""
+    from optimizer.targets import (
+        consumer_column_name,
+        consumer_immediate_charge_column_name,
+    )
+
+    if not charging_contexts:
+        return 0.0
+    total_kw = 0.0
+    for consumer in config.get_flexible_consumers(optimizer_only=True):
+        kw = shown_immediate_charge_kw(
+            consumer, hour_index, charging_contexts, flex_live_kw=flex_live_kw
+        )
+        chart_row[consumer_immediate_charge_column_name(consumer)] = int(kw > 0.0)
+        if kw > 0.0:
+            chart_row[consumer_column_name(consumer)] = round(kw, 2)
+        total_kw += kw
+    return total_kw
+
+
 def apply_immediate_charge_chart_display(
     chart_row: dict,
     hour_index: int,
@@ -368,33 +412,10 @@ def apply_immediate_charge_chart_display(
     flex_live_kw: dict[str, float] | None = None,
 ) -> None:
     """Zeigt Sofort-Laden als Flex-Balken (Karo-Schraffur), Grundlast ohne E-Auto-Anteil."""
-    from optimizer.targets import (
-        consumer_column_name,
-        consumer_immediate_charge_column_name,
+    moved_kw = set_immediate_charge_columns(
+        chart_row, hour_index, charging_contexts, flex_live_kw=flex_live_kw
     )
-
-    if not charging_contexts:
-        return
-
-    moved_kw = 0.0
-    for consumer in config.get_flexible_consumers(optimizer_only=True):
-        cid = consumer["id"]
-        imm_col = consumer_immediate_charge_column_name(consumer)
-        ctx = charging_contexts.get(cid) or {}
-        kw = immediate_charge_kw_for_hour(hour_index, ctx)
-        if hour_index == 0 and flex_live_kw is not None and ctx.get("immediate_charge"):
-            live = flex_kw_lookup(flex_live_kw, consumer)
-            if live >= charging_power_threshold_kw():
-                kw = max(kw, float(live))
-        power_col = consumer_column_name(consumer)
-        if kw <= 1e-6:
-            chart_row[imm_col] = 0
-            continue
-        chart_row[power_col] = round(kw, 2)
-        chart_row[imm_col] = 1
-        moved_kw += kw
-
-    if moved_kw <= 1e-6:
+    if moved_kw <= 0.0:
         return
 
     chart_row["Verbrauch-Prognose (kW)"] = round(

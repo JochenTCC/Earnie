@@ -11,8 +11,8 @@ from settings.json_io import write_bytes_atomic
 from . import schedule
 from .charge_immediate import (
     apply_immediate_charge_to_matrix,
-    apply_immediate_charge_chart_display,
     prepare_optimization_matrix,
+    set_immediate_charge_columns,
 )
 from .charging_context import (
     apply_horizon_charging_limits as _apply_horizon_charging_limits,
@@ -162,9 +162,7 @@ def overlay_main_run_on_rows(rows: list[dict], main_state: dict | None) -> list[
         _overlay_consumer_columns(row, consumer, main_state)
     contexts = main_state.get("charging_contexts") or {}
     flex_live = main_state.get("flex_live_kw")
-    apply_immediate_charge_chart_display(
-        row, 0, contexts, flex_live_kw=flex_live
-    )
+    set_immediate_charge_columns(row, 0, contexts, flex_live_kw=flex_live)
     sync_chart_row_netzbezug(row)
     updated[0] = row
     return updated

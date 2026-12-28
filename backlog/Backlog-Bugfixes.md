@@ -24,6 +24,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 - [ ] **Bugfix — a filled powerstation switches its charger on and off near 100 %** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: it happened when the appliance reserve needs almost the whole usable capacity.
   - **Live check:** once full, the charger stays off until about 3 % are missing.
+- [ ] **Bugfix — while a car charges immediately, the running quarter hour of the plan shows too little consumption** *(found 2026-12-28 in the review of MQTT P4; fixed 2026-12-28, live check open)*: house load and grid import of the current slot were too low by the charging power in the charts and the Cockpit. Display only; the control and the savings were not affected.
+  - **Live check:** switch on „Sofort laden“ with a car plugged in: after the next cycle the running quarter hour in Chart 1 shows the normal house load, and grid import includes the car.
 - [ ] **Bugfix — on Home Assistant a switched-off ready-by time still counts** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: plan and Cockpit kept the old alarm until it was over. They now use the time of the house profile.
   - **Live check:** switch the alarm off so that its entity has no value: after 5 minutes at the latest, the next cycle plans with the house profile's time and the Cockpit shows it.
 - [ ] **Bugfix — a powerstation without a state of charge counts as charged although nothing was sent** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: in Silent mode or after a failed write.
