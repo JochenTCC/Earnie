@@ -26,6 +26,8 @@ One checkout per line, no worktrees: parallel sessions share it and never switch
 
 Windows PowerShell 5.x: no `&&` / `||`. In the Bash tool (Git Bash) POSIX syntax is fine.
 
+**Always exclude `studies/` from searches** (> 100 GB of local data; a recursive `grep` over it blocks the disk for minutes): `git grep -nE "<pattern>" -- ':!studies'` (add `--untracked` for new files), or `grep -r` with `--exclude-dir=studies --exclude-dir=.venv`. The same applies to `find` and searches from the ecosystem root. Search inside `studies/` only when the task is about it, and then only in the subfolder needed.
+
 ## Versioning, backlog, branching
 
 - **Never change `version.py` without explicit user approval** — propose and ask (`versioning.md`).
