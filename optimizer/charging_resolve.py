@@ -548,6 +548,10 @@ def resolve_charging_contexts(
         if open_charging_deadlines is not None
         else _load_open_charging_deadlines()
     )
+    raw_state = _load_consumer_state_json()
+    sessions = raw_state.get("charging_sessions") or {}
+    if not isinstance(sessions, dict):
+        sessions = {}
     contexts: dict[str, dict] = {}
     for consumer in active:
         if not charging_schedule_enabled(consumer):
@@ -562,22 +566,19 @@ def resolve_charging_contexts(
         )
         if logged_simulation:
             continue
-        live_kw = flex_kw_lookup(live_flex_kw, consumer)
+        live_kw = None if live_flex_kw is None else flex_kw_lookup(live_flex_kw, consumer)
         contexts[cid] = ci.enrich_context_with_immediate_charge(
             consumer,
             contexts[cid],
             live_kw=live_kw,
             horizon=horizon,
+            session=sessions.get(cid),
         )
     fulfilled = (
         plug_cycle_fulfilled
         if plug_cycle_fulfilled is not None
         else _load_plug_cycle_fulfilled_flags()
     )
-    raw_state = _load_consumer_state_json()
-    sessions = raw_state.get("charging_sessions") or {}
-    if not isinstance(sessions, dict):
-        sessions = {}
     fulfilled = drop_stale_plug_cycle_latch(fulfilled, contexts, sessions)
     fulfilled = drop_latch_on_new_demand(
         fulfilled, contexts, raw_state.get("plug_cycle_reached") or {}

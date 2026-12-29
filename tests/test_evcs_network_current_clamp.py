@@ -99,15 +99,31 @@ def test_inactive_or_anticipated_unplugged_writes_zero_and_off(network_cycle, ct
     assert published[MODE_QID] == 0.0
 
 
-def test_immediate_charge_is_unchanged(network_cycle) -> None:
-    network_cycle()
+@pytest.mark.parametrize("ha", [True, False], ids=["ha", "openems"])
+def test_immediate_charge_sends_the_highest_current(network_cycle, ha) -> None:
+    network_cycle(ha=ha)
     ctx = {"e_auto": {"active": False, "immediate_charge": True, "skip_loxone_output": True}}
     error, rows = ehal_live.write_evcs_max_current_from_consumers({"e_auto": 2.0}, ctx, {})
     assert error is None
     published = load_published()
-    assert published[MODE_QID] == 2.0
-    assert CURRENT_QID not in published
-    assert [row["field"] for row in rows] == [MODE_QID]
+    assert published[CURRENT_QID] == pytest.approx(16.0)
+    assert published.get(MODE_QID) == (2.0 if ha else None)
+    assert {row["field"] for row in rows} == ({CURRENT_QID, MODE_QID} if ha else {CURRENT_QID})
+
+
+@pytest.mark.parametrize("reported_a, sent_a", [(10.0, 10.0), (32.0, 16.0), (None, 16.0)])
+def test_immediate_charge_keeps_the_limit_the_wallbox_reports(
+    network_cycle, monkeypatch, reported_a, sent_a
+) -> None:
+    from integrations import loxone_live_power
+
+    network_cycle()
+    car = {**EV, "ehal_bindings": {**EV["ehal_bindings"], "get_evcs_nominal_current": "limit_io"}}
+    monkeypatch.setattr(ehal_live, "live_ev_consumers", lambda: [car])
+    monkeypatch.setattr(loxone_live_power, "fetch_loxone_generic_value", lambda _io: reported_a)
+    ctx = {"e_auto": {"active": False, "immediate_charge": True, "skip_loxone_output": True}}
+    ehal_live.write_evcs_max_current_from_consumers({"e_auto": 0.0}, ctx, {})
+    assert load_published()[CURRENT_QID] == pytest.approx(sent_a)
 
 
 def test_openems_style_backend_is_clamped_too(network_cycle) -> None:

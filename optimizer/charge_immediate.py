@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 _SECONDS_PER_HOUR = 3600.0
 _MIN_PLANNED_KW = 1.0
+_PLANNED_TARGET_SOURCES = ("config", "loxone")
 
 
 def fetch_charge_immediate_switch(consumer: dict) -> bool | None:
@@ -46,7 +47,10 @@ def _energy_to_limit_kwh(
     *,
     capacity: float,
     actual_soc: float | None,
+    session: dict | None,
 ) -> float | None:
+    from .charging_session import charging_session_remaining_kwh
+
     label = consumer.get("name") or consumer.get("id")
     if actual_soc is None:
         target_kwh = base_context.get("target_kwh")
@@ -56,7 +60,12 @@ def _energy_to_limit_kwh(
                 label,
             )
             return None
-        return max(0.0, float(target_kwh))
+        return charging_session_remaining_kwh(
+            {"soc_unknown": True},
+            daily_target=float(target_kwh),
+            delivered_kwh=float((session or {}).get("delivered_kwh") or 0.0),
+            session=session,
+        )
     try:
         limit_soc = resolve_get_evcs_limit_soc(consumer)
     except ValueError as exc:
@@ -99,6 +108,7 @@ def compute_immediate_remaining_seconds(
     *,
     live_kw: float | None,
     max_kw: float,
+    session: dict | None = None,
 ) -> float | None:
     """Restzeit Sofortladen (s)."""
     label = consumer.get("name") or consumer.get("id")
@@ -114,6 +124,7 @@ def compute_immediate_remaining_seconds(
         base_context,
         capacity=float(capacity),
         actual_soc=fetch_loxone_actual_soc_percent(consumer),
+        session=session,
     )
     if energy_kwh is None:
         return None
@@ -141,10 +152,10 @@ def is_immediate_charging_active(
     if live_kw is not None and live_kw >= threshold:
         return True
 
-    target_kwh = base_context.get("target_kwh")
-    if target_kwh is not None and float(target_kwh) > threshold:
+    if base_context.get("soc_unknown"):
         return True
-    return False
+    target_kwh = base_context.get("target_kwh")
+    return target_kwh is not None and float(target_kwh) > threshold
 
 
 def immediate_horizon_slots(remaining_seconds: float | None, matrix_horizon: int) -> int:
@@ -156,6 +167,12 @@ def immediate_horizon_slots(remaining_seconds: float | None, matrix_horizon: int
     return min(max(0, slots), int(matrix_horizon))
 
 
+def _measured_kw(live_kw: float | None) -> float:
+    if live_kw is None or float(live_kw) < charging_power_threshold_kw():
+        return 0.0
+    return round(float(live_kw), 3)
+
+
 def build_immediate_context(
     consumer: dict,
     base_context: dict,
@@ -163,16 +180,12 @@ def build_immediate_context(
     live_kw: float | None,
     max_kw: float,
     horizon_slots: int,
-    remaining_seconds: float,
+    remaining_seconds: float | None,
 ) -> dict:
-    threshold = charging_power_threshold_kw()
-
-    if live_kw is not None and live_kw >= threshold:
-        current_kw = round(float(live_kw), 3)
-    else:
-        current_kw = round(max_kw, 3)
-
-    remaining_hours = round(float(remaining_seconds) / _SECONDS_PER_HOUR, 2)
+    measured_kw = _measured_kw(live_kw)
+    current_kw = measured_kw or round(max_kw, 3)
+    seconds = None if remaining_seconds is None else round(float(remaining_seconds), 1)
+    hours = None if seconds is None else round(float(remaining_seconds) / _SECONDS_PER_HOUR, 2)
 
     return {
         **base_context,
@@ -181,27 +194,38 @@ def build_immediate_context(
         "skip_loxone_output": True,
         "immediate_charge_kw": round(_planned_kw(live_kw, max_kw), 3),
         "immediate_charge_current_kw": current_kw,
+        "immediate_measured_kw": measured_kw,
         "immediate_horizon_slots": int(horizon_slots),
-        "immediate_remaining_seconds": round(float(remaining_seconds), 1),
-        "immediate_remaining_hours": remaining_hours,
+        "immediate_remaining_seconds": seconds,
+        "immediate_remaining_hours": hours,
         "source_label": "loxone (Sofort laden, Volllast)",
     }
 
 
-def _log_immediate_horizon_skip(
-    consumer: dict, remaining_seconds: float | None
-) -> None:
-    if remaining_seconds is None:
+def _log_immediate_context(consumer: dict, result: dict) -> None:
+    if result["immediate_remaining_seconds"] is None:
         logger.warning(
             "%s: Sofort-Laden aktiv, aber Restladezeit nicht berechenbar "
-            "(Ist-SOC / Leistung) – keine Planung als fixer Verbraucher.",
+            "(Ist-SOC / Leistung) – geplant ist nur die gemessene Leistung dieser Viertelstunde.",
             consumer["name"],
         )
-    else:
-        logger.info(
-            "%s: Sofort-Laden aktiv, Restladezeit abgelaufen – keine Planung.",
-            consumer["name"],
-        )
+        return
+    logger.info(
+        "%s: Sofort-Laden aktiv (%s=1) – %.2f kW fix für noch %.2f h "
+        "(%s s, %s Slots), keine flexible MILP-Planung.",
+        consumer["name"],
+        marker_charge_immediate(consumer),
+        result["immediate_charge_kw"],
+        result["immediate_remaining_hours"],
+        int(result["immediate_remaining_seconds"]),
+        result["immediate_horizon_slots"],
+    )
+
+
+def _read_live_kw(consumer: dict) -> float | None:
+    if ehal_live.is_ehal_network_backend():
+        return ehal_live.fetch_network_flex_live_kw([consumer]).get(consumer["id"])
+    return ehal_live.resolve_consumer_live_power_kw(consumer)
 
 
 def enrich_context_with_immediate_charge(
@@ -210,15 +234,16 @@ def enrich_context_with_immediate_charge(
     *,
     live_kw: float | None,
     horizon: int,
+    session: dict | None = None,
 ) -> dict:
     if not marker_charge_immediate(consumer):
         return context
-    if consumer.get("daily_target_source") != "loxone":
+    if consumer.get("daily_target_source") not in _PLANNED_TARGET_SOURCES:
         return context
 
     switch_on = fetch_charge_immediate_switch(consumer)
     if live_kw is None:
-        live_kw = ehal_live.resolve_consumer_live_power_kw(consumer)
+        live_kw = _read_live_kw(consumer)
 
     if not is_immediate_charging_active(
         consumer, context, switch_on=switch_on, live_kw=live_kw
@@ -227,12 +252,16 @@ def enrich_context_with_immediate_charge(
 
     _, max_kw = power_limits_kw(consumer)
     remaining_seconds = compute_immediate_remaining_seconds(
-        consumer, context, live_kw=live_kw, max_kw=max_kw
+        consumer, context, live_kw=live_kw, max_kw=max_kw, session=session
     )
     horizon_slots = immediate_horizon_slots(remaining_seconds, horizon)
     if horizon_slots <= 0:
-        _log_immediate_horizon_skip(consumer, remaining_seconds)
-        return context
+        if remaining_seconds is not None and not context.get("soc_unknown"):
+            logger.info(
+                "%s: Sofort-Laden aktiv, Ladelimit erreicht – keine Planung.", consumer["name"]
+            )
+            return context
+        horizon_slots = min(1, int(horizon)) if _measured_kw(live_kw) > 0 else 0
 
     result = build_immediate_context(
         consumer,
@@ -240,18 +269,9 @@ def enrich_context_with_immediate_charge(
         live_kw=live_kw,
         max_kw=max_kw,
         horizon_slots=horizon_slots,
-        remaining_seconds=float(remaining_seconds),
+        remaining_seconds=remaining_seconds,
     )
-    logger.info(
-        "%s: Sofort-Laden aktiv (%s=1) – %.2f kW fix für noch %.2f h "
-        "(%s s, %s Slots), keine flexible MILP-Planung.",
-        consumer["name"],
-        marker_charge_immediate(consumer),
-        result["immediate_charge_kw"],
-        result["immediate_remaining_hours"],
-        int(remaining_seconds),
-        horizon_slots,
-    )
+    _log_immediate_context(consumer, result)
     return result
 
 
@@ -465,7 +485,7 @@ def immediate_charging_labels(contexts: dict[str, dict]) -> list[str]:
         else:
             labels.append(
                 f"{cid}: {ctx.get('immediate_charge_kw')} kW fix "
-                f"(noch {int(ctx['immediate_horizon_slots']) / SLOTS_PER_HOUR:g} h)"
+                "(Restzeit unbekannt)"
             )
     return labels
 

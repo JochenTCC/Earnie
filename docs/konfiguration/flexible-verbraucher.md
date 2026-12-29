@@ -708,6 +708,8 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 **Ohne Ladestand des Autos:** Mit Steckersignal, aber ohne `ev.{id}.sens_evcs_soc_act` lädt Earnie die Energie von `daily_rest_soc` bis zum Ladelimit und zieht ab, was schon geladen wurde.
 
 **Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
+**Schalter „Sofort laden“ im Smarthome** (`charge_immediate_name`): Solange er an ist und das Auto angesteckt ist, plant Earnie das Auto mit seiner Ladeleistung fest ein, bis das Ladelimit erreicht ist. Mit Loxone regelt das Smarthome die Wallbox, Earnie sendet keinen Ladestrom. Mit Home Assistant und MQTT sendet Earnie die Betriebsart „sofort“ (`set_evcs_mode = 2`) und den Höchststrom (höchstens den gemeldeten `get_evcs_nominal_current`), mit OpenEMS die höchste Ladeleistung. Ohne Ladestand des Autos zieht Earnie die gemessene Energie ab; dafür braucht es die Ladeleistung des Autos. Das Ladelimit kann Earnie dann nicht durchsetzen: Es bleibt auch danach bei „sofort“, solange der Schalter an ist.
+
 
 - **Vor der geplanten Ankunft:** Earnie rechnet mit der Ankunftsstunde.
 - **Ankunftsstunde vorbei:** Ist das Auto dann noch nicht angeschlossen, rechnet Earnie mit einer späteren Rückkehr, möglichst so, dass die Ladezeit bis zur Fertig-Zeit noch reicht.

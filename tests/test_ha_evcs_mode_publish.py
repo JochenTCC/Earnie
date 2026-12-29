@@ -102,15 +102,17 @@ def test_no_charging_publishes_mode_off_and_zero_amps(ha_cycle) -> None:
     assert published[MODE_QID] == 0.0
 
 
-def test_immediate_charge_publishes_mode_now_and_no_current(ha_cycle) -> None:
+def test_immediate_charge_replaces_an_old_zero_by_the_highest_current(ha_cycle) -> None:
     ha_cycle()
+    ehal_live.write_evcs_max_current_from_consumers({"e_auto": 0.0}, {"e_auto": {"plugged_in": True}}, {})
+    assert load_published()[CURRENT_QID] == 0.0
     ctx = {"e_auto": {"active": False, "immediate_charge": True, "skip_loxone_output": True}}
     error, rows = ehal_live.write_evcs_max_current_from_consumers({"e_auto": 0.0}, ctx, {})
     assert error is None
     published = load_published()
     assert published[MODE_QID] == 2.0
-    assert CURRENT_QID not in published
-    assert [row["field"] for row in rows] == [MODE_QID]
+    assert published[CURRENT_QID] == pytest.approx(11000.0 / 230.0, abs=0.01)
+    assert {row["field"] for row in rows} == {CURRENT_QID, MODE_QID}
 
 
 def test_mode_is_not_published_when_not_activated(ha_cycle) -> None:

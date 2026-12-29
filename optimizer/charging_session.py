@@ -43,6 +43,13 @@ def is_charging_session_context(consumer: dict, ctx: dict | None) -> bool:
     return isinstance(deadline, dt.datetime) and target is not None and float(target) > 0
 
 
+def books_charging_session(consumer: dict, ctx: dict | None) -> bool:
+    """True if the energy of this car counts for its charging session."""
+    if ctx and ctx.get("immediate_charge"):
+        return is_charging_session_context(consumer, {**ctx, "active": True})
+    return is_charging_session_context(consumer, ctx)
+
+
 def session_target_fulfilled(session: dict[str, Any] | None) -> bool:
     """True wenn gebuchte Energie das Session-Ziel (fast) erreicht hat."""
     if not session:
@@ -136,10 +143,12 @@ def drop_stale_plug_cycle_latch(
 def purge_expired_sessions(
     sessions: dict[str, dict],
     now: dt.datetime,
+    *,
+    keep: frozenset[str] = frozenset(),
 ) -> set[str]:
     """Entfernt abgelaufene Sessions; liefert die IDs der erfüllten."""
     fulfilled_purged: set[str] = set()
-    for cid in list(sessions):
+    for cid in set(sessions) - keep:
         deadline = _parse_deadline(sessions[cid].get("deadline"))
         if deadline is not None and deadline_reached(now, deadline):
             if session_target_fulfilled(sessions[cid]):
@@ -257,6 +266,17 @@ def _update_session(sessions: dict[str, dict], cid: str, ctx: dict) -> None:
     session["deadline"] = ctx["deadline"].isoformat(timespec="seconds")
     if soc_remaining:
         session["soc_based"] = True
+    if ctx.get("immediate_charge"):
+        session["charged_immediately"] = True
+
+
+def _drop_sessions_of_departed_cars(
+    sessions: dict[str, dict], charging_contexts: dict[str, dict]
+) -> None:
+    for cid, ctx in charging_contexts.items():
+        departed = ctx.get("plugged_in") is False and not ctx.get("plug_unknown")
+        if departed and (sessions.get(cid) or {}).get("charged_immediately"):
+            del sessions[cid]
 
 
 def sync_charging_sessions(
@@ -268,7 +288,11 @@ def sync_charging_sessions(
     plug_cycle_fulfilled: dict[str, bool] | None = None,
 ) -> set[str]:
     """Legt Sessions an oder aktualisiert Ziel/Deadline."""
-    fulfilled_from_purge = purge_expired_sessions(sessions, now)
+    charging_now = frozenset(
+        cid for cid, ctx in charging_contexts.items() if ctx.get("immediate_charge")
+    )
+    fulfilled_from_purge = purge_expired_sessions(sessions, now, keep=charging_now)
+    _drop_sessions_of_departed_cars(sessions, charging_contexts)
     latched = {
         cid
         for cid, flag in (plug_cycle_fulfilled or {}).items()
@@ -276,7 +300,7 @@ def sync_charging_sessions(
     } | set(fulfilled_from_purge)
     for cid, ctx in charging_contexts.items():
         consumer = consumers_by_id.get(cid)
-        if consumer is None or not is_charging_session_context(consumer, ctx):
+        if consumer is None or not books_charging_session(consumer, ctx):
             continue
         if cid in latched and ctx.get("plugged_in") is True:
             continue

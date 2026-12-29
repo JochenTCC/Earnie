@@ -21,6 +21,7 @@ from .charging_context import (
 )
 from .charging_session import (
     add_session_delivery,
+    books_charging_session,
     charging_session_remaining_kwh,
     is_charging_session_context,
     normalize_consumer_state,
@@ -386,7 +387,7 @@ def _book_active_consumer_deliveries(
             update_generic_flex_run_state(generic_flex_run, consumer, 0.0)
             continue
         delta_kwh = power_kw * interval_h
-        if is_charging_session_context(consumer, ctx):
+        if books_charging_session(consumer, ctx):
             add_session_delivery(sessions, cid, delta_kwh)
         else:
             delivered[cid] = round(float(delivered.get(cid, 0.0)) + delta_kwh, 3)

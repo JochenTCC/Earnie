@@ -81,7 +81,7 @@ def write_evcs_max_current_from_consumers(
     charging_contexts: dict[str, dict] | None = None,
     consumer_pv_follow: dict[str, int] | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
-    """Write current [A] (HA: also mode, immediate: mode only) per EV/wallbox pair; (error or None, rows)."""
+    """Write current [A] (HA, MQTT: also mode) per EV/wallbox pair; (error or None, rows)."""
     from ehal.qualified_ids import charger_id_of_ev, qualified_charger_id
 
     consumers = live.live_ev_consumers()
@@ -151,14 +151,16 @@ def _write_one_charger(
     ctx = contexts.get(cid)
     planned_kw = _effective_consumer_power_kw(consumer_powers, contexts, cid)
     plan_pv = int((consumer_pv_follow or {}).get(cid, 0) or 0)
-    setpoint_kw, pv_out = loxone_control_outputs(consumer, planned_kw, plan_pv)
+    immediate = bool((ctx or {}).get("skip_loxone_output"))
+    if immediate:
+        reported_kw = live.resolve_consumer_nominal_power_kw(consumer)
+        setpoint_kw, pv_out = min(float(consumer["nominal_power_kw"]), reported_kw), 0
+    else:
+        setpoint_kw, pv_out = loxone_control_outputs(consumer, planned_kw, plan_pv)
     voltage_v, phases = live.ev_nominal_power_conversion(consumer)
     amps_out = round(live.kw_to_ampere(setpoint_kw, voltage_v=voltage_v, phases=phases), 3)
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    written: dict[str, Any] = {}
-    immediate = live.is_ehal_push_backend() and bool((ctx or {}).get("skip_loxone_output"))
-    if not immediate:
-        written["set_evcs_max_current"] = amps_out
+    written: dict[str, Any] = {"set_evcs_max_current": amps_out}
     if live.is_ehal_push_backend():
         written["set_evcs_mode"] = live._evcs_mode_for_cycle(pv_out, amps_out, immediate)
     setpoint = {

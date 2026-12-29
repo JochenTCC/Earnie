@@ -30,6 +30,8 @@ def booking_power_kw(
     live = None if live_kw is None else max(0.0, float(live_kw))
     if suppresses_live_charging_output(ctx):
         return 0.0
+    if ctx and ctx.get("immediate_charge"):
+        return float(ctx.get("immediate_measured_kw") or 0.0)
     if is_charging_session_context(consumer, ctx):
         if live is not None and live > 0:
             return live
@@ -257,7 +259,9 @@ def build_delivery_compliance_row(
         row["live_kw"] = round(float(live_kw), 3)
     if sent_kw is not None:
         row["sent_kw"] = round(float(sent_kw), 3)
-    if is_charging_session_context(consumer, ctx):
+    if ctx and ctx.get("immediate_charge"):
+        row["source"] = "live"
+    elif is_charging_session_context(consumer, ctx):
         row["source"] = "live" if live_kw and live_kw > 0 else "planned"
     else:
         row["source"] = "planned"

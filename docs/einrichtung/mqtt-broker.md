@@ -378,7 +378,7 @@ Gekürztes Beispiel für `earnie/plan` mit drei Viertelstunden:
 
 **Entscheidungen und Gültigkeit:**
 
-- **Sofort laden:** In `earnie/state/decision` steht beim E-Auto `immediate_charge: true` mit der Ladeleistung, solange es auf Wunsch sofort mit voller Leistung lädt.
+- **Sofort laden:** In `earnie/state/decision` steht beim E-Auto `immediate_charge: true` mit der Ladeleistung, solange es auf Wunsch sofort mit voller Leistung lädt. Als Sollwerte kommen dann `set_evcs_mode` `2` und der Höchststrom, höchstens der gemeldete `get_evcs_nominal_current`.
 - **Gültig** sind Plan und Entscheidungen nur, solange **alle drei** Punkte zutreffen: `earnie/status` ist `online`, `status` im Inhalt ist `current`, und `valid_until` ist nicht vorbei. Ein Gerät ohne Uhr prüft die ersten beiden.
 - **`status`:** `outdated` heißt, dass der letzte Durchlauf gescheitert ist oder seit 20 Minuten keiner fertig wurde. `none` heißt, dass es keinen Plan gibt, z. B. direkt nach dem Start. `reason` nennt den Grund.
 - **Leere Nachricht:** Earnie hat den Inhalt gelöscht, z. B. weil der Optimierer-Dienst beendet oder das Häkchen entfernt wurde.
