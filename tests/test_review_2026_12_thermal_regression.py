@@ -296,6 +296,11 @@ def test_therm6_a_small_heat_pump_never_needs_more_than_it_can_give():
 # --- two full days in a row
 
 
+def _full_runs(slots: int, *, max_on: int, wanted: int, starts_off: bool) -> list[int]:
+    pattern = [0] * starts_off + ([1] * max_on + [0]) * slots
+    return [on if sum(pattern[:slot]) < wanted else 0 for slot, on in enumerate(pattern[:slots])]
+
+
 @pytest.mark.parametrize(("max_on", "pulses"), [(24, 4), (48, 4), (16, 8), (16, 4)])
 @pytest.mark.parametrize("first", [96, 60])
 def test_therm7_two_days_at_the_limit_fit_together(max_on, pulses, first):
@@ -309,6 +314,10 @@ def test_therm7_two_days_at_the_limit_fit_together(max_on, pulses, first):
         )
         prob += pulp.lpSum(on[i] for i in day) >= most
         add_max_pulses_per_day_constraints(prob, on, list(day), max_pulses=pulses, prefix=f"d{number}")
+        plan = _full_runs(len(day), max_on=max_on, wanted=most, starts_off=bool(number))
+        for slot, value in zip(day, plan, strict=True):
+            on[slot].setInitialValue(value)
+            on[slot].fixValue()
     assert pulp.LpStatus[prob.solve(pulp.PULP_CBC_CMD(msg=0, timeLimit=30))] == "Optimal"
 
 

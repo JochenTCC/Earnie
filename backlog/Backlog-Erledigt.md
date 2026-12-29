@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Tests: heating test on a busy machine (2026-12-29)
+
+- [x] **One heating test failed on a busy machine** *(seen 2026-12-26, fixed 2026-12-29)*: it stopped at a time limit although nothing was wrong. It now takes under a second and still finds the same errors. The product was not affected.
+
 ### Version 2.8.1 — official release (2026-12-29)
 
 - Official release from `release/2.8` (tag `v2.8.1`) for Docker, LoxBerry and Home Assistant. [Release notes](https://github.com/JochenTCC/Earnie/releases/tag/v2.8.1). Levies and grid fees stay at the 2026 values; the 2027 values follow in a later version.
