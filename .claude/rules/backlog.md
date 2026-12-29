@@ -8,7 +8,7 @@ paths:
 
 ## 1. File Structure & Responsibilities
 
-* **`backlog/Backlog.md`:** Open features of the **numbered versions in progress** (today 2.8.1 and 2.9), sorted by version. Repeated `### Version …` headings are intentional – move blocks, do not merge them. This repo is public: see §8 for what may go here.
+* **`backlog/Backlog.md`:** Open features of the **numbered versions in progress** (today 2.9), sorted by version. Repeated `### Version …` headings are intentional – move blocks, do not merge them. This repo is public: see §8 for what may go here.
 
 * **Future backlog (private, outside this repo):** research items, ideas and every epic or item not yet assigned to a numbered version (`2.+1`, `3.0`, …) live in the private file `../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md` (same format and IDs; drafts in `Backlog-Zukunft/` next to it). Cut made with Release 2.8 (2026-12-03).
 

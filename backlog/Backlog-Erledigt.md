@@ -26,6 +26,34 @@ Completed work since version 2.8.0, newest on top. Earlier versions: [release no
 
 - [x] **Cockpit input starts a run** `[feat]` *(found 2026-12-21 in the live check; built 2026-12-27)*: a change in the Cockpit takes effect about 10 s after the last input instead of at the next quarter hour, also for the weekly plan; when the optimizer service is stopped, the card says so.
 
+### HouseSim MQTT P1 and P2 — simulated house on an MQTT broker (2026-12-29)
+
+- [x] **HouseSim MQTT P2 — EV charger and heat pump** `[dev]` *(built 2026-12-29)*: the house also has a wallbox with a car and a heat pump with a store, and the lab check covers both. **Done when:** the setpoints and enables of both act in the simulated house.
+- [x] **HouseSim MQTT P1 — PV, battery, load, grid and lab** `[dev]` *(built 2026-12-28)*: measured values, setpoints, the required fallback and faults, with a container lab of its own. **Done when:** Earnie runs Live against the simulated house over Mosquitto, and a hard stop of Earnie leads to the fallback in the documented time. Guide: `docs/entwicklung/mqtt-lab-setup.md`.
+
+### MQTT P0–P6 — smarthome backend over MQTT only (2026-12-28)
+
+- [x] **MQTT P0 — Decisions** `[dev]` *(2026-12-27)*: MQTT becomes a fourth `ehal.backend` in the same build; plain numbers in EHAL units, one topic per qualified EHAL ID; state, plan and prices only with this backend.
+- [x] **MQTT P1 — Southbound read** `[feat]` *(built 2026-12-27)*: Earnie reads every activated signal from the broker; it sends no setpoints yet, the plant is not controlled. **Done when:** a Live cycle runs with all required signals over MQTT only. Setup: `docs/einrichtung/mqtt-broker.md`.
+- [x] **MQTT P2 — Southbound write** `[feat]` *(built 2026-12-27)*: setpoints, enables and the heartbeat go to the broker, after the user has confirmed the fallback of the smarthome once. **Done when:** every `set_*` of the Schreibtest arrives in EHAL units. Setup: `docs/einrichtung/mqtt-broker.md`. **Live check** open: no plant runs MQTT yet.
+- [x] **MQTT P3 — Signal list and export** `[feat]` *(built 2026-12-28)*: EHAL-Com shows the state of every signal at the broker and exports the topic contract as a file. **Done when:** every activated signal shows a correct state and is in the export. Setup: `docs/einrichtung/mqtt-broker.md`. **Live check** open: no plant runs MQTT yet.
+- [x] **MQTT P4 — Northbound state and plan** `[feat]` *(built 2026-12-28)*: plan, current decisions, operating state and savings as retained topics, only when the user switches them on, with their own validity. **Done when:** with the switch on they are on the broker, valid against the documented schema and marked when they are outdated; with the switch off nothing of it is there. Setup: `docs/einrichtung/mqtt-broker.md`. **Live check** open: no plant runs MQTT yet.
+- [x] **MQTT P5 — Northbound tariff prices** `[feat]` *(built 2026-12-28)*: import and export price of the active tariff as retained topics in the payloads of Earnie-TarEd, only when the user switches them on, with their own validity. **Done when:** with the switch on the prices of the plan are on the broker, valid against the documented schema and marked or removed when they are outdated; with the switch off nothing of it is there. Setup: `docs/einrichtung/mqtt-broker.md`. **Live check** open: no plant runs MQTT yet.
+- [x] **MQTT P6 — Docs and lab** `[feat]` *(built 2026-12-28)*: the setup page leads from the broker to the controlled plant, the topic contract is complete, and one command checks Earnie against a real Mosquitto with a simulated house. The minimum charge level of the battery is now repeated for as long as Earnie controls it, so a smarthome gets it after any break. **Done when:** the pages match the code and the check is green. Guide: `docs/entwicklung/mqtt-lab-setup.md`. **Live check** open: a real smarthome product and a real plant.
+
+### Tariff catalog and Swiss francs (2026-12-28)
+
+- [x] **Tariff catalog at the state of 2026-12-28** `[fix]` *(2026-12-26 and 2026-12-28)*: prices, base fees and surcharges of several Austrian tariffs and of EKZ corrected after the suppliers' price sheets, smartTIMES with its three price zones, feed-in prices up to the end of 2026. New installations only: existing ones keep their own copy of the catalog.
+- [x] **Tariffs in Swiss francs are shown in francs** `[fix]` *(2026-12-28)*: the tariff preview and the tariff table of the yearly invoice labelled monthly fees in euros; the preview left out the energy price of fixed tariffs.
+
+### EHAL-Com: optional signals (2026-12-28)
+
+- [x] **EHAL-Com: filter and sort the optional signals** `[feat]` *(2026-12-28)*: the switches of the signal list can be limited to one device and ordered by component, EHAL ID or meaning.
+
+### Test queue: order and expected end (2026-12-28)
+
+- [x] **Test queue: order, expected end and JSON status** `[dev]` *(2026-12-28)*: waiting test runs can be reordered, and the status names the session and the expected end.
+
 ### Bugfix — Loxone check script on other smarthome backends (2026-12-27)
 
 - [x] **Bugfix — the Loxone check script writes wrong powers with Home Assistant** *(found and fixed 2026-12-27)*: `scripts.watch_loxone_states`, which is only started by hand, set battery limits a thousand times too small. It now does nothing unless the backend is Loxone.
@@ -141,6 +169,10 @@ Completed work since version 2.8.0, newest on top. Earlier versions: [release no
 
 - [x] **Weather data credit in the UI and docs** `[fix]` *(found 2026-12-23)*: the UI and the user docs credit Open-Meteo with link and licence.
 
+### DatedGrid P3 — Earnie reads versions (2026-12-26)
+
+- [x] **DatedGrid P3 — Earnie reads versions** `[feat]` *(2026-12-26)*: a scenario across a price date shows both prices in invoice and plan, a later price change marks stored results as outdated, and the house profile names the next change and prices that need a new check.
+
 ### Monitor — two expanders removed (2026-12-25)
 
 - [x] **Monitor: expanders „Simulations-Details“ and „Energievergleich Baseline vs. Optimierung“ removed**: without replacement (maintainer's decision).
@@ -158,6 +190,14 @@ Completed work since version 2.8.0, newest on top. Earlier versions: [release no
 
 - [x] **Bugfix — EU power archive is downloaded inside the cycle, setpoints come late** *(found 2026-12-18 on the lab Raspberry Pi 5, 2.9.0-dev.3; fixed 2026-12-21, verified live 2026-12-25)*: the setpoints of single quarter hours came up to a minute late.
 - [x] **Bugfix — the site weather is fetched in every cycle instead of every 30 min** *(found 2026-12-22 in the live check of Open-Meteo P1, 2.9.0-dev.6; fixed 2026-12-23, verified live 2026-12-25)*: far fewer requests to the weather service.
+
+### Open-Meteo P1 — one request per site (2026-12-25)
+
+- [x] **Open-Meteo P1 — one request per site** `[qual]` *(2026-12-21)*: one weather request per site instead of one per roof surface, about 50 a day instead of more than 300; same PV forecast.
+
+### Pool filter: remaining-hours counter (2026-12-25)
+
+- [x] **Pool filter: counter with the remaining hours only** `[feat]` *(2026-12-25)*: a switch in the house configurator for smarthomes whose counter holds only the hours Earnie has to add; the pool's own filter runs are then not subtracted again.
 
 ### Bugfix — Cockpit „Fertig um“ across midnight (2026-12-24)
 
@@ -193,6 +233,10 @@ Completed work since version 2.8.0, newest on top. Earlier versions: [release no
 
 - [x] **Cockpit „Fertig um“ in the repeated autumn DST hour** `[fix]` *(found in the review of 2026-12-12)*: in the night the clocks go back, such a time could be lost without a message.
 
+### SetupAssistant P8 — Test environment for user tests (2026-12-21)
+
+- [x] **SetupAssistant P8 — Test environment for user tests** `[dev]` *(2026-12-19, maintainer)*: a test person goes through the assistant alone, and the result is kept with their consent. Built 2026-12-21, two runs in a row went through.
+
 ### Cockpit P7b — Time lapse of the example house (2026-12-20)
 
 - [x] **Cockpit P7b — Time lapse of the example house** `[dev]` *(2026-12-20, maintainer; for the Cockpit user test of April 2027)*: the demo mode shows a fictional day in fast motion.
@@ -212,6 +256,10 @@ Completed work since version 2.8.0, newest on top. Earlier versions: [release no
 ### Bugfix: Docker image with the setup assistant verified in production (2026-12-19)
 
 - [x] **Bugfix — Docker image without `setup_assistant/`** *(found 2026-12-11: the `2.9.0-dev.1` image failed at app start with `ModuleNotFoundError`; fixed 2026-12-11)*: the image started with an error.
+
+### Chart 1: reserve band on the SoC line (2026-12-19)
+
+- [x] **Chart 1: band where the plan keeps a reserve in the battery** `[feat]` *(2026-12-19)*: a yellow-orange band on the SoC line marks the quarter hours in which the plan raises the lowest charge level for the reserve.
 
 ### Thermal PWM profile — full-power day refused after rounding (2026-12-14)
 
