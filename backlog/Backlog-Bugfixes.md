@@ -115,6 +115,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bug — after a stop while the MQTT broker is stalled, one price can stay marked as valid** *(found 2026-12-29 in a code review; reproduced, open)*: only with „Preise veröffentlichen“ switched on and a broker that had already stopped confirming before Earnie was stopped. Once the broker runs again, the feed-in price can stay `online` with its last value although Earnie is off. `earnie/status` can show `offline` at the same time. The next start of Earnie corrects it.
+  - **Acceptance:** freeze the broker, wait a minute, stop Earnie, let the broker go on: the import and the feed-in price are both `offline`.
 - [ ] **Bug — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18; fixed 2026-12-28, live check pending)*: the replay stopped because the recorded outdoor forecast was one or two hours too short. Seen with a pool heated by its thermal model. Temperatures a smart home sends to Earnie for the heat plan could be missing as well. Control and plan are not affected, only the analysis of support packages. Packages recorded before the fix stay too short.
   - **Live check:** a run of a support package recorded with the new version replays without changes to the package.
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
