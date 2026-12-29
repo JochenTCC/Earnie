@@ -216,7 +216,9 @@ class RetainedPublisher:
                 return True
             names = self._left_at_sign_off()
             if names:
-                self._remove(self._current, names, publish)
+                offline = self._offline(self._current.availability_at_sign_off())
+                removals = [(name, "") for name in names]
+                self._start_batch(self._current, [*offline, *removals], publish)
             return bool(names)
 
         return self._guarded(remove, False)
@@ -384,9 +386,12 @@ class RetainedPublisher:
         messages = [*self._offline_first(place), *((name, "") for name in names)]
         self._start_batch(place, messages, publish)
 
+    def _offline_first(self, place: Place) -> list[tuple[str, str]]:
+        return self._offline(place.availability())
+
     @staticmethod
-    def _offline_first(place: Place) -> list[tuple[str, str]]:
-        return [(name, contract.OFFLINE) for name in place.availability()]
+    def _offline(names: list[str]) -> list[tuple[str, str]]:
+        return [(name, contract.OFFLINE) for name in names]
 
     def _left_at_sign_off(self) -> list[str]:
         place = self._current

@@ -646,6 +646,27 @@ def test_a_stop_takes_the_prices_offline_although_the_broker_is_silent(wire, con
     assert set(left) == STATE_TOPICS | (set() if confirms_prices else TOPICS)
 
 
+@pytest.mark.parametrize("confirmed", range(len(TOPICS) + 1))
+def test_a_stop_during_the_first_prices_takes_every_price_offline(wire, confirmed):
+    wire.connect()
+    wire.groups.pump(wire.publish, served=False)
+    prices = [message for message in wire.sent if "/price/" in message[0]]
+    assert len(prices) == len(TOPICS)
+    wire.stored.update((topic, text) for topic, text, _mid in prices)
+    for _topic, _text, mid in prices[:confirmed]:
+        wire.groups.confirm(mid)
+    wire.groups.pump(wire.publish, served=True)
+    wire.sent.clear()
+
+    def publish(topic: str, text: str) -> int:
+        mid = wire.publish(topic, text)
+        wire.answer()
+        return mid
+
+    assert wire.groups.sign_off(publish, 1.0) == []
+    assert _prices(wire.stored) == STORED_OFFLINE
+
+
 def test_an_error_in_the_prices_does_not_stop_the_state(wire, monkeypatch, caplog):
     def broken() -> dict:
         raise OSError("disk")

@@ -68,6 +68,11 @@ class Place:
         names = self.confirmed() if self.is_refused else self.confirmed() or self.stored()
         return [name for name in names if name in self.group.availability]
 
+    def availability_at_sign_off(self) -> list[str]:
+        """Availability topics to set to ``offline`` at the end of a connection."""
+        names = self.confirmed() if self.is_refused else self.stored()
+        return [name for name in names if name in self.group.availability]
+
     def to_remove(self, *, wanted: bool, keeps_offline: bool | None = None) -> list[str]:
         """Documents to remove next; ``wanted``: they are sent there as long as the broker takes them."""
         keeps = wanted if keeps_offline is None else keeps_offline
