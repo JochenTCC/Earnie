@@ -95,10 +95,11 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "annual_kwh",
         STEP_HAUSHALT,
-        "Jahresverbrauch laut Stromrechnung (kWh)",
+        "Jahresverbrauch insgesamt (kWh)",
         False,
-        "Leer lassen, wenn Sie ihn nicht wissen: Earnie nimmt dann einen Richtwert für die "
-        "Haushaltsgröße.",
+        "Den Strom aus dem Netz finden Sie auf der Stromrechnung. Leer lassen, wenn Sie den "
+        "Verbrauch nicht wissen: Earnie nimmt dann einen Richtwert für die Haushaltsgröße und zählt "
+        "E-Auto und Heizung dazu. Steht die Heizung auf „nicht betrachten“, fehlt ihr Strom darin.",
     ),
     Question(
         "at_home",
@@ -112,8 +113,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question("size", STEP_EAUTO, "Größe des Autos", True),
     Question("km_workday", STEP_EAUTO, "Strecke an einem Werktag (km)", True),
     Question("km_weekend", STEP_EAUTO, "Strecke an einem Wochenendtag (km)", True),
-    Question("leaves_hour", STEP_EAUTO, "Werktags weg ab (Uhrzeit)", True),
-    Question("back_hour", STEP_EAUTO, "Werktags zurück um (Uhrzeit)", True),
+    Question("leaves_hour", STEP_EAUTO, "Werktags weg ab (volle Stunde)", True),
+    Question("back_hour", STEP_EAUTO, "Werktags zurück um (volle Stunde)", True),
     Question("connection", STEP_EAUTO, "Laden an", True),
     Question("heat_source", STEP_HEIZUNG, "Heizung", True),
     Question("living_area_m2", STEP_HEIZUNG, "Beheizte Wohnfläche (m²)", True),

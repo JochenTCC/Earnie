@@ -227,6 +227,29 @@ def test_times_are_shown_as_clock_times(config_dir, searches):
     assert at.selectbox(key="sa_ev_back").value == 17
 
 
+def test_annual_consumption_says_that_heat_pump_and_ev_belong_to_it(config_dir, searches):
+    at = _run(_page_app())
+    _fill_haus(at)
+    _next(at)
+    assert at.number_input(key="sa_haushalt_annual").label == "Jahresverbrauch insgesamt (kWh)"
+    assert "der ganze Strom im Haus, auch für Wärmepumpe und E-Auto" in _text(at)
+    _run(at.number_input(key="sa_haushalt_persons").set_value(4))
+    text = _text(at)
+    assert "4.700 kWh im Jahr nur für den Haushalt" in text
+    assert "Wärmepumpe, andere Stromheizung und E-Auto ist darin nicht enthalten" in text
+
+
+def test_time_fields_say_that_only_full_hours_exist(config_dir, searches):
+    at = _run(_page_app())
+    _fill_haus(at)
+    for _ in range(3):
+        _next(at)
+    _run(at.radio(key="sa_ev_has").set_value("yes"))
+    for key in ("sa_ev_leaves", "sa_ev_back"):
+        assert "volle Stunde" in at.selectbox(key=key).label
+    assert "Es gibt nur volle Stunden" in _text(at)
+
+
 def test_click_on_the_map_sets_the_coordinates(config_dir, searches, monkeypatch):
     """A click on the map (component state + callback) sets the coordinates."""
     from ui import position_map_component

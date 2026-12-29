@@ -51,7 +51,7 @@ def _annual_kwh(
         item = Item("Jahresverbrauch", f"{fmt_number(reference)} kWh", ORIGIN_CALCULATED, explanation)
         return reference, item, None
     annual = float(bill)
-    item = Item("Jahresverbrauch", f"{fmt_number(annual)} kWh", ORIGIN_ANSWER, "Stromrechnung")
+    item = Item("Jahresverbrauch", f"{fmt_number(annual)} kWh", ORIGIN_ANSWER)
     deviation = (annual - reference) / reference
     note = None
     if abs(deviation) > DEVIATION_WARN_FRACTION:

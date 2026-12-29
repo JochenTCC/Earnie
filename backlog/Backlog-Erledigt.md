@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Setup assistant: annual consumption and times (2026-12-29)
+
+- [x] **Setup assistant says what counts as annual consumption and that times are full hours** `[fix]` *(found and fixed 2026-12-29, walkthrough for the user test)*: the reference value left out heat pump and EV, so a matching entry could block „Übernehmen“; a typed „07:30“ disappeared without a reason. Both fields now explain it.
+
 ### Bugfix — MQTT prices after a stop with a stalled broker (2026-12-29)
 
 - [x] **Bugfix — after a stop while the MQTT broker is stalled, one price can stay marked as valid** *(found and fixed 2026-12-29, checked with a real Mosquitto)*: only with „Preise veröffentlichen“ switched on, after an earlier disturbance of the connection. The feed-in price could stay `online` although the import price was already `offline`. Now both go `offline`. If the broker is stalled for longer than about 45 seconds, it drops the last messages of Earnie; then `earnie/status` alone is `offline`, and a price is valid only while both are `online`.

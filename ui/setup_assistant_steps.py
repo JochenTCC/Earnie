@@ -46,6 +46,14 @@ RESULTS_KEY = "sa_haus_results"
 ERROR_KEY = "sa_haus_error"
 MAP_KEY = "sa_haus_map"
 PV_UIDS_KEY = "sa_pv_uids"
+ANNUAL_KWH_HINT = (
+    "Gemeint ist der ganze Strom im Haus, auch für Wärmepumpe und E-Auto. Zählen Sie einen eigenen "
+    "Wärmepumpenzähler und selbst verbrauchten PV-Strom dazu."
+)
+FULL_HOUR_HINT = (
+    "Es gibt nur volle Stunden. Wählen Sie für 07:30 Uhr Abfahrt 07:00 und für 16:30 Uhr Rückkehr "
+    "17:00, dann plant Earnie das Laden nur, wenn das Auto da ist."
+)
 # (latitude, longitude, zoom)
 _LAND_VIEWS: dict[str, tuple[float, float, int]] = {
     "AT": (47.6, 13.4, 6),
@@ -307,6 +315,13 @@ def render_haushalt() -> None:
     )
     values["persons"] = int(persons) if persons is not None else None
     values["annual_kwh"] = float(annual) if annual else None
+    st.caption(ANNUAL_KWH_HINT)
+    if persons:
+        st.caption(
+            f"Richtwert für {int(persons)} Person{'en' if int(persons) != 1 else ''}: "
+            f"{fmt_number(household_reference_kwh(int(persons)))} kWh im Jahr nur für den Haushalt. "
+            "Der Strom für Wärmepumpe, andere Stromheizung und E-Auto ist darin nicht enthalten."
+        )
     at_home_question = _question(STEP_HAUSHALT, "at_home")
     _seed("sa_haushalt_at_home", values.get("at_home"))
     values["at_home"] = st.radio(
@@ -318,12 +333,6 @@ def render_haushalt() -> None:
         key="sa_haushalt_at_home",
         help=at_home_question.help,
     )
-    if persons:
-        st.caption(
-            f"Richtwert für {int(persons)} Person{'en' if int(persons) != 1 else ''}: "
-            f"{fmt_number(household_reference_kwh(int(persons)))} kWh im Jahr (Haushaltsstrom "
-            "ohne Heizung und E-Auto)."
-        )
 
 
 # --- Geräte
@@ -424,6 +433,7 @@ def _render_ev_details(values: dict[str, Any]) -> None:
             min_value=0.0, step=5.0, format="%.0f",
         )
         values["back_hour"] = _hour("back_hour", "sa_ev_back", values.get("back_hour"))
+    st.caption(FULL_HOUR_HINT)
     _seed("sa_ev_connection", values.get("connection"))
     values["connection"] = st.radio(
         _question(STEP_EAUTO, "connection").text,
