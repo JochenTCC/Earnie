@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Cockpit input starts a run (2026-12-29)
+
+- [x] **Cockpit input starts a run** `[feat]` *(found 2026-12-21 in the live check; built 2026-12-27)*: a change in the Cockpit takes effect about 10 s after the last input instead of at the next quarter hour, also for the weekly plan; when the optimizer service is stopped, the card says so.
+
 ### Bugfix — Loxone check script on other smarthome backends (2026-12-27)
 
 - [x] **Bugfix — the Loxone check script writes wrong powers with Home Assistant** *(found and fixed 2026-12-27)*: `scripts.watch_loxone_states`, which is only started by hand, set battery limits a thousand times too small. It now does nothing unless the backend is Loxone.
