@@ -84,7 +84,7 @@ def render_last_sent(folder: str) -> None:
 def _keep_form_values() -> None:
     for key in _FORM_KEYS:
         if key in st.session_state:
-            st.session_state[key] = st.session_state[key]
+            st.session_state[key] = st.session_state[key]  # NOSONAR python:S1656
 
 
 def _render_send_form(zip_path: str) -> None:
