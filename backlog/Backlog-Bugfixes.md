@@ -122,6 +122,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
   - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
+- [ ] **Bug — the plan expects too much heat from the solar collector in winter** *(found 2026-12-29 on the reference plant, compared with its solar heat meter)*: on dull days the plan counts on collector heat that does not arrive, on sunny days it expects it over too many hours. The store then cools faster than planned. Affects houses with a solar collector.
+  - **Acceptance:** on a dull winter day the plan shows no noticeable collector heat; on a sunny day the planned heat roughly matches the solar heat meter.
 
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). The four open maintainer decisions were made on 2026-12-23 (see Verifications Pending).
 
