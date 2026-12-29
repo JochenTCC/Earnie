@@ -272,6 +272,33 @@
       "notes": "VO Title; level 3 feedback. Effective room setpoint °C."
     },
     {
+      "name": "Earnie_Solarthermie_Energie",
+      "match": "exact",
+      "entity_kind": "heatpump",
+      "hk_type": "thermal_annual",
+      "ehal_field": "sens_heat_energy_solar",
+      "group": "Earnie_Waermepumpe_",
+      "notes": "VO Title; level 3 feedback. Total energy of the solar heat meter kWh, cumulative."
+    },
+    {
+      "name": "Earnie_Solarthermie_Leistung",
+      "match": "exact",
+      "entity_kind": "heatpump",
+      "hk_type": "thermal_annual",
+      "ehal_field": "sens_heat_power_solar",
+      "group": "Earnie_Waermepumpe_",
+      "notes": "VO Title; level 3 feedback. Thermal power of the solar circuit kW (heat meter)."
+    },
+    {
+      "name": "Earnie_Solarthermie_Temp_Kollektor",
+      "match": "exact",
+      "entity_kind": "heatpump",
+      "hk_type": "thermal_annual",
+      "ehal_field": "sens_temperature_collector",
+      "group": "Earnie_Waermepumpe_",
+      "notes": "VO Title; level 3 feedback. Collector sensor °C."
+    },
+    {
       "name": "Earnie_WP_P_act",
       "match": "exact",
       "entity_kind": "heatpump",

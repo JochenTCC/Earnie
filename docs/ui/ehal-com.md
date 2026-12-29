@@ -231,6 +231,9 @@ Role template: `share/ehal/roles/heatpump.json`. Greenfield prefix `Earnie_Waerm
 | Source temperature during operation (held by the backend at standstill) | Measurement | `sens_temperature_source` |  |      |         | HA °C sensor / `Earnie_Waermepumpe_Temp_Quelle` |
 | Hot-water tank / comfort minimum | Measurement / Parameter | `sens_temperature_dhw` / `get_temperature_dhw_min` | | | | HA °C sensors / `Earnie_Warmwasser_Temp` / `_min` |
 | Room temperature / setpoint   | Measurement / Parameter | `sens_temperature_room` / `get_temperature_room_setpoint` | | | | HA °C sensors / `Earnie_Raum_Temp` / `_Soll` |
+| Solar heat meter, total energy | Measurement | `sens_heat_energy_solar` | | | | HA energy entity / `Earnie_Solarthermie_Energie` (kWh) |
+| Solar circuit thermal power   | Measurement   | `sens_heat_power_solar`         |         |      |         | HA power entity / `Earnie_Solarthermie_Leistung` (kW) |
+| Collector temperature         | Measurement   | `sens_temperature_collector`    |         |      |         | HA °C sensor / `Earnie_Solarthermie_Temp_Kollektor` |
 
 
 Notes: entity-scoped — VI = enable from Earnie (`heatpump.{slug}.set_enable` in the check); VO = optional push `heatpump.{slug}.sens_power_act` plus store temps. Outside temperature only on the plant (`sens_temperature_outside`, see C.1) — not on the heat-pump VO. There is no target-kW Merker for the heat pump. Recipe: `share/loxone/recipes/heatpump.json`; VO: `VO_Earnie_Waermepumpe.xml`.

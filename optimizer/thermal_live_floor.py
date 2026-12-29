@@ -1,6 +1,7 @@
 """Normal operation of the heat store over the horizon."""
 from __future__ import annotations
 from dataclasses import dataclass
+from typing import Callable
 from optimizer.thermal_coupled import (
     step_coupled_hour,
 )
@@ -89,7 +90,7 @@ def _simulate_store_floor_hours(
     *,
     start_temp_c: float,
     ambient_forecast_c: list[float],
-    solar: list[float],
+    collector_kw: Callable[[int, float], float],
     band: ThermalBand,
     capacity_kwh_per_k: float,
     heat_loss_kw_per_k: float,
@@ -98,7 +99,7 @@ def _simulate_store_floor_hours(
     ww: float,
     house: _HouseLiveParams,
     gain_kw_by_hour: list[float] | None = None,
-) -> tuple[list[bool], list[float], float, list[float], list[float]]:
+) -> tuple[list[bool], list[float], float, list[float], list[float], list[float]]:
     store_temp = float(start_temp_c)
     gains = list(gain_kw_by_hour or [])
     house_temp = house.house_temp
@@ -106,16 +107,18 @@ def _simulate_store_floor_hours(
     electric_by_hour: list[float] = []
     store_temps: list[float] = []
     draw_kw: list[float] = []
+    solar: list[float] = []
     floor_electric = 0.0
     for hour, ambient_raw in enumerate(ambient_forecast_c):
         ambient = float(ambient_raw)
         gain = float(gains[hour]) if hour < len(gains) else 0.0
         space_kw = _space_heat_demand_kw(house, house_temp, ambient, gain)
-        draw_kw.append(float(space_kw + ww - float(solar[hour])))
+        solar.append(float(collector_kw(hour, store_temp)))
+        draw_kw.append(float(space_kw + ww - solar[hour]))
         result = step_coupled_hour(
             store_temp,
             ambient,
-            solar_kw=float(solar[hour]),
+            solar_kw=solar[hour],
             demand_kw=space_kw + ww,
             capacity_kwh_per_k=capacity_kwh_per_k,
             heat_loss_kw_per_k=heat_loss_kw_per_k,
@@ -142,7 +145,7 @@ def _simulate_store_floor_hours(
                 ambient,
                 house.house_target_c,
             )
-    return forced, electric_by_hour, floor_electric, store_temps, draw_kw
+    return forced, electric_by_hour, floor_electric, store_temps, draw_kw, solar
 
 
 def _apply_t_low_near_term_force(

@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Solar thermal signals (2026-12-29)
+
+- [x] **Solar heat meter and collector temperature as optional signals** `[feat]` *(2026-12-29, maintainer)*: the smarthome can report total energy and present power of the solar heat meter and the collector temperature. Earnie records them; they have no effect on the plan yet.
+
 ### Cockpit input starts a run (2026-12-29)
 
 - [x] **Cockpit input starts a run** `[feat]` *(found 2026-12-21 in the live check; built 2026-12-27)*: a change in the Cockpit takes effect about 10 s after the last input instead of at the next quarter hour, also for the weekly plan; when the optimizer service is stopped, the card says so.

@@ -72,6 +72,7 @@ def build_heat_storage_observability(
         "eq_source": EQ_SOURCE_MEASURED if plan.used_measured_eq else EQ_SOURCE_SETPOINT_NO_VALUE,
         "used_measured_low": plan.used_measured_low,
         "collector_solar_source": plan.solar_source,
+        "horizon_collector_kw": [round(v, 3) for v in plan.collector_kw_by_hour],
         "horizon_q_sim_kwh": [round(v, 3) for v in plan.q_sim_kwh],
         **_building_observability(plan),
     }

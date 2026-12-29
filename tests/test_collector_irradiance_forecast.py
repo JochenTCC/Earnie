@@ -8,7 +8,6 @@ from unittest.mock import patch
 import pytest
 
 from data import outdoor_forecast as of
-from data.open_meteo_solar_archive import irradiance_wm2_to_thermal_kwh
 from optimizer import thermal_live_store as tls
 from tests.fixtures.site_weather import fixed_surface_weather
 
@@ -79,14 +78,12 @@ def test_collector_solar_from_forecast(monkeypatch):
         return [0.0, 400.0, 800.0]
 
     monkeypatch.setattr(of, "get_hourly_tilted_irradiance_forecast_wm2", _forecast)
-    solar, source = tls.resolve_live_collector_solar_kw(
+    solar, source = tls.resolve_live_collector_wm2(
         _thermal(), _PROFILE, 3, start=_NOW
     )
 
     assert source == tls.SOLAR_SOURCE_FORECAST
-    assert solar == [
-        round(irradiance_wm2_to_thermal_kwh(value, 10.3), 6) for value in (0.0, 400.0, 800.0)
-    ]
+    assert solar == [0.0, 400.0, 800.0]
     assert (seen["tilt_deg"], seen["azimuth_deg"]) == (18.0, 28.0)
     assert (seen["latitude"], seen["longitude"], seen["horizon"]) == (47.4, 9.7, 3)
 
@@ -97,10 +94,10 @@ def test_collector_solar_falls_back_to_archive_year_with_warning(monkeypatch, ca
 
     monkeypatch.setattr(of, "get_hourly_tilted_irradiance_forecast_wm2", _fail)
     monkeypatch.setattr(
-        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+        tls, "_archive_year_collector_wm2", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
     with caplog.at_level(logging.WARNING, logger=tls.logger.name):
-        solar, source = tls.resolve_live_collector_solar_kw(
+        solar, source = tls.resolve_live_collector_wm2(
             _thermal(), _PROFILE, 3, start=_NOW
         )
 
@@ -109,7 +106,7 @@ def test_collector_solar_falls_back_to_archive_year_with_warning(monkeypatch, ca
 
 
 def test_collector_solar_without_collector_area():
-    solar, source = tls.resolve_live_collector_solar_kw(_thermal(0.0), _PROFILE, 4)
+    solar, source = tls.resolve_live_collector_wm2(_thermal(0.0), _PROFILE, 4)
 
     assert (solar, source) == ([0.0] * 4, tls.SOLAR_SOURCE_NONE)
 
@@ -121,7 +118,7 @@ def test_observability_reports_collector_source(mock_readings, monkeypatch):
     )
     monkeypatch.setattr(
         tls,
-        "resolve_live_collector_solar_kw",
+        "resolve_live_collector_wm2",
         lambda *_a, **_k: ([0.0] * 4, tls.SOLAR_SOURCE_ARCHIVE_FALLBACK),
     )
     consumer = {

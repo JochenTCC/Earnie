@@ -9,7 +9,6 @@ import pytest
 
 import config
 from data import outdoor_forecast as of
-from data.open_meteo_solar_archive import irradiance_wm2_to_thermal_kwh
 from optimizer import thermal_live_gains as tlg
 from optimizer import thermal_live_store as tls
 from runtime_store import cycle_recorder
@@ -151,21 +150,19 @@ def test_replay_serves_recorded_irradiance_without_fetch(monkeypatch):
     }
 
     with of.replay_tilted_irradiance(recorded):
-        solar, source = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+        solar, source = tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW)
 
     assert source == tls.SOLAR_SOURCE_FORECAST
-    assert solar == [
-        round(irradiance_wm2_to_thermal_kwh(v, 10.3), 6) for v in (0.0, 400.0, 800.0)
-    ]
+    assert solar == [0.0, 400.0, 800.0]
 
 
 def test_replay_of_recording_without_this_surface_fails_loud(monkeypatch):
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
-    monkeypatch.setattr(tls, "_archive_year_collector_solar_kw", _fetch_forbidden)
+    monkeypatch.setattr(tls, "_archive_year_collector_wm2", _fetch_forbidden)
 
     with of.replay_tilted_irradiance({}):
         with pytest.raises(of.RecordedIrradianceMissing, match="18\\|28\\|"):
-            tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+            tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW)
 
 
 def test_replay_of_short_recording_names_the_missing_hour(monkeypatch):
@@ -183,12 +180,12 @@ def test_replay_of_short_recording_names_the_missing_hour(monkeypatch):
 def test_replay_of_old_recording_takes_archive_without_fetch_or_warning(monkeypatch, caplog):
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     monkeypatch.setattr(
-        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+        tls, "_archive_year_collector_wm2", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
 
     with caplog.at_level(logging.INFO, logger=tls.logger.name):
         with of.replay_tilted_irradiance(None):
-            solar, source = tls.resolve_live_collector_solar_kw(
+            solar, source = tls.resolve_live_collector_wm2(
                 _THERMAL, _PROFILE, 3, start=_NOW
             )
 
@@ -241,19 +238,19 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
 
     monkeypatch.setattr(of, "_fetch_site_weather", _down)
     monkeypatch.setattr(
-        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+        tls, "_archive_year_collector_wm2", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
     live: dict = {}
 
     def _read():
-        live["result"] = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+        live["result"] = tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW)
 
     start_state = _record_cycle(tmp_path, monkeypatch, _read)
     assert live["result"] == ([0.1, 0.2, 0.3], tls.SOLAR_SOURCE_ARCHIVE_FALLBACK)
 
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
-        replayed = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+        replayed = tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW)
 
     assert replayed == live["result"]
 
@@ -290,13 +287,13 @@ def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
 
     monkeypatch.setattr(of, "_fetch_site_weather", _down_once)
     monkeypatch.setattr(
-        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+        tls, "_archive_year_collector_wm2", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
     live: list = []
 
     def _read():
-        live.append(tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW))
-        live.append(tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW))
+        live.append(tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW))
+        live.append(tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW))
 
     start_state = _record_cycle(tmp_path, monkeypatch, _read)
     assert live[0][1] == tls.SOLAR_SOURCE_ARCHIVE_FALLBACK
@@ -305,8 +302,8 @@ def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
     monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
         replayed = [
-            tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW),
-            tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW),
+            tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW),
+            tls.resolve_live_collector_wm2(_THERMAL, _PROFILE, 3, start=_NOW),
         ]
 
     assert replayed == live

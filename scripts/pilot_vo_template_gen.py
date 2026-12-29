@@ -101,6 +101,7 @@ _DECIMALS_BY_UNIT = {"kW": 3, "kvar": 3, "W": 1, "-": 3, "A": 2, "V": 1, "%": 1}
 # Decimals per field without a loxone block in the role files
 _DECIMALS_BY_KIND = {
     "sens_energy_total": 3,
+    "sens_heat_energy_solar": 3,
     "sens_pv_energy": 3,
     "sens_ess_energy_charge": 3,
     "sens_ess_energy_discharge": 3,
@@ -130,6 +131,7 @@ _DECIMALS_BY_KIND = {
     "get_temperature_dhw_min": 1,
     "sens_temperature_room": 1,
     "get_temperature_room_setpoint": 1,
+    "sens_temperature_collector": 1,
 }
 
 

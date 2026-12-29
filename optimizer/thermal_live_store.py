@@ -1,8 +1,8 @@
 """Live heat-store plan.
 
 Import facade. Patch here: ``plan_live_store_for_thermal_consumer``, ``_live_ambient_forecast``,
-``build_heat_storage_observability``, ``resolve_live_collector_solar_kw``,
-``_archive_year_collector_solar_kw``; any other moved name in the sibling that uses it.
+``build_heat_storage_observability``, ``resolve_live_collector_wm2``,
+``_archive_year_collector_wm2``; any other moved name in the sibling that uses it.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from typing import Any
+from typing import Any, Callable
 
 from ehal.heat_fields import KIND_ROOM_TEMP, KIND_STORE_MAX
 from optimizer.thermal_coupled import (
@@ -34,9 +34,11 @@ from optimizer.thermal_live_solar import (  # noqa: F401  (re-exported)
     SOLAR_SOURCE_ARCHIVE_FALLBACK,
     SOLAR_SOURCE_FORECAST,
     SOLAR_SOURCE_NONE,
-    _archive_year_collector_solar_kw,
+    LiveCollector,
+    _archive_year_collector_wm2,
     _profile_with_geo,
-    resolve_live_collector_solar_kw,
+    collector_area_m2,
+    resolve_live_collector_wm2,
 )
 from optimizer.thermal_live_floor import (  # noqa: F401  (re-exported)
     _HouseLiveParams,
@@ -284,6 +286,23 @@ def _store_house_step(
     return HouseStep(planning_now(), HouseState(house.house_temp), _advance)
 
 
+def _collector_kw_reader(
+    solar_forecast_kw: list[float] | None,
+    collector: LiveCollector | None,
+    ambient_forecast_c: list[float],
+) -> Callable[[int, float], float]:
+    if collector is None:
+        given = [float(value) for value in solar_forecast_kw or []]
+        return lambda hour, _store_c: given[hour] if hour < len(given) else 0.0
+    if solar_forecast_kw is not None:
+        raise ValueError("Speicherplan: Kollektorwärme und Einstrahlung zugleich übergeben.")
+    if len(collector.irradiance_wm2) < len(ambient_forecast_c):
+        raise ValueError("Speicherplan: Einstrahlung kürzer als die Außentemperatur.")
+    return lambda hour, store_c: collector.heat_kw(
+        hour, store_low_c=store_c, ambient_c=ambient_forecast_c[hour]
+    )
+
+
 def plan_live_store_horizon(
     *,
     start_temp_c: float,
@@ -295,6 +314,7 @@ def plan_live_store_horizon(
     jaz: float,
     temp_low_c: float | None = None,
     solar_forecast_kw: list[float] | None = None,
+    collector: LiveCollector | None = None,
     living_area_m2: float = 0.0,
     building_mass: str | None = None,
     target_temp_c: float = 21.5,
@@ -315,9 +335,7 @@ def plan_live_store_horizon(
         raise ValueError("ambient_forecast_c darf nicht leer sein")
     wp_kw = max(0.1, float(wp_electric_kw))
     jaz_f = max(1e-9, float(jaz))
-    solar = list(solar_forecast_kw or [0.0] * horizon)
-    if len(solar) < horizon:
-        solar = solar + [0.0] * (horizon - len(solar))
+    collector_kw = _collector_kw_reader(solar_forecast_kw, collector, ambient_forecast_c)
     house = _resolve_house_live_params(
         living_area_m2=living_area_m2,
         building_mass=building_mass,
@@ -337,10 +355,10 @@ def plan_live_store_horizon(
     plan_start_c = float(start_temp_c) - stratification_k
     plan_capacity = float(capacity_kwh_per_k) * capacity_share
     hot_water_kw = _ww_kw(persons)
-    forced, electric_by_hour, floor_electric, store_temps, draw_kw = _simulate_store_floor_hours(
+    forced, electric_by_hour, floor_electric, store_temps, draw_kw, solar = _simulate_store_floor_hours(
         start_temp_c=plan_start_c,
         ambient_forecast_c=ambient_forecast_c,
-        solar=solar,
+        collector_kw=collector_kw,
         band=band,
         capacity_kwh_per_k=plan_capacity,
         heat_loss_kw_per_k=heat_loss_kw_per_k,
@@ -392,7 +410,7 @@ def plan_live_store_horizon(
         jaz=jaz_f,
         ambient_c=[float(v) for v in ambient_forecast_c],
         draw_kw_by_hour=draw_kw,
-        collector_kw_by_hour=[float(v) for v in solar[:horizon]],
+        collector_kw_by_hour=solar,
         stratification_k=round(stratification_k, 3),
         space_kw_by_hour=[
             float(draw) - hot_water_kw + float(solar[hour]) for hour, draw in enumerate(draw_kw)
@@ -424,12 +442,13 @@ def plan_live_store_for_thermal_consumer(
     storage = normalize_heat_storage(storage_raw)
     if storage is None:
         return None
-    resolved_solar = solar_forecast_kw
+    collector = None
     solar_source = "provided"
-    if resolved_solar is None:
-        resolved_solar, solar_source = resolve_live_collector_solar_kw(
+    if solar_forecast_kw is None:
+        irradiance, solar_source = resolve_live_collector_wm2(
             thermal, house_profile, len(ambient_forecast_c), start=start_dt
         )
+        collector = LiveCollector(collector_area_m2(thermal), irradiance)
     from integrations.ehal_live import fetch_heat_feedback
 
     live_band = resolve_live_store_band(
@@ -477,7 +496,8 @@ def plan_live_store_for_thermal_consumer(
         wp_electric_kw=wp_kw,
         jaz=heat_source_efficiency(consumer_heat_source(consumer)),
         temp_low_c=readings.temp_low_c,
-        solar_forecast_kw=resolved_solar,
+        solar_forecast_kw=solar_forecast_kw,
+        collector=collector,
         living_area_m2=living,
         building_mass=thermal.get("building_mass"),
         target_temp_c=target,

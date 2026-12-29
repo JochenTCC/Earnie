@@ -12,8 +12,8 @@ from optimizer.thermal_live_store import (
 
 _SETPOINT_C = 47.0
 _HORIZON = 6
-# Collector heat into the store [kW_th], one value per hour
-_SUNNY_MIDDAY_KW = [0.0, 0.5, 2.5, 3.0, 2.8, 1.5]
+# Irradiance on the collector [W/m²], one value per hour
+_SUNNY_MIDDAY_WM2 = [0.0, 200.0, 700.0, 850.0, 800.0, 500.0]
 
 
 def _consumer() -> dict:
@@ -53,8 +53,8 @@ def test_live_store_rises_above_setpoint_when_solar_omitted(
         used_measured_low=False,
     )
     monkeypatch.setattr(
-        "optimizer.thermal_live_store.resolve_live_collector_solar_kw",
-        lambda *_a, **_k: (list(_SUNNY_MIDDAY_KW), "open_meteo"),
+        "optimizer.thermal_live_store.resolve_live_collector_wm2",
+        lambda *_a, **_k: (list(_SUNNY_MIDDAY_WM2), "open_meteo"),
     )
 
     with_solar = plan_live_store_for_thermal_consumer(
@@ -110,7 +110,7 @@ def test_matrix_store_plan_reads_collector_and_gains_from_matrix_slot_0(
         starts["gains"] = start
         return [0.0] * horizon, "open_meteo"
 
-    monkeypatch.setattr(tls, "resolve_live_collector_solar_kw", collector)
+    monkeypatch.setattr(tls, "resolve_live_collector_wm2", collector)
     monkeypatch.setattr("optimizer.thermal_live_gains.live_gain_kw_by_hour", gains)
     monkeypatch.setattr(
         "optimizer.thermal_parameters.house_thermal_parameters",
@@ -148,7 +148,7 @@ def test_matrix_house_plan_without_living_area_reads_collector_from_matrix_slot_
         starts["collector"] = start
         return [0.0] * horizon, "open_meteo"
 
-    monkeypatch.setattr(tls, "resolve_live_collector_solar_kw", collector)
+    monkeypatch.setattr(tls, "resolve_live_collector_wm2", collector)
     consumer = _consumer()
     consumer["thermal"] = {
         k: v for k, v in consumer["thermal"].items() if k != "heat_storage"

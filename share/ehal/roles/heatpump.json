@@ -124,7 +124,32 @@
       "required": false,
       "kind": "stub",
       "notes": "Level 3. Effective room setpoint (°C)."
+    },
+    {
+      "field": "sens_heat_energy_solar",
+      "required": false,
+      "kind": "stub",
+      "notes": "Level 3. Total energy of the solar heat meter in kWh, cumulative. Recorded only."
+    },
+    {
+      "field": "sens_heat_power_solar",
+      "required": false,
+      "kind": "stub",
+      "notes": "Level 3. Thermal power of the solar circuit (heat meter), W on the EHAL wire. Recorded only.",
+      "loxone": {
+        "unit": "kW",
+        "ehal_unit": "W",
+        "factor": 1000,
+        "sign": 1,
+        "read_required": false
+      }
+    },
+    {
+      "field": "sens_temperature_collector",
+      "required": false,
+      "kind": "stub",
+      "notes": "Level 3. Collector sensor (°C); at standstill it can be far above 100 °C. Recorded only."
     }
   ],
-  "unit_sign_notes": "Stub only — not part of M1 plant wire. Temperatures °C, tolerance K, sens_heat_power W (Loxone kW). See docs/referenz/ehal.md and docs/referenz/loxone-signals.md."
+  "unit_sign_notes": "Stub only — not part of M1 plant wire. Temperatures °C, tolerance K, sens_heat_power / sens_heat_power_solar W (Loxone kW). See docs/referenz/ehal.md and docs/referenz/loxone-signals.md."
 }

@@ -16,7 +16,10 @@ from optimizer.thermal_live_carry import (
 )
 from runtime_store.planning_clock import planning_now
 from optimizer.thermal_live_solar import (
+    HOT_WATER_STORE_LOW_C,
     SOLAR_SOURCE_NONE,
+    LiveCollector,
+    collector_area_m2,
 )
 from optimizer.thermal_live_ref import live
 
@@ -155,9 +158,14 @@ def _plan_live_legacy_ww(
 ) -> LiveHousePlan:
     horizon = len(ambient_forecast_c)
     start_dt = (start or planning_now()).replace(minute=0, second=0, microsecond=0)
-    solar, solar_source = live.resolve_live_collector_solar_kw(
+    irradiance, solar_source = live.resolve_live_collector_wm2(
         thermal, house_profile, horizon, start=start_dt
     )
+    collector = LiveCollector(collector_area_m2(thermal), irradiance)
+    solar = [
+        collector.heat_kw(hour, store_low_c=HOT_WATER_STORE_LOW_C, ambient_c=float(ambient))
+        for hour, ambient in enumerate(ambient_forecast_c)
+    ]
     offsets_by_day: dict[Any, list[int]] = {}
     for offset in range(horizon):
         day = (start_dt + timedelta(hours=offset)).date()

@@ -10,6 +10,9 @@ KIND_OPERATING_MODE = "sens_operating_mode"
 KIND_SG_READY_STATE = "sens_sg_ready_state"
 KIND_HEAT_POWER = "sens_heat_power"
 KIND_SOURCE_TEMP = "sens_temperature_source"
+KIND_SOLAR_ENERGY = "sens_heat_energy_solar"
+KIND_SOLAR_POWER = "sens_heat_power_solar"
+KIND_COLLECTOR_TEMP = "sens_temperature_collector"
 KIND_STORE_TEMP_TOP = "sens_temperature_heat_storage_top"
 KIND_DHW_TEMP = "sens_temperature_dhw"
 KIND_ROOM_TEMP = "sens_temperature_room"
@@ -34,6 +37,9 @@ HEAT_FEEDBACK_KINDS: tuple[str, ...] = (
     KIND_DHW_MIN,
     KIND_ROOM_TEMP,
     KIND_ROOM_SETPOINT,
+    KIND_SOLAR_ENERGY,
+    KIND_SOLAR_POWER,
+    KIND_COLLECTOR_TEMP,
 )
 
 HEAT_STORE_BAND_KINDS: tuple[str, ...] = (KIND_STORE_SETPOINT, KIND_STORE_TOLERANCE)
@@ -93,4 +99,7 @@ HEAT_FIELD_LABELS_DE: dict[str, str] = {
     KIND_DHW_MIN: "Warmwasser Komfort-Minimum (°C)",
     KIND_ROOM_TEMP: "Raumtemperatur (°C)",
     KIND_ROOM_SETPOINT: "Raum-Solltemperatur (°C)",
+    KIND_SOLAR_ENERGY: "Solarthermie Wärmemengenzähler (kWh)",
+    KIND_SOLAR_POWER: "Solarthermie Wärmeleistung (W)",
+    KIND_COLLECTOR_TEMP: "Kollektortemperatur (°C)",
 }

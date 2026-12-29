@@ -144,10 +144,10 @@ def test_live_archive_fallbacks_accept_planning_slots_with_a_zone(monkeypatch, w
     start = datetime(2026, 7, 1, 12, tzinfo=ZoneInfo("Europe/Vienna"))
 
     if which == "collector":
-        from optimizer.thermal_live_solar import _archive_year_collector_solar_kw
+        from optimizer.thermal_live_solar import _archive_year_collector_wm2
 
-        values = _archive_year_collector_solar_kw({}, _SURFACE, 1.0, start, 2)
-        expected = _bundle().thermal_kwh_at(_SURFACE, 1.0, datetime(2025, 7, 1, 12))
+        values = _archive_year_collector_wm2({}, _SURFACE, start, 2)
+        expected = float(_position("2025-07-01 13:00"))
     else:
         from optimizer.thermal_live_gains import _archive_window_wm2
 

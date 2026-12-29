@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the plan expects too much heat from the solar collector in winter** *(found 2026-12-29 on the reference plant, compared with its solar heat meter; fixed 2026-12-29, live check open)*: on dull days the plan counted on collector heat that does not arrive, on sunny days it expected it over too many hours. The store then cooled faster than planned. Affects houses with a solar collector. The annual calculation of the scenario explorer is unchanged.
+  - **Live check:** on a dull winter day the plan shows no noticeable collector heat; on a sunny day the planned heat roughly matches the solar heat meter.
 - [ ] **Bugfix — a filled powerstation switches its charger on and off near 100 %** *(found 2026-12-28 in a code review; fixed 2026-12-28, live check open)*: it happened when the appliance reserve needs almost the whole usable capacity.
   - **Live check:** once full, the charger stays off until about 3 % are missing.
 - [ ] **Bugfix — the smarthome switch „Sofort laden“ had no effect on the plan for a car from the house profile** *(found and fixed 2026-12-29, live check open)*: the plan treated the car as if the switch were off and Earnie kept sending its own charging current. Now the plan takes over the charging power as fixed, and until the charge limit is reached Earnie leaves the wallbox to Loxone, or sends the highest current with Home Assistant, MQTT and OpenEMS (before, an old 0 A could have kept the car from charging). Without a readable state of charge, the planned rest shrinks with the measured energy. The two fixes to immediate charging of 2026-12-28 had no effect for these cars before. „Jetzt laden“ in the Cockpit was not affected.
@@ -122,8 +124,6 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
   - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
-- [ ] **Bug — the plan expects too much heat from the solar collector in winter** *(found 2026-12-29 on the reference plant, compared with its solar heat meter)*: on dull days the plan counts on collector heat that does not arrive, on sunny days it expects it over too many hours. The store then cools faster than planned. Affects houses with a solar collector.
-  - **Acceptance:** on a dull winter day the plan shows no noticeable collector heat; on a sunny day the planned heat roughly matches the solar heat meter.
 
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). The four open maintainer decisions were made on 2026-12-23 (see Verifications Pending).
 

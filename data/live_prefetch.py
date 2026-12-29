@@ -46,7 +46,7 @@ def _prefetch_thermal_weather(window) -> None:
     import config
     from data.outdoor_forecast import get_hourly_outdoor_forecast_c
     from house_config.planning_flex_bridge import _house_thermal_consumers
-    from optimizer.thermal_live_store import resolve_live_collector_solar_kw
+    from optimizer.thermal_live_store import resolve_live_collector_wm2
     from optimizer.thermal_targets import thermal_horizon_hours_from_slots
 
     horizon_h = thermal_horizon_hours_from_slots(len(window.slot_datetimes))
@@ -55,7 +55,7 @@ def _prefetch_thermal_weather(window) -> None:
     for item in _house_thermal_consumers(profile):
         thermal = item.get("thermal") or item
         if float(thermal.get("solar_thermal_area_m2", 0.0) or 0.0) > 0.0:
-            resolve_live_collector_solar_kw(thermal, profile, horizon_h)
+            resolve_live_collector_wm2(thermal, profile, horizon_h)
 
 
 def prefetch_live_inputs(tick: datetime, start_at: datetime) -> PrefetchResult:

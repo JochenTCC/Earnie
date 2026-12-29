@@ -469,6 +469,8 @@ Der Sollwert der Regelung muss der normale sein, ohne den Boost: Enthielte er ih
 
 **Wärmebedarf im Live-Betrieb:** Earnie schätzt den Wärmebedarf für den Planungshorizont aus der Außentemperatur **und der Kollektor-Einstrahlung der Open-Meteo-Wetterprognose** (Neigung/Ausrichtung aus `solar_thermal_tilt_deg` / `solar_thermal_azimuth_deg`). Ein Haus auf oder über der Solltemperatur braucht dabei laufend die Wärme, die es bei Solltemperatur verliert, abzüglich der [Gewinne](#heizwaerme-und-gewinne).
 
+**Kollektorwärme im Live-Betrieb:** Earnie rechnet nur dann mit Wärme vom Kollektor, wenn die Sonne ihn über die Temperatur im unteren Teil des Speichers bringt. An trüben Wintertagen plant Earnie deshalb keine Kollektorwärme ein, und je wärmer der Speicher ist, desto weniger. Ohne Wärmespeicher und ohne Wohnfläche (nur Warmwasser) gilt eine feste Speichertemperatur von 40 °C. Angenommen wird ein üblicher verglaster Flachkollektor; ein Vakuumröhrenkollektor bringt bei Kälte mehr, als Earnie erwartet. Die Jahresrechnung im Szenarien-Explorer verwendet weiter einen festen Wirkungsgrad.
+
 - **Einstrahlungsprognose fällt aus:** Earnie nutzt die letzte Prognose weiter, solange sie weniger als 6 h alt ist. Danach nutzt es die Werte des letzten vollständigen Kalenderjahres am selben Tag und zur selben Stunde und schreibt eine Warnung ins `earnie.log`. Die verwendete Quelle steht je Lauf in `optimization_history.jsonl` (`collector_solar_source`: `open_meteo`, `fallback_archive_year` oder `none`).
 - **Wärmeverlust des Gebäudes:** Ohne eigenen Wert in `house_heat_loss_kw_per_k` gilt der HWB; als Wetter dient das **letzte vollständige Kalenderjahr** des Open-Meteo-Archivs. Das laufende, unvollständige Jahr fließt nicht ein.
 - **Hauskonfigurator beim ersten Öffnen:** Für den Jahresbedarf einer Wärmepumpe (`thermal_annual`) lädt der Hauskonfigurator die Klimadaten des Archivs einmal von Open-Meteo und legt sie im Cache ab (`data/cache/open_meteo_utc`, anderes Verzeichnis über `EARNIE_OPEN_METEO_CACHE_PATH`). Währenddessen zeigt die Seite einen Hinweis. Dauert der Abruf länger als 30 s (langsames Netz, Ratenlimit), bricht Earnie ab und zeigt eine Fehlermeldung; ein erneutes Öffnen versucht es noch einmal.
@@ -589,6 +591,9 @@ Zusätzlich zu `T_eq` und `T_low` kann das Smarthome-Backend weitere Werte der H
 | `get_temperature_dhw_min` | °C | Komfort-Minimum für Warmwasser | wird aufgezeichnet |
 | `sens_temperature_room` | °C | Referenzraum oder Mittel mehrerer Räume | mit [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher): Startwert des Hauspegels; immer: [Haustemperatur](#haus-waerme-haustemperatur) am Beginn des Plans |
 | `get_temperature_room_setpoint` | °C | Wirksame Raum-Solltemperatur | wird aufgezeichnet |
+| `sens_heat_energy_solar` | kWh | Gesamtenergie des Wärmemengenzählers im Solarkreis, fortlaufender Zählerstand | wird aufgezeichnet |
+| `sens_heat_power_solar` | W (Loxone: kW) | Aktuelle Wärmeleistung im Solarkreis | wird aufgezeichnet |
+| `sens_temperature_collector` | °C | Fühler am Solarkollektor; bei stehender Solarpumpe auch weit über 100 °C | wird aufgezeichnet |
 
 - **Betriebsart ist eine Anforderung:** Ob der Verdichter läuft, liest Earnie weiter aus der elektrischen Leistung. Eine Wärmepumpe mit eigener Regelung kann eine Anforderung verzögern.
 - **Quellentemperatur nur im Betrieb gültig:** Ein Fühler im Sole- oder Grundwasserkreis zeigt die Quelle nur, solange die Wärmepumpe läuft. Im Stillstand nimmt die Flüssigkeit in den Leitungen die Temperatur der Umgebung an. `sens_temperature_source` ist deshalb die Quellentemperatur im Betrieb, und das Backend hält sie:

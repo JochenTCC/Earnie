@@ -118,6 +118,24 @@
       "notes": "Level 3 feedback, optional. Effective room setpoint °C."
     },
     {
+      "ehal_field": "sens_heat_energy_solar",
+      "loxone_blocks_key": "ehal_bindings.sens_heat_energy_solar",
+      "suggested_name": "Earnie_Solarthermie_Energie",
+      "notes": "Level 3 feedback, optional. Total energy of the solar heat meter kWh, cumulative."
+    },
+    {
+      "ehal_field": "sens_heat_power_solar",
+      "loxone_blocks_key": "ehal_bindings.sens_heat_power_solar",
+      "suggested_name": "Earnie_Solarthermie_Leistung",
+      "notes": "Level 3 feedback, optional. Thermal power of the solar circuit kW (heat meter)."
+    },
+    {
+      "ehal_field": "sens_temperature_collector",
+      "loxone_blocks_key": "ehal_bindings.sens_temperature_collector",
+      "suggested_name": "Earnie_Solarthermie_Temp_Kollektor",
+      "notes": "Level 3 feedback, optional. Collector sensor °C."
+    },
+    {
       "ehal_field": "heatpump.wp_heating_heating_rod.set_enable",
       "loxone_blocks_key": "heating_rod_ehal_bindings.heatpump.wp_heating_heating_rod.set_enable",
       "suggested_name": "Earnie_Heizstab_Freigabe",

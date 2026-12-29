@@ -364,6 +364,9 @@ For stratified storage, `T_eq` must be the energy-equivalent (volume-weighted) m
 | `get_temperature_dhw_min` | °C | `Earnie_Warmwasser_Temp_min` |
 | `sens_temperature_room` | °C | `Earnie_Raum_Temp` |
 | `get_temperature_room_setpoint` | °C | `Earnie_Raum_Temp_Soll` |
+| `sens_heat_energy_solar` | kWh, total energy of the solar heat meter (cumulative) | `Earnie_Solarthermie_Energie` |
+| `sens_heat_power_solar` | kW (EHAL: W), present thermal power of the solar circuit | `Earnie_Solarthermie_Leistung` |
+| `sens_temperature_collector` | °C, collector sensor | `Earnie_Solarthermie_Temp_Kollektor` |
 
 If setpoint and tolerance are both mapped, live planning uses the controller's storage band instead of `heat_storage.setpoint_c` / `tolerance_c`.
 

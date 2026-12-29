@@ -142,8 +142,8 @@ def test_legacy_without_living_area_nets_collector_per_day(monkeypatch):
     start = datetime.combine(_DAY, time(20))
     monkeypatch.setattr(
         tls,
-        "resolve_live_collector_solar_kw",
-        lambda *_a, **_k: ([0.0] * 4 + [2.0] * 4, tls.SOLAR_SOURCE_FORECAST),
+        "resolve_live_collector_wm2",
+        lambda *_a, **_k: ([0.0] * 4 + [900.0] * 4, tls.SOLAR_SOURCE_FORECAST),
     )
     plan = tls.plan_live_house_horizon(
         _source(living_area_m2=0.0, solar_thermal_area_m2=6.0),

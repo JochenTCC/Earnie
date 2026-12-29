@@ -179,6 +179,34 @@ def test_fetch_heat_feedback_on_ha_takes_the_pushed_ehal_value(monkeypatch):
         assert fetch_heat_feedback(consumer) == {"sens_heat_power": 6500.0}
 
 
+def test_solar_signals_are_read_in_ehal_units():
+    from integrations.loxone_client import fetch_heat_feedback
+
+    consumer = _consumer(
+        {
+            "sens_heat_energy_solar": "SolarE",
+            "sens_heat_power_solar": "SolarP",
+            "sens_temperature_collector": "Koll",
+        }
+    )
+    with _hub({"SolarE": 59047.665, "SolarP": 2.536, "Koll": 134.5}):
+        values = fetch_heat_feedback(consumer)
+    assert values == {
+        "sens_heat_energy_solar": 59047.665,
+        "sens_heat_power_solar": pytest.approx(2536.0),
+        "sens_temperature_collector": 134.5,
+    }
+
+
+def test_solar_signals_accept_only_matching_units_on_ha():
+    from integrations.ha_units import unit_check
+
+    assert unit_check("sens_heat_energy_solar", "Wh") == "ok"
+    assert unit_check("sens_heat_energy_solar", "W") == "mismatch"
+    assert unit_check("sens_heat_power_solar", "kW") == "ok"
+    assert unit_check("sens_heat_power_solar", "kWh") == "mismatch"
+
+
 def test_observability_records_band_source_and_feedback():
     consumer = _consumer(
         {
