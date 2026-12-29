@@ -1,6 +1,8 @@
 """Simulated house on MQTT: telemetry, setpoints, fallback and faults, against the local test broker."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -708,6 +710,16 @@ def test_lab_preparation_writes_new_logins_and_keeps_an_existing_lab(tmp_path):
     assert (tmp_path / "a/config/config.json").is_file()
     with pytest.raises(FileExistsError):
         prepare(tmp_path / "a")
+
+
+def test_lab_passwords_are_hashed_with_enough_iterations():
+    from scripts.mqtt_lab import mosquitto_password_line
+
+    user, encoded = mosquitto_password_line("earnie", "secret").strip().split(":")
+    _, kind, iterations, salt, digest = encoded.split("$")
+    assert (user, kind) == ("earnie", "7") and int(iterations) >= 100_000
+    expected = hashlib.pbkdf2_hmac("sha512", b"secret", base64.b64decode(salt), int(iterations))
+    assert base64.b64decode(digest) == expected
 
 
 @pytest.mark.parametrize("name", ["house.json", "runtime/cons_data.csv", "notes.txt"])

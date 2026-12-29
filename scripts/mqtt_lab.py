@@ -24,7 +24,7 @@ from cryptography.x509.oid import NameOID
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "house_sim" / "mqtt_lab"
-_ITERATIONS = 1000
+_ITERATIONS = 120_000
 _HISTORY_DAYS = 365
 _CERTIFICATE_DAYS = 365
 TLS_PORT = 8883
