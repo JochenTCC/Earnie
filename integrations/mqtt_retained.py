@@ -61,6 +61,7 @@ class _Batch:
     since: float
     is_early: bool = False
     in_silence: bool = False
+    at_once: int = 1
     waiting: dict[int, tuple[str, str]] = field(default_factory=dict)
     is_sending: bool = False
 
@@ -216,9 +217,11 @@ class RetainedPublisher:
                 return True
             names = self._left_at_sign_off()
             if names:
-                offline = self._offline(self._current.availability_at_sign_off())
+                place = self._current
+                offline = self._offline(place.availability_at_sign_off())
                 removals = [(name, "") for name in names]
-                self._start_batch(self._current, [*offline, *removals], publish)
+                at_once = 1 if place.is_refused else max(1, len(offline))
+                self._start_batch(place, [*offline, *removals], publish, at_once=at_once)
             return bool(names)
 
         return self._guarded(remove, False)
@@ -397,10 +400,12 @@ class RetainedPublisher:
         place = self._current
         return place.to_remove(wanted=self._enabled and place.is_refused, keeps_offline=self._enabled)
 
-    def _start_batch(self, place: Place, messages: list[tuple[str, str]], publish: Publish) -> None:
+    def _start_batch(
+        self, place: Place, messages: list[tuple[str, str]], publish: Publish, *, at_once: int = 1
+    ) -> None:
         one_by_one = place.losses > 0 or (self._doubt.count > 0 and not self._next["is_early"])
         self._batch = _Batch(
-            place, messages, one_by_one=one_by_one, since=self._clock(), **self._next
+            place, messages, one_by_one=one_by_one, since=self._clock(), at_once=at_once, **self._next
         )
         self._send_batch(self._batch, publish)
 
@@ -416,7 +421,8 @@ class RetainedPublisher:
             del batch.unsent[0]
             if batch.place is self._current:
                 self._sent[name] = text
-            if batch.one_by_one:
+            batch.at_once -= 1
+            if batch.one_by_one and batch.at_once <= 0:
                 return
 
     def _next_confirmation(self) -> int | None:
