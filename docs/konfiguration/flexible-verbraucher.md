@@ -495,12 +495,13 @@ Statt oder neben der Freigabe kann Earnie der Wärmepumpe einen **SG-Ready-Zusta
 | Zustand | Wann Earnie ihn sendet | Was die Regelung tut |
 | ------- | ---------------------- | -------------------- |
 | 4 Zwangsladung | wo der Plan die Wärmepumpe jetzt laufen lässt **und** der Bezugspreis der Viertelstunde negativ ist oder der Plan in ihr PV-Überschuss abregelt; nur mit eigenen [COP-Punkten](#haus-wärme-cop-punkte) | lädt bis zu ihren Maximaltemperaturen, ohne auf eine Hysterese zu warten |
-| 3 Laden | wo der Plan die Wärmepumpe sonst laufen lässt (wie Freigabe 1) | hebt das Soll um den festen Boost an und lädt bis `Sollwert + boost_k` |
-| 2 Normal | sonst (wie Freigabe 0) | arbeitet mit ihren eigenen Sollwerten |
+| 3 Laden | wo der Plan die Wärmepumpe sonst laufen lässt | hebt das Soll um den festen Boost an und lädt bis `Sollwert + boost_k` |
+| 2 Normal | wenn der Plan die Wärmepumpe jetzt nicht laufen lässt | arbeitet mit ihren eigenen Sollwerten |
 
 - **Zustand 4:** Ohne eigene COP-Punkte sendet Earnie ihn nicht, weil die Standardkennlinie die Wärme über dem Sollwert nur schätzt. Das Ladeende ist in Zustand 4 das obere Ende des Bands. Den Heizstab gibt Zustand 4 nicht frei; er hat seine eigene Freigabe. Koppelt eine Wärmepumpe ihren Heizstab intern an Zustand 4, den Zustand im Backend auf 3 begrenzen.
 - **Zustand 1:** Earnie sendet die Sperre noch nicht.
-- **Optional:** Das Signal ist ein optionales Schreibsignal am `thermal_annual`-Verbraucher. Aktivieren in EHAL-Com unter **Optionale Signale aktivieren**. Die Freigabe `set_enable` bleibt Pflicht und wird weiter gesendet; ein Backend, das nur den Zustand braucht, ignoriert sie.
+- **Unterschied zur Freigabe:** Ohne geplanten Lauf sendet Earnie Zustand 2 und zugleich `set_enable` = `0`. Die beiden Werte wirken verschieden: `0` sperrt die Wärmepumpe, in Zustand 2 darf sie mit ihren eigenen Sollwerten laufen. Wertet die Regelung beide aus, gilt die Sperre, und die Wärmepumpe läuft nur in geplanten Zeiten. Soll sie auch sonst selbst nachheizen, nur den Zustand anschließen und die Freigabe ignorieren.
+- **Optional:** Das Signal ist ein optionales Schreibsignal am `thermal_annual`-Verbraucher. Aktivieren in EHAL-Com unter **Optionale Signale aktivieren**. Die Freigabe `set_enable` bleibt Pflicht und wird weiter gesendet.
 - **Boost:** Der Boost der Wärmepumpe gehört in `heat_storage.boost_k` des Heizsystems (Hauskonfigurator, **Wärmespeicher Boost (K)**). Bei einer SG-Ready-Wärmepumpe steht er in deren Einstellungen für Zustand 3.
 - **Rückfallebene:** Ist Earnie nicht erreichbar, muss das Backend auf Zustand 2 zurückfallen. Das Home-Assistant-Paket aus EHAL-Com enthält dafür einen Watchdog, der den Zustand nach dem Timeout auf 2 setzt. Für Loxone: [Rückfallebene in Loxone Config](../referenz/loxone-signals.md#earnie-dead-fallback-in-loxone-config) (auf Englisch).
 
@@ -707,9 +708,9 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 
 **Ohne Ladestand des Autos:** Mit Steckersignal, aber ohne `ev.{id}.sens_evcs_soc_act` lädt Earnie die Energie von `daily_rest_soc` bis zum Ladelimit und zieht ab, was schon geladen wurde.
 
-**Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
 **Schalter „Sofort laden“ im Smarthome** (`charge_immediate_name`): Solange er an ist und das Auto angesteckt ist, plant Earnie das Auto mit seiner Ladeleistung fest ein, bis das Ladelimit erreicht ist. Mit Loxone regelt das Smarthome die Wallbox, Earnie sendet keinen Ladestrom. Mit Home Assistant und MQTT sendet Earnie die Betriebsart „sofort“ (`set_evcs_mode = 2`) und den Höchststrom (höchstens den gemeldeten `get_evcs_nominal_current`), mit OpenEMS die höchste Ladeleistung. Ohne Ladestand des Autos zieht Earnie die gemessene Energie ab; dafür braucht es die Ladeleistung des Autos. Das Ladelimit kann Earnie dann nicht durchsetzen: Es bleibt auch danach bei „sofort“, solange der Schalter an ist.
 
+**Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
 
 - **Vor der geplanten Ankunft:** Earnie rechnet mit der Ankunftsstunde.
 - **Ankunftsstunde vorbei:** Ist das Auto dann noch nicht angeschlossen, rechnet Earnie mit einer späteren Rückkehr, möglichst so, dass die Ladezeit bis zur Fertig-Zeit noch reicht.

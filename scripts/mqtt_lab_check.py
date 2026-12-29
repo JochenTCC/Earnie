@@ -37,6 +37,12 @@ BATTERY = "ess.haus"
 MODE = f"{BATTERY}.set_ess_mode"
 POWER = f"{BATTERY}.set_ess_active_power"
 SAFE_VALUES = {MODE: 0.0, POWER: 0.0}
+EV_MODE, EV_CURRENT = "evcs.garage.set_evcs_mode", "evcs.garage.set_evcs_max_current"
+ENABLE, SG_READY = "heatpump.wp.set_enable", "heatpump.wp.set_sg_ready_state"
+STORE_TARGET = "heatpump.wp.set_temperature_heat_storage_target"
+CONSUMERS_WAIT = {EV_MODE: 0.0, EV_CURRENT: 0.0, ENABLE: 0.0, SG_READY: 2.0, STORE_TARGET: 0.0}
+CONSUMERS_SAFE = {EV_MODE: 1.0, EV_CURRENT: 16.0, ENABLE: 1.0, SG_READY: 2.0, STORE_TARGET: 0.0}
+START_VALUES = {EV_MODE: 0.0, EV_CURRENT: 0.0, SG_READY: 2.0, STORE_TARGET: 0.0}
 AVAILABILITY = tuple(f"earnie/{name}" for name in PRICE_DOCUMENTS if name.endswith("/availability"))
 DOCUMENTS = {f"earnie/{name}" for name in (*STATE_DOCUMENTS, *PRICE_DOCUMENTS)}
 PRICES = {f"earnie/{name}" for name in PRICE_DOCUMENTS}
@@ -71,7 +77,7 @@ class Steps:
 
     def _print(self, result: str, text: str, started: float) -> None:
         with _print_lock:
-            print(f"{result:4} {self._scenario:8} {text} ({time.monotonic() - started:.0f} s)", flush=True)
+            print(f"{result:4} {self._scenario:9} {text} ({time.monotonic() - started:.0f} s)", flush=True)
 
 
 def _setpoints(stack: Stack) -> dict[str, dict]:
@@ -90,9 +96,13 @@ def _discharges_as_ordered(stack: Stack) -> bool:
     return is_applied and abs(house["plant"]["battery_w"] - power["value"]) <= 0.05 * abs(power["value"])
 
 
+def _applies(rows: dict[str, dict], values: dict[str, float]) -> bool:
+    return bool(rows) and all(rows[name]["applied"] == value for name, value in values.items())
+
+
 def _regulates_itself(stack: Stack) -> bool:
     house, rows = stack.house(), _setpoints(stack)
-    if not rows or any(rows[name]["applied"] != value for name, value in SAFE_VALUES.items()):
+    if not _applies(rows, SAFE_VALUES | CONSUMERS_SAFE):
         return False
     return house["plant"]["battery_w"] < FORCED_MIN_W
 
@@ -100,13 +110,26 @@ def _regulates_itself(stack: Stack) -> bool:
 def setpoints_act(stack: Stack, timeout: float = FIRST_RUN_S) -> None:
     """The plan discharges, the battery follows and the smarthome acknowledges the same values."""
     wait_for("the battery discharges as Earnie ordered", lambda: _discharges_as_ordered(stack), timeout)
-    rows = _setpoints(stack)
+    wait_for("car and heat pump wait for a better price", lambda: _consumers_wait(stack), 15.0)
+    _acknowledged(stack, (MODE, POWER, *CONSUMERS_WAIT))
 
+
+def _acknowledged(stack: Stack, names: tuple[str, ...]) -> None:
     def acknowledged() -> bool:
+        rows = _setpoints(stack)
         acks = {m.topic: m.payload for m in stack.observer.since(0, "earnie/ack/")}
-        return all(float(acks.get(f"earnie/ack/{n}", "nan")) == rows[n]["value"] for n in (MODE, POWER))
+        return bool(rows) and all(float(acks.get(f"earnie/ack/{n}", "nan")) == rows[n]["value"] for n in names)
 
-    wait_for("acknowledgement of mode and power", acknowledged, 15.0)
+    wait_for(f"acknowledgement of {', '.join(names)}", acknowledged, 15.0)
+
+
+def _consumers_wait(stack: Stack) -> bool:
+    house, rows = stack.house(), _setpoints(stack)
+    if not _applies(rows, CONSUMERS_WAIT) or any(rows[name]["value"] is None for name in CONSUMERS_WAIT):
+        return False
+    car, heat_pump = house["wallbox"], house["heat_pump"]
+    is_locked = heat_pump["power_w"] == 0 and heat_pump["sg_ready_state"] == 1
+    return car["connected"] and car["power_w"] == 0 and is_locked
 
 
 def _is_current(stored: dict[str, str]) -> bool:
@@ -303,21 +326,83 @@ def switch(stack: Stack, steps: Steps) -> None:
     steps.run("publishing switched off: topics gone, control goes on", lambda: _switched_off(stack))
 
 
-SCENARIOS: dict[str, tuple[Callable[[Stack, Steps], None], bool]] = {
-    "outage": (outage, False), "broker": (broker, True), "switch": (switch, False),
+# --- scenario "consumers": car and heat pump run on orders, Earnie is killed
+
+
+def _consumers_run(stack: Stack) -> bool:
+    house, rows = stack.house(), _setpoints(stack)
+    if not rows or not stack.is_controlled():
+        return False
+    if (rows[EV_MODE]["value"], rows[ENABLE]["value"], rows[SG_READY]["value"]) != (2.0, 1.0, 3.0):
+        return False
+    if not all(rows[name]["applied"] == rows[name]["value"] for name in CONSUMERS_SAFE):
+        return False
+    car, heat_pump = house["wallbox"], house["heat_pump"]
+    ordered_w = 230.0 * rows[EV_CURRENT]["value"]
+    return (
+        ordered_w > 0 and abs(car["power_w"] - ordered_w) <= 0.01 * ordered_w
+        and rows[STORE_TARGET]["value"] > 0 and heat_pump["power_w"] > 0
+    )
+
+
+def consumers_act(stack: Stack, timeout: float = FIRST_RUN_S) -> None:
+    """Car and heat pump run as ordered, and the smarthome acknowledges the same values."""
+    wait_for("the car charges and the heat pump runs as Earnie ordered", lambda: _consumers_run(stack), timeout)
+    _acknowledged(stack, tuple(CONSUMERS_SAFE))
+
+
+def _consumers_regulate_themselves(stack: Stack) -> bool:
+    house, rows = stack.house(), _setpoints(stack)
+    if not _applies(rows, CONSUMERS_SAFE):
+        return False
+    car, heat_pump = house["wallbox"], house["heat_pump"]
+    return car["power_w"] == 0 and heat_pump["power_w"] == 0 and heat_pump["sg_ready_state"] == 2
+
+
+def _killed_while_charging(stack: Stack) -> None:
+    stack.container("kill", "earnie")
+    wait_for("safe values in wallbox and heat pump", lambda: _consumers_regulate_themselves(stack), 10.0)
+    stack.trigger({"type": "set_store_temperature", "temp_c": 41})
+    wait_for("the heat pump keeps the store warm by itself", lambda: stack.house()["heat_pump"]["power_w"] > 0, 5.0)
+    require(_applies(_setpoints(stack), CONSUMERS_SAFE), "not on the safe values")
+    stack.trigger({"type": "set_store_temperature", "temp_c": 46})
+
+
+def _consumers_started_again(stack: Stack) -> None:
+    mark = stack.observer.mark()
+    stack.container("start", "earnie")
+    wait_for(
+        "status online", lambda: [m for m in stack.observer.since(mark, "earnie/status") if m.payload == "online"], 90.0
+    )
+    time.sleep(1.0)
+    sent = {m.topic.removeprefix("earnie/set/"): float(m.payload) for m in stack.observer.since(mark, "earnie/set/")}
+    old = {name: sent[name] for name in CONSUMERS_SAFE if name in sent and sent[name] != START_VALUES.get(name)}
+    require(not old, f"sent before the first run: {old}")
+    consumers_act(stack, 270.0)
+
+
+def consumers(stack: Stack, steps: Steps) -> None:
+    steps.run("car and heat pump follow setpoints and enable", lambda: consumers_act(stack))
+    steps.run("Earnie killed: car and heat pump on safe values", lambda: _killed_while_charging(stack))
+    steps.run("Earnie started: nothing old is sent, both follow again", lambda: _consumers_started_again(stack))
+
+
+SCENARIOS: dict[str, tuple[Callable[[Stack, Steps], None], dict[str, bool]]] = {
+    "outage": (outage, {}), "broker": (broker, {"tls": True}), "switch": (switch, {}),
+    "consumers": (consumers, {"cheap_import": True}),
 }
 
 
 def run_stack(name: str, folder: Path) -> bool:
     """Run one scenario in a stack of its own; True when every step passed."""
-    scenario, tls = SCENARIOS[name]
+    scenario, pack = SCENARIOS[name]
     steps = Steps(name)
     try:
-        with Stack(name, folder / name, tls=tls) as stack:
+        with Stack(name, folder / name, **pack) as stack:
             scenario(stack, steps)
     except Exception as exc:  # noqa: BLE001 — reported; the other scenarios go on
         if not steps.failed:
-            print(f"FAIL {name:8} {type(exc).__name__}: {exc}", flush=True)
+            print(f"FAIL {name:9} {type(exc).__name__}: {exc}", flush=True)
         return False
     return True
 
@@ -330,7 +415,7 @@ def run_refusals(folder: Path) -> bool:
         refusals(folder / "refusals", steps)
     except Exception as exc:  # noqa: BLE001 — reported; the other scenarios go on
         if not steps.failed:
-            print(f"FAIL refusals {type(exc).__name__}: {exc}", flush=True)
+            print(f"FAIL refusals  {type(exc).__name__}: {exc}", flush=True)
         return False
     return True
 

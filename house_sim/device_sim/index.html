@@ -51,24 +51,39 @@ const ACTIONS = [
   ["Antwort verzögern", "response_delay", [["seconds", 2, "s"]]],
   ["Gerät neu starten", "device_restart", []],
 ];
+const CAR_ACTIONS = [
+  ["Auto", "connect_car", [["active", [["true", "anstecken"], ["false", "abstecken"]]]]],
+  ["Ladestand des Autos", "set_car_soc", [["soc_pct", 40, "%"]]],
+  ["Ladelimit des Autos", "set_car_limit", [["soc_pct", 80, "%"]]],
+  ["Auto fertig um (leer = keine Zeit)", "set_ready_by", [["time", "07:00", "Uhr"]]],
+];
+const STORE_ACTIONS = [["Temperatur im Wärmespeicher", "set_store_temperature", [["temp_c", 46, "°C"]]]];
 async function send(event) {
   const answer = await fetch("api/events", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(event)});
   $("message").textContent = answer.ok ? "" : (await answer.json()).error;
   refresh();
 }
-for (const [label, type, fields] of ACTIONS) {
+const FIELD_VALUE = {active: text => text === "true", time: text => text};
+function addAction([label, type, fields]) {
   const form = document.createElement("form");
   const text = document.createElement("span"); text.textContent = label; form.append(text);
   for (const [name, value, unit] of fields) {
+    if (name === "active") { form.append(select(name, value, label)); continue; }
     const input = document.createElement("input");
-    Object.assign(input, {type:"number", name, value, step:"any", required:true});
+    Object.assign(input, name === "time" ? {type:"time", name, value} : {type:"number", name, value, step:"any", required:true});
+    if (name === "time") input.style.width = "auto";
     input.setAttribute("aria-label", label + " in " + unit);
     form.append(input, unit);
   }
   const button = document.createElement("button"); button.textContent = "Auslösen"; form.append(button);
-  form.onsubmit = e => { e.preventDefault(); const event = {type}; for (const [name] of fields) event[name] = Number(form[name].value); send(event); };
+  form.onsubmit = e => {
+    e.preventDefault(); const event = {type};
+    for (const [name] of fields) event[name] = (FIELD_VALUE[name] || Number)(form.elements[name].value);
+    send(event);
+  };
   $("actions").append(form);
 }
+ACTIONS.forEach(addAction);
 const SWITCH = ["active", [["true", "ein"], ["false", "aus"]]];
 const MQTT_ACTIONS = [
   ["Signal bleibt aus", "mqtt_silence", ["signal", SWITCH]],
@@ -152,7 +167,26 @@ function controlText(s) {
   if (w.battery_min_w === w.battery_max_w) return "Feste Batterieleistung: " + watt(Math.abs(w.battery_max_w)) + (w.battery_max_w > 0 ? " Entladen" : w.battery_max_w < 0 ? " Laden" : " (Batterie gehalten)") + ".";
   return "Grenzen: Laden bis " + watt(-w.battery_min_w) + ", Entladen bis " + watt(w.battery_max_w) + ".";
 }
+const oneDigit = value => value.toLocaleString("de-DE", {minimumFractionDigits:1, maximumFractionDigits:1});
+const CAR_STATUS = {none: "kein Auto", connected: "angesteckt", charging: "lädt", complete: "voll"};
+const HEAT_MODE = {0: "steht", 1: "läuft", 4: "gesperrt"};
+function consumerTiles(s) {
+  const c = s.wallbox, h = s.heat_pump, tiles = [];
+  if (c) tiles.push(tile("Wallbox", watt(c.power_w), `${CAR_STATUS[c.status]}, ${["aus", "PV-Überschuss", "sofort"][c.mode]}, bis ${oneDigit(c.limit_a)} A`),
+    tile("Auto", oneDigit(c.soc_pct) + " %", `Limit ${Math.round(c.limit_soc_pct)} %, fertig: ${c.ready_by === "-" ? "keine Zeit" : c.ready_by}`));
+  if (h) tiles.push(tile("Wärmepumpe", watt(h.power_w), `${HEAT_MODE[h.operating_mode]}, SG-Ready ${h.sg_ready_state}`),
+    tile("Wärmespeicher", oneDigit(h.store_c) + " °C", h.charge_end_c === null ? "wird nicht geladen" : `Ladeende ${oneDigit(h.charge_end_c)} °C`));
+  return tiles;
+}
+let consumersBuilt = false;
+function buildConsumerActions(s) {
+  if (consumersBuilt) return;
+  consumersBuilt = true;
+  if (s.wallbox) CAR_ACTIONS.forEach(addAction);
+  if (s.heat_pump) STORE_ACTIONS.forEach(addAction);
+}
 function show(s) {
+  buildConsumerActions(s);
   const p = s.plant, d = s.device;
   $("name").textContent = s.name;
   $("device").textContent = `${d.manufacturer} ${d.model}, Firmware ${d.firmware}, ${d.battery}`;
@@ -165,7 +199,8 @@ function show(s) {
     tile("PV", watt(p.pv_w), p.pv_available_w - p.pv_w > 1 ? "abgeregelt, möglich " + watt(p.pv_available_w) : `Bewölkung ${Math.round(s.cloud_coverage_pct)} %`),
     tile("Batterie", p.soc_pct.toLocaleString("de-DE", {minimumFractionDigits:1, maximumFractionDigits:1}) + " %", Math.abs(p.battery_w) < 1 ? "ruht" : (p.battery_w > 0 ? "entlädt " : "lädt ") + watt(Math.abs(p.battery_w))),
     tile("Verbrauch", watt(p.load_w)),
-    tile("Netz", watt(Math.abs(p.grid_w)), p.grid_w > 0 ? "Bezug" : "Einspeisung"));
+    tile("Netz", watt(Math.abs(p.grid_w)), p.grid_w > 0 ? "Bezug" : "Einspeisung"),
+    ...consumerTiles(s));
   $("control").textContent = controlText(s) + (s.window.grid_charging ? "" : " Laden aus dem Netz ist am Gerät gesperrt.");
   showMqtt(s.mqtt);
   $("log").replaceChildren(...s.log.map(entry => {

@@ -122,7 +122,7 @@ class SmartHome:
         if self._elapsed_s < self._send_at_s:
             return
         self._send_at_s = self._elapsed_s + self.config.interval_s
-        values = {HEARTBEAT_SIGNAL: 1.0}
+        values: dict[str, float | str] = {HEARTBEAT_SIGNAL: 1.0}
         for device in self._devices:
             values.update(device.telemetry(state))
         if self._refused:

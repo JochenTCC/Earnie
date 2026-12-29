@@ -61,5 +61,41 @@
       "inverter_id": "wr1",
       "ehal_bindings": {}
     }
+  ],
+  "wallboxes": [
+    {
+      "id": "garage",
+      "label": "Wallbox Garage",
+      "voltage_v": 230.0,
+      "phases": 3,
+      "min_current_a": 6.0,
+      "max_current_a": 16.0,
+      "ehal_bindings": {
+        "evcs.garage.sens_evcs_active_power": "",
+        "evcs.garage.sens_evcs_connected": "",
+        "evcs.garage.set_evcs_max_current": "",
+        "evcs.garage.set_evcs_mode": ""
+      }
+    }
+  ],
+  "heating_systems": [
+    {
+      "id": "heating_testhaus",
+      "label": "Wärmepumpe 6 kW",
+      "heat_source": {
+        "type": "heat_pump",
+        "heat_pump_type": "erde"
+      },
+      "heating_power_kw": 6.0,
+      "heating_surface_w_per_m2": 50.0,
+      "min_on_quarterhours": 1,
+      "heat_storage": {
+        "volume_liters": 500,
+        "heat_loss_kw_per_k": 0.02,
+        "setpoint_c": 45.0,
+        "tolerance_c": 3.0,
+        "boost_k": 10.0
+      }
+    }
   ]
 }

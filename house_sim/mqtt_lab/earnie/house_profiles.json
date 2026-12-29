@@ -19,11 +19,93 @@
         ]
       },
       "persons": 2,
-      "heating_enabled": false,
+      "heating_enabled": true,
       "baseload_internal_gain_factor": 0.8,
       "vat_deductible": false,
       "cooling_enabled": false,
-      "consumers": []
+      "consumers": [
+        {
+          "id": "auto",
+          "label": "E-Auto",
+          "type": "ev",
+          "id_locked": true,
+          "min_on_quarterhours": 1,
+          "battery_capacity_kwh": 40.0,
+          "charging_schedule": {
+            "target_soc_percent": 80.0,
+            "charging_efficiency": 1.0,
+            "forecast_when_absent": true,
+            "weekday": {
+              "car_available_from_hour": 18,
+              "ready_by_hour": 7,
+              "daily_rest_soc": 40.0
+            },
+            "weekend": {
+              "car_available_from_hour": 18,
+              "ready_by_hour": 7,
+              "daily_rest_soc": 40.0
+            },
+            "milp": {
+              "live_modus_a_min_remaining_kwh": 2.8,
+              "tie_break_on_epsilon": 0.001,
+              "tie_break_time_epsilon": 0.0001
+            }
+          },
+          "internal_gain_factor": 0.0,
+          "phases": 1,
+          "min_current_a": 6.0,
+          "max_current_a": 16.0,
+          "wallbox_assignment": {
+            "mode": "fixed",
+            "wallbox_id": "garage"
+          },
+          "ehal_bindings": {
+            "sens_evcs_soc_act": "",
+            "sens_evcs_bat_capacity": "",
+            "get_evcs_limit_soc": "",
+            "get_evcs_ready_by_time": ""
+          }
+        },
+        {
+          "id": "wp",
+          "label": "Wärmepumpe",
+          "type": "thermal_annual",
+          "id_locked": true,
+          "heating_system_id": "heating_testhaus",
+          "internal_gain_factor": 0.0,
+          "ehal_bindings": {
+            "heatpump.wp.sens_power_act": "",
+            "heatpump.wp.sens_consumer_active": "",
+            "heatpump.wp.set_enable": "",
+            "sens_temperature_heat_storage": "",
+            "get_temperature_heat_storage_setpoint": "",
+            "get_temperature_heat_storage_tolerance": "",
+            "get_temperature_heat_storage_max": "",
+            "sens_operating_mode": "",
+            "sens_sg_ready_state": "",
+            "sens_heat_power": "",
+            "set_sg_ready_state": "",
+            "set_temperature_heat_storage_target": ""
+          }
+        }
+      ],
+      "thermal": {
+        "living_area_m2": 120,
+        "building_class": 3,
+        "target_temp_c": 21.5,
+        "heating_limit_c": 15.0,
+        "solar_gains": {
+          "enabled": false,
+          "window_area_m2": {
+            "s": 11.0,
+            "e": 3.5,
+            "w": 3.5,
+            "n": 3.5
+          },
+          "g_value": 0.6,
+          "frame_shading_factor": 0.5
+        }
+      }
     }
   ],
   "plant": {

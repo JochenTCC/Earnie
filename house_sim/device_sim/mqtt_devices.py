@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Callable, Protocol
 
+from .consumers import CarCharging, HeatPumpWithStore
 from .fronius_gen24 import FroniusGen24
 from .modbus_tcp import ModbusError
 from .plant import PlantState
@@ -33,8 +35,8 @@ class MqttDevice(Protocol):
     signals: tuple[str, ...]
     rules: dict[str, SetpointRule]
 
-    def telemetry(self, state: PlantState) -> dict[str, float]:
-        """EHAL ID → value in EHAL units; empty while the device does not answer."""
+    def telemetry(self, state: PlantState) -> dict[str, float | str]:
+        """EHAL ID → value in EHAL units or text; empty while the device does not answer."""
 
     def apply(self, values: dict[str, float | None]) -> dict[str, float]:
         """Write what differs into the device; returns the values it uses."""
@@ -162,3 +164,93 @@ class HybridInverter:
         if self._min_soc in used:
             registers["MinRsvPct"] = round(100 * used[self._min_soc])
         return registers
+
+
+class Wallbox:
+    """Wallbox and car: power [W], current [A], charge level [%], capacity [kWh], ready-by time as text."""
+
+    def __init__(self, charging: CarCharging, now: Callable[[], datetime]) -> None:
+        config = charging.config
+        self._charging = charging
+        self._now = now
+        evcs, car = f"evcs.{config.id}.", f"ev.{config.car.id}."
+        self._power, self._connected = evcs + "sens_evcs_active_power", evcs + "sens_evcs_connected"
+        self._soc, self._capacity = car + "sens_evcs_soc_act", car + "sens_evcs_bat_capacity"
+        self._limit_soc, self._ready_by = car + "get_evcs_limit_soc", car + "get_evcs_ready_by_time"
+        self._mode, self._current = evcs + "set_evcs_mode", evcs + "set_evcs_max_current"
+        self.signals = (
+            self._power, self._connected, self._soc, self._capacity, self._limit_soc, self._ready_by,
+        )
+        self.rules = {
+            self._mode: SetpointRule(config.fallback_mode, 0, 2, whole=True),
+            self._current: SetpointRule(config.fallback_current_a, 0.0, 1000.0),
+        }
+
+    def telemetry(self, state: PlantState) -> dict[str, float | str]:
+        charging = self._charging
+        return {
+            self._power: charging.power_w,
+            self._connected: float(charging.is_connected),
+            self._soc: charging.soc_pct,
+            self._capacity: charging.config.car.capacity_kwh,
+            self._limit_soc: charging.limit_soc_pct,
+            self._ready_by: charging.ready_by_text(self._now()),
+        }
+
+    def apply(self, values: dict[str, float | None]) -> dict[str, float]:
+        charging = self._charging
+        charging.mode = int(values[self._mode])
+        charging.limit_a = charging.usable_current_a(float(values[self._current]))
+        return {self._mode: float(charging.mode), self._current: charging.limit_a}
+
+
+class HeatPump:
+    """Heat pump and store: powers [W], temperatures [°C], operating states as numbers."""
+
+    def __init__(self, heating: HeatPumpWithStore) -> None:
+        self._heating = heating
+        name = f"heatpump.{heating.config.id}."
+        self._power, self._active = name + "sens_power_act", name + "sens_consumer_active"
+        self._store = name + "sens_temperature_heat_storage"
+        self._setpoint = name + "get_temperature_heat_storage_setpoint"
+        self._tolerance = name + "get_temperature_heat_storage_tolerance"
+        self._max = name + "get_temperature_heat_storage_max"
+        self._operating_mode = name + "sens_operating_mode"
+        self._sg_ready = name + "sens_sg_ready_state"
+        self._heat = name + "sens_heat_power"
+        self._enable, self._state = name + "set_enable", name + "set_sg_ready_state"
+        self._target = name + "set_temperature_heat_storage_target"
+        self.signals = (
+            self._power, self._active, self._store, self._setpoint, self._tolerance, self._max,
+            self._operating_mode, self._sg_ready, self._heat,
+        )
+        self.rules = {
+            self._enable: SetpointRule(heating.config.fallback_enable, 0, 1, whole=True),
+            self._state: SetpointRule(2, 1, 4, whole=True),
+            self._target: SetpointRule(0.0, 0.0, 95.0),
+        }
+
+    def telemetry(self, state: PlantState) -> dict[str, float | str]:
+        heating, config = self._heating, self._heating.config
+        return {
+            self._power: heating.power_w,
+            self._active: float(heating.power_w > 0),
+            self._store: heating.store_c,
+            self._setpoint: config.setpoint_c,
+            self._tolerance: config.tolerance_c,
+            self._max: config.max_c,
+            self._operating_mode: float(heating.operating_mode),
+            self._sg_ready: float(heating.request),
+            self._heat: heating.heat_power_w,
+        }
+
+    def apply(self, values: dict[str, float | None]) -> dict[str, float]:
+        heating, config = self._heating, self._heating.config
+        heating.enable = int(values[self._enable])
+        heating.state = int(values[self._state])
+        heating.target_c = min(float(values[self._target]), config.max_c - config.tolerance_c)
+        return {
+            self._enable: float(heating.enable),
+            self._state: float(heating.state),
+            self._target: heating.target_c,
+        }

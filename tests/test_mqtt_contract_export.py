@@ -212,8 +212,9 @@ def test_readme_names_the_signals_with_another_cadence_or_format():
     assert {field_kind(qid) for qid in other} == {"request_optimize", "hub_write_failed", READY_BY_KIND}
     for qid in other:
         assert qid in exceptions, qid
-    lab = _unpack(*_docs(LAB))[1]
-    assert READY_BY_KIND not in lab
+    house, components = _docs(LAB)
+    house["profiles"]["testhaus"]["consumers"] = []
+    assert READY_BY_KIND not in _unpack(house, components)[1]
 
 
 def test_readme_explains_the_battery_modes_only_with_the_mode_signal():

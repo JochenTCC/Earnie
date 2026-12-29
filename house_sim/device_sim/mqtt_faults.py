@@ -15,17 +15,21 @@ _FORMAT_TEXT = {"normal": "normal", "unit": "mit Einheit", "comma": "mit Dezimal
 
 def _with_unit(signal: str, value: float) -> str:
     kind = signal.rsplit(".", 1)[-1]
-    if kind.endswith("_soc"):
+    if kind.endswith(("_soc", "_soc_act")):
         return f"{value:.1f} %"
-    if "_energy_" in kind or kind.endswith("_energy"):
+    if "_energy_" in kind or kind.endswith(("_energy", "_capacity")):
         return f"{value:.2f} kWh"
+    if "_temperature_" in kind:
+        return f"{value:.1f} {'K' if kind.endswith('_tolerance') else '°C'}"
     if "_power" in kind:
         return f"{value / 1000:.2f} kW"
     return f"{value:.0f} x"
 
 
-def render(signal: str, value: float, style: str) -> str:
+def render(signal: str, value: float | str, style: str) -> str:
     """Payload of one telemetry value; ``unit`` and ``comma`` break the contract on purpose."""
+    if isinstance(value, str):
+        return value if style == "normal" else value.replace(":", "," if style == "comma" else " Uhr ")
     if style == "unit":
         return _with_unit(signal, value)
     if style == "comma":

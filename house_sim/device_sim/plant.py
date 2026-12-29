@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ..core.weather_pv import pv_kw_from_weather
+from .consumers import CarCharging, HeatPumpWithStore
 from .sim_config import TruePlantConfig
 
 
@@ -63,8 +64,16 @@ class PlantState:
 class Plant:
     """Steps the house; time comes in from outside (real or accelerated clock)."""
 
-    def __init__(self, config: TruePlantConfig) -> None:
+    def __init__(
+        self,
+        config: TruePlantConfig,
+        *,
+        car_charging: CarCharging | None = None,
+        heat_pump: HeatPumpWithStore | None = None,
+    ) -> None:
         self.config = config
+        self.car_charging = car_charging
+        self.heat_pump = heat_pump
         self.state = PlantState(soc_pct=config.initial_soc_pct)
         self.cloud_coverage_pct = config.cloud_coverage_pct
         self.extra_load_w = 0.0
@@ -98,6 +107,13 @@ class Plant:
         low, high = self._battery_bounds(window, dt_s)
         return min(max(power, low), high)
 
+    def _consumers_w(self, dt_s: float, ac_limit_w: float) -> float:
+        load_w = self.heat_pump.step(dt_s) if self.heat_pump else 0.0
+        if self.car_charging is None:
+            return load_w
+        pv_ac_w = min(self._dc_to_ac(self.state.pv_available_w), ac_limit_w)
+        return load_w + self.car_charging.step(dt_s, pv_ac_w - self.state.load_w - load_w)
+
     def _update_soc(self, dt_s: float) -> None:
         cfg, state, hours = self.config, self.state, dt_s / 3600
         if state.battery_w >= 0:
@@ -127,6 +143,7 @@ class Plant:
             cfg.pv_kwp, self.cloud_coverage_pct, elevation
         )
         state.load_w = cfg.load_w_by_hour[now.hour] + self.extra_load_w
+        state.load_w += self._consumers_w(dt_s, window.ac_limit_w)
         state.battery_w = self._battery_power(window, dt_s)
         dc_limit = self._ac_to_dc(window.ac_limit_w)
         state.pv_w = max(0.0, min(state.pv_available_w, dc_limit - state.battery_w))

@@ -30,6 +30,7 @@ CHARGE, DISCHARGE = ESS + "set_ess_charge_power_limit", ESS + "set_ess_discharge
 MIN_SOC, AC_LIMIT = ESS + "set_ess_min_soc", "inv.wr1.set_inv_ac_power_limit"
 SOC, POWER = ESS + "sens_ess_soc", ESS + "sens_ess_power"
 GRID = "grid.meter.sens_grid_power_active"
+READY_BY = "ev.auto.get_evcs_ready_by_time"
 
 
 def _raw(**mqtt: object) -> dict:
@@ -84,6 +85,9 @@ class House:
         self.run(10)
         return {t.removeprefix("telemetry/"): p for t, p, _r in self.sent() if t.startswith("telemetry/")}
 
+    def measured(self) -> dict[str, float]:
+        return {name: float(text) for name, text in self.telemetry().items() if name != READY_BY}
+
     def trigger(self, kind: str, **fields: object) -> None:
         self.sim.trigger({"type": kind, **fields})
 
@@ -125,7 +129,7 @@ def test_telemetry_repeats_every_ten_seconds():
 def test_signs_and_units_of_the_telemetry():
     house = House(NOON)
     house.online(CHARGING)
-    values = {name: float(text) for name, text in house.telemetry().items()}
+    values = house.measured()
     assert values[POWER] == pytest.approx(-2500, abs=1)
     assert values["inv.wr1.sens_inv_power_pv"] > 5000
     assert values[GRID] < 0, "feed-in is negative"
@@ -140,7 +144,7 @@ def test_energy_counters_are_in_kwh():
     house = House()
     house.online()
     house.run(3600, heartbeat=True, setpoints=CHARGING)
-    values = {name: float(text) for name, text in house.telemetry().items()}
+    values = house.measured()
     assert values[ESS + "sens_ess_energy_charge"] == pytest.approx(2.5, abs=0.02)
     assert values["grid.meter.sens_grid_energy_import"] == pytest.approx(
         house.state.grid_import_wh / 1000, abs=0.02
@@ -150,7 +154,8 @@ def test_energy_counters_are_in_kwh():
 def test_an_unreachable_device_sends_nothing_but_the_smarthome_stays_alive():
     house = House()
     house.trigger("network_outage", minutes=5)
-    assert set(house.telemetry()) == {"heartbeat_smarthome"}
+    sent = {name.split(".")[0] for name in house.telemetry()}
+    assert sent == {"heartbeat_smarthome", "evcs", "ev", "heatpump"}
 
 
 # --- setpoints
@@ -570,13 +575,18 @@ def test_lab_uses_the_access_rights_of_the_user_docs():
 
 
 def test_lab_house_and_earnie_name_the_same_signals():
-    house = House()
-    known = set(house.home.faults.signals) | set(house.home._rules)
-    components = json.loads((LAB / "earnie/components.json").read_text(encoding="utf-8"))
-    bound = {
-        key for part in ("inverters", "batteries") for entry in components[part] for key in entry["ehal_bindings"]
-    }
-    assert bound <= known
+    from ehal.signal_list import build_signal_rows
+    from house_config.components_store import load_components_document
+    from house_config.profiles_store import load_house_profiles_document
+
+    simulated = House().home
+    house = load_house_profiles_document(str(LAB / "earnie/house_profiles.json"))
+    components = load_components_document(str(LAB / "earnie/components.json"))
+    rows = [row for row in build_signal_rows(house, components, backend="mqtt") if row.is_activated]
+    read = {row.ehal_id for row in rows if row.direction == "read"} - {"request_optimize"}
+    written = {row.ehal_id for row in rows if row.direction == "write"} - {"heartbeat_earnie"}
+    assert read == set(simulated.faults.signals)
+    assert written == set(simulated._rules)
 
 
 def test_lab_image_has_the_mqtt_library_of_earnie():
@@ -606,16 +616,46 @@ def test_lab_with_tls_trusts_only_its_own_certificate(tmp_path):
 @pytest.mark.parametrize("now", ["2026-12-28T23:50:00", "2026-12-28T10:07:30"])
 def test_lab_check_has_a_high_feed_in_price_only_now(tmp_path, now):
     from house_config.tared_tariffs import load_user_tariff_set
-    from scripts.mqtt_lab_stack import high_export_now_tariffs
+    from scripts.mqtt_lab_stack import lab_tariffs
 
     moment = datetime.fromisoformat(now)
-    document = high_export_now_tariffs(moment)
+    document = lab_tariffs(moment)
     path = tmp_path / "user_tariffs.json"
     path.write_text(json.dumps(document), encoding="utf-8")
     assert len(load_user_tariff_set(str(path)).exports) == 1
     window = document["export_tariffs"][0]["rules"][0]["time"]
     assert window["from"] <= f"{moment:%H:%M}"
     assert window == ({"from": "23:45", "to": "00:15"} if moment.hour == 23 else {"from": "10:00", "to": "10:30"})
+
+
+@pytest.mark.parametrize("now", ["2026-12-28T22:50:00", "2026-12-28T10:07:30"])
+def test_lab_check_has_a_buying_price_that_rises_from_now(tmp_path, now):
+    from house_config.tared_tariffs import load_user_tariff_set
+    from scripts.mqtt_lab_stack import lab_tariffs
+
+    document = lab_tariffs(datetime.fromisoformat(now), cheap_import=True)
+    path = tmp_path / "user_tariffs.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert len(load_user_tariff_set(str(path)).imports) == 1
+    buying, feeding = document["import_tariffs"][0], document["export_tariffs"][0]
+    windows = [rule["time"] for rule in buying["rules"]]
+    assert feeding["rules"] == []
+    assert windows[0]["from"] == ("22:45" if now.endswith("50:00") else "10:00")
+    assert [w["to"] for w in windows[:-1]] == [w["from"] for w in windows[1:]]
+    prices = [rule["effect"]["value"] for rule in buying["rules"]]
+    assert prices == sorted(set(prices)) and prices[-1] < buying["fix_cent_kwh"]
+
+
+def test_lab_check_pack_for_the_consumers_has_no_pv(tmp_path):
+    from runtime_store.migration.planner import plan_migration
+    from scripts.mqtt_lab_stack import prepare_check
+
+    prepare_check(tmp_path / "lab", cheap_import=True)
+    plan = plan_migration(tmp_path / "lab/config")
+    assert not plan.pending_step_ids and not plan.blockers
+    house = parse_config(json.loads((tmp_path / "lab/house.json").read_text(encoding="utf-8")))
+    assert house.true_plant.pv_kwp == 0
+    assert (house.wallbox.id, house.heat_pump.id) == ("garage", "wp")
 
 
 def test_lab_check_pack_publishes_everything_and_needs_no_migration(tmp_path):

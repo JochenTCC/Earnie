@@ -7,11 +7,12 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Callable
 
+from .consumers import CarCharging, HeatPumpWithStore
 from .events import EventError, number, switch
 from .fronius_gen24 import FroniusGen24
-from .mqtt_devices import GridMeter, HybridInverter
+from .mqtt_devices import GridMeter, HeatPump, HybridInverter, MqttDevice, Wallbox
 from .plant import Plant
-from .sim_config import MAX_EXTRA_LOAD_W, SimulatorConfig
+from .sim_config import MAX_EXTRA_LOAD_W, SimulatorConfig, is_clock
 from .smarthome import SmartHome
 
 PROFILES = {"fronius_gen24": FroniusGen24}
@@ -29,7 +30,9 @@ class Simulator:
                 f"unknown device profile {config.device.profile!r}; known: {', '.join(PROFILES)}"
             )
         self.config = config
-        self.plant = Plant(config.true_plant)
+        self.charging = CarCharging(config.wallbox) if config.wallbox else None
+        self.heating = HeatPumpWithStore(config.heat_pump) if config.heat_pump else None
+        self.plant = Plant(config.true_plant, car_charging=self.charging, heat_pump=self.heating)
         self.device = profile(
             config.device,
             noise_w=config.measurement.power_noise_w,
@@ -50,10 +53,14 @@ class Simulator:
         mqtt = self.config.mqtt
         if mqtt is None:
             return None
-        devices = [
+        devices: list[MqttDevice] = [
             GridMeter(mqtt.grid_id, self.device, self.is_online),
             HybridInverter(mqtt.inverter_id, mqtt.battery_id, self.device, self.is_online),
         ]
+        if self.charging is not None:
+            devices.append(Wallbox(self.charging, lambda: self.now))
+        if self.heating is not None:
+            devices.append(HeatPump(self.heating))
         return SmartHome(mqtt, devices, self._note)
 
     # --- time
@@ -104,6 +111,8 @@ class Simulator:
             "device_restart": self._device_restart,
             "reject_writes": self._reject_writes,
             "response_delay": self._response_delay,
+            **(self._car_handlers() if self.charging else {}),
+            **({"set_store_temperature": self._set_store_temperature} if self.heating else {}),
             **(self.smarthome.handlers() if self.smarthome else {}),
         }
 
@@ -140,6 +149,39 @@ class Simulator:
         self._delay_s = number(event, "seconds", 0, 30)
         self._note(f"Antwortverzögerung {self._delay_s:g} s")
 
+    def _car_handlers(self) -> dict[str, Callable[[dict], None]]:
+        return {
+            "connect_car": self._connect_car,
+            "set_car_soc": self._set_car_soc,
+            "set_car_limit": self._set_car_limit,
+            "set_ready_by": self._set_ready_by,
+        }
+
+    def _connect_car(self, event: dict) -> None:
+        connected = switch(event, "active")
+        self.charging.connect(connected)
+        self._note("Auto angesteckt" if connected else "Auto abgesteckt")
+
+    def _set_car_soc(self, event: dict) -> None:
+        self.charging.set_soc(number(event, "soc_pct", 0, 100))
+        self._note(f"Ladestand des Autos auf {self.charging.soc_pct:g} % gesetzt")
+
+    def _set_car_limit(self, event: dict) -> None:
+        self.charging.limit_soc_pct = number(event, "soc_pct", 0, 100)
+        self._note(f"Ladelimit des Autos {self.charging.limit_soc_pct:g} %")
+
+    def _set_ready_by(self, event: dict) -> None:
+        text = event.get("time")
+        if not isinstance(text, str) or not is_clock(text):
+            raise EventError("time: HH:MM or empty text expected")
+        self.charging.ready_by = text
+        self._note(f"Auto fertig um {text}" if text else "Keine Fertig-Zeit für das Auto")
+
+    def _set_store_temperature(self, event: dict) -> None:
+        config = self.config.heat_pump
+        self.heating.set_store(number(event, "temp_c", config.ambient_c, config.max_c))
+        self._note(f"Wärmespeicher auf {self.heating.store_c:g} °C gesetzt")
+
     # --- view
 
     def _note(self, text: str) -> None:
@@ -161,6 +203,8 @@ class Simulator:
                     "response_delay_s": self._delay_s,
                 },
                 "plant": asdict(self.plant.state),
+                "wallbox": self.charging.as_dict(self.now) if self.charging else None,
+                "heat_pump": self.heating.as_dict() if self.heating else None,
                 "cloud_coverage_pct": self.plant.cloud_coverage_pct,
                 "control": self.device.control(),
                 "window": asdict(self.device.control_window()),

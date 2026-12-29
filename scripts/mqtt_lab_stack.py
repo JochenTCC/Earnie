@@ -25,9 +25,12 @@ TIME_ZONE = "Europe/Vienna"
 # [ct/kWh], gross
 IMPORT_CENT = 30.0
 HIGH_EXPORT_CENT = 200.0
+# per half hour from now
+RISING_IMPORT_CENT = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
 LOW_EXPORT_CENT = 5.0
-_HIGH_MINUTES = 30
+_WINDOW = timedelta(minutes=30)
 _START_SOC_PERCENT = 80
+_CAR_READY_IN = timedelta(hours=12)
 _GAP_REL = 0.001
 _POLL_S = 0.2
 
@@ -77,23 +80,30 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def high_export_now_tariffs(now: datetime) -> dict[str, Any]:
-    """User tariff file with a high feed-in price for the running and the next quarter hour."""
-    start = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
-    end = start + timedelta(minutes=_HIGH_MINUTES)
-    window = {"from": f"{start:%H:%M}", "to": f"{end:%H:%M}"}
+def _rules_from_now(now: datetime, cents: tuple[float, ...]) -> list[dict[str, Any]]:
+    first = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+    rules = []
+    for index, cent in enumerate(cents):
+        start = first + index * _WINDOW
+        rules.append({
+            "id": f"now_{index}", "label": f"ab jetzt {index}",
+            "time": {"from": f"{start:%H:%M}", "to": f"{start + _WINDOW:%H:%M}"},
+            "effect": {"mode": "absolute_cent", "value": cent},
+        })
+    return rules
+
+
+def lab_tariffs(now: datetime, *, cheap_import: bool = False) -> dict[str, Any]:
+    """User tariffs with a high feed-in price for half an hour, or a buying price that rises from now on."""
     buying = {
         "id": IMPORT_TARIFF_ID, "label": "Labor: Bezug", "type": "fixed_cent", "land": "AT",
         "supplier_id": "user_lab", "fix_cent_kwh": IMPORT_CENT, "prices_include_vat": True,
-        "vat_percent": 20,
+        "vat_percent": 20, "rules": _rules_from_now(now, RISING_IMPORT_CENT) if cheap_import else [],
     }
     feeding = {
-        "id": EXPORT_TARIFF_ID, "label": "Labor: Einspeisung jetzt teuer", "type": "fixed", "land": "AT",
+        "id": EXPORT_TARIFF_ID, "label": "Labor: Einspeisung", "type": "fixed", "land": "AT",
         "supplier_id": "user_lab", "k_push_cent": LOW_EXPORT_CENT, "vat_percent": 0,
-        "rules": [{
-            "id": "now", "label": "jetzt", "time": window,
-            "effect": {"mode": "absolute_cent", "value": HIGH_EXPORT_CENT},
-        }],
+        "rules": [] if cheap_import else _rules_from_now(now, (HIGH_EXPORT_CENT,)),
     }
     return {"tariff_format": 1, "import_tariffs": [buying], "export_tariffs": [feeding]}
 
@@ -111,16 +121,28 @@ def _edit_json(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def prepare_check(folder: Path, *, tls: bool) -> None:
-    """Lab folder with state, plan and prices switched on and a plan that discharges at once."""
+def _use_start_values(house: dict[str, Any], now: datetime) -> None:
+    house["true_plant"].update(initial_soc_pct=_START_SOC_PERCENT)
+    house["wallbox"]["car"].update(ready_by=f"{now + _CAR_READY_IN:%H:%M}")
+
+
+def _without_pv(folder: Path) -> None:
+    _edit_json(folder / "house.json", lambda doc: doc["true_plant"].update(pv_kwp=0.0))
+    _edit_json(folder / "config" / "components.json", lambda doc: doc["pv_systems"][0].update(kwp=0.01))
+
+
+def prepare_check(
+    folder: Path, *, tls: bool = False, cheap_import: bool = False, now: datetime | None = None
+) -> None:
+    """Lab folder whose plan discharges the battery at once, or without PV charges car and store at once."""
     prepare(folder, tls=tls)
-    tariffs = high_export_now_tariffs(datetime.now(ZoneInfo(TIME_ZONE)))
+    now = now or datetime.now(ZoneInfo(TIME_ZONE))
+    tariffs = lab_tariffs(now, cheap_import=cheap_import)
+    if cheap_import:
+        _without_pv(folder)
     (folder / "config" / "user_tariffs.json").write_text(json.dumps(tariffs), encoding="utf-8")
     _edit_json(folder / "config" / "backtesting_scenarios.json", _use_lab_tariffs)
-    _edit_json(
-        folder / "house.json",
-        lambda doc: doc["true_plant"].update(initial_soc_pct=_START_SOC_PERCENT),
-    )
+    _edit_json(folder / "house.json", lambda doc: _use_start_values(doc, now))
     _edit_json(
         folder / "config" / "config.json",
         lambda doc: doc["market_prices"].update(missing_price_strategy="mirror"),
@@ -212,10 +234,10 @@ class Observer:
 class Stack:
     """One broker, one simulated house and one Earnie from the lab compose file."""
 
-    def __init__(self, scenario: str, folder: Path, *, tls: bool) -> None:
+    def __init__(self, scenario: str, folder: Path, *, tls: bool = False, cheap_import: bool = False) -> None:
         self.name = f"{NAME_PREFIX}-{scenario}"
         self.folder = folder
-        self._tls = tls
+        self._pack = {"tls": tls, "cheap_import": cheap_import}
         ports = [free_port() for _ in range(3)]
         self._house_url = f"http://127.0.0.1:{ports[1]}"
         self._env = {
@@ -236,7 +258,7 @@ class Stack:
         )
 
     def __enter__(self) -> "Stack":
-        prepare_check(self.folder, tls=self._tls)
+        prepare_check(self.folder, **self._pack)
         password = (self.folder / "house.env").read_text(encoding="utf-8").split("=", 1)[1].strip()
         self.observer = Observer(self._broker_port, password)
         self.compose("down", "-v", "--remove-orphans")
@@ -281,6 +303,15 @@ class Stack:
                 return json.load(answer)
         except OSError:
             return {}
+
+    def trigger(self, event: dict[str, Any]) -> None:
+        """Send one event to the simulated house."""
+        request = urllib.request.Request(
+            f"{self._house_url}/api/events", json.dumps(event).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=5):
+            return
 
     def is_controlled(self) -> bool:
         """True while the house applies the setpoints of Earnie."""

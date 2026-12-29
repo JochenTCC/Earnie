@@ -46,6 +46,41 @@
     "power_noise_w": 5.0,
     "random_seed": 1
   },
+  "wallbox": {
+    "id": "garage",
+    "voltage_v": 230,
+    "phases": 3,
+    "min_current_a": 6,
+    "max_current_a": 16,
+    "fallback_mode": 1,
+    "fallback_current_a": 16,
+    "car": {
+      "id": "auto",
+      "connected": true,
+      "capacity_kwh": 40,
+      "initial_soc_pct": 40,
+      "limit_soc_pct": 80,
+      "ready_by": "07:00",
+      "min_current_a": 6,
+      "max_current_a": 16,
+      "phases": 1
+    }
+  },
+  "heat_pump": {
+    "id": "wp",
+    "heat_power_kw": 6,
+    "cop": 4,
+    "capacity_kwh_per_k": 0.58,
+    "heat_loss_kw_per_k": 0.02,
+    "heat_demand_kw": 1.5,
+    "ambient_c": 15,
+    "initial_store_c": 46,
+    "setpoint_c": 45,
+    "tolerance_c": 3,
+    "boost_k": 10,
+    "max_c": 60,
+    "fallback_enable": 1
+  },
   "mqtt": {
     "host": "broker",
     "port": 1883,
