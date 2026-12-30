@@ -50,6 +50,16 @@ jobs:
           ref: main
           token: ${{ secrets.HA_ADDON_REPO_TOKEN }}
 
+      - name: Check HA add-on publish token can push
+        run: |
+          set -euo pipefail
+          for REPO in Earnie-HEMS/Earnie Earnie-HEMS/ha-addon-earnie; do
+            if ! git push --dry-run "https://github.com/${REPO}.git" HEAD:refs/heads/token-check; then
+              echo "::error::HA_ADDON_REPO_TOKEN cannot push to ${REPO} (fine-grained PAT with resource owner Earnie-HEMS and contents:write on both repositories)."
+              exit 1
+            fi
+          done
+
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -95,8 +105,8 @@ jobs:
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          username: JochenTCC
+          password: ${{ secrets.GHCR_TOKEN }}
 
       - name: Build and push HA add-on images
         if: inputs.rebuild_images
@@ -176,7 +186,7 @@ jobs:
         run: |
           set -euo pipefail
           COMMIT_MSG="ha-addon: pin ${VERSION} (channel=${CHANNEL})"
-          git clone "https://x-access-token:${HA_ADDON_REPO_TOKEN}@github.com/JochenTCC/ha-addon-earnie.git" /tmp/ha-addon-earnie
+          git clone "https://x-access-token:${HA_ADDON_REPO_TOKEN}@github.com/Earnie-HEMS/ha-addon-earnie.git" /tmp/ha-addon-earnie
           if [ "$BUMP_PRERELEASE" = "true" ]; then
             rm -rf /tmp/ha-addon-earnie/earnie_prerelease
             cp -a packaging/homeassistant-addon/earnie_prerelease /tmp/ha-addon-earnie/earnie_prerelease

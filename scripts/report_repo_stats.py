@@ -2,7 +2,7 @@
 """Build a CSV report from the public repo-stats summary.json.
 
 Fetches (or reads locally) the aggregated traffic summary published to
-JochenTCC/repo-stats-public and writes a CSV report for offline/own use
+Earnie-HEMS/repo-stats-public and writes a CSV report for offline/own use
 (no website involved): a per-repo summary section (totals, last-7-days
 vs previous-7-days trend) followed by the full daily detail table.
 
@@ -23,7 +23,7 @@ from io import StringIO
 from pathlib import Path
 from urllib.parse import urlparse
 
-DEFAULT_URL = "https://raw.githubusercontent.com/JochenTCC/repo-stats-public/main/stats/summary.json"
+DEFAULT_URL = "https://raw.githubusercontent.com/Earnie-HEMS/repo-stats-public/main/stats/summary.json"
 
 
 def _safe_local_path(raw: str) -> Path:
