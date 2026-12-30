@@ -42,8 +42,8 @@ jobs:
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          username: JochenTCC
+          password: ${{ secrets.GHCR_TOKEN }}
 
       - name: Pull and smoke (${{ matrix.arch }} / ${{ matrix.qemu_cpu }})
         env:

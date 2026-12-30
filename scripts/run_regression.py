@@ -138,7 +138,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--issue",
         default=None,
-        help="Optional public issue ref for --intake (e.g. JochenTCC/Earnie#142).",
+        help="Optional public issue ref for --intake (e.g. Earnie-HEMS/Earnie#142).",
     )
     parser.add_argument(
         "--title",

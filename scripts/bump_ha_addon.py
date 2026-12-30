@@ -16,7 +16,7 @@ ADDON_DIR = ADDON_ROOT / "earnie"
 PRERELEASE_DIR = ADDON_ROOT / "earnie_prerelease"
 IMAGE_BASE = "ghcr.io/jochentcc/earnie-energy"
 RELEASE_NOTES_DIR = REPO_ROOT / ".github" / "release-notes"
-EARNIE_RELEASE_URL = "https://github.com/JochenTCC/Earnie/releases/tag/v{version}"
+EARNIE_RELEASE_URL = "https://github.com/Earnie-HEMS/Earnie/releases/tag/v{version}"
 
 
 def _read(path: Path) -> str:

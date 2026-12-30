@@ -20,21 +20,15 @@ jobs:
 
       - name: Fetch traffic stats for all public repos
         env:
-          GH_TOKEN: ${{ secrets.GH_REPO_STATS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_REPO_STATS_TOKEN_ORG }}
         run: |
           mkdir -p traffic
           DATE=$(date -u +%Y%m%dT%H%M)
-          REPOS=("JochenTCC/Earnie" "JochenTCC/Earnie-TarEd" "JochenTCC/ha-addon-earnie")
+          REPOS=("Earnie-HEMS/Earnie" "Earnie-HEMS/Earnie-TarEd" "Earnie-HEMS/ha-addon-earnie")
           for REPO in "${REPOS[@]}"; do
             NAME=$(basename "$REPO")
-            curl -s -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/traffic/clones?per=day" \
-              -o "traffic/${NAME}-clones-${DATE}.json"
-            curl -s -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/traffic/views?per=day" \
-              -o "traffic/${NAME}-views-${DATE}.json"
+            gh api "repos/${REPO}/traffic/clones?per=day" > "traffic/${NAME}-clones-${DATE}.json"
+            gh api "repos/${REPO}/traffic/views?per=day" > "traffic/${NAME}-views-${DATE}.json"
           done
 
       - name: Commit and push raw snapshots
