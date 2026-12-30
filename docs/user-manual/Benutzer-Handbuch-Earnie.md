@@ -504,73 +504,20 @@ Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockp
 
 ### Cockpit
 
-Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Es zeigt Karten untereinander, am Handy in einer Spalte. Der Link **Zum Monitor** unten führt zur ausführlichen Ansicht mit allen Charts.
+![Cockpit mit dem Beispielhaus](../assets/Cockpit-Ueberblick.png)
 
-Neben dem Seitentitel steht, wie viel du mit Earnie insgesamt gespart hast, darunter seit wann gezählt wird. Es ist dieselbe Zahl wie im Monitor, aus dem Ersparnis-Buch. Gibt es noch keine Zahl, steht dort der Grund.
+*Das Cockpit mit dem Beispielhaus.*
 
-1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“. Was gerade fließt, stammt aus denselben Messwerten wie das Bild darunter; Preise und Späteres stammen aus dem Plan. Darunter stehen die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
-2. **Energie gerade:** ein Bild deiner Anlage auf Sechseckfeldern, live gemessen, siehe [Energie gerade](#energie-gerade).
-3. **Je E-Auto:** angeschlossen oder nicht, Ladestand und eine geschätzte Reichweite („ca.“, mit 18 kWh je 100 km gerechnet), darunter die Eingaben.
-4. **Abwesenheit:** siehe unten.
-5. **So plant Earnie:** die nächsten Schritte aus dem Plan der kommenden 24 Stunden, z. B. „17 Uhr · 🔋 versorgt das Haus“, der Preis jetzt, die günstigsten zwei Stunden und die geplante Sonnenenergie für den Rest von heute und für morgen. Schwankt der Preis um weniger als 2 ct (z. B. bei einem Festpreis), fehlen die günstigsten zwei Stunden. **Die nächsten 24 Stunden im Bild** klappt die [Zeitachse](#zeitachse-im-cockpit) auf.
-6. **Mit Earnie gespart:** aufgeklappt die Ersparnis mit dem Chart „Ersparnis“ aus dem Monitor (Chart 2).
+Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Es zeigt in einfachen Worten:
 
-Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karte „So plant Earnie“ fehlt. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
+- was Earnie gerade tut und warum,
+- wohin der Strom gerade fließt und was er kostet,
+- was Earnie in den nächsten 24 Stunden vorhat,
+- was Earnie bisher gespart hat.
 
-Die offene Seite aktualisiert sich von selbst: der Satz oben, „Energie gerade“ sowie Stecker und Ladestand der E-Autos alle 10 Sekunden (einstellbar in `config.json` unter `ui.fragment_refresh_status_sec`), „So plant Earnie“ jede Minute (`ui.fragment_refresh_charts_sec`). Eine Änderung dieser Zeiten gilt nach einem Neustart der Oberfläche. Begonnene Eingaben bleiben dabei stehen. Weil das Smarthome seine Werte in Abständen sendet, folgt das Bild einer Änderung im Haus mit einigen Sekunden Verzögerung.
+Auch die Alltagswünsche lassen sich hier einstellen: wann das E-Auto wie voll sein soll, ob es sofort laden soll und bis wann niemand zu Hause ist. Earnie rechnet etwa 10 Sekunden nach der letzten Eingabe neu. Ändern Cockpit und Smarthome denselben Wert, gilt die jüngste Änderung.
 
-**Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
-
-- **Fertig um:** bis wann das Auto geladen sein soll. Die Änderung gilt bis zu dieser Uhrzeit.
-- **Ladeziel (%):** bis zu welchem Ladestand Earnie lädt. Gilt bis zur Fertig-um-Zeit des laufenden Ladevorgangs.
-- **⚡ Jetzt laden:** lädt sofort bis zum Ladeziel, ohne auf günstigen Strom zu warten. Gilt bis zur Fertig-um-Zeit; Abstecken beendet es nicht. Meldet das Smarthome einen Sofort-Mindestladestand unter dem Ladeziel (z. B. 15 %), bleibt der Schalter aus, und darunter steht „Bis mindestens 15 % lädt Earnie immer sofort“. Ausschalten stellt diesen Mindestladestand wieder her. Nach dem Ausschalten lädt das Auto nur weiter, wenn der neue Plan es gerade vorsieht.
-- **Ausnahmen beenden:** zurück zu den Werten aus dem Smarthome bzw. dem Hausprofil.
-
-**Ab wann eine Änderung gilt:** Etwa 10 Sekunden nach deiner letzten Eingabe rechnet Earnie einmal neu, statt auf die nächste Viertelstunde zu warten. Stellst du mehrere Werte hintereinander ein, gelten sie alle zusammen in diesem einen Lauf. Bis der neue Plan steht, vergeht noch die Rechenzeit; läuft gerade eine Berechnung, kommt deine Änderung direkt danach an die Reihe. Das gilt für alle Eingaben je E-Auto, den Wochenplan und die Abwesenheit. Ist der Optimierer-Dienst nicht erreichbar, steht das auf der Karte: Die Änderung ist gespeichert und gilt ab seinem nächsten Lauf.
-
-Diese Eingaben gelten **nur bis zur nächsten Fertig-Zeit**. Darunter steht je E-Auto **📅 Jede Woche (Hausprofil)**: der dauerhafte Ladeplan mit zwei Zeilen, **Werktage (Mo–Fr)** und **Wochenende (Sa–So)**. Je Zeile: Laden an diesem Tagtyp ein oder aus und **Fertig um** (volle Stunde). Wie voll das Auto wird, bestimmt das **Ladeziel**, nicht der Wochenplan. Eine Änderung speichert Earnie sofort im Hausprofil; sie erscheint auch im Hauskonfigurator (E-Auto → Ladeplan). Mindestens ein Tagtyp braucht einen Ladeplan. Wird ein Tagtyp aus- und wieder eingeschaltet, gilt sein letzter Plan mit Ankunft, Fertig-Zeit und Rest-SOC; nach einem Neuladen der Seite beginnt er mit der Vorgabe. Unter jeder eingeschalteten Zeile stehen Ankunft und Rest-SOC, mit denen Earnie rechnet. Beide lassen sich nur im Hauskonfigurator ändern. Der **Rest-SOC** ist der Ladestand, mit dem das Auto voraussichtlich heimkommt: Damit schätzt Earnie den Bedarf, solange das Auto weg oder sein Ladestand nicht bekannt ist. Ein höherer Rest-SOC bedeutet also weniger Ladeenergie. Ist das Auto angesteckt und sein Ladestand bekannt, rechnet Earnie mit dem gemessenen Wert.
-
-Unter jeder Eingabe steht, woher der gültige Wert kommt: „im Cockpit geändert … · gilt bis …“, „aus dem Smarthome“ oder „Standard aus dem Hausprofil“. Ist im Smarthome kein Wecker gestellt, gilt die Zeit aus dem Hausprofil („kein Wecker im Smarthome · Standard aus dem Hausprofil“). Hat das Hausprofil für heute keinen Ladeplan, bleibt **Fertig um** leer („Heute kein Ladeplan im Hausprofil“). Ist das Ladeziel aus dem Smarthome noch nicht gelesen, steht dort „Ladeziel: noch nicht gelesen“, und **Jetzt laden** lässt sich erst einschalten, wenn der Wert da ist. Das Einschalten von **Jetzt laden** braucht eine Zeit bei **Fertig um**, denn bis dahin gilt die Änderung; das Ausschalten nur dann, wenn das Smarthome selbst sofortiges Laden bis zum Ladeziel verlangt. Cockpit und Smarthome dürfen denselben Wert ändern; es gilt die **jüngste Änderung**. Ändert jemand den Wert danach im Smarthome, gilt wieder der Smarthome-Wert. Ändern beide fast gleichzeitig (innerhalb von 15 Minuten), gilt der Smarthome-Wert. Ein Neustart von Earnie schaltet nichts um. Die Smarthome-Oberfläche zeigt nach einer Cockpit-Änderung weiter ihren eigenen Wert an.
-
-**Abwesenheit:** **Ich bin verreist** mit **Zurück am** (Voreinstellung: in einer Woche) schaltet den Abwesenheitsmodus bis zum Rückkehrdatum ein (siehe [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live)). Ein Rückkehrdatum ist Pflicht. Meldet das Smarthome Abwesenheit, gilt sie zusätzlich; aufheben lässt sie sich nur im Smarthome.
-
-Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und **Eingaben zurücksetzen**; Earnie plant bis dahin ohne die Cockpit-Werte.
-
-#### Energie gerade
-
-Oben stehen die PV-Felder, in der Mitte Haus und Batterien, unten die Verbraucher. Das Stromnetz steht abgesetzt daneben, weil es nicht zum Haus gehört. Die PV-Felder hängen an einer gemeinsamen Leitung zum Haus, die Verbraucher an einer zweiten; sie zweigt zu jedem Gerät ab. Die Linien bewegen sich in die Richtung, in die der Strom fließt: je dicker, desto mehr Leistung. Die Farbe nennt die Hauptquelle: gelb Sonne, grün Batterie, weiß Netz. Eine dünne Linie heißt, dass gerade nichts fließt. Leistungen stehen mit höchstens drei Ziffern da, unter 1 kW in Watt, darüber in Kilowatt (847 W, 2,34 kW, 11,5 kW). Unter 50 W zeigen PV, Geräte und Netz statt einer Zahl „aus“ oder beim Stromnetz „Pause“. Sind in deinem Betriebssystem die Animationseffekte ausgeschaltet, steht das Bild still.
-
-- **Himmel:** Links oben steht das Wetter aus der Prognose: große Sonne bei klarem Himmel (unter 25 % Bewölkung), Sonne mit Wolke bei wechselndem und nur Wolken bei trübem Wetter (ab 80 %), nachts der Mond. Eine kleine Sonne oder ein kleiner Mond ohne Wolken und Sterne heißt, dass Earnie die Bewölkung gerade nicht kennt. Darunter steht die Außentemperatur: vom Außenfühler, wenn einer zugeordnet ist (`sens_temperature_outside`) und einen Wert liefert, sonst aus der Wetterprognose. Woher der Wert stammt, zeigt der Hinweis, wenn du mit der Maus darauf zeigst. Kennt Earnie keinen der beiden Werte, fehlt die Anzeige.
-- **Stromnetz:** Darüber stehen die Preise je kWh aus dem Plan: „→“ (vom Netz zum Haus) für den Bezug mit Netzentgelt und Mehrwertsteuer, „←“ (vom Haus zum Netz) für die Einspeisung. Grün ist im Vergleich der nächsten 24 Stunden gut für dich, gelb mittel, rot schlecht; bei einem Festpreis sind sie gelb. Fließt Strom, zeigt das Feld, was der Bezug pro Stunde kostet (−) oder die Einspeisung bringt (+), gerechnet mit der Leistung von jetzt. Unter dem Bild steht dasselbe als Satz. Ohne aktuellen Plan fehlen Preise und Betrag.
-- **Haus:** der Verbrauch ohne die Geräte, die einen eigenen Messwert haben. Earnie errechnet ihn aus den übrigen Zahlen im Bild: PV, Netzbezug und Entladen der Batterie ergeben zusammen Haus, Geräte, Laden der Batterie und Einspeisung. Durch das Runden kann die Summe der angezeigten Zahlen etwas abweichen. Weil die Zähler nicht ganz genau messen, kann sie auch um rund 150 W abweichen, wenn das Haus fast nichts braucht.
-- **„ca.“ beim Stromnetz:** Das Smarthome sendet jeden Messwert einzeln, und der Netzzähler folgt einem Gerät manchmal erst nach bis zu einer Minute. Ändert sich die Leistung der Geräte deutlich und der Netzzähler noch nicht, behält das Haus seinen letzten passenden Wert, und Earnie berechnet das Netz daraus. Das gilt höchstens zwei Minuten, dann zählen die Messwerte. Liefert in dieser Zeit in Wahrheit die Batterie den Strom und ihr Messwert kommt ebenfalls verspätet, ist der berechnete Netzwert zu hoch.
-- **Haus „unklar“:** Die Geräte melden mehr, als im Haus ankommt, und Earnie hat keinen passenden Wert von kurz davor, zum Beispiel gleich nach dem Öffnen der Seite. Bleibt es so stehen, stimmt wahrscheinlich ein Messwert oder seine Zuordnung nicht.
-- **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bis 100 W steht dort „wartet“ mit 0 W: So viel braucht die Batterie oft schon für sich selbst, auch wenn Earnie sie voll hält. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
-- **E-Auto:** mit Ladestand, wenn Earnie ihn lesen kann. Ist kein Auto angesteckt, steht dort eine freie Wallbox. Ohne Stecker-Signal zeigt Earnie immer das Auto. Können Autos an verschiedenen Wallboxen laden, steht je Wallbox ein Feld; „Auto ?“ heißt, dass Earnie das angesteckte Auto noch nicht erkannt hat.
-- **„kein Wert“:** Das Gerät hat keinen eigenen Messwert, sein Verbrauch steckt beim Haus.
-- **Namen:** PV-Felder und Verbraucher tragen ihre Bezeichnung aus dem Hauskonfigurator. Ist sie zu lang für das Feld, lässt Earnie zuerst die Wörter weg, die auch ein anderer Name enthält („PV-Anlage Dach Süd“ und „PV-Anlage Dach Nord“ werden zu „Süd“ und „Nord“), und kürzt dann mit „…“. Den vollen Namen nennt die Zeile unter dem Bild. Bei Batterien steht der Name nur im Hinweis, wenn du mit der Maus darauf zeigst; bei mehreren nennt ihn auch die Zeile unter dem Bild.
-- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe bis auf 10 % zur gesamten PV-Leistung passt (die Felder teilen sich dann diese Leistung), sonst ein Feld „PV“ mit der Summe.
-- **Mehr als fünf Verbraucher:** Das fünfte Feld fasst die übrigen unter „Weitere“ zusammen.
-
-#### Zeitachse im Cockpit
-
-**So plant Earnie → Die nächsten 24 Stunden im Bild** zeigt untereinander auf gemeinsamer Zeitachse:
-
-- ☀️ die geplante Sonnenleistung,
-- der Preisstreifen (grün günstig, gelb mittel, rot teuer; bei einem Festpreis ganz gelb),
-- 🔋 wann die Batterie lädt (blau) oder das Haus versorgt (rot),
-- 🚗 wann ein Auto lädt, mit der Marke „⏰ Fertig-Zeit · Ladeziel“,
-- ♨️ wann die Wärmepumpe läuft.
-
-Eine senkrechte Linie markiert „jetzt“. Eine Zeile fehlt, wenn es das Gerät nicht gibt und der Plan es nicht nutzt.
-
-#### Startseite und Beispielhaus
-
-**Startseite:** Earnie öffnet mit dem Cockpit oder mit dem Monitor. Unten auf beiden Seiten steht, welche der beiden die Startseite ist; auf der anderen legt **Als Startseite verwenden** sie fest. Die Wahl gilt ab dem nächsten Öffnen von Earnie und steht in `config.json` unter `ui.start_page`. Ohne Wahl gilt die Voreinstellung der Installation (Umgebungsvariable `EARNIE_DEFAULT_START_PAGE`, siehe [Container](../einrichtung/container.md)), sonst der Monitor.
-
-Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.
-
-**Beispielhaus (Demo-Modus):** Zum Vorführen ohne eigene Anlage zeigt das Cockpit ein ausgedachtes Haus mit PV, Hausbatterie, Wärmepumpe und einem E-Auto an einem sonnigen Tag, auf den ein trüber folgt. Preise, Wetter und Verbrauch sind erfunden, den Plan dazu rechnet Earnie wie bei einer echten Anlage. Ein blauer Hinweis **Beispielhaus** mit der Uhrzeit steht oben auf der Seite. Die Uhr steht zuerst auf 17:30 Uhr: Das Auto ist gerade heimgekommen. In der Seitenleiste lässt **Zeitraffer → Abspielen** den Tag von 7:00 bis 7:00 Uhr laufen, eine Stunde dauert 8 Sekunden. Der Zeitraffer hält bei jeder Szene an (abschaltbar), und jede Szene lässt sich direkt wählen. Am Ende stehen die Stromkosten dieses Tages neben denen desselben Hauses mit demselben Tarif, aber ohne Earnie: Dort lädt das Auto sofort nach dem Anstecken, die Wärmepumpe läuft gleichmäßig, und die Batterie nimmt nur Sonnenstrom auf. Daneben steht, wie voll die Batterie in beiden Häusern noch ist. Es ist ein einzelner Beispieltag, kein Durchschnitt; die Ersparnis von 312 € ist ebenfalls nur ein Beispielwert. Alle Eingaben und der Wochenplan lassen sich bedienen: Nach einer Änderung von Fertig-Zeit, Ladeziel oder **Jetzt laden** plant Earnie den Rest des Tages neu. Die Abwesenheit ändert nur den Status-Satz. Ein Sprung zu einer früheren Szene und **Neue Testperson** löschen die Eingaben. Die Eingaben gelten nur im geöffneten Browser-Tab, nichts davon wird gespeichert. Der Link zum Monitor, die Startseiten-Wahl und der Chart unter **Mit Earnie gespart** fehlen. Eingeschaltet wird der Demo-Modus mit der Umgebungsvariable `EARNIE_COCKPIT_DEMO=1` (siehe [Container](../einrichtung/container.md#beispielhaus-für-vorführungen)).
+Unten auf der Seite führt ein Link zum Monitor, und das Cockpit lässt sich dort als Startseite festlegen. Alle Karten, Eingaben und Meldungen beschreibt die Seite [Cockpit](../ui/cockpit.md).
 
 ### Monitor
 

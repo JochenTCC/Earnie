@@ -73,7 +73,7 @@ def _handbook(label: str, fragment: str) -> DocLink:
 # fragments are GitHub heading slugs
 PAGE_DOCS: dict[str, PageDocs] = {
     "cockpit": PageDocs(
-        primary=_handbook("Cockpit (Benutzer-Handbuch)", "cockpit"),
+        primary=DocLink("Cockpit", "docs/ui/cockpit.md"),
     ),
     "monitor": PageDocs(
         primary=_handbook("Monitor (Benutzer-Handbuch)", "monitor"),

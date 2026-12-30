@@ -64,6 +64,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 ### Benutzeroberfläche (Streamlit)
 
 - [Betriebsmodi & Navigation](ui/betriebsmodi.md) – Seitenstruktur, Monitor (Sunset-2-Sunset), Szenario-Explorer
+- [Cockpit](ui/cockpit.md) – Alltagsansicht: Lage, Energie gerade, E-Auto laden, Abwesenheit, Beispielhaus
 - [Charts & Panels](ui/charts.md) – Diagramme, Metriken, Sankey, Soll/Ist-Icons
 - [Smarthome-Backend](ui/smarthome-backend.md) – Hub-Erkennung, Anbindung, Loxone-Import
 - [EHAL-Com](ui/ehal-com.md) – Live-Lesen, Live-Schreiben und Mapping für Loxone, HA und OpenEMS (auf Englisch)

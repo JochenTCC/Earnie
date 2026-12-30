@@ -82,11 +82,11 @@ Auf **Smarthome-Backend** und **EHAL-Com** zeigt Earnie „Letzter Aufruf vom Mi
 
 ## Startseite der Oberfläche
 
-`EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler wie ein ungültiger Eintrag in `config.json`: Earnie lädt die Konfiguration dann nicht, weder Oberfläche noch Optimierer laufen, bis der Wert korrigiert ist. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Benutzer-Handbuch → Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit).
+`EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler wie ein ungültiger Eintrag in `config.json`: Earnie lädt die Konfiguration dann nicht, weder Oberfläche noch Optimierer laufen, bis der Wert korrigiert ist. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Cockpit → Startseite](../ui/cockpit.md#startseite).
 
 ## Beispielhaus für Vorführungen
 
-`EARNIE_COCKPIT_DEMO=1` zeigt im Cockpit ein ausgedachtes Beispielhaus statt der eigenen Anlage, zum Vorführen bei Haushalten ohne Earnie. Die Seite liest dann weder Anlage noch Plan noch Ersparnis-Buch, und Eingaben werden nicht gespeichert. Earnie rechnet den Plan des Beispielhauses auf dem Gerät, beim Öffnen und nach jeder Eingabe zum Auto. `0` oder keine Variable schaltet den Demo-Modus aus; ein anderer Wert ist ein Konfigurationsfehler, den die Seite anzeigt. Details: [Benutzer-Handbuch → Startseite und Beispielhaus](../user-manual/Benutzer-Handbuch-Earnie.md#startseite-und-beispielhaus).
+`EARNIE_COCKPIT_DEMO=1` zeigt im Cockpit ein ausgedachtes Beispielhaus statt der eigenen Anlage, zum Vorführen bei Haushalten ohne Earnie. Die Seite liest dann weder Anlage noch Plan noch Ersparnis-Buch, und Eingaben werden nicht gespeichert. Earnie rechnet den Plan des Beispielhauses auf dem Gerät, beim Öffnen und nach jeder Eingabe zum Auto. `0` oder keine Variable schaltet den Demo-Modus aus; ein anderer Wert ist ein Konfigurationsfehler, den die Seite anzeigt. Details: [Cockpit → Beispielhaus](../ui/cockpit.md#beispielhaus).
 
 ## Erstinstallation (NAS)
 
