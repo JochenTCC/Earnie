@@ -2,6 +2,13 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### SupportUpload P2 to P5 — support packages uploaded instead of mailed (2026-12-30)
+
+- [x] **SupportUpload P2 — Upload with codes (server + contract)** `[feat]` *(2026-12-30)*: a support package can be uploaded with a code from support, also on a web page. Contract: `docs/workflow/support-upload.md`. The web page has not been checked with the real server yet.
+- [x] **SupportUpload P3 — "An Earnie senden" in the UI** `[feat]` *(2026-12-30)*: **Support-Paket (Debug-Dump)** sends the package directly, encrypted before it leaves the install; only support can read it.
+- [x] **SupportUpload P4 — Fetch into intake + retention check** `[dev]` *(2026-12-30)*: uploads are deleted on the server once fetched, at the latest after 7 days.
+- [x] **SupportUpload P5 — One-click registration + upload without code** `[feat]` *(2026-12-30)*: an installation is registered with one click in Info / Über instead of by mail and then uploads without a code. Registry files issued before are invalid.
+
 ### Tests: heating test on a busy machine (2026-12-29)
 
 - [x] **One heating test failed on a busy machine** *(seen 2026-12-26, fixed 2026-12-29)*: it stopped at a time limit although nothing was wrong. It now takes under a second and still finds the same errors. The product was not affected.
