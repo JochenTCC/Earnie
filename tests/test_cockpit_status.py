@@ -152,7 +152,33 @@ def test_heat_pump_with_sun():
 def test_battery_power_is_no_sun_surplus(kind):
     """Battery discharge is not described as sun power."""
     status = _status(_plan(_slot(pv_kw=0.3, battery_kw=-1.8, grid_kw=0.0, **{kind: 1.6})))
-    assert "Sonne" not in f"{status.sentence} {status.reason}"
+    text = f"{status.sentence} {status.reason}"
+    assert "Sonnenstrom" not in text and "Sonne liefert mehr" not in text
+    assert "aus der Batterie" in text
+
+
+@pytest.mark.parametrize("kind, sentence", [
+    ("heat_kw", "Die Wärmepumpe heizt gerade."),
+    ("ev_kw", "Das Auto lädt gerade."),
+])
+@pytest.mark.parametrize("pv, battery, reason", [
+    (1.25, -1.13, "Der Strom dafür kommt von der Sonne und aus der Batterie."),
+    (0.0, -2.4, "Der Strom dafür kommt aus der Batterie."),
+    (0.0, 0.0, "Dafür muss Earnie gerade keinen Strom kaufen."),
+])
+@pytest.mark.parametrize("later", [{}, {20: {"price_ct": 35.0}}])
+def test_no_grid_price_as_reason_while_nothing_is_bought(kind, sentence, pv, battery, reason, later):
+    slot = _slot(pv_kw=pv, battery_kw=battery, grid_kw=0.0, price_ct=24.0, **{kind: 1.9})
+    status = _status(_plan(slot, later))
+    assert status.sentence == sentence
+    assert status.reason == reason
+    _plain(status)
+
+
+def test_measured_own_supply_beats_the_planned_grid_purchase():
+    planned = _slot(heat_kw=1.9, grid_kw=2.4, price_ct=24.0)
+    status = _live(planned, (1.25, 0.0, 1.13), heat=1.9)
+    assert status.reason == "Der Strom dafür kommt von der Sonne und aus der Batterie."
 
 
 def test_ev_waiting_for_battery_power_is_not_sun():
@@ -263,6 +289,31 @@ def test_small_price_difference_is_no_reason():
     later = {16: {"price_ct": 21.5}}
     status = _status(_plan(_slot(price_ct=20.0, battery_command="Entladesperre aktiv"), later))
     assert status.reason == "Den Strom braucht das Haus später dringender."
+
+
+@pytest.mark.parametrize("peak, sentence, reason", [
+    (28.9, "Die Wärmepumpe heizt gerade.", "Das Haus braucht Wärme, und der Strom kostet jetzt 24 ct."),
+    (29.0, "Die Wärmepumpe heizt jetzt vor.", "Jetzt kostet der Strom 24 ct, ab 17 Uhr 29 ct."),
+])
+def test_heat_pump_cites_a_later_price_from_five_cents_on(peak, sentence, reason):
+    later = {16: {"price_ct": peak}}
+    status = _status(_plan(_slot(heat_kw=1.9, grid_kw=2.4, price_ct=24.0), later))
+    assert (status.sentence, status.reason) == (sentence, reason)
+
+
+@pytest.mark.parametrize("price, reason", [
+    (21.0, "So ist das Auto rechtzeitig geladen."),
+    (19.0, "Dann kostet der Strom 19 ct statt jetzt 24 ct."),
+])
+def test_ev_waiting_cites_a_cheaper_price_from_five_cents_on(price, reason):
+    later = {8: {"ev_kw": 11.0, "grid_kw": 11.5, "price_ct": price}}
+    assert _status(_plan(_slot(price_ct=24.0), later)).reason == reason
+
+
+def test_ev_charging_does_not_deny_slightly_cheaper_hours():
+    later = {20: {"price_ct": 21.0}}
+    status = _status(_plan(_slot(ev_kw=11.0, grid_kw=11.5, price_ct=24.0), later))
+    assert status.reason == "So ist das Auto rechtzeitig geladen."
 
 
 # --- priority

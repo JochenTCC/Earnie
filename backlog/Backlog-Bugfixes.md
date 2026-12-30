@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the Cockpit explains the heat pump with grid prices although no grid power is used** *(found and fixed 2026-12-30, live check open)*: the sentence at the top compared the price now with a later one while sun and battery covered everything; the same for a charging car. It now names where the power comes from. A later price is given as a reason only if it clearly differs. Display only, the control was not affected.
+  - **Live check:** the heat pump runs on sun and battery without grid import: the sentence names them and no price.
 - [ ] **Bugfix — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18; fixed 2026-12-28, live check open)*: the replay stopped because the recorded outdoor forecast was one or two hours too short. Seen with a pool heated by its thermal model. Temperatures a smart home sends to Earnie for the heat plan could be missing as well. Control and plan are not affected, only the analysis of support packages. Packages recorded before the fix stay too short.
   - **Live check:** a run of a support package recorded with the new version replays without changes to the package.
 

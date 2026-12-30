@@ -19,6 +19,7 @@ from runtime_store.live_optimization_debug import NO_PLAN_AUTOMATIK, NO_PLAN_FOR
 POWER_EPS_KW = 0.1
 # [ct/kWh]
 PRICE_DIFF_CT = 2.0
+PRICE_REASON_DIFF_CT = 5.0
 LOOKAHEAD = timedelta(hours=24)
 SLOT = timedelta(minutes=15)
 
@@ -204,7 +205,7 @@ def _later_peak(facts: StatusFacts) -> PlanSlot | None:
     if not later:
         return None
     top = max(s.price_ct for s in later)
-    if top < facts.slots[0].price_ct + PRICE_DIFF_CT:
+    if top < facts.slots[0].price_ct + PRICE_REASON_DIFF_CT:
         return None
     return next(s for s in later if s.price_ct == top)
 
@@ -215,6 +216,16 @@ def _sun_surplus(slot: PlanSlot) -> bool:
         and slot.battery_kw >= -POWER_EPS_KW
         and slot.pv_kw > POWER_EPS_KW
     )
+
+
+def _own_supply_reason(slot: PlanSlot) -> str | None:
+    if slot.grid_kw > POWER_EPS_KW:
+        return None
+    if slot.battery_kw >= -POWER_EPS_KW:
+        return "Dafür muss Earnie gerade keinen Strom kaufen."
+    if slot.pv_kw > POWER_EPS_KW:
+        return "Der Strom dafür kommt von der Sonne und aus der Batterie."
+    return "Der Strom dafür kommt aus der Batterie."
 
 
 def _peak_reason(facts: StatusFacts, fallback: str) -> str:
@@ -323,6 +334,9 @@ def _rule_ev_charging(facts: StatusFacts) -> CockpitStatus | None:
             "Die Sonne liefert mehr, als das Haus braucht.",
             "ev_charging",
         )
+    own_supply = _own_supply_reason(now_slot)
+    if own_supply is not None:
+        return CockpitStatus("🚗", "Das Auto lädt gerade.", own_supply, "ev_charging")
     cheaper = [s for s in _ahead(facts) if s.price_ct <= now_slot.price_ct - PRICE_DIFF_CT]
     reason = (
         f"Jetzt kostet der Strom {_ct(now_slot.price_ct)}, günstiger wird er in den nächsten "
@@ -344,6 +358,9 @@ def _rule_heat_pump(facts: StatusFacts) -> CockpitStatus | None:
             "Die Sonne liefert mehr, als das Haus braucht. Die Wärme hält bis später.",
             "heat_pump",
         )
+    own_supply = _own_supply_reason(now_slot)
+    if own_supply is not None:
+        return CockpitStatus("♨️", "Die Wärmepumpe heizt gerade.", own_supply, "heat_pump")
     peak = _later_peak(facts)
     if peak is not None:
         return CockpitStatus(
@@ -414,7 +431,7 @@ def _rule_ev_waiting(facts: StatusFacts) -> CockpitStatus | None:
     start = next((s for s in _ahead(facts) if s.ev_kw > POWER_EPS_KW), None)
     if start is None:
         return None
-    if start.price_ct <= now_slot.price_ct - PRICE_DIFF_CT:
+    if start.price_ct <= now_slot.price_ct - PRICE_REASON_DIFF_CT:
         reason = (
             f"Dann kostet der Strom {_ct(start.price_ct)} statt jetzt {_ct(now_slot.price_ct)}."
         )
