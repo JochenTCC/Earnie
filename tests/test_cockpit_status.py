@@ -181,6 +181,28 @@ def test_measured_own_supply_beats_the_planned_grid_purchase():
     assert status.reason == "Der Strom dafür kommt von der Sonne und aus der Batterie."
 
 
+@pytest.mark.parametrize("power, reason", [
+    ((0.0, 0.11, 2.2), "Der Strom dafür kommt aus der Batterie."),
+    ((1.2, 0.2, 1.0), "Der Strom dafür kommt von der Sonne und aus der Batterie."),
+    ((2.2, 0.2, 0.0), "Der Strom dafür kommt von der Sonne."),
+    ((5.0, 0.2, -2.8), "Der Strom dafür kommt von der Sonne."),
+    ((1.2, 0.3, 0.9), "Jetzt kostet der Strom 24 ct, ab 18 Uhr 35 ct."),
+])
+def test_a_small_grid_share_does_not_bring_the_price_back(power, reason):
+    pv, grid, battery = power
+    live = {"pv": pv, "grid": grid, "battery": battery, "house": pv + grid + battery}
+    facts = _facts(_plan(_slot(heat_kw=1.9, price_ct=24.0), {20: {"price_ct": 35.0}}))
+    status = cockpit_status(with_live_power(facts, live, ev_kw=0.0, heat_kw=1.9))
+    assert status.rule == "heat_pump"
+    assert status.reason == reason
+
+
+@pytest.mark.parametrize("kind", ["heat_kw", "ev_kw"])
+def test_a_battery_that_feeds_the_grid_is_not_the_source(kind):
+    status = _status(_plan(_slot(pv_kw=6.0, battery_kw=-3.0, grid_kw=-6.0, **{kind: 2.0})))
+    assert status.reason == "Der Strom dafür kommt von der Sonne."
+
+
 def test_ev_waiting_for_battery_power_is_not_sun():
     later = {8: {"ev_kw": 4.0, "pv_kw": 0.3, "battery_kw": -4.2, "grid_kw": 0.0}}
     status = _status(_plan(_slot(), later))

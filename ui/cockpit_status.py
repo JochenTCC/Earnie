@@ -20,6 +20,8 @@ POWER_EPS_KW = 0.1
 # [ct/kWh]
 PRICE_DIFF_CT = 2.0
 PRICE_REASON_DIFF_CT = 5.0
+# share of the consumption, 0..1
+GRID_SHARE_MINOR = 0.1
 LOOKAHEAD = timedelta(hours=24)
 SLOT = timedelta(minutes=15)
 
@@ -219,13 +221,18 @@ def _sun_surplus(slot: PlanSlot) -> bool:
 
 
 def _own_supply_reason(slot: PlanSlot) -> str | None:
-    if slot.grid_kw > POWER_EPS_KW:
+    consumption_kw = slot.pv_kw + slot.grid_kw - slot.battery_kw
+    if slot.grid_kw > max(POWER_EPS_KW, GRID_SHARE_MINOR * consumption_kw):
         return None
-    if slot.battery_kw >= -POWER_EPS_KW:
-        return "Dafür muss Earnie gerade keinen Strom kaufen."
-    if slot.pv_kw > POWER_EPS_KW:
+    from_battery = min(slot.grid_kw, 0.0) - slot.battery_kw > POWER_EPS_KW
+    from_sun = slot.pv_kw > POWER_EPS_KW
+    if from_sun and from_battery:
         return "Der Strom dafür kommt von der Sonne und aus der Batterie."
-    return "Der Strom dafür kommt aus der Batterie."
+    if from_battery:
+        return "Der Strom dafür kommt aus der Batterie."
+    if from_sun:
+        return "Der Strom dafür kommt von der Sonne."
+    return "Dafür muss Earnie gerade keinen Strom kaufen."
 
 
 def _peak_reason(facts: StatusFacts, fallback: str) -> str:
