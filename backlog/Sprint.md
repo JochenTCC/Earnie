@@ -24,7 +24,8 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
 
 - [ ] **Epic SetupAssistant — smart assistant for the first-time setup** `[feat]` *(epic **SetupAssistant**; decided 2026-12-11, maintainer; needed for the user tests from 2027-01-14)*: the assistant leads through the first setup and asks in terms the user knows (devices on hand, efficiency class, persons in the house, distances driven). Everything it derives is shown as a proposal the user confirms; nothing is written silently.
   - **Status (2026-12-29):** P0–P5 and P8 (test environment) are done, see [Erledigt](Backlog-Erledigt.md).
-  - **Tracker:** user test from 2027-01-14.
+  - **Decision (2026-12-30, maintainer):** not part of the user test of 2027-01-14, the time is too short; a new date is open.
+  - **Tracker:** set a date for the user test of the assistant.
   - **Done when:** a test user without prior knowledge reaches a working Live plan through the assistant alone; German user docs describe the assistant.
 - [ ] **Epic DatedGrid — grid prices and levies with a validity date** `[feat]` *(epic **DatedGrid**; decided 2026-12-26, maintainer; ships before 2027-07-01)*: decided grid prices are stored ahead and apply from their date. P1 is in the Earnie-TarEd backlog, P2 on the server.
   - **Status (2026-12-26):** P3 (Earnie reads versions) is done, see [Erledigt](Backlog-Erledigt.md).
