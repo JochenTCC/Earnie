@@ -150,34 +150,10 @@ def test_registry_problem_note_mismatch_and_invalid() -> None:
         detail="no entitlement file",
     )
     assert registry_problem_note(mismatch) is not None
-    assert "mismatch" in (registry_problem_note(mismatch) or "").lower() or "Fingerprint" in (
-        registry_problem_note(mismatch) or ""
-    )
+    assert "neu registrieren" in (registry_problem_note(mismatch) or "")
     assert registry_problem_note(invalid) is not None
     assert "Signatur" in (registry_problem_note(invalid) or "")
     assert registry_problem_note(unbound) is None
-
-
-def test_build_registry_mailto_url_includes_fingerprint() -> None:
-    from urllib.parse import unquote
-
-    from ui.truth_banner import (
-        REGISTRY_MAIL_GDPR_DISCLAIMER,
-        SUPPORT_EMAIL,
-        build_registry_mailto_url,
-    )
-
-    fp = "ab" * 32
-    url = build_registry_mailto_url(fp)
-    assert url.startswith(f"mailto:{SUPPORT_EMAIL}?")
-    assert "Earnie%20Registry" in url or "Earnie+Registry" in url
-    assert fp in url or "ab%20" in url or "abab" in url
-    decoded = unquote(url)
-    assert "Datenschutzhinweis (DSGVO)" in decoded
-    assert "[x] Nein" in decoded
-    assert "[ ] Ja" in decoded
-    assert "Supportzwecke" in decoded
-    assert "DSGVO" in REGISTRY_MAIL_GDPR_DISCLAIMER
 
 
 def test_app_py_calls_render_truth_banner() -> None:

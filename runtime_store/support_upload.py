@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from runtime_store.install_identity import install_id, signed_headers
 from runtime_store.server_endpoints import url_for
 from version import __version__
 
@@ -33,7 +34,9 @@ SENT_LOG = "support_uploads.jsonl"
 INFO = b"earnie-support-upload/v1"
 CHUNK_BYTES = 1024 * 1024
 TIMEOUT_SEC = (10, 120)
-_REFUSALS_AFTER_CHECK = frozenset({"closed", "code_expired", "consent_version", "rate_limited", "storage_full"})
+_REFUSALS_AFTER_CHECK = frozenset(
+    {"closed", "code_expired", "consent_version", "install_limit", "install_revoked", "rate_limited", "storage_full"}
+)
 
 logger = logging.getLogger(__name__)
 
@@ -144,17 +147,20 @@ def _post(url: str, headers: dict[str, str], body: _ProgressBody | None, expecte
     raise SupportUploadError(str(code or f"http_{response.status_code}"))
 
 
+def post_signed(url: str, path: str, headers: dict[str, str]) -> dict[str, object]:
+    """POST without a body, signed with the key of this installation; raises ``SupportUploadError``."""
+    return _post(url, signed_headers(path, headers), None, 200)
+
+
+def _with_credential(path: str, headers: dict[str, str], code: str) -> dict[str, str]:
+    if code:
+        return {**headers, "X-Earnie-Upload-Code": code}
+    return signed_headers(path, headers)
+
+
 def _check(url: str, code: str, size: int) -> None:
-    _post(
-        url,
-        {
-            "X-Earnie-Upload-Code": code,
-            "X-Earnie-Size": str(size),
-            "X-Earnie-Consent-Version": str(CONSENT_TEXT_VERSION),
-        },
-        None,
-        200,
-    )
+    headers = {"X-Earnie-Size": str(size), "X-Earnie-Consent-Version": str(CONSENT_TEXT_VERSION)}
+    _post(url, _with_credential(PATH_CHECK, headers, code), None, 200)
 
 
 def _reason_of_lost_upload(check_url: str, code: str, size: int, *, body_sent: bool) -> str:
@@ -169,15 +175,15 @@ def _reason_of_lost_upload(check_url: str, code: str, size: int, *, body_sent: b
 def send_support_package(
     zip_path: str | Path,
     *,
-    code: str,
+    code: str = "",
     progress: Progress,
     public_key_path: Path | None = None,
     base_url: str | None = None,
 ) -> UploadReceipt:
-    """Encrypt and upload a support package; raises ``SupportUploadError`` when it is refused."""
+    """Encrypt and upload a support package, by ``code`` or as registered installation; raises ``SupportUploadError``."""
     path = Path(zip_path)
     code = code.strip()
-    if not code or not code.isascii() or not code.isprintable():
+    if not (code or install_id()) or not code.isascii() or not code.isprintable():
         raise SupportUploadError("code_invalid")
     recipient = load_public_key(public_key_path or BUNDLED_PUBKEY)
     check_url, upload_url = (
@@ -191,7 +197,7 @@ def send_support_package(
         _check(check_url, code, size)
         headers = {
             "Content-Type": "application/octet-stream",
-            "X-Earnie-Upload-Code": code,
+            "X-Earnie-Size": str(size),
             "X-Earnie-Kind": KIND_DUMP,
             "X-Earnie-Sha256": sha256,
             "X-Earnie-Client-Version": __version__,
@@ -199,7 +205,7 @@ def send_support_package(
         }
         body = _ProgressBody(sealed, size, progress)
         try:
-            answer = _post(upload_url, headers, body, 201)
+            answer = _post(upload_url, _with_credential(PATH_UPLOADS, headers, code), body, 201)
         except SupportUploadError as exc:
             if exc.code not in ("offline", "http_502"):
                 raise
@@ -245,6 +251,9 @@ class UploadJob:
     share: float = 0.0
     receipt: UploadReceipt | None = None
     error: Exception | None = None
+    register_code: str | None = None
+    registered: bool = False
+    refusal_applied: bool = False
     done: threading.Event = field(default_factory=threading.Event)
 
     def _report(self, share: float) -> None:

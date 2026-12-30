@@ -25,7 +25,9 @@ from runtime_store.support_upload import (
     load_public_key,
     send_support_package,
 )
-from ui.support_upload import CONSENT_TEXT, _ERROR_TEXTS, error_text
+from ui.registration import REGISTRATION_TEXT
+from ui.support_upload import CONSENT_TEXT
+from ui.support_upload_errors import _ERROR_TEXTS, error_text
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "docs" / "workflow" / "support-upload.md"
@@ -309,6 +311,6 @@ def test_contract_names_the_consent_text_and_every_refusal():
     contract = CONTRACT.read_text(encoding="utf-8")
     assert CONSENT_TEXT in contract
     assert f"Consent text, version {support_upload.CONSENT_TEXT_VERSION}" in contract
-    for code in _ERROR_TEXTS.keys() - {"offline", "http_413", "unconfirmed", "certificate"}:
+    for code in _ERROR_TEXTS.keys() - {"offline", "http_413", "unconfirmed", "certificate", "entitlement"}:
         assert f"`{code}`" in contract
     assert "bad_request" in error_text("bad_request")

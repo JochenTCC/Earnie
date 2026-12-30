@@ -420,6 +420,14 @@ Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support �
 - **Fehler:** Earnie zeigt den Grund an, z. B. einen abgelaufenen Code oder einen nicht erreichbaren Server. Das Paket bleibt lokal gespeichert, ein abgelehntes Paket verbraucht den Code nicht. Bricht die Verbindung erst nach dem Senden ab, kann das Paket trotzdem angekommen sein; der Support sieht das am Upload.
 - **Ohne Earnie-Oberfläche:** Mit demselben Code nimmt die Seite `https://cloudserver.earnie-hems.com/upload` auch Konfigurationen und Log-Dateien an. Sie verschlüsselt im Browser und braucht eine aktuelle Version von Firefox, Chrome, Edge oder Safari.
 
+**Ohne Upload-Code senden:** Eine registrierte Anlage braucht keinen Code; bis zu fünf Pakete in 24 Stunden sind möglich. So wird die Anlage registriert:
+
+1. In der Seitenleiste **Info / About** öffnen, unter **Registrierung (freiwillig)** zustimmen und **Anlage registrieren** wählen. Oder beim Senden mit Code das Häkchen **Anlage mitregistrieren** setzen; dann ist dem Support der Fall schon bekannt.
+2. Ohne Code dem Support die **Kennung dieser Anlage** nennen, die danach unter **Info / About** steht.
+3. Der Support bestätigt die Anfrage von Hand. Earnie fragt die Antwort selbst ab, solange die Oberfläche genutzt wird; **Status jetzt abfragen** geht sofort.
+
+Die Kennung gehört zum Ordner `runtime`: Sie bleibt bei Updates und einem neuen Container erhalten, solange der Ordner bleibt. Die Datei `runtime/earnie_install_key.pem` ist geheim und gehört nicht in E-Mails oder Issues. Die Registrierung lässt sich jederzeit per E-Mail mit der Kennung an support@earnie-hems.com widerrufen.
+
 Übertragene Daten im Detail: [Support upload](../workflow/support-upload.md) (Englisch).
 
 ### Inhalt des vollständigen Pakets

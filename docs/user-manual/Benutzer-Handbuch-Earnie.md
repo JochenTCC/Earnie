@@ -682,38 +682,13 @@ Ein kurzes Attributions-Banner kennzeichnet Earnie und seine Nutzungsbedingungen
 
 Bei erkennbar inoffiziellen oder veränderten Builds (z. B. abweichende Git-Remote) kann zusätzlich ein Warnhinweis erscheinen. Das Banner ist bewusst gut sichtbar.
 
-Unter **Info / About** stehen außerdem der vollständige **Hardware-Fingerprint** (kopierbar) und der Registry-Status (`unbound`, `valid` bzw. gebunden, `mismatch` oder `invalid_sig`). Die Registry ist optional und blockiert den Start nicht.
+Unter **Info / About** steht außerdem der Registry-Status (`unbound`, `valid` bzw. gebunden, `mismatch` oder `invalid_sig`) und bei registrierten Anlagen die **Kennung dieser Anlage**. Die Registrierung ist freiwillig; Earnie läuft auch ohne sie.
 
-### Hardware-Registry (`earnie_registry.json`)
+### Anlage registrieren
 
-Die Datei `earnie_registry.json` bindet eine Earnie-Installation einmalig an ihren Hardware-Fingerprint (Host und optional Smarthome-IDs). Ohne diese Datei bleibt die private Nutzung möglich; der Status lautet dann `unbound`.
+Eine registrierte Anlage sendet Support-Pakete ohne Upload-Code. Der Ablauf steht unter [Betrieb – An Earnie senden](../einrichtung/betrieb.md#an-earnie-senden). Nach der Bestätigung legt Earnie die signierte Datei `earnie_registry.json` selbst im Ordner `runtime` ab, der Status lautet dann `valid`.
 
-Die signierte Datei lässt sich **nicht selbst erzeugen**. Earnie berechnet nur den Fingerprint, die Datei stellt das Earnie-Projekt aus (derzeit per E-Mail, später ggf. über ein Cloud-Portal). Offizielle Images prüfen die Signatur mit einem öffentlichen Schlüssel; der private Schlüssel bleibt beim Aussteller.
-
-**Datei anfordern:**
-
-1. Earnie starten (Docker oder lokal).
-2. In der Sidebar **Info / About** öffnen und den vollständigen, 64-stelligen **Hardware-Fingerprint** kopieren (Anzeige als Code-Block).
-3. Alternativ auf dem Host (Projektwurzel, mit Python-Umgebung):
-  ```text
-   python -m scripts.print_hardware_fingerprint
-  ```
-   Die Ausgabe enthält `fingerprint=` (vollständig) und `fingerprint_display=` (Kurzform).
-4. Über **Info / About → Registry per E-Mail anfordern** an `support@earnie-hems.com` senden. Betreff („Earnie Registry“), Fingerprint und Datenschutzhinweis sind im Mailtext bereits enthalten.
-  - Die Speicherung der Absenderadresse für Supportzwecke ist standardmäßig aus (**Nein**, DSGVO); bei Bedarf auf **Ja** stellen.
-  - Optional das Support-Paket (**Sichern & Übertragen**) an die Mail anhängen oder mit einem Upload-Code [direkt aus Earnie senden](../einrichtung/betrieb.md#an-earnie-senden) – nicht in öffentlichen GitHub-Issues.
-5. Die Antwort enthält die Datei `earnie_registry.json`.
-6. Datei ablegen:
-
-  | Installation         | Ablageort                                                     |
-  | -------------------- | ------------------------------------------------------------- |
-  | Docker / typisch     | `earnie_env/runtime/earnie_registry.json`                     |
-  | eigener Runtime-Pfad | Ordner aus `EARNIE_RUNTIME_PATH` bzw. `…/runtime/`            |
-  | abweichender Pfad    | Umgebungsvariable `EARNIE_REGISTRY_PATH` auf die Datei setzen |
-
-7. Oberfläche neu laden und unter **Info / About** prüfen. Die Registry sollte als `valid` erscheinen.
-  - **mismatch:** Fingerprint und Datei passen nicht mehr zusammen (z. B. anderer Host) – neuen Fingerprint senden und die Datei neu anfordern.
-  - **invalid_sig:** Die Datei ist beschädigt oder nicht gültig signiert – neu anfordern.
-   In beiden Fällen startet Earnie trotzdem (weiche Prüfung).
+- **mismatch:** Die Datei gehört nicht zu dieser Anlage, z. B. weil sie noch aus einer Version mit Hardware-Fingerprint stammt oder der Ordner `runtime` neu angelegt wurde. Die Anlage neu registrieren.
+- **invalid_sig:** Die Datei ist beschädigt oder nicht gültig signiert. Die Anlage neu registrieren.
 
 **Inhalt der Datei (kurz):** Fingerprint, Ausstellungszeit, optional ein Ablaufdatum, Aussteller und eine Ed25519-Signatur. Eine selbst gebaute Datei ohne passende Signatur ist ungültig (`invalid_sig`).

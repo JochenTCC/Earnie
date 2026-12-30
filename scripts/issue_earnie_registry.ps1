@@ -1,15 +1,14 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Issue earnie_registry.json (Ed25519) for a hardware fingerprint.
+  Issue earnie_registry.json (Ed25519) for an installation ID.
 
 .DESCRIPTION
   Operator-only wrapper around ``python -m scripts.issue_dev_registry_token``.
   Requires the PKCS8 PEM private key (never commit it).
 
 .PARAMETER Fingerprint
-  Full 64-char SHA-256 hex hardware fingerprint from Info / About or
-  ``python -m scripts.print_hardware_fingerprint``.
+  Installation ID (64 hex characters) from Info / About.
 
 .PARAMETER Out
   Output path for the entitlement JSON (default: .\earnie_registry.json).

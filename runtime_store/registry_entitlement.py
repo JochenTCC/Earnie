@@ -1,4 +1,4 @@
-"""Hardware registry entitlement load and verify (Ed25519; HMAC for local tests)."""
+"""Registry entitlement of an installation: load and verify (Ed25519; HMAC for local tests)."""
 from __future__ import annotations
 
 import hashlib
@@ -18,10 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from runtime_store.env_vars import read_env
-from runtime_store.hardware_identity import (
-    collect_and_fingerprint,
-    display_fingerprint,
-)
+from runtime_store.install_identity import install_id
 from runtime_store.persist_paths import runtime_path
 
 RegistryStatus = Literal["unbound", "valid", "mismatch", "invalid_sig"]
@@ -32,6 +29,7 @@ SIG_ALG_HMAC = "hmac-sha256"
 SIG_ALG = SIG_ALG_HMAC
 DEV_ISSUER = "earnie-dev"
 OFFICIAL_ISSUER = "earnie"
+DISPLAY_ID_CHARS = 16
 BUNDLED_PUBKEY_REL = os.path.join("share", "registry", "earnie_registry_pubkey.pem")
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -302,7 +300,7 @@ def _report(
     return RegistryReport(
         status=status,
         fingerprint=fingerprint,
-        fingerprint_display=display_fingerprint(fingerprint),
+        fingerprint_display=fingerprint[:DISPLAY_ID_CHARS],
         path=path,
         detail=detail,
     )
@@ -378,6 +376,13 @@ def _evaluate_loaded_entitlement(
     return _report("valid", fingerprint, path=path, detail="bound")
 
 
+def check_entitlement(data: dict[str, Any]) -> RegistryReport:
+    """Whether ``data`` is a valid entitlement of this installation."""
+    return _evaluate_loaded_entitlement(
+        data, fingerprint=install_id(), path=default_registry_path(), secret=None, public_key_path=None
+    )
+
+
 def registry_status(
     *,
     path: str | None = None,
@@ -388,7 +393,7 @@ def registry_status(
     """Registry check result (unbound, valid, mismatch, invalid_sig); never raises."""
     try:
         if fingerprint is None:
-            _, fingerprint = collect_and_fingerprint()
+            fingerprint = install_id()
         fingerprint = fingerprint.strip()
         resolved = path if path is not None else default_registry_path()
         data = load_entitlement(resolved)
@@ -408,13 +413,9 @@ def registry_status(
             public_key_path=public_key_path,
         )
     except Exception as exc:  # noqa: BLE001 — soft path never blocks
-        try:
-            _, fp = collect_and_fingerprint()
-        except Exception:  # noqa: BLE001
-            fp = ""
         return _report(
             "invalid_sig",
-            fp,
+            "",
             path=path,
             detail=f"registry check error: {exc}",
         )

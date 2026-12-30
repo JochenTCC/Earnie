@@ -6,6 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from runtime_store.install_registration import APPROVED, NONE, apply_refusal
 from runtime_store.support_upload import (
     SupportUploadError,
     UploadJob,
@@ -13,6 +14,8 @@ from runtime_store.support_upload import (
     start_upload,
     upload_available,
 )
+from ui.registration import REGISTRATION_TEXT, current_state, render_registration_result, send_registration
+from ui.support_upload_errors import error_text
 
 CONSENT_TEXT = (
     "Ich stimme zu, dass die Datei verschlüsselt an das Earnie-Projekt übertragen und zur Bearbeitung "
@@ -21,36 +24,9 @@ CONSENT_TEXT = (
     "sechs Monate nach Abschluss der Anfrage wird sie überall gelöscht. Die Zustimmung ist freiwillig und "
     "jederzeit widerrufbar: E-Mail mit der Upload-ID an support@earnie-hems.com."
 )
-_ERROR_TEXTS = {
-    "code_invalid": "Der Upload-Code ist nicht gültig. Bitte die Eingabe prüfen.",
-    "code_expired": "Der Upload-Code ist abgelaufen. Der Support schickt gerne einen neuen.",
-    "code_exhausted": "Der Upload-Code ist aufgebraucht. Der Support schickt gerne einen neuen.",
-    "too_large": "Das Paket ist zu groß für diesen Upload-Code.",
-    "http_413": "Das Paket ist zu groß für den Upload.",
-    "rate_limited": "Zu viele Versuche. Bitte in 10 Minuten erneut versuchen.",
-    "consent_version": "Der Zustimmungstext hat sich geändert. Bitte Earnie aktualisieren.",
-    "storage_full": "Der Server nimmt gerade keine Pakete an. Bitte später erneut versuchen.",
-    "checksum": "Das Paket kam beschädigt an. Bitte erneut senden.",
-    "incomplete": "Die Übertragung wurde abgebrochen. Bitte erneut senden.",
-    "closed": "Der Support-Upload ist derzeit nicht geöffnet.",
-    "unconfirmed": (
-        "Die Verbindung brach nach dem Senden ab. Das Paket ist möglicherweise angekommen; "
-        "bitte beim Support nachfragen oder erneut senden."
-    ),
-    "certificate": (
-        "Die sichere Verbindung zum Server kam nicht zustande (Zertifikat). "
-        "Bitte Datum und Uhrzeit des Geräts prüfen."
-    ),
-    "offline": "Der Server ist nicht erreichbar. Bitte die Internetverbindung prüfen und erneut senden.",
-}
 _SESSION_JOB = "support_upload_job"
-_FORM_KEYS = ("support_upload_code", "support_upload_consent")
+_FORM_KEYS = ("support_upload_code", "support_upload_consent", "support_upload_register")
 _POLL_SEC = 0.5
-
-
-def error_text(code: str) -> str:
-    """User message for a refused or failed upload."""
-    return _ERROR_TEXTS.get(code, f"Der Server hat das Paket abgelehnt ({code}).")
 
 
 def _error_message(error: Exception) -> str:
@@ -87,19 +63,50 @@ def _keep_form_values() -> None:
             st.session_state[key] = st.session_state[key]
 
 
-def _render_send_form(zip_path: str) -> None:
-    code = st.text_input("Upload-Code", key="support_upload_code", placeholder="XXXX-XXXX-XXXX")
+def _render_send_form(zip_path: str, state: str | None) -> None:
+    registered = state == APPROVED
+    label = "Upload-Code (nicht nötig, diese Anlage ist registriert)" if registered else "Upload-Code"
+    code = st.text_input(label, key="support_upload_code", placeholder="XXXX-XXXX-XXXX")
     consent = st.checkbox(CONSENT_TEXT, key="support_upload_consent")
+    also_register = state == NONE and st.checkbox(
+        f"Anlage mitregistrieren (künftig ohne Upload-Code senden). {REGISTRATION_TEXT}", key="support_upload_register"
+    )
     if not st.button("Verschlüsselt senden", key="support_upload_send_btn", width="stretch"):
         return
-    if not code.strip():
+    if not code.strip() and not registered:
         st.error("Bitte den Upload-Code eingeben.")
         return
     if not consent:
         st.error("Zum Senden ist die Zustimmung nötig.")
         return
-    st.session_state[_SESSION_JOB] = start_upload(zip_path, code=code)
+    job = start_upload(zip_path, code=code)
+    job.register_code = code if also_register else None
+    st.session_state[_SESSION_JOB] = job
     st.rerun()
+
+
+def _finish_job(job: UploadJob) -> None:
+    if job.receipt is not None and job.register_code is not None and not job.registered:
+        job.registered = True
+        send_registration(code=job.register_code)
+    if isinstance(job.error, SupportUploadError) and not job.refusal_applied:
+        job.refusal_applied = True
+        try:
+            apply_refusal(job.error.code)
+        except (OSError, ValueError) as exc:
+            st.warning(f"Der Stand der Registrierung konnte nicht gespeichert werden: {exc}")
+
+
+def _render_outcome(job: UploadJob, *, same_package: bool) -> None:
+    if job.error is not None:
+        prefix = "" if same_package else f"{Path(job.zip_path).name}: "
+        st.error(prefix + _error_message(job.error))
+    elif same_package:
+        st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
+        if not job.receipt.stored:
+            st.warning("Die Upload-ID konnte nicht gespeichert werden. Bitte jetzt notieren.")
+    if job.registered:
+        render_registration_result()
 
 
 def render_send_support_package(zip_path: str) -> None:
@@ -112,17 +119,14 @@ def render_send_support_package(zip_path: str) -> None:
         _keep_form_values()
         _render_running(job)
         return
-    if job is not None and job.zip_path == zip_path:
-        if job.receipt is not None:
-            st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
-            if not job.receipt.stored:
-                st.warning("Die Upload-ID konnte nicht gespeichert werden. Bitte jetzt notieren.")
+    if job is not None:
+        _finish_job(job)
+        same_package = job.zip_path == zip_path
+        _render_outcome(job, same_package=same_package)
+        if same_package and job.receipt is not None:
             return
-        st.error(_error_message(job.error))
-    elif job is not None and job.error is not None:
-        st.error(f"{Path(job.zip_path).name}: {_error_message(job.error)}")
     st.caption(
         "Überträgt das Support-Paket verschlüsselt an den Support. Nur der Support kann es lesen. "
         "Den Upload-Code gibt es vom Support."
     )
-    _render_send_form(zip_path)
+    _render_send_form(zip_path, current_state())

@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://earnie.local/registry/entitlement.schema.json",
-  "title": "Earnie hardware registry entitlement (2.4.q first approach)",
-  "description": "One-time entitlement bound to a hardware fingerprint. Official path: Ed25519 with bundled public key. HMAC-SHA256 remains a local/test fallback only.",
+  "title": "Earnie registry entitlement",
+  "description": "Entitlement bound to the key of one installation. Official path: Ed25519 with bundled public key. HMAC-SHA256 remains a local/test fallback only.",
   "type": "object",
   "required": [
     "fingerprint",
@@ -18,7 +18,7 @@
       "minLength": 64,
       "maxLength": 64,
       "pattern": "^[0-9a-f]{64}$",
-      "description": "Full SHA-256 hex hardware fingerprint"
+      "description": "Installation ID: SHA-256 hex of the raw public key of the installation"
     },
     "issued_at": {
       "type": "string",

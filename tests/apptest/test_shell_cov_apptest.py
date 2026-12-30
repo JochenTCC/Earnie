@@ -167,31 +167,25 @@ def test_truth_banner_unofficial_without_registry_only_warns(monkeypatch):
 def test_registry_caption_valid_shows_success_and_no_request_button(monkeypatch):
     _patch_registry(monkeypatch, RegistryReport(status="valid", fingerprint=_FP, fingerprint_display="abab"))
     at = _run("registry_caption")
-    assert at.markdown[0].value == "**Hardware-Fingerprint** (vollständig, kopierbar)"
+    assert at.markdown[0].value == "**Kennung dieser Anlage** (vollständig, kopierbar)"
     assert at.code[0].value == _FP
     assert at.success[0].value == "Registry: bound (valid) · kurz `abab`"
     assert not at.warning
     assert _link_buttons(at) == {}
 
 
-def test_registry_caption_mismatch_warns_and_offers_mail(monkeypatch):
+def test_registry_caption_mismatch_warns(monkeypatch):
     _patch_registry(monkeypatch, RegistryReport(status="mismatch", fingerprint=_FP, fingerprint_display="abab"))
     at = _run("registry_caption")
-    assert any(c.value.startswith("Registry: mismatch · kurz `abab`") for c in at.caption)
-    assert at.warning[0].value.startswith("Hardware-Registry: Fingerprint weicht")
-    url = _link_buttons(at)["Registry per E-Mail anfordern"]
-    assert url.startswith("mailto:support@earnie-hems.com?subject=Earnie%20Registry")
-    assert _FP in unquote(url)
+    assert any(c.value.startswith("Registry: mismatch") for c in at.caption)
+    assert "gehört nicht zu dieser Anlage" in at.warning[0].value
 
 
-def test_registry_caption_without_fingerprint(monkeypatch):
+def test_registry_caption_without_key(monkeypatch):
     _patch_registry(monkeypatch, RegistryReport(status="unbound", fingerprint="", fingerprint_display=""))
     at = _run("registry_caption")
-    assert not at.code
-    captions = [c.value for c in at.caption]
-    assert "Fingerprint nicht verfügbar." in captions
-    assert "Registry: unbound (optional)" in captions
-    assert _link_buttons(at) == {}
+    assert not at.code and not at.markdown
+    assert [c.value for c in at.caption] == ["Registry: unbound (optional)"]
 
 
 def test_registry_caption_renders_nothing_when_status_fails(monkeypatch):

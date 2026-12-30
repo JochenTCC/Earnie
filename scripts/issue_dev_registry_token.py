@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue earnie_registry.json for a hardware fingerprint.
+"""Issue earnie_registry.json for an installation ID.
 
 Ed25519 key: ``EARNIE_REGISTRY_PRIVATE_KEY_PATH``; with ``--hmac``: ``EARNIE_REGISTRY_DEV_SECRET``.
 """
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fingerprint",
         required=True,
-        help="Full 64-char SHA-256 hex hardware fingerprint",
+        help="Installation ID (64 hex characters) from Info / About",
     )
     parser.add_argument(
         "--out",

@@ -136,10 +136,7 @@ def soft_registry_caption(report: RegistryReport | None = None) -> str | None:
     if status_report.status == "valid":
         return f"Registry: bound (valid) · kurz `{short}`"
     if status_report.status == "mismatch":
-        return (
-            f"Registry: mismatch · kurz `{short}` "
-            "(earnie_registry.json passt nicht zu diesem Host)"
-        )
+        return "Registry: mismatch (earnie_registry.json gehört nicht zu dieser Anlage)"
     return (
         f"Registry: invalid_sig · kurz `{short}` "
         f"({status_report.detail or 'signature'})"
@@ -150,78 +147,35 @@ def registry_problem_note(report: RegistryReport) -> str | None:
     """Mild warning text for mismatch / invalid_sig; None otherwise."""
     if report.status == "mismatch":
         return (
-            "Hardware-Registry: Fingerprint weicht von `earnie_registry.json` ab. "
-            "Neuen Fingerprint senden und Datei erneut anfordern. "
-            "Earnie startet trotzdem (soft check)."
+            "`earnie_registry.json` gehört nicht zu dieser Anlage. "
+            "Die Anlage bitte neu registrieren; Earnie läuft trotzdem."
         )
     if report.status == "invalid_sig":
         return (
-            "Hardware-Registry: Signatur ungültig oder Datei beschädigt "
+            "`earnie_registry.json`: Signatur ungültig oder Datei beschädigt "
             f"({report.detail or 'invalid_sig'}). "
-            "Datei neu anfordern. Earnie startet trotzdem (soft check)."
+            "Die Anlage bitte neu registrieren; Earnie läuft trotzdem."
         )
     return None
 
 
-REGISTRY_MAIL_GDPR_DISCLAIMER = (
-    "Datenschutzhinweis (DSGVO):\n"
-    "Ihre E-Mail-Adresse wird nur dann gespeichert, wenn Sie dem unten "
-    "zustimmen — ausschließlich zum Zweck des Supports rund um die "
-    "Registry-Ausstellung. Ohne Zustimmung wird die Adresse nach der "
-    "Bearbeitung nicht gespeichert.\n"
-    "Ich bin mit der Speicherung meiner E-Mail-Adresse für Supportzwecke "
-    "einverstanden:\n"
-    "[ ] Ja\n"
-    "[x] Nein\n"
-)
-
-
-def build_registry_mailto_url(fingerprint: str) -> str:
-    """Mailto to request an entitlement for the given full fingerprint."""
-    from urllib.parse import quote
-
-    fp = (fingerprint or "").strip().lower()
-    subject = "Earnie Registry"
-    body = (
-        "Bitte stellen Sie eine earnie_registry.json für diese Installation aus.\n\n"
-        f"Hardware-Fingerprint (vollständig, 64 Hex):\n{fp}\n\n"
-        "Ablage nach Erhalt: earnie_env/runtime/earnie_registry.json "
-        "(bzw. EARNIE_REGISTRY_PATH).\n\n"
-        f"{REGISTRY_MAIL_GDPR_DISCLAIMER}"
-    )
-    return (
-        f"mailto:{SUPPORT_EMAIL}"
-        f"?subject={quote(subject, safe='')}"
-        f"&body={quote(body, safe='')}"
-    )
-
-
 def render_registry_status_caption() -> None:
-    """Render fingerprint, status, registry mailto, mild problem note."""
+    """Render installation ID, registry status and mild problem note."""
     try:
         report = registry_status()
     except Exception:  # noqa: BLE001 — soft path
         return
-    fp = (report.fingerprint or "").strip()
-    st.markdown("**Hardware-Fingerprint** (vollständig, kopierbar)")
-    if fp:
-        st.code(fp, language=None)
-    else:
-        st.caption("Fingerprint nicht verfügbar.")
+    if report.fingerprint:
+        st.markdown("**Kennung dieser Anlage** (vollständig, kopierbar)")
+        st.code(report.fingerprint, language=None)
     line = soft_registry_caption(report)
     if report.status == "valid":
-        st.success(line or "Registry: bound (valid)")
-    elif line:
+        st.success(line)
+    else:
         st.caption(line)
     note = registry_problem_note(report)
     if note:
         st.warning(note)
-    if bool(fp) and report.status != "valid":
-        st.link_button(
-            "Registry per E-Mail anfordern",
-            build_registry_mailto_url(fp),
-            width="stretch",
-        )
 
 
 def _registry_status_line_html(report: RegistryReport) -> str:

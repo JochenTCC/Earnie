@@ -8,6 +8,7 @@ import streamlit as st
 
 from ui.doc_links import MANUAL_URL
 from ui.github_issue_url import ISSUE_KIND_LABELS, build_github_issue_url
+from ui.registration import render_registration
 from ui.sponsor_button import render_sponsor_opt_out_checkbox
 from ui.truth_banner import (
     OFFICIAL_REPO_URL,
@@ -90,6 +91,7 @@ def render_info_sidebar() -> None:
     with st.sidebar.expander("Info / About", expanded=False):
         render_truth_banner(where="inline")
         render_registry_status_caption()
+        render_registration()
         _render_info_links()
         render_sponsor_opt_out_checkbox()
         kind, topic, description = _render_contact_inputs()
