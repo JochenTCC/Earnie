@@ -2,12 +2,12 @@
 
 Completed items → [Backlog-Erledigt.md](Backlog-Erledigt.md) (sections `### Bugfix …` / `### Document Review …` / regressions)
 
-Feature roadmap → [Backlog.md](Backlog.md)
+Work of the running sprint → [Sprint.md](Sprint.md)
 
 ## Classification
 
 **Here:** Prod deviation, regression (`xfail`), known misbehavior, review with clear fix/remove outcome; plus `## Document Review Findings` (docs corrections).
-**Not here:** New behavior, UX, models, research — see feature backlog in `Backlog.md`.
+**Not here:** New behavior, UX, models, research — see `Sprint.md`.
 **Versioning:** completed bugfixes → **PATCH** only in `version.py` (no minor bump). Docs-only findings: no version bump unless asked.
 **Document Review Findings:** After the agent corrects the docs → move straight to `Backlog-Erledigt.md` (skip Verifications Pending). See skill `doc-review-findings`.
 

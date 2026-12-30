@@ -1,6 +1,6 @@
 # Completed Items
 
-Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
+Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Sprint.md](Sprint.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
 ### SupportUpload P2 to P5 — support packages uploaded instead of mailed (2026-12-30)
 

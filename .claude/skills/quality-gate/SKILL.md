@@ -145,7 +145,7 @@ Do not enable SonarCloud’s Quality Gate as a required GitHub status check in t
 
 ## 7. Backlog — no version bump
 
-Tick the open `X.Y.r` items in `backlog/Backlog.md` with measured numbers (pytest count, coverage, vulture/dead-fixtures, simplification removals vs deferred, which files were split, Sonar gate status + new-issue counts). Leave live-verification bugs in `Backlog-Bugfixes.md`. **Never** change `version.py` in this skill.
+Tick the open `X.Y.r` items in `backlog/Sprint.md` with measured numbers (pytest count, coverage, vulture/dead-fixtures, simplification removals vs deferred, which files were split, Sonar gate status + new-issue counts). Leave live-verification bugs in `Backlog-Bugfixes.md`. **Never** change `version.py` in this skill.
 
 ## Do not
 

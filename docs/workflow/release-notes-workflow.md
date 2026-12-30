@@ -151,7 +151,7 @@ Every backlog entry carries exactly one marker behind its bold title: `[feat]`, 
 
 Rules:
 
-- Scope: each top-level `- [ ]` / `- [x]` entry in `Backlog.md` / `Backlog-Erledigt.md`; sub-bullets inherit.
+- Scope: each top-level `- [ ]` / `- [x]` entry in `Sprint.md` / `Backlog-Erledigt.md`; sub-bullets inherit.
 - **Missing marker → the AI asks actively** when creating or archiving the entry and writes only after the answer (rules `backlog.md`, skill `session-abschluss`). Legacy entries without marker: the collector hands them to the AI as `REVIEW`; backfill of existing `Backlog-Erledigt.md` entries is proposed as a list for approval.
 - **Bugfixes** need no marker: everything in `Backlog-Bugfixes.md` and every "Bugfix —" entry counts as a fix ("Verbesserungen & Korrekturen"). Any other entry that fixes a user-visible bug carries `[fix]` (added 2026-12-03). `[dev]` may be added to hide an internal-only bug.
 - `.github/release-notes/audience.toml` (planned): `dev_prefixes` (commit prefixes), `dev_terms`, `user_doc_paths`, `docs_allowlist` (shrinking baseline). The collector pre-classifies commits/evidence with it; `[dev]` items go into a collapsed "internal — do not output" section of the evidence pack.

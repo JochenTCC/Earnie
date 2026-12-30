@@ -1,6 +1,6 @@
 # Epics and phases
 
-Valid names of epics and their phases (rule `.claude/rules/roadmap-nomenclature.md`). Status and content are in [Backlog.md](Backlog.md) and [Backlog-Erledigt.md](Backlog-Erledigt.md). Epics without a line here, and the content of closed phases, are in the internal registry of the same name.
+Valid names of epics and their phases (rule `.claude/rules/roadmap-nomenclature.md`). Status and content are in [Sprint.md](Sprint.md) and [Backlog-Erledigt.md](Backlog-Erledigt.md). Epics without a line here, and the content of closed phases, are in the internal registry of the same name.
 
 * **EHAL-Com signal contract (`Binding`):** P1 (qualified EHAL ID), P2 (Signal list + match status), P3 (Loxone VO / VI export), P4 (import hardening + discovery), P5 (HA: HTTP contract + YAML package), P6 (Kennung as editable variable)
 * **Plant topology (`Topology`, 2.7):** Phases P1–P5

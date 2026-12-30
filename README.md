@@ -137,7 +137,7 @@ Details: [Betrieb](docs/einrichtung/betrieb.md)
 
 ## Roadmap
 
-Die Themen der weiteren Entwicklung stehen in der [Roadmap](ROADMAP.md), die Arbeit an der laufenden Version im [Backlog](backlog/Backlog.md).
+Die Ziele und Themen der weiteren Entwicklung stehen in der [Roadmap](ROADMAP.md), die Arbeit des laufenden Sprints im [Backlog](backlog/Sprint.md).
 
 ## Lizenz
 

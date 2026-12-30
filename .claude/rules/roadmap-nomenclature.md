@@ -1,18 +1,18 @@
 ---
-description: Backlog version letters, epic / phase / step names, commit syntax
+description: Increments and sprints, epic / phase / step names, commit syntax
 ---
 
 # Roadmap & Versioning Nomenclature
 
-## 1. Backlog Versioning (`backlog/Backlog.md`)
+## 1. Increments, Sprints and Versions
 
-* **Cycle Logic:** Development steps proceed alphabetically up to Release `.0` (e.g., `1.24.a` → `1.24.b` → Release `1.24.0` → Next Minor `1.25.0`).
+* **Increment:** eight weeks, four sprints of two weeks, named by year and index: `2027/1`, `2027/2`, … **Sprint:** `2027/1 S1` … `S4`; `backlog/Sprint.md` holds the running one. An increment ends with a release: `2027/1` → Release 2.9, from `2027/2` on the version carries the name (`2027.2.0`, `versioning.md`).
 
-* **Placeholders:** Future minors that are not yet numbered are designated as `N.+1` (e.g., `2.+1`). `N.+1` chapters and later majors live only in the private future backlog (`../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md`, `backlog.md` §8); the public `backlog/Backlog.md` holds numbered versions only.
+* **Old version chapters:** letters (`1.24.a`) and placeholders (`2.+1`) are no longer given to new items; they stay in the archive and in older texts. Everything not in the running sprint is in the private future backlog (`backlog.md` §8).
 
-* **`version.py` vs. Backlog:** `version.py` holds SemVer (`X.Y.Z` or pre-release `X.Y.Z-alpha.N` / `-rc.N`) — not backlog letters (`.a`, `.b`). Changes to `version.py` **always** require explicit user approval (no automatic increment).
+* **`version.py` vs. Backlog:** `version.py` holds the version only (`X.Y.Z` or a pre-release), never a sprint. Changes to `version.py` **always** require explicit user approval (no automatic increment).
 
-* **Granularity:** Backlog letter (`1.24.a`) = Entire chapter/feature block. Incremental steps within this process utilize the Step level (`P3a`).
+* **Granularity:** an item or a phase fits into one sprint; a larger one is split into phases. Incremental steps utilize the Step level (`P3a`).
 
 ## 2. The 3 Hierarchy Levels
 
@@ -24,9 +24,9 @@ description: Backlog version letters, epic / phase / step names, commit syntax
 
 ## 3. Strict Communication Rules
 
-* **Precision:** Always use exact identifiers in dialogue/chat (e.g., *"Continue with 1.24.b"* or *"S-2 P3a"*).
+* **Precision:** Always use exact identifiers in dialogue/chat (e.g., *"Continue with Cockpit P5"* or *"S-2 P3a"*).
 
-* **Forbidden:** No isolated phase specifications (*"Phase 3"* without an epic), no fabricated clusters (*"Package A"*), and no vague placeholders (*"1.+1"*).
+* **Forbidden:** No isolated phase specifications (*"Phase 3"* without an epic), no fabricated clusters (*"Package A"*).
 
 **Backlog Logic:** Subsequent tasks (follow-ups) are separate items, not new phases.
 
@@ -36,13 +36,10 @@ Registry: internal doc `backlog`, file `Epics.md` (all names); `backlog/Epics.md
 
 ## 5. Commit & Chat Syntax
 
-Format: `<Scope>: <Version> <Phase/Step> <Description>` or directly via Epic-Scope:
+Format: `<Scope>: <Phase/Step> <Description>` (older commits also name a version chapter):
 
 ```text
-houseconfig: 1.24.a P5 UI House Configurator and Scenario Editor
-refactor: 1.24.b Epic 1 milp.py LOC Split
-houseconfig: 1.24.0 P2 UI New/Remove Electric Car Profile
-runtime: 1.25.0 P1 Data Model Live Entities
-ui(s2): P3a Chart 2 Actual/Forecast Separated
-
+houseconfig: SUSI P5 battery ageing in the economics block
+ui(cockpit): P5b cost preview before charging now
+refactor: Epic 1 milp.py LOC Split
 ```

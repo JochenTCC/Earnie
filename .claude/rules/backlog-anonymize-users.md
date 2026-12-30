@@ -13,7 +13,7 @@ Before staging or committing `backlog/Backlog-Bugfixes.md` or `backlog/Backlog-E
 | Scrub | Keep |
 |-------|------|
 | Person/customer names in paths or prose (`users\Alex\…`, `Kunden/Sam/…`, “bei Alex …”) | GitHub orgs/repos (`JochenTCC`), product names, technical IDs, `UserA`-style aliases already in use |
-| Folder segments under `users/`, `Kunden/`, `debug-dumps/users/` | `Backlog.md` (feature backlog — out of scope unless the user asks) |
+| Folder segments under `users/`, `Kunden/`, `debug-dumps/users/` | `Sprint.md` (feature backlog — out of scope unless the user asks) |
 
 ## Stable aliases (required)
 

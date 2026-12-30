@@ -6,6 +6,8 @@ description: Version number in version.py — when to bump minor vs. patch
 
 Format: **MAJOR.MINOR.PATCH** (Semantic Versioning in `version.py`).
 
+**From 2027.2.0 on** the version carries the increment: `YYYY.I.P` (`2027.2.0` for increment 2027/2, hotfix `2027.2.1`, development `2027.3.0-dev.1`, tag `v2027.2.0`, branch `release/2027.2`). It is named after the plan, not the date. 2.9 is the last release of the old scheme; `main` switches to `2027.2.0-dev.1` after `release/2.9` is opened, with the user's approval.
+
 Optional **pre-release** suffix for community test builds only: `MAJOR.MINOR.PATCH-alpha.N`, `MAJOR.MINOR.PATCH-beta.N`, or `MAJOR.MINOR.PATCH-rc.N` (e.g. `2.2.0-alpha.1`, `2.6.1-beta.1`). No backlog letter suffixes (`.a`, `.b`) in `version.py`.
 
 ## Principle: user approval (required)
@@ -21,9 +23,9 @@ Optional **pre-release** suffix for community test builds only: `MAJOR.MINOR.PAT
 |-------|-----------------|----------|---------|
 | **Release state** | `version.py` | `1.24.0` | Published app/container version (only after user approval) |
 | **Pre-release** | `version.py` | `2.2.0-alpha.1` / `2.6.1-beta.1` | Community test build on the ship line (`release/x.y` or `release/<product>/x.y` once the planned official is moved there, else `main`; GitHub Pre-release; no `:latest`) |
-| **Development step** | `backlog/Backlog.md` | `1.24.f` | Sub-step in the MINOR cycle (planning/progress) |
+| **Development step** | `backlog/Sprint.md` | `Cockpit P5` | Item or phase of the running sprint (planning/progress) |
 
-- Letter chapters (`.a`, `.b`, … `.g`) and the release chapter (`.0`) exist **only in the backlog**, not in `version.py`.
+- Sprints, increments and older letter chapters (`.a`, `.b`, …) exist **only in the backlog**, not in `version.py`.
 - Backlog progress (moving chapters to `backlog/Backlog-Erledigt.md`) is **independent** of `version.py`.
 
 ## Pre-releases (alpha / beta / rc)
