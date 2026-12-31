@@ -297,6 +297,19 @@ def move_trip_end(
     raise ValueError("Diese Reise gibt es nicht mehr.")
 
 
+def start_trip_now(state: dict[str, Any], trip_id: str, *, now: datetime) -> dict[str, Any]:
+    """State in which the planned trip ``trip_id`` starts at ``now``."""
+    if now.tzinfo is None:
+        raise ValueError("Reise: Zeitpunkte brauchen eine Zeitzone.")
+    out = _copy(state)
+    for trip in out["trips"]:
+        if trip["id"] == trip_id:
+            if _trip_moments(trip)[0].timestamp() > now.timestamp():
+                trip["start"] = now.isoformat()
+            return validate_state(out)
+    raise ValueError("Diese Reise gibt es nicht mehr.")
+
+
 def remove_trip(state: dict[str, Any], trip_id: str) -> dict[str, Any]:
     """State without the trip ``trip_id``."""
     out = _copy(state)

@@ -145,6 +145,91 @@ def test_trip_from_a_template_is_planned_and_deleted(panel):
     assert store.load_state()["trips"] == []
 
 
+def _plan(start, end, label="Skiurlaub") -> str:
+    from ui.cockpit_inputs_panel import inputs_now
+
+    store.save_state(
+        store.add_trip(store.load_state(), label, start=start, end=end, now=min(start, inputs_now()))
+    )
+    return store.load_state()["trips"][0]["id"]
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Moves the panel's clock while the page stays open."""
+    from ui import cockpit_inputs_panel as module
+
+    real, shift = module._now, [timedelta(0)]
+    monkeypatch.setattr(module, "_now", lambda: real() + shift[0])
+    return shift
+
+
+def test_open_page_does_not_change_a_trip_that_started_meanwhile(panel, clock):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    _plan(now + timedelta(hours=1), now + timedelta(days=14))
+    before = store.load_state()["trips"]
+    at = _run()
+    clock[0] = timedelta(hours=2)
+    at.toggle(key="cockpit_input::absent").set_value(True).run()
+    assert not at.exception
+    assert store.load_state()["trips"] == before
+    assert any("inzwischen geändert" in e.value for e in at.error)
+    assert at.toggle(key="cockpit_input::absent").value is True
+
+
+def test_open_page_does_not_start_a_new_trip_after_the_shown_one_ended(panel, clock):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    _plan(now, now + timedelta(hours=1))
+    at = _run()
+    clock[0] = timedelta(hours=2)
+    at.date_input(key="cockpit_input::absent_until").set_value(now.date() + timedelta(days=5)).run()
+    assert not at.exception
+    assert store.active_trip(store.load_state(), inputs_now()) is None
+    assert any("inzwischen geändert" in e.value for e in at.error)
+
+
+def test_deleting_a_trip_that_started_meanwhile_asks_for_a_run(panel, clock, monkeypatch):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    asked: list = []
+    monkeypatch.setattr("ui.cockpit_run_request.request_run", asked.append)
+    now = inputs_now()
+    trip_id = _plan(now + timedelta(hours=1), now + timedelta(days=14))
+    at = _run()
+    clock[0] = timedelta(hours=2)
+    at.button(key=f"cockpit_input::trip_delete::{trip_id}").click().run()
+    assert not at.exception
+    assert store.load_state()["trips"] == []
+    assert asked == ["absence"]
+
+
+def test_planned_trip_can_start_early(panel):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    end = now + timedelta(days=14)
+    trip_id = _plan(now + timedelta(hours=1), end)
+    at = _run()
+    at.button(key=f"cockpit_input::trip_start::{trip_id}").click().run()
+    assert not at.exception and not at.error
+    assert at.toggle(key="cockpit_input::absent").value is True
+    assert store.absence_until(store.load_state(), inputs_now()) == end
+
+
+def test_early_start_is_only_offered_shortly_before_the_departure(panel):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    trip_id = _plan(now + timedelta(days=5), now + timedelta(days=14))
+    keys = [b.key for b in _run().button]
+    assert f"cockpit_input::trip_delete::{trip_id}" in keys
+    assert f"cockpit_input::trip_start::{trip_id}" not in keys
+
+
 def test_overlapping_trip_is_refused_with_its_name(panel):
     at = _run()
     at.button(key="cockpit_input::trip_save").click().run()
@@ -170,7 +255,7 @@ def test_empty_time_is_refused(panel, monkeypatch):
     }
     monkeypatch.setattr(module, "st", SimpleNamespace(session_state=session))
     module._on_trip_save()
-    assert session["cockpit_inputs_error"] == "Die Abreise braucht Datum und Uhrzeit."
+    assert session["cockpit_absence_error"] == "Die Abreise braucht Datum und Uhrzeit."
     assert store.load_state()["trips"] == []
 
 

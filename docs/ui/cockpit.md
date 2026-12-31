@@ -153,7 +153,9 @@ Cockpit und Smarthome dürfen denselben Wert ändern. Es gilt die **jüngste Än
 3. Bei Bedarf die Uhrzeiten anpassen. Voreingestellt sind 10:00 Uhr für die Abreise und 16:00 Uhr für die Rückkehr.
 4. **Reise speichern** anklicken.
 
-Die Reise steht danach unter **Geplante Reisen**. Zur Abreise schaltet sich der Abwesenheitsmodus ein, zur Rückkehr wieder aus. Reisen dürfen sich nicht überschneiden. Zum Ändern eine geplante Reise löschen und neu eintragen.
+Die Reise steht danach unter **Geplante Reisen**. Zur Abreise schaltet sich der Abwesenheitsmodus ein, zur Rückkehr wieder aus. Reisen dürfen sich nicht überschneiden. Zum Ändern eine geplante Reise löschen und neu eintragen. Ab dem Tag vor der Abreise startet **Jetzt abreisen** die Reise sofort.
+
+Pausiert das E-Auto bei Abwesenheit, lädt Earnie es während der Reise nicht. **Fertig um**, **Ladeziel** und **Jetzt laden** wirken dann ebenfalls nicht. Bleibt das Auto zu Hause, beginnt das Laden erst nach der Rückkehr.
 
 Der Abwesenheitsmodus gilt immer für den ganzen Plan. Ist die Heizung bei Abwesenheit abgesenkt, beginnt sie erst zur Rückkehr wieder zu heizen. Soll das Haus dann schon warm sein, die Rückkehr einige Stunden früher eintragen.
 

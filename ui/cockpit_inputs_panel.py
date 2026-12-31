@@ -14,6 +14,7 @@ from ui import cockpit_run_request as run_request
 from ui.pv_snow_panel import fmt_moment
 
 _ERROR_KEY = "cockpit_inputs_error"
+_ABSENCE_ERROR_KEY = "cockpit_absence_error"
 _KEY = "cockpit_input::"
 _LIMIT_STEPS = list(range(20, 101, 5))
 _CLOCK_STEP = timedelta(minutes=15)
@@ -120,12 +121,12 @@ def next_deadline(clock: time, now: datetime) -> datetime:
     return first + timedelta(days=1)
 
 
-def _write(change, *, card: str | None) -> bool:
+def _write(change, *, card: str | None, error_key: str = _ERROR_KEY) -> bool:
     try:
         _save_state(change(read_state(), _now()))
-        st.session_state.pop(_ERROR_KEY, None)
+        st.session_state.pop(error_key, None)
     except (ValueError, OSError) as exc:
-        st.session_state[_ERROR_KEY] = str(exc)
+        st.session_state[error_key] = str(exc)
         return False
     if card is not None:
         run_request.request_run(card)
@@ -218,11 +219,22 @@ def _moment(name: str, *, day_key: str, clock_key: str, now: datetime) -> dateti
     return datetime.combine(day, clock, tzinfo=now.tzinfo)
 
 
-def _on_absence() -> None:
+def _write_absence(change, *, run: bool) -> bool:
+    card = run_request.ABSENCE_CARD if run else None
+    return _write(change, card=card, error_key=_ABSENCE_ERROR_KEY)
+
+
+def _on_absence(shown_trip: str | None) -> None:
     on = bool(st.session_state.get(_key("absent")))
 
     def change(state, now):
         trip = store.active_trip(state, now)
+        running = None if trip is None else trip["id"]
+        if running != shown_trip and (on or running is not None):
+            raise ValueError(
+                "Die Abwesenheit hat sich inzwischen geändert, die Karte zeigt jetzt den "
+                "aktuellen Stand. Die Eingabe wurde nicht übernommen."
+            )
         if not on:
             return state if trip is None else store.remove_trip(state, trip["id"])
         end = _moment("Die Rückkehr", day_key="absent_until", clock_key="absent_until_time", now=now)
@@ -230,7 +242,7 @@ def _on_absence() -> None:
             return store.move_trip_end(state, trip["id"], end, now=now)
         return store.add_trip(state, _SPONTANEOUS_TRIP, start=now, end=end, now=now)
 
-    _write(change, card=run_request.ABSENCE_CARD)
+    _write_absence(change, run=True)
 
 
 def _on_trip_dates() -> None:
@@ -250,13 +262,25 @@ def _on_trip_save() -> None:
             now=now,
         )
 
-    if _write(change, card=None):
+    if _write_absence(change, run=False):
         for name in ("template", "from", "from_time", "until", "until_time"):
             st.session_state.pop(_key(f"trip_{name}"), None)
 
 
 def _on_trip_delete(trip_id: str) -> None:
-    _write(lambda state, _now: store.remove_trip(state, trip_id), card=None)
+    running: list[bool] = []
+
+    def change(state, now):
+        trip = store.active_trip(state, now)
+        running.append(trip is not None and trip["id"] == trip_id)
+        return store.remove_trip(state, trip_id)
+
+    if _write_absence(change, run=False) and running[0]:
+        run_request.request_run(run_request.ABSENCE_CARD)
+
+
+def _on_trip_start(trip_id: str) -> None:
+    _write_absence(lambda state, now: store.start_trip_now(state, trip_id, now=now), run=True)
 
 
 def _on_reset_file() -> None:
@@ -363,11 +387,17 @@ def _render_return(trip: dict | None, now: datetime) -> None:
     st.session_state[day_key] = day
     st.session_state[clock_key] = clock
     on_change = None if trip is None else _on_absence
+    args = None if trip is None else (trip["id"],)
     left, right = st.columns([2, 1])
     left.date_input(
-        "Zurück am", key=day_key, min_value=earliest, format="DD.MM.YYYY", on_change=on_change
+        "Zurück am",
+        key=day_key,
+        min_value=earliest,
+        format="DD.MM.YYYY",
+        on_change=on_change,
+        args=args,
     )
-    right.time_input("um", key=clock_key, step=_CLOCK_STEP, on_change=on_change)
+    right.time_input("um", key=clock_key, step=_CLOCK_STEP, on_change=on_change, args=args)
 
 
 def _trip_moment(when: datetime, now: datetime) -> str:
@@ -386,11 +416,22 @@ def _render_planned_trips(state: dict, now: datetime) -> None:
         return
     st.markdown("**Geplante Reisen**")
     for trip in trips:
-        text, button = st.columns([4, 1], vertical_alignment="center")
-        text.write(trip_label(trip, now))
-        button.button(
-            "Löschen", key=_key("trip_delete", trip["id"]), on_click=_on_trip_delete, args=(trip["id"],)
-        )
+        st.write(trip_label(trip, now))
+        with st.container(horizontal=True):
+            departure = store.trip_period(trip)[0].astimezone(now.tzinfo).date()
+            if departure <= now.date() + timedelta(days=1):
+                st.button(
+                    "Jetzt abreisen",
+                    key=_key("trip_start", trip["id"]),
+                    on_click=_on_trip_start,
+                    args=(trip["id"],),
+                )
+            st.button(
+                "Löschen",
+                key=_key("trip_delete", trip["id"]),
+                on_click=_on_trip_delete,
+                args=(trip["id"],),
+            )
 
 
 def _render_trip_form(now: datetime) -> None:
@@ -427,9 +468,17 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
     if heading:
         st.subheader("🏖️ Abwesenheit")
     run_request.render_notice(run_request.ABSENCE_CARD)
+    error = st.session_state.pop(_ABSENCE_ERROR_KEY, None)
+    if error:
+        st.error(error)
     trip = store.active_trip(state, now)
     st.session_state[_key("absent")] = trip is not None
-    st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
+    st.toggle(
+        "Ich bin verreist",
+        key=_key("absent"),
+        on_change=_on_absence,
+        args=(None if trip is None else trip["id"],),
+    )
     _render_return(trip, now)
     if trip is not None:
         until = store.trip_period(trip)[1]
