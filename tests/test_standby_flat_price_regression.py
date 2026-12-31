@@ -36,10 +36,10 @@ def _pack() -> dict:
     }
 
 
-def _plan(prices: list[float]) -> dict:
+def _plan(prices: list[float], start_soc: float = _START_SOC) -> dict:
     matrix = [{"k_act": price} for price in prices]
     return plan_standby_horizon(
-        matrix, [_pack()], current_soc_by_id={_PS_ID: _START_SOC}, dt_h=_DT_H
+        matrix, [_pack()], current_soc_by_id={_PS_ID: start_soc}, dt_h=_DT_H
     )[_PS_ID]
 
 
@@ -81,6 +81,19 @@ def test_plan_with_equal_prices_ends_before_the_time_limit(
     assert len(solver_calls) == 1
     assert not caplog.records
     assert plan["source_select"].count(SOURCE_BATTERY) >= _slots_from_stored_energy()
+
+
+@pytest.mark.parametrize("start_soc", [22.0, 25.0, 60.0])
+def test_plan_ends_before_the_time_limit_with_little_stored_energy(
+    start_soc: float, solver_calls: list[pulp.LpSolver], caplog: pytest.LogCaptureFixture
+) -> None:
+    started = time.perf_counter()
+    with caplog.at_level(logging.WARNING, logger=powerstation_standby.__name__):
+        plan = _plan([19.2] * 190, start_soc)
+    assert time.perf_counter() - started < STANDBY_TIME_LIMIT_SEC
+    assert len(solver_calls) == 1
+    assert not caplog.records
+    assert plan["source_select"].count(SOURCE_BATTERY) >= 1
 
 
 def test_solver_has_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:

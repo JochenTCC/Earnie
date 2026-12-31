@@ -22,8 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
-- [ ] **Bugfix — a run can hang when the electricity price is the same all day and a power station backs up devices** *(found and fixed 2026-12-31, live check open)*: the planning of a physical power station in standby backup did not end when many quarter hours cost the same, for example with a fixed tariff. It now ends within a fraction of a second, at the latest after 5 s.
-  - **Live check:** with a fixed tariff and such a power station the runs take as long as before.
+- [ ] **Bugfix — a run can hang when the electricity price is the same all day and a power station backs up devices** *(found and fixed 2026-12-31, live check open)*: the planning of a physical power station in standby backup did not end when many quarter hours cost the same, for example with a fixed tariff. It now usually ends within a fraction of a second, at the latest after 5 s.
+  - **Live check:** with a fixed tariff and such a power station the runs no longer hang; a single calculation takes at most 5 s.
 - [ ] **Bugfix — Scenario Explorer: two scenarios with the same name look the same in the detail selection** *(found 2026-12-26 in a lab test; fixed 2026-12-31, live check open)*: the monthly chart added the ID, the selection above the detail view did not. Names that occur once stay as they are.
   - **Live check:** two active scenarios with the same name: the selection and the line above the detail view show the ID behind the name.
 - [ ] **Bugfix — the Cockpit explains the heat pump with grid prices although no grid power is used** *(found and fixed 2026-12-30, live check open)*: the sentence at the top compared the price now with a later one while sun and battery covered everything; the same for a charging car. It now names where the power comes from. A later price is given as a reason only if it clearly differs. Display only, the control was not affected.

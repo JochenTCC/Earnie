@@ -18,6 +18,7 @@ from optimizer.slot_duration import DEFAULT_DT_H, validate_dt_h
 logger = logging.getLogger(__name__)
 
 STANDBY_GAP_REL = 0.01
+STANDBY_GAP_ABS_CENT = 0.5
 STANDBY_TIME_LIMIT_SEC = 5.0
 
 SOURCE_GRID = 0
@@ -266,7 +267,10 @@ def _solve_one_pack(
 
     prob.solve(
         pulp.PULP_CBC_CMD(
-            msg=False, gapRel=STANDBY_GAP_REL, timeLimit=STANDBY_TIME_LIMIT_SEC
+            msg=False,
+            gapRel=STANDBY_GAP_REL,
+            gapAbs=STANDBY_GAP_ABS_CENT,
+            timeLimit=STANDBY_TIME_LIMIT_SEC,
         )
     )
     if prob.sol_status not in (pulp.LpSolutionOptimal, pulp.LpSolutionIntegerFeasible):
