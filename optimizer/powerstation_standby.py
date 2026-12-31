@@ -17,6 +17,9 @@ from optimizer.slot_duration import DEFAULT_DT_H, validate_dt_h
 
 logger = logging.getLogger(__name__)
 
+STANDBY_GAP_REL = 0.01
+STANDBY_TIME_LIMIT_SEC = 5.0
+
 SOURCE_GRID = 0
 SOURCE_BATTERY = 1
 
@@ -261,14 +264,24 @@ def _solve_one_pack(
         dt_h=dt_h,
     )
 
-    status = prob.solve(pulp.PULP_CBC_CMD(msg=False))
-    if pulp.LpStatus[status] not in ("Optimal", "Not Solved"):
+    prob.solve(
+        pulp.PULP_CBC_CMD(
+            msg=False, gapRel=STANDBY_GAP_REL, timeLimit=STANDBY_TIME_LIMIT_SEC
+        )
+    )
+    if prob.sol_status not in (pulp.LpSolutionOptimal, pulp.LpSolutionIntegerFeasible):
         logger.warning(
             "standby MILP failed for %s: %s",
             pack["powerstation_id"],
-            pulp.LpStatus[status],
+            pulp.LpSolution[prob.sol_status],
         )
         return _grid_only_plan(horizon, load_kw)
+    if prob.sol_status == pulp.LpSolutionIntegerFeasible:
+        logger.warning(
+            "standby MILP for %s stopped at the time limit of %.0f s; best plan so far is used",
+            pack["powerstation_id"],
+            STANDBY_TIME_LIMIT_SEC,
+        )
 
     source = [
         SOURCE_BATTERY if pulp.value(island[t]) and pulp.value(island[t]) > 0.5 else SOURCE_GRID
