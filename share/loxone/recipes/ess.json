@@ -1,7 +1,7 @@
 {
   "role_id": "ess",
   "label": "Batterie (ESS)",
-  "baustein_notes": "SoC as %. Battery power often kW with Loxone +charge (adapter inverts to EHAL +discharge). Prefer EFM Storage Zähler for power. Design C1: set_ess_active_power (force) + true charge/discharge limits + set_ess_mode hint. entity-scoped VI mirrors setpoints from Earnie. 2.7.j: optional get_ess_* device ceilings for limits_from_live.",
+  "baustein_notes": "SoC as %. Battery power in kW, + = discharge (same sign as EHAL, no inversion). Prefer EFM Storage Zähler for power. Design C1: set_ess_active_power (force) + true charge/discharge limits + set_ess_mode hint. entity-scoped VI mirrors setpoints from Earnie. 2.7.j: optional get_ess_* device ceilings for limits_from_live.",
   "recommended_markers": [
     {
       "ehal_field": "sens_ess_soc",

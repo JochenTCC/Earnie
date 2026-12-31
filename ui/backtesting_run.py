@@ -553,7 +553,7 @@ def _render_dynamic_ev_notice(scenarios: dict[str, dict]) -> None:
             continue
         if lines:
             st.info(
-                f"{labels.get(sid, sid)} — Wallbox-Zuordnung im Scenario Explorer. "
+                f"{labels.get(sid, sid)} — Wallbox-Zuordnung im Szenario-Explorer. "
                 f"{RULE_TEXT}\n\n" + "\n".join(f"- {line}" for line in lines)
             )
 

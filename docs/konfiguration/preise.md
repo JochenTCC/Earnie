@@ -191,7 +191,7 @@ Die Marktpreise (Live) gelten für die Preiszone, die zum Feld `land` des Hauspr
 - **Stundenpreise** gelten für alle vier Viertelstunden der Stunde.
 - **Cache:** Der letzte Abruf liegt unter `runtime/tared_market/market_<zone>.json`. Ist er vollständig, fragt Earnie keine Quelle. Fehlt etwas, fragt Earnie höchstens alle 10 Minuten erneut nach.
 - **Ausfall aller Quellen:** Earnie nimmt die vorhandenen Preise (auch aus dem Cache) und meldet die fehlenden Viertelstunden im Log; die Lücke füllt die Strategie für fehlende Preise. Ohne jeden Preis bricht der Lauf mit „Keine Day-Ahead-Preise“ ab.
-- **Land:** Fehlt `land` im Hausprofil oder ist es unbekannt, bricht der Abruf mit einer Fehlermeldung ab.
+- **Land:** Fehlt `land` im Hausprofil, gilt `AT`. Einen unbekannten Wert lehnt Earnie schon beim Laden des Hausprofils ab (siehe [Land am Hausprofil](#land-am-hausprofil)).
 
 ### Berechnung
 
@@ -314,8 +314,8 @@ Einspeisetarife mit Monatspreisen tragen **eigene** `monthly_rates`; mit diesen 
 
 Das Feld `monthly_seed` am Tarif nennt, aus welcher Kurve seine Monatswerte im Katalog stammen. So lassen sie sich nachrechnen:
 
-- **OeMAG:** `OeMAG_Monat × arbeitspreis / monthly_float_reference_cent_kwh − settlement_fee`
-- **Referenzmarktwert:** `RefMarkt_PV − settlement_fee`
+- **OeMAG:** `OeMAG_Monat × arbeitspreis_kwh_cent / monthly_float_reference_cent_kwh − settlement_fee_cent_kwh`. Der Arbeitspreis `arbeitspreis_kwh_cent` steht in `monthly_seed`.
+- **Referenzmarktwert:** `RefMarkt_PV − settlement_fee_cent_kwh`
 
 Neue Monatswerte trägt `python -m scripts.update_tariff_curves` ein (siehe [Pflegehinweis](../referenz/oemag-referenzmarktwert.md#maintenance) (auf Englisch)). Rechtliche Abgrenzung OeMAG und Referenzmarktwert: [oemag-referenzmarktwert.md](../referenz/oemag-referenzmarktwert.md) (auf Englisch).
 

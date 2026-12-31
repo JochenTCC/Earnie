@@ -22,7 +22,7 @@ def test_hint_is_shown_with_the_rod_checked():
     hints = [text for text in _captions(at) if "keinen festen Jahresverbrauch" in text]
     assert len(hints) == 1
     assert "_heating_rod" in hints[0]
-    assert "Szenarien-Explorer" in hints[0] and "EHAL-Signale" in hints[0]
+    assert "Szenario-Explorer" in hints[0] and "EHAL-Signale" in hints[0]
 
 
 def test_no_hint_without_a_rod():

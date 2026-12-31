@@ -30,7 +30,7 @@ _DASH = "—"
 _TIMING_SHIFT_NOTE = "Zeitliche Lastverschiebung (Energie ≈ Spec)"
 _CONSUMPTION_DEVIATION_HINT = (
     "Verbrauch weicht >5% von Live-Referenz ab — mögliche Simulationsprobleme. "
-    "Bitte Config-Dump über Info / About → Kontakt an TechCreaCon senden."
+    "Bitte Config-ZIP an support@earnie-hems.com senden (Info / About → Kontakt)."
 )
 
 
@@ -337,8 +337,7 @@ def ordered_monthly_chart_labels(meta: dict, present_labels: list[str]) -> list[
     return ordered
 
 
-def _scenario_display_names(meta: dict, scenario_ids: list[str]) -> dict[str, str]:
-    labels = meta.get("labels", {})
+def unique_scenario_names(labels: dict[str, str], scenario_ids: list[str]) -> dict[str, str]:
     names = {sid: str(labels.get(sid, sid)) for sid in scenario_ids}
     counts = Counter(names.values())
     return {sid: f"{name} ({sid})" if counts[name] > 1 else name for sid, name in names.items()}
@@ -358,7 +357,7 @@ def monthly_cost_chart_data(meta: dict) -> tuple[dict[str, dict[str, float]], li
     present_ids = list(dict.fromkeys(sid for values in by_id.values() for sid in values))
     ordered = [sid for sid in _annual_cost_row_order(meta, summary.get("total_eur", {})) if sid in present_ids]
     ordered += [sid for sid in present_ids if sid not in ordered]
-    names = _scenario_display_names(meta, ordered)
+    names = unique_scenario_names(meta.get("labels", {}), ordered)
     monthly = {
         month: {names[sid]: round(float(value), 2) for sid, value in values.items()}
         for month, values in by_id.items()

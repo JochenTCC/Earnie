@@ -51,9 +51,16 @@ For spot and aWATTar tariffs the order is as follows (cent/kWh), as in the catal
 Formula:
 
 ```
-(exchange price × (1 + markup_percent/100) + settlement_fee_cent_kwh)
-  × (1 + vat_percent/100)   if prices_include_vat = false
+prices_include_vat = false:
+  (exchange price × (1 + markup_percent/100) + settlement_fee_cent_kwh + grid charges)
+    × (1 + vat_percent/100)
+
+prices_include_vat = true:
+  exchange price × (1 + markup_percent/100) + settlement_fee_cent_kwh
+    + grid charges × (1 + vat_percent/100)
 ```
+
+`grid charges` is the sum from step 4: Netznutzung Arbeitspreis plus grid loss and levies per kWh. The examples below show the supplier price only, without grid charges.
 
 For fixed-price tariffs (`fixed_cent`) the energy price is `fix_cent_kwh`; `settlement_fee_cent_kwh` has no effect there (Earnie warns when loading). The grid charges from the house profile are added here as well. The VAT rule applies here too.
 

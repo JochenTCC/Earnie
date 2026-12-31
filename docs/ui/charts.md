@@ -74,7 +74,7 @@ PV, Last, Netz, Batterieflüsse und **Flex-Verbraucher** zeigen im grauen Bereic
 
 - **Viertelstunden-Mittel:** Earnie liest die Leistungen alle 30 s und speichert je Viertelstunde den Mittelwert. Gibt es in einer Viertelstunde weniger als drei Proben, zeigt der Chart stattdessen einen einzelnen Momentanwert.
 - **Batterie:** Laden und Entladen stammen aus der gemessenen Batterieleistung, nicht aus dem Plan. Fehlt ein brauchbarer Mittelwert und passt das Vorzeichen der Messung nicht zum Verlauf des Ladezustands, nimmt Earnie die Änderung des Ladezustands.
-- **PV:** Die gelbe Linie zeigt über alle Zonen die Prognose von Forecast.Solar, ohne Korrektur durch Live-Messwerte. Die PV-Balken zeigen im grauen Bereich dagegen die gemessene Leistung.
+- **PV:** Die gelbe Linie zeigt über alle Zonen die PV-Prognose der verwendeten Quelle (forecast.solar oder Open-Meteo, siehe [PV-Prognose im Live-Betrieb](../konfiguration/batterie-pv.md#pv-prognose-im-live-betrieb)), ohne Korrektur durch Live-Messwerte. Die PV-Balken zeigen im grauen Bereich dagegen die gemessene Leistung.
 
 **Energiezähler (optional).** Sind Energiezähler zugeordnet, nimmt Earnie für diese Kanäle die Energie laut Zähler statt des Leistungsmittels:
 

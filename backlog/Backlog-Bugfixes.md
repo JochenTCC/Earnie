@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Scenario Explorer: two scenarios with the same name look the same in the detail selection** *(found 2026-12-26 in a lab test; fixed 2026-12-31, live check open)*: the monthly chart added the ID, the selection above the detail view did not. Names that occur once stay as they are.
+  - **Live check:** two active scenarios with the same name: the selection and the line above the detail view show the ID behind the name.
 - [ ] **Bugfix — the Cockpit explains the heat pump with grid prices although no grid power is used** *(found and fixed 2026-12-30, live check open)*: the sentence at the top compared the price now with a later one while sun and battery covered everything; the same for a charging car. It now names where the power comes from. A later price is given as a reason only if it clearly differs. Display only, the control was not affected.
   - **Live check:** the heat pump runs on sun and battery without grid import: the sentence names them and no price.
 - [ ] **Bugfix — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18; fixed 2026-12-28, live check open)*: the replay stopped because the recorded outdoor forecast was one or two hours too short. Seen with a pool heated by its thermal model. Temperatures a smart home sends to Earnie for the heat plan could be missing as well. Control and plan are not affected, only the analysis of support packages. Packages recorded before the fix stay too short.
@@ -132,17 +134,6 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Minor changes (no bugs but still not worth to put it in backlog.md - do not remove this chapter - even if empty)
 
-- [ ] **Scenario Explorer: two scenarios with the same name look the same in the detail selection** *(found 2026-12-26 in a lab test)*: the monthly chart adds the ID, the selection above the detail view does not.
 - [ ] **Follow-up — repair the base load of hours recorded on Home Assistant before the double-count fix**: hours recorded before the fix (2026-12-25) keep the controlled consumer in the base load; repair them once before they are a year old. The fix itself is archived.
 
 ## Document Review Findings (Do not remove this chapter — even if empty)
-
-Suspected wrong statements, found 2026-12-26 while the user docs were sorted; check each against the behaviour before changing it.
-
-- [ ] **Battery page:** "Kein Nachladen dafür" (self-discharge) against the recharging inside the tolerance band of a virtual reserve.
-- [ ] **Charts page, "Ist-Werte im grauen Bereich":** names Forecast.Solar, but the PV source can be chosen.
-- [ ] **Prices page:** a missing `land` is described as "AT applies" and as "the fetch stops with an error"; the OeMAG formula names another field than the table. In `docs/referenz/tarife-quellen.md` section 2 the formula leaves out grid charges.
-- [ ] **Operating modes page:** "nur Szenarien und Monate" is outdated; "Referenz ohne Speicher" and "bis auf den Standby" are imprecise.
-- [ ] **Flexible consumers page:** the room temperature is "nur aufgezeichnet" in one place and the start value of the plan in another; its plausible range is 5–40 °C and 5–35 °C.
-- [ ] **Loxone recipe for the battery:** the sign of the battery power (`+` = charge) contradicts `docs/referenz/ehal.md` (`+` = discharge).
-- [ ] **Page name:** "Szenario-Explorer", "Szenarien-Explorer" and "Scenario Explorer" are mixed.

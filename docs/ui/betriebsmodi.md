@@ -147,7 +147,7 @@ Earnie plant immer den vollen Horizont **Jetzt → SA₂**. Die Chart-Fenster di
 
 **Zweck:** Langzeit-Auswertung des letzten gespeicherten Laufs (Ergebnisdatei `runtime/backtesting_log.json`).
 
-Die Seite hat **keine Cockpit-Parameter**. In der Hauptansicht werden nur Szenarien und Monate ausgewählt.
+Die Seite hat **keine Cockpit-Parameter**. Für den nächsten Lauf stehen der Planungshorizont, das Spiegeln der Verbrauchsdaten und die Referenzen zur Wahl. In den Ergebnissen lassen sich die Vergleichsbasis sowie Tag und Szenario der Detailansicht wählen.
 
 **Inhalt:**
 
@@ -180,7 +180,7 @@ Mit mehreren Hausbatterien zeigt die SoC-Spalte den gemeinsamen SoC der Anlage: 
 | Kästchen | Was gerechnet wird |
 |---|---|
 | **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif, ohne Grundgebühr für die Einspeisung |
-| **Referenz ohne Speicher** | je Szenario: Tarif und PV des Szenarios, kein Speicher, Verbraucher zu ihren üblichen Zeiten |
+| **Referenz ohne Speicher** | je Szenario: Tarif und PV des Szenarios, der Speicher lädt und entlädt nicht (sein Standby zählt mit), Verbraucher zu ihren üblichen Zeiten |
 | **Wechselrichter-Eigenverbrauch (L1)** | je Szenario: der Speicher im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik, Verbraucher zu ihren üblichen Zeiten |
 
 Vorbelegt sind die Kästchen des letzten Laufs, beim ersten Lauf **Historisch** und **Referenz ohne Speicher**. Ist keines angekreuzt, rechnet der Lauf nur die Szenarien, und die Tabelle vergleicht sie mit Live. Jede Referenz kostet Rechenzeit; die Zahl der parallelen Aufgaben unter den Knöpfen zählt sie mit.
@@ -231,7 +231,7 @@ Eine einmal überschrittene Grenze steigt für den Rest des Monats auf die neue 
 - **`Jahres Verbrauch [kWh]`:** der gebuchte Hausverbrauch der Zeile, ohne Speicher-Standby. Er gehört zur selben Reihe wie Kosten, Bezug und Einspeisung; jeder Zeitslot zählt einmal.
 - **`Speicher-Standby [kWh]`:** die Standby-Leistung der Hausbatterie (`standby_power_kw`) über den Zeitraum. Sie steckt bei den optimierten Szenarien und ihren Referenzen in Bezug und Kosten, auch bei der Referenz ohne Speicher. Als Hausverbrauch zählt sie nicht, deshalb steht sie in einer eigenen Spalte. Historisch hat keinen Standby.
 - **Zeile Historisch:** Sie rechnet die Last des Live-Hausprofils ohne PV und Batterie, nicht den gemessenen Zählerstand.
-- **Gleicher Zeitraum:** Referenzen, Historisch und optimierte Szenarien rechnen über dieselben Zeitslots. Es zählt nur Energie innerhalb des Zeitraums, und der Jahresverbrauch stimmt mit Historisch bis auf den Standby überein.
+- **Gleicher Zeitraum:** Referenzen, Historisch und optimierte Szenarien rechnen über dieselben Zeitslots. Es zählt nur Energie innerhalb des Zeitraums. Bei gleichem Hausprofil und Heizsystem stimmt `Jahres Verbrauch` bis auf kleine Abweichungen durch die Lastverschiebung mit Historisch überein; `Gesamtverbrauch` liegt zusätzlich um den Speicher-Standby höher.
 
 Ausführlicher erklärt das [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#gesamtkosten-jahres-verbrauch-kwh), warum Zeilen voneinander abweichen können.
 
