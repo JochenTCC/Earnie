@@ -117,10 +117,10 @@ def test_swap_counters_are_scaled_to_one_day(tmp_path: Path) -> None:
     assert "CPU time of kswapd: 20 s/day" in text
 
 
-def _swap_stage(root: Path, name: str, pages_in: int, pages_out: int) -> Path:
+def _swap_stage(root: Path, name: str, pages_in: int, pages_out: int, *, hours: float = 24) -> Path:
     parent = root / name
     parent.mkdir()
-    stage = _write_stage(parent)
+    stage = _write_stage(parent, hours=hours)
     _add_counters(stage, "0,0,0,0,0", "0,0,0,0,0", f"{pages_in},{pages_out},0,0,0")
     return stage
 
@@ -141,6 +141,14 @@ def test_swap_is_judged_against_the_baseline(
     report = bmr.analyze_stage(_swap_stage(tmp_path, "large", *large))
     verdicts = {name: v for name, v, _ in bmr.acceptance(report, None, baseline)}
     assert verdicts["swap <= 2x baseline"] == verdict
+
+
+@pytest.mark.parametrize(("hours", "shown"), [(0.25, "(C, 0.2 h, extrapolated)"), (24, "(C, 24.0 h)")])
+def test_swap_verdict_shows_the_length_of_the_baseline(tmp_path: Path, hours: float, shown: str) -> None:
+    baseline = bmr.analyze_stage(_swap_stage(tmp_path, "small", 400, 600, hours=hours))
+    report = bmr.analyze_stage(_swap_stage(tmp_path, "large", 400, 600))
+    details = {name: detail for name, _, detail in bmr.acceptance(report, None, baseline)}
+    assert shown in details["swap <= 2x baseline"]
 
 
 def test_swap_without_counters_is_not_applicable(tmp_path: Path) -> None:

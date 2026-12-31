@@ -476,8 +476,10 @@ def _swap_acceptance(report: StageReport, baseline: StageReport | None) -> tuple
     reference = _swap_per_day(baseline)
     if reference is None:
         return name, "n/a", f"no swap counters in baseline {baseline.name}"
+    extrapolated = ", extrapolated" if baseline.duration_h < 24 else ""
     detail = (
-        f"{_per_day_mb(swapped)} vs. {_per_day_mb(reference)} ({baseline.name}); "
+        f"{_per_day_mb(swapped)} vs. {_per_day_mb(reference)} "
+        f"({baseline.name}, {baseline.duration_h:.1f} h{extrapolated}); "
         f"intervals with swap-in: {report.swap_in_interval_share:.0%}"
     )
     return name, "PASS" if swapped <= MAX_SWAP_RATIO * reference else "CHECK", detail
