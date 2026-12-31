@@ -117,6 +117,47 @@ def test_swap_counters_are_scaled_to_one_day(tmp_path: Path) -> None:
     assert "CPU time of kswapd: 20 s/day" in text
 
 
+def _swap_stage(root: Path, name: str, pages_in: int, pages_out: int) -> Path:
+    parent = root / name
+    parent.mkdir()
+    stage = _write_stage(parent)
+    _add_counters(stage, "0,0,0,0,0", "0,0,0,0,0", f"{pages_in},{pages_out},0,0,0")
+    return stage
+
+
+@pytest.mark.parametrize(
+    ("small", "large", "verdict"),
+    [
+        ((400, 600), (800, 1200), "PASS"),
+        ((400, 600), (800, 1201), "CHECK"),
+        ((0, 0), (0, 0), "PASS"),
+        ((0, 0), (0, 1), "CHECK"),
+    ],
+)
+def test_swap_is_judged_against_the_baseline(
+    tmp_path: Path, small: tuple[int, int], large: tuple[int, int], verdict: str
+) -> None:
+    baseline = bmr.analyze_stage(_swap_stage(tmp_path, "small", *small))
+    report = bmr.analyze_stage(_swap_stage(tmp_path, "large", *large))
+    verdicts = {name: v for name, v, _ in bmr.acceptance(report, None, baseline)}
+    assert verdicts["swap <= 2x baseline"] == verdict
+
+
+def test_swap_without_counters_is_not_applicable(tmp_path: Path) -> None:
+    with_counters = bmr.analyze_stage(_swap_stage(tmp_path, "new", 1, 1))
+    without = bmr.analyze_stage(_write_stage(tmp_path))
+    for report, baseline in ((with_counters, without), (without, with_counters)):
+        rows = {name: (v, detail) for name, v, detail in bmr.acceptance(report, None, baseline)}
+        assert rows["swap <= 2x baseline"][0] == "n/a"
+        assert "no swap counters" in rows["swap <= 2x baseline"][1]
+
+
+def test_main_compares_swap_with_the_baseline(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    small, large = _swap_stage(tmp_path, "small", 1, 1), _swap_stage(tmp_path, "large", 9, 9)
+    assert bmr.main([str(large), "--swap-baseline", str(small)]) == 0
+    assert "| swap <= 2x baseline | CHECK |" in capsys.readouterr().out
+
+
 def test_run_without_swap_counters_is_still_readable(tmp_path: Path) -> None:
     report = bmr.analyze_stage(_write_stage(tmp_path))
     assert report.swap_in_bytes_per_day is None
@@ -367,7 +408,8 @@ def test_acceptance_verdicts(tmp_path: Path) -> None:
     report = bmr.analyze_stage(stage)
     verdicts = {name: verdict for name, verdict, _ in bmr.acceptance(report, endurance_tbw=40)}
     assert verdicts["SD lifetime >= 10 y"] == "PASS"
-    assert verdicts["MemAvailable >= 25 %"] == "FAIL"
+    assert not any("MemAvailable" in name for name in verdicts)
+    assert verdicts["swap <= 2x baseline"] == "n/a"
     assert verdicts["solve p95 < 3 s"] == "PASS"
     assert verdicts["not exact <= 5 %"] == "PASS"
     assert verdicts["Edge cycle <= 2x median"] == "n/a"

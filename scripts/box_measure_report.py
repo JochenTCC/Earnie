@@ -5,7 +5,7 @@ Standard library only, so it runs on the Pi without the Earnie venv as well as o
 Usage::
 
     python -m scripts.box_measure_report <stage-dir> [<stage-dir> ...]
-        [--endurance-tbw 40] [--json]
+        [--endurance-tbw 40] [--swap-baseline <stage-dir>] [--json]
 
 Each stage directory holds ``meta.json`` and ``samples.csv`` plus, when available,
 ``proc_mem.csv``, ``docker_stats.jsonl``, ``pidstat_io.txt``, ``fatrace.txt``,
@@ -14,7 +14,8 @@ Each stage directory holds ``meta.json`` and ``samples.csv`` plus, when availabl
 
 The acceptance check uses proposed box acceptance criteria (not decided yet). Plan cost
 versus a PC and UI response times are not part of this report: they need a recorder replay
-on both machines and a browser measurement.
+on both machines and a browser measurement. Out-of-memory kills and missed quarter hours are
+not part of it either: check the kernel log and the recorder.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ SECTOR_BYTES = 512
 DAY_SEC = 86400.0
 
 MIN_LIFETIME_YEARS = 10.0
-MIN_MEM_AVAILABLE_FRACTION = 0.25
+MAX_SWAP_RATIO = 2.0
 MAX_SOLVE_P95_SEC = 3.0
 MAX_INEXACT_SHARE = 0.05
 MAX_EDGE_CYCLE_RATIO = 2.0
@@ -459,8 +460,33 @@ def lifetime_years(bytes_per_day: float, endurance_tbw: float, amplification: fl
     return endurance_tbw * 1e12 / (bytes_per_day * amplification * 365)
 
 
-def acceptance(report: StageReport, endurance_tbw: float | None) -> list[tuple[str, str, str]]:
-    """(criterion, PASS/FAIL/n/a, detail) for the proposed box acceptance criteria."""
+def _swap_per_day(report: StageReport) -> float | None:
+    if report.swap_in_bytes_per_day is None or report.swap_out_bytes_per_day is None:
+        return None
+    return report.swap_in_bytes_per_day + report.swap_out_bytes_per_day
+
+
+def _swap_acceptance(report: StageReport, baseline: StageReport | None) -> tuple[str, str, str]:
+    name = "swap <= 2x baseline"
+    swapped = _swap_per_day(report)
+    if swapped is None:
+        return name, "n/a", "no swap counters"
+    if baseline is None:
+        return name, "n/a", "pass --swap-baseline"
+    reference = _swap_per_day(baseline)
+    if reference is None:
+        return name, "n/a", f"no swap counters in baseline {baseline.name}"
+    detail = (
+        f"{_per_day_mb(swapped)} vs. {_per_day_mb(reference)} ({baseline.name}); "
+        f"intervals with swap-in: {report.swap_in_interval_share:.0%}"
+    )
+    return name, "PASS" if swapped <= MAX_SWAP_RATIO * reference else "CHECK", detail
+
+
+def acceptance(
+    report: StageReport, endurance_tbw: float | None, swap_baseline: StageReport | None = None
+) -> list[tuple[str, str, str]]:
+    """(criterion, PASS/FAIL/CHECK/n/a, detail) for the proposed box acceptance criteria."""
     rows: list[tuple[str, str, str]] = []
     if endurance_tbw is None or report.device_bytes_per_day is None:
         rows.append(("SD lifetime >= 10 y", "n/a", "pass --endurance-tbw"))
@@ -468,11 +494,7 @@ def acceptance(report: StageReport, endurance_tbw: float | None) -> list[tuple[s
         worst = lifetime_years(report.device_bytes_per_day, endurance_tbw, max(DEFAULT_AMPLIFICATION))
         verdict = "PASS" if worst >= MIN_LIFETIME_YEARS else "FAIL"
         rows.append(("SD lifetime >= 10 y", verdict, f"{worst:.1f} y at amplification {max(DEFAULT_AMPLIFICATION):g}"))
-    if report.mem_available_min_fraction is None:
-        rows.append(("MemAvailable >= 25 %", "n/a", "no memory samples"))
-    else:
-        frac = report.mem_available_min_fraction
-        rows.append(("MemAvailable >= 25 %", "PASS" if frac >= MIN_MEM_AVAILABLE_FRACTION else "FAIL", f"min {frac:.0%}"))
+    rows.append(_swap_acceptance(report, swap_baseline))
     if not report.solve_elapsed:
         rows.append(("solve p95 < 3 s", "n/a", "no solver records"))
     else:
@@ -523,7 +545,9 @@ def _swap_lines(r: StageReport) -> list[str]:
     return ["", "Swap and its cost:", "", *lines] if lines else []
 
 
-def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> str:
+def format_markdown(
+    reports: list[StageReport], endurance_tbw: float | None, swap_baseline: StageReport | None = None
+) -> str:
     out: list[str] = ["# Earnie-Box measurement", ""]
     out.append("| Stage | Hours | Device writes | Write ops/day | FS writes | MemAvailable min | Temp max |")
     out.append("|---|---|---|---|---|---|---|")
@@ -573,11 +597,11 @@ def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> 
             e = r.edge_cycle
             out.append(f"- Edge cycle: p50 {e['p50']:.0f}, max {e['max']:.0f}, above 2× median {int(e['over_2x_median'])}")
         out += ["", "Acceptance (proposed criteria):", "", "| Criterion | Result | Detail |", "|---|---|---|"]
-        out += [f"| {c} | {v} | {d} |" for c, v, d in acceptance(r, endurance_tbw)]
+        out += [f"| {c} | {v} | {d} |" for c, v, d in acceptance(r, endurance_tbw, swap_baseline)]
         if r.notes:
             out += ["", "Notes:", ""]
             out += [f"- {n}" for n in r.notes]
-    out += ["", "Not covered here: plan cost versus a PC (recorder replay) and UI response times."]
+    out += ["", "Not covered here: plan cost versus a PC (recorder replay), UI response times, out-of-memory kills, missed quarter hours."]
     return "\n".join(out) + "\n"
 
 
@@ -585,21 +609,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stage_dirs", nargs="+", type=Path, help="directories written by collect.sh")
     parser.add_argument("--endurance-tbw", type=float, help="SD card write endurance in TB (datasheet)")
+    parser.add_argument("--swap-baseline", type=Path, help="stage directory of the small house to compare swap with")
     parser.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     args = parser.parse_args(argv)
     try:
         reports = [analyze_stage(path) for path in args.stage_dirs]
+        baseline = analyze_stage(args.swap_baseline) if args.swap_baseline else None
     except (MeasureError, OSError, json.JSONDecodeError) as exc:
         print(f"box_measure_report: {exc}", file=sys.stderr)
         return 1
     if args.json:
         payload = [
-            {**asdict(r), "acceptance": acceptance(r, args.endurance_tbw)} for r in reports
+            {**asdict(r), "acceptance": acceptance(r, args.endurance_tbw, baseline)} for r in reports
         ]
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         sys.stdout.reconfigure(encoding="utf-8")
-        print(format_markdown(reports, args.endurance_tbw), end="")
+        print(format_markdown(reports, args.endurance_tbw, baseline), end="")
     return 0
 
 
