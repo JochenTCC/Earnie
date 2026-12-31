@@ -127,6 +127,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bugfix — OpenEMS with a hybrid inverter: battery setpoints ignore the PV power** *(found 2026-12-31 by reading the code, open)*: Earnie sends the wanted battery power, but for a hybrid inverter OpenEMS takes the value as the power of the whole inverter including PV. With PV production the battery then charges more than planned, possibly from the grid, and a discharge lock keeps the PV away from the house. Loxone, Home Assistant and MQTT are not affected.
+  - **Done:** with PV production the battery of a simulated hybrid inverter follows the planned power for charging, discharging and the discharge lock.
 - [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
   - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
