@@ -445,7 +445,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | `manifest.recorder` | Optional (`from` / `to` / `cycle_count` / `config_hashes`) |
 | Titel / Symptom | Optional (`manifest.meta`) |
 
-> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und die **laufenden und geplanten Reisen** mit Abreise und Rückkehr, also wann das Haus leer steht. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
+> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und eine **laufende Reise** mit Abreise und Rückkehr, also wie lange das Haus noch leer steht. Geplante Reisen, die noch nicht begonnen haben, lässt Earnie weg. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
 
 Gemeinsam in jedem vollständigen Paket:
 

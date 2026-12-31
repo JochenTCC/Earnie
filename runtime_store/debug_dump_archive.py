@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 import config
-from runtime_store import optimization_history
+from runtime_store import cockpit_inputs, optimization_history
 from runtime_store.debug_dump_inputs import collect_dump_context, write_inputs_to_zip
 from runtime_store.live_optimization_debug import _json_safe
 from runtime_store.persist_paths import runtime_dir, runtime_path
@@ -38,7 +38,7 @@ _OPTIONAL_RUNTIME = (
     "flexible_consumers_state.json",
     "pv_counter_state.json",
     "powerstation_reserves.json",
-    "cockpit_inputs.json",
+    cockpit_inputs.FILENAME,
     "capacity_peaks.json",
     "capacity_peaks_observe.json",
     "capacity_peaks_observe_measured.json",
@@ -137,6 +137,26 @@ def _copy_runtime_file_if_present(
     return arcname
 
 
+def _write_cockpit_inputs(
+    archive: zipfile.ZipFile, manifest: dict[str, Any], *, runtime_base: str
+) -> str | None:
+    path = os.path.join(runtime_base, cockpit_inputs.FILENAME)
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as handle:
+        content, left_out = cockpit_inputs.without_planned_trips(
+            handle.read(), datetime.now().astimezone()
+        )
+    if content is None:
+        logger.warning("debug_dump: %s is unreadable, left out", cockpit_inputs.FILENAME)
+        manifest["cockpit_inputs"] = {"left_out": "unreadable"}
+        return None
+    manifest["cockpit_inputs"] = {"planned_trips_left_out": left_out}
+    arcname = f"runtime/{cockpit_inputs.FILENAME}"
+    archive.writestr(arcname, content)
+    return arcname
+
+
 def _readme_text() -> str:
     required = ", ".join(PROFILE_REQUIRED[DUMP_TYPE_DEBUG])
     optional = ", ".join(PROFILE_OPTIONAL[DUMP_TYPE_DEBUG])
@@ -230,9 +250,12 @@ def write_debug_dump_zip(
         manifest["history"] = history_meta
         required_present.append("runtime/optimization_history.jsonl")
         for filename in _OPTIONAL_RUNTIME:
-            written = _copy_runtime_file_if_present(
-                archive, filename, runtime_base=runtime_base
-            )
+            if filename == cockpit_inputs.FILENAME:
+                written = _write_cockpit_inputs(archive, manifest, runtime_base=runtime_base)
+            else:
+                written = _copy_runtime_file_if_present(
+                    archive, filename, runtime_base=runtime_base
+                )
             if written:
                 optional_present.append(written)
 

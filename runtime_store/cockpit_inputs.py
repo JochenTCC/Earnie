@@ -345,6 +345,30 @@ def drop_ended_trips(state: dict[str, Any], now: datetime) -> list[dict[str, Any
     return ended
 
 
+def _has_started(trip: Any, now: datetime) -> bool:
+    try:
+        return _trip_moments(trip)[0].timestamp() <= now.timestamp()
+    except (AttributeError, ValueError):
+        return False
+
+
+def without_planned_trips(content: bytes, now: datetime) -> tuple[bytes | None, int | None]:
+    """File content without trips that have not started, and their number; ``(None, None)`` if unreadable."""
+    try:
+        raw = json.loads(content)
+    except ValueError:
+        return (None, None) if b"trips" in content else (content, 0)
+    trips = raw.get("trips") if isinstance(raw, dict) else None
+    if not trips:
+        return content, 0
+    listed = trips if isinstance(trips, list) else [trips]
+    kept = [trip for trip in listed if _has_started(trip, now)]
+    if len(kept) == len(listed):
+        return content, 0
+    text = json.dumps({**raw, "trips": kept}, indent=2, ensure_ascii=False)
+    return text.encode("utf-8"), len(listed) - len(kept)
+
+
 def merge_daemon_result(
     fresh: dict[str, Any], base: dict[str, Any], result: dict[str, Any]
 ) -> dict[str, Any]:

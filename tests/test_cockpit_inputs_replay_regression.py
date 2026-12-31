@@ -133,8 +133,7 @@ def test_a_damaged_record_stops_the_replay(now, damaged):
         recorder_replay.replay_recorded_cycle(entry, recorder_root=cycle_recorder.recorder_dir())
 
 
-@pytest.mark.parametrize("content", ['{"schema_version": 1, "signals": {}}', "{broken"])
-def test_the_support_package_contains_the_inputs_file(now, tmp_path, monkeypatch, content):
+def _package(tmp_path, monkeypatch, content: str) -> tuple[dict, str | None]:
     from runtime_store import debug_dump_archive
 
     runtime = tmp_path / "runtime"
@@ -144,8 +143,50 @@ def test_the_support_package_contains_the_inputs_file(now, tmp_path, monkeypatch
     monkeypatch.setattr(debug_dump_archive, "resolve_output_dir", lambda: str(tmp_path / "out"))
     with zipfile.ZipFile(debug_dump_archive.write_debug_dump_zip()) as archive:
         manifest = json.loads(archive.read("manifest.json"))
-        assert archive.read("runtime/cockpit_inputs.json").decode("utf-8") == content
-    assert "runtime/cockpit_inputs.json" in manifest["files"]["optional_present"]
+        name = "runtime/cockpit_inputs.json"
+        packed = archive.read(name).decode("utf-8") if name in archive.namelist() else None
+    assert (name in manifest["files"]["optional_present"]) == (packed is not None)
+    return manifest, packed
+
+
+@pytest.mark.parametrize("content", ['{"schema_version": 1, "signals": {}}', "{broken"])
+def test_the_support_package_contains_the_inputs_file(now, tmp_path, monkeypatch, content):
+    assert _package(tmp_path, monkeypatch, content)[1] == content
+
+
+def _trip(trip_id: str, start_days: float, end_days: float) -> dict:
+    current = datetime.now().astimezone()
+    return {
+        "id": trip_id,
+        "label": f"Reise {trip_id}",
+        "start": (current + timedelta(days=start_days)).isoformat(),
+        "end": (current + timedelta(days=end_days)).isoformat(),
+    }
+
+
+def test_the_support_package_leaves_planned_trips_out(now, tmp_path, monkeypatch):
+    running = _trip("running", -1, 1)
+    state = {"schema_version": 2, "signals": {}, "trips": [running, _trip("planned", 5, 9)]}
+    content = json.dumps(state)
+    manifest, packed = _package(tmp_path, monkeypatch, content)
+    assert json.loads(packed) == {**state, "trips": [running]}
+    assert manifest["cockpit_inputs"] == {"planned_trips_left_out": 1}
+    assert (tmp_path / "runtime" / store.FILENAME).read_text(encoding="utf-8") == content
+
+
+def test_a_trip_without_a_readable_start_is_left_out(now, tmp_path, monkeypatch):
+    broken = {**_trip("broken", 5, 9), "start": "demnächst"}
+    content = json.dumps({"schema_version": 2, "signals": {}, "trips": [broken, "x"]})
+    manifest, packed = _package(tmp_path, monkeypatch, content)
+    assert json.loads(packed)["trips"] == []
+    assert manifest["cockpit_inputs"] == {"planned_trips_left_out": 2}
+
+
+def test_an_unreadable_file_with_trips_is_left_out(now, tmp_path, monkeypatch):
+    content = json.dumps({"schema_version": 2, "signals": {}, "trips": [_trip("planned", 5, 9)]})
+    manifest, packed = _package(tmp_path, monkeypatch, content[:-3])
+    assert packed is None
+    assert manifest["cockpit_inputs"] == {"left_out": "unreadable"}
 
 
 def test_the_inputs_file_does_not_change_the_config_snapshot(now, tmp_path):
