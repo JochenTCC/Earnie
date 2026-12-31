@@ -149,9 +149,8 @@ def observe(
     out = store.validate_state(state)
     events: list[str] = []
     _drop_expired(out["signals"], now, events)
+    events += [f"Reise „{trip['label']}“ ist zu Ende" for trip in store.drop_ended_trips(out, now)]
     for qid, reading in readings.items():
-        if store.signal_kind(qid) == store.ABSENT_QID:
-            raise ValueError("observe: Abwesenheit wird nicht abgeglichen.")
         entry = out["signals"].setdefault(qid, {"cockpit": None, "smarthome": None})
         _observe_reading(qid, entry, reading, now, events)
     return out, events
@@ -160,8 +159,6 @@ def observe(
 def winning_cockpit_value(state: dict[str, Any], qid: str, now: datetime) -> Any | None:
     """The Cockpit value of ``qid`` if it is active and newer than the last smarthome write."""
     kind = store.signal_kind(qid)
-    if kind == store.ABSENT_QID:
-        raise ValueError("winning_cockpit_value: Abwesenheit wird nicht abgeglichen.")
     entry = state["signals"].get(qid)
     if entry is None or entry["cockpit"] is None:
         return None
@@ -215,8 +212,6 @@ def overrides(state: dict[str, Any], now: datetime) -> dict[str, Any]:
     """Qualified ID → winning Cockpit value, for every E1–E3 signal that has one."""
     out: dict[str, Any] = {}
     for qid in state["signals"]:
-        if store.signal_kind(qid) == store.ABSENT_QID:
-            continue
         value = winning_cockpit_value(state, qid, now)
         if value is not None:
             out[qid] = value

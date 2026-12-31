@@ -511,6 +511,14 @@ def test_appliance_energy_follows_the_eu_label_formulas():
     assert "NOT YET SOURCED" not in type_defaults()["appliances"]["source"]
 
 
+def test_devices_of_the_assistant_pause_during_an_absence():
+    proposal = _proposal(complete_answers(appliances=True, ev=True))
+    paused = {c["type"]: c["absent_mode_enabled"] for c in proposal.profile["consumers"] if c["type"] != "thermal_annual"}
+    assert paused == {"generic": True, "ev": True}
+    assert _item(proposal, "eauto", "Bei Abwesenheit").value == "pausiert"
+    assert _item(proposal, "geraete", "Waschmaschine bei Abwesenheit").value == "pausiert"
+
+
 # --- E-Auto
 
 

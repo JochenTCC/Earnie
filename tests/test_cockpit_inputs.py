@@ -40,10 +40,15 @@ def _cockpit(state, qid, value, now, expires=DEADLINE_7):
 # --- qualified IDs
 
 
+def _trip(state, start, end, label="Skiurlaub"):
+    return store.add_trip(state, label, start=start, end=end, now=T0)
+
+
 def test_ev_qid_and_kinds():
     assert READY == "ev.e_golf.get_evcs_ready_by_time"
     assert store.signal_kind(LIMIT) == store.KIND_LIMIT_SOC
-    assert store.signal_kind(store.ABSENT_QID) == store.ABSENT_QID
+    with pytest.raises(ValueError):
+        store.signal_kind(store.ABSENT_QID)
     with pytest.raises(ValueError):
         store.signal_kind("ev.e_golf.sens_evcs_soc_act")
     with pytest.raises(ValueError):
@@ -290,9 +295,7 @@ def test_overrides_skip_absence_and_losing_entries():
     state = _tick(store.empty_state(), T0, limit=Reading(True, 80), floor=Reading(True, 0))
     state = _cockpit(state, LIMIT, 60, T0 + timedelta(minutes=1))
     state = _cockpit(state, READY, DEADLINE_630, T0 + timedelta(minutes=1), expires=DEADLINE_630)
-    state = store.set_cockpit(
-        state, store.ABSENT_QID, True, now=T0, expires_at=T0 + timedelta(days=3)
-    )
+    state = _trip(state, T0, T0 + timedelta(days=3))
     assert rule.overrides(state, T0 + TICK) == {LIMIT: 60, READY: DEADLINE_630}
 
 
@@ -320,17 +323,137 @@ def test_absence_is_not_reconciled():
 
 def test_absence_until_active_and_expired():
     until = T0 + timedelta(days=3)
-    state = store.set_cockpit(store.empty_state(), store.ABSENT_QID, True, now=T0, expires_at=until)
+    state = _trip(store.empty_state(), T0, until)
     assert store.absence_until(state, T0 + TICK) == until
     assert store.absence_until(state, until) is None
 
 
 def test_absence_needs_return_date_in_future():
-    with pytest.raises(ValueError):
-        store.set_cockpit(store.empty_state(), store.ABSENT_QID, True, now=T0, expires_at=T0)
+    with pytest.raises(ValueError, match="nach der Abreise"):
+        _trip(store.empty_state(), T0, T0)
+
+
+def test_planned_trip_is_active_only_between_departure_and_return():
+    start, end = T0 + timedelta(days=30), T0 + timedelta(days=37)
+    state = _trip(store.empty_state(), start, end)
+    assert store.absence_until(state, start - TICK) is None
+    assert [t["label"] for t in store.upcoming_trips(state, T0)] == ["Skiurlaub"]
+    assert store.absence_until(state, start) == end
+    assert store.upcoming_trips(state, start) == []
+    assert store.absence_until(state, end) is None
+
+
+def test_trips_are_sorted_and_must_not_overlap():
+    day = timedelta(days=1)
+    state = _trip(store.empty_state(), T0 + 20 * day, T0 + 27 * day)
+    state = _trip(state, T0 + 13 * day, T0 + 20 * day, "Osterurlaub")
+    assert [t["label"] for t in state["trips"]] == ["Osterurlaub", "Skiurlaub"]
+    with pytest.raises(ValueError, match="„Skiurlaub“ und „Andere Reise“ überschneiden"):
+        _trip(state, T0 + 26 * day, T0 + 30 * day, "Andere Reise")
+
+
+def test_trip_in_the_past_is_refused():
+    with pytest.raises(ValueError, match="Vergangenheit"):
+        _trip(store.empty_state(), T0 - TICK, T0 + timedelta(days=1))
+
+
+def test_return_of_a_trip_can_be_moved_but_not_into_the_past_or_another_trip():
+    day = timedelta(days=1)
+    state = _trip(store.empty_state(), T0, T0 + 3 * day)
+    state = _trip(state, T0 + 10 * day, T0 + 12 * day, "Osterurlaub")
+    trip_id = state["trips"][0]["id"]
+    moved = store.move_trip_end(state, trip_id, T0 + 5 * day, now=T0 + day)
+    assert store.absence_until(moved, T0 + 4 * day) == T0 + 5 * day
+    with pytest.raises(ValueError, match="Vergangenheit"):
+        store.move_trip_end(state, trip_id, T0 + day, now=T0 + day)
+    with pytest.raises(ValueError, match="überschneiden"):
+        store.move_trip_end(state, trip_id, T0 + 11 * day, now=T0 + day)
+    with pytest.raises(ValueError, match="nicht mehr"):
+        store.move_trip_end(state, "weg", T0 + 5 * day, now=T0 + day)
+
+
+def test_daemon_drops_only_ended_trips():
+    day = timedelta(days=1)
+    state = _trip(store.empty_state(), T0, T0 + day)
+    state = _trip(state, T0 + 10 * day, T0 + 12 * day, "Osterurlaub")
+    result, events = rule.observe(state, {}, T0 + day)
+    assert [t["label"] for t in result["trips"]] == ["Osterurlaub"]
+    assert events == ["Reise „Skiurlaub“ ist zu Ende"]
+
+
+def test_merge_keeps_trips_the_user_changed_during_the_tick():
+    day = timedelta(days=1)
+    base = _trip(store.empty_state(), T0, T0 + day)
+    result, _ = rule.observe(base, {}, T0 + day)
+    added = _trip(base, T0 + 10 * day, T0 + 12 * day, "Osterurlaub")
+    assert [t["label"] for t in store.merge_daemon_result(added, base, result)["trips"]] == ["Osterurlaub"]
+    extended = store.move_trip_end(base, base["trips"][0]["id"], T0 + 2 * day, now=T0 + TICK)
+    assert store.merge_daemon_result(extended, base, result)["trips"] == extended["trips"]
+    removed = store.remove_trip(base, base["trips"][0]["id"])
+    unchanged, _ = rule.observe(base, {}, T0 + TICK)
+    assert store.merge_daemon_result(removed, base, unchanged)["trips"] == []
 
 
 # --- file
+
+
+def _version_1_absence() -> dict:
+    return {
+        "schema_version": 1,
+        "signals": {
+            LIMIT: {"cockpit": None, "smarthome": None},
+            store.ABSENT_QID: {
+                "cockpit": {
+                    "value": True,
+                    "set_at": T0.isoformat(),
+                    "expires_at": (T0 + timedelta(days=3)).isoformat(),
+                },
+                "smarthome": None,
+            },
+        },
+    }
+
+
+def test_absence_of_version_1_becomes_a_trip(runtime_dir):
+    _write(runtime_dir, _version_1_absence())
+    state = store.load_state()
+    assert state == store.load_state()
+    assert set(state["signals"]) == {LIMIT}
+    assert store.absence_until(state, T0 + TICK) == T0 + timedelta(days=3)
+    store.save_state(state)
+    raw = json.loads((runtime_dir / store.FILENAME).read_text(encoding="utf-8"))
+    assert raw["schema_version"] == 2 and len(raw["trips"]) == 1
+    assert store.load_state() == state
+
+
+def test_version_1_without_an_absence_has_no_trips(runtime_dir):
+    doc = _version_1_absence()
+    doc["signals"][store.ABSENT_QID]["cockpit"] = None
+    _write(runtime_dir, doc)
+    assert store.load_state()["trips"] == []
+
+
+_TRIP = {"id": "a", "label": "Skiurlaub", "start": T0.isoformat(), "end": (T0 + timedelta(days=2)).isoformat()}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"trips": None},
+        {"trips": [{**_TRIP, "label": " "}]},
+        {"trips": [{**_TRIP, "end": T0.isoformat()}]},
+        {"trips": [{**_TRIP, "start": "2026-12-14T18:00:00"}]},
+        {"trips": [{k: v for k, v in _TRIP.items() if k != "end"}]},
+        {"trips": [_TRIP, {**_TRIP, "id": "b"}]},
+        {"trips": [_TRIP, {**_TRIP, "start": _TRIP["end"], "end": (T0 + timedelta(days=4)).isoformat()}]},
+        {"signals": {store.ABSENT_QID: {"cockpit": None, "smarthome": None}}},
+    ],
+    ids=["no-list", "label", "order", "naive", "no-end", "overlap", "same-id", "absence-signal"],
+)
+def test_load_errors_of_trips(runtime_dir, change):
+    _write(runtime_dir, {**store.empty_state(), **change})
+    with pytest.raises(ValueError):
+        store.load_state()
 
 
 def test_round_trip(runtime_dir):

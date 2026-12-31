@@ -225,6 +225,7 @@
       "additionalProperties": false,
       "required": [
         "source",
+        "pauses_when_absent",
         "adac_wallbox_efficiency",
         "sizes",
         "target_soc_percent",
@@ -238,6 +239,10 @@
         "source": {
           "type": "string",
           "minLength": 1
+        },
+        "pauses_when_absent": {
+          "type": "boolean",
+          "description": "true = the assistant proposes „Inaktiv wenn abwesend“ (absent_mode_enabled) for this device."
         },
         "adac_wallbox_efficiency": {
           "type": "number",
@@ -665,12 +670,17 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "pauses_when_absent",
         "duration_h",
         "kwh_per_run",
         "runs_per_week_by_persons",
         "start_by_at_home"
       ],
       "properties": {
+        "pauses_when_absent": {
+          "type": "boolean",
+          "description": "true = the assistant proposes „Inaktiv wenn abwesend“ (absent_mode_enabled) for this device."
+        },
         "duration_h": {
           "type": "number",
           "exclusiveMinimum": 0,

@@ -11,6 +11,7 @@ from setup_assistant.proposal import (
     ORIGIN_TYPE_DEFAULT,
     Card,
     Item,
+    absence_item,
     fmt_number,
 )
 from setup_assistant.questions import EV_CONNECTIONS, EV_SIZES, OWN_EV, STEP_EAUTO
@@ -129,6 +130,7 @@ def derive_ev(answers: dict[str, dict[str, Any]], defaults: dict[str, Any]) -> E
             },
         },
         "wallbox_assignment": {"mode": "fixed", "wallbox_id": wallbox["id"]},
+        "absent_mode_enabled": bool(ev["pauses_when_absent"]),
     }
     annual = float(estimate_ev_annual_kwh(consumer))
     power_kw = wallbox["phases"] * wallbox["max_current_a"] * wallbox["voltage_v"] / 1000.0
@@ -182,6 +184,7 @@ def derive_ev(answers: dict[str, dict[str, Any]], defaults: dict[str, Any]) -> E
             ORIGIN_CALCULATED,
             "aus den Strecken, mit Ladeverlusten",
         ),
+        absence_item(consumer["absent_mode_enabled"]),
     )
     notes = (
         "Earnie plant das Laden zu Hause im genannten Fenster; Laden unterwegs ist nicht "

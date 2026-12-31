@@ -7,7 +7,7 @@ from typing import Any
 from house_config.generic_schedule import WEEKS_PER_YEAR
 from house_config.id_slug import slug_id
 from setup_assistant.answers import present_appliances
-from setup_assistant.proposal import ORIGIN_CALCULATED, Card, Item, fmt_number
+from setup_assistant.proposal import ORIGIN_CALCULATED, Card, Item, absence_item, fmt_number
 from setup_assistant.questions import (
     AGE_BANDS,
     APPLIANCES,
@@ -59,6 +59,7 @@ def _consumer(
             "start_hour": int(start["start_hour"]),
             "start_shift_h": float(start["start_shift_h"]),
         },
+        "absent_mode_enabled": bool(rules["pauses_when_absent"]),
     }
     item = Item(
         f"{label} ({class_text})",
@@ -88,7 +89,10 @@ def derive_appliances(answers: dict[str, dict[str, Any]], defaults: dict) -> App
     for appliance in present:
         consumer, item, annual = _consumer(appliance, values, persons, at_home, defaults)
         consumers.append(consumer)
-        items.append(item)
+        items += [
+            item,
+            absence_item(consumer["absent_mode_enabled"], f"{consumer['label']} bei Abwesenheit"),
+        ]
         total += annual
     notes = [
         "Earnie darf den Start jedes Geräts im genannten Fenster verschieben; die Leistung ist "

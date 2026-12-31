@@ -228,7 +228,7 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `appliance_schedules.json`      | Geplante Laufzeiten manueller Geräte.                                                        |
 | `powerstation_reserves.json`    | Reserve-Zustand virtueller/physischer Powerstations (stored/target kWh, Trigger).            |
 | `ev_assignments.json`           | Zuordnung Auto ↔ Wallbox bei dynamischer Wallbox-Zuordnung, mit Beleg; vom Optimierer-Dienst bei jeder Änderung geschrieben. Nur Anzeige und Protokoll: Nach einem Neustart beginnt jede Zuordnung von vorn. |
-| `cockpit_inputs.json`           | Eingaben im Cockpit (Fertig um, Ladeziel, Jetzt laden, Abwesenheit mit Rückkehrdatum) und die zuletzt gelesenen Smarthome-Werte dazu. |
+| `cockpit_inputs.json`           | Eingaben im Cockpit (Fertig um, Ladeziel, Jetzt laden, laufende und geplante Reisen) und die zuletzt gelesenen Smarthome-Werte dazu. |
 | `ev_assignment_picks.json`      | Auswahl eines Autos im Monitor (Abschnitt **Wallboxen**); der Optimierer-Dienst übernimmt sie nur für dieselbe Steckung. |
 | `backtesting_log.json`          | Ergebnis von Szenario-Explorer / `run_backtesting`.                                          |
 | `usage_ping.json`               | Zustimmung und Zustand der optionalen Nutzungsstatistik (siehe [Nutzungsstatistik](#nutzungsstatistik)). |
@@ -445,7 +445,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | `manifest.recorder` | Optional (`from` / `to` / `cycle_count` / `config_hashes`) |
 | Titel / Symptom | Optional (`manifest.meta`) |
 
-> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und bei eingeschalteter Abwesenheit das **Rückkehrdatum**, also bis wann das Haus leer steht. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
+> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und die **laufenden und geplanten Reisen** mit Abreise und Rückkehr, also wann das Haus leer steht. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
 
 Gemeinsam in jedem vollständigen Paket:
 

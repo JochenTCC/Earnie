@@ -100,11 +100,78 @@ def test_absence_needs_and_stores_return_date(panel):
     at.date_input(key="cockpit_input::absent_until").set_value(back)
     at.toggle(key="cockpit_input::absent").set_value(True).run()
     assert not at.exception
-    entry = store.load_state()["signals"][store.ABSENT_QID]["cockpit"]
-    assert datetime.fromisoformat(entry["expires_at"]).date() == back
+    (trip,) = store.load_state()["trips"]
+    assert datetime.fromisoformat(trip["end"]).replace(tzinfo=None) == datetime.combine(back, time(16, 0))
     assert at.toggle(key="cockpit_input::absent").value is True
     at.toggle(key="cockpit_input::absent").set_value(False).run()
-    assert store.load_state()["signals"][store.ABSENT_QID]["cockpit"] is None
+    assert store.load_state()["trips"] == []
+
+
+def test_running_trip_can_return_today(panel):
+    """The return day itself is a valid value of „Zurück am“."""
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    start = now - timedelta(days=2)
+    store.save_state(
+        store.add_trip(store.empty_state(), "Skiurlaub", start=start, end=now + timedelta(seconds=90), now=start)
+    )
+    at = _run()
+    assert at.toggle(key="cockpit_input::absent").value is True
+    at.date_input(key="cockpit_input::absent_until").set_value(now.date() + timedelta(days=3)).run()
+    assert not at.exception
+    (trip,) = store.load_state()["trips"]
+    assert datetime.fromisoformat(trip["end"]).date() == now.date() + timedelta(days=3)
+    assert trip["label"] == "Skiurlaub"
+
+
+def test_trip_from_a_template_is_planned_and_deleted(panel):
+    at = _run()
+    first = datetime.now().date() + timedelta(days=30)
+    at.selectbox(key="cockpit_input::trip_template").set_value("Skiurlaub").run()
+    at.date_input(key="cockpit_input::trip_from").set_value(first).run()
+    assert at.date_input(key="cockpit_input::trip_until").value == first + timedelta(days=7)
+    at.time_input(key="cockpit_input::trip_from_time").set_value(time(8, 30)).run()
+    at.button(key="cockpit_input::trip_save").click().run()
+    assert not at.exception and not at.error
+    (trip,) = store.load_state()["trips"]
+    start, end = store.trip_period(trip)
+    assert (trip["label"], start.date(), start.time()) == ("Skiurlaub", first, time(8, 30))
+    assert (end.date(), end.time()) == (first + timedelta(days=7), time(16, 0))
+    assert at.toggle(key="cockpit_input::absent").value is False
+    assert any(m.value.startswith("Skiurlaub: ") for m in at.markdown)
+    at.button(key=f"cockpit_input::trip_delete::{trip['id']}").click().run()
+    assert not at.exception
+    assert store.load_state()["trips"] == []
+
+
+def test_overlapping_trip_is_refused_with_its_name(panel):
+    at = _run()
+    at.button(key="cockpit_input::trip_save").click().run()
+    at.button(key="cockpit_input::trip_save").click().run()
+    assert not at.exception
+    assert any("überschneiden sich" in e.value for e in at.error)
+    assert len(store.load_state()["trips"]) == 1
+
+
+def test_empty_time_is_refused(panel, monkeypatch):
+    """Called directly: AppTest does not send a cleared time input."""
+    from types import SimpleNamespace
+
+    from ui import cockpit_inputs_panel as module
+
+    first = module.inputs_now().date() + timedelta(days=30)
+    session = {
+        "cockpit_input::trip_template": "Skiurlaub",
+        "cockpit_input::trip_from": first,
+        "cockpit_input::trip_from_time": None,
+        "cockpit_input::trip_until": first + timedelta(days=7),
+        "cockpit_input::trip_until_time": time(16, 0),
+    }
+    monkeypatch.setattr(module, "st", SimpleNamespace(session_state=session))
+    module._on_trip_save()
+    assert session["cockpit_inputs_error"] == "Die Abreise braucht Datum und Uhrzeit."
+    assert store.load_state()["trips"] == []
 
 
 def test_broken_file_offers_reset(panel):
@@ -154,7 +221,7 @@ def test_active_charge_now_can_be_switched_off_without_a_limit(panel, monkeypatc
     from ui.cockpit_inputs_panel import inputs_now
 
     read = inputs_now().isoformat()
-    store.save_state({"schema_version": store.SCHEMA_VERSION, "signals": {
+    store.save_state({**store.empty_state(), "signals": {
         store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE): {
             "cockpit": None, "smarthome": {"value": 80, "read_at": read, "changed_at": read}},
     }})
@@ -171,7 +238,7 @@ def _smarthome_floor(monkeypatch, floor: int, limit: int = 99) -> str:
 
     read = inputs_now().isoformat()
     qid = store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE)
-    store.save_state({"schema_version": store.SCHEMA_VERSION, "signals": {
+    store.save_state({**store.empty_state(), "signals": {
         key: {"cockpit": None, "smarthome": {"value": value, "read_at": read, "changed_at": None}}
         for key, value in ((store.ev_qid("e_golf", store.KIND_LIMIT_SOC), limit), (qid, floor))
     }})

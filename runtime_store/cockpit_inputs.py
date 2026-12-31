@@ -1,22 +1,25 @@
-"""Cockpit inputs and the smarthome values next to them (runtime file). Design: internal doc ``cockpit-inputs``."""
+"""Cockpit inputs, planned trips and the smarthome values (runtime file). Design: internal docs ``cockpit-inputs``, ``cockpit-trips``."""
 from __future__ import annotations
 
 import json
 import os
 import threading
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
 FILENAME = "cockpit_inputs.json"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+_VERSION_WITHOUT_TRIPS = 1
 
 KIND_READY_BY = "get_evcs_ready_by_time"
 KIND_LIMIT_SOC = "get_evcs_limit_soc"
 KIND_SOC_MIN_IMMEDIATE = "get_evcs_soc_min_immediate"
 EV_INPUT_KINDS = (KIND_READY_BY, KIND_LIMIT_SOC, KIND_SOC_MIN_IMMEDIATE)
 ABSENT_QID = "sens_absent_mode"
+_CONVERTED_TRIP = {"id": "v1", "label": "Reise"}
 
 
 def ev_qid(ev_id: str, kind: str) -> str:
@@ -30,8 +33,6 @@ def ev_qid(ev_id: str, kind: str) -> str:
 
 def signal_kind(qid: str) -> str:
     """Field kind of a signal key; ValueError for an unknown key."""
-    if qid == ABSENT_QID:
-        return ABSENT_QID
     parts = str(qid).split(".")
     if len(parts) == 3 and parts[0] == "ev" and parts[1] and parts[2] in EV_INPUT_KINDS:
         return parts[2]
@@ -45,7 +46,7 @@ def _path() -> str:
 
 
 def empty_state() -> dict[str, Any]:
-    return {"schema_version": SCHEMA_VERSION, "signals": {}}
+    return {"schema_version": SCHEMA_VERSION, "signals": {}, "trips": []}
 
 
 # --- validation
@@ -66,11 +67,8 @@ def parse_ts(value: Any, *, what: str) -> datetime:
 def _validate_value(kind: str, value: Any, *, what: str) -> None:
     if kind == KIND_READY_BY:
         parse_ts(value, what=what)
-    elif kind in (KIND_LIMIT_SOC, KIND_SOC_MIN_IMMEDIATE):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
-            raise ValueError(f"{FILENAME}: {what} muss eine Zahl von 0 bis 100 sein ({value!r}).")
-    elif value is not True:
-        raise ValueError(f"{FILENAME}: {what} muss true sein ({value!r}).")
+    elif isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+        raise ValueError(f"{FILENAME}: {what} muss eine Zahl von 0 bis 100 sein ({value!r}).")
 
 
 def _validate_cockpit(qid: str, kind: str, entry: Any) -> None:
@@ -86,8 +84,6 @@ def _validate_cockpit(qid: str, kind: str, entry: Any) -> None:
 def _validate_smarthome(qid: str, kind: str, entry: Any) -> None:
     if entry is None:
         return
-    if kind == ABSENT_QID:
-        raise ValueError(f"{FILENAME}: {qid!r} hat keinen Smarthome-Eintrag.")
     if not isinstance(entry, dict):
         raise ValueError(f"{FILENAME}: smarthome von {qid!r} muss ein Objekt sein.")
     no_alarm = "no_alarm_since" in entry
@@ -104,10 +100,67 @@ def _validate_smarthome(qid: str, kind: str, entry: Any) -> None:
         parse_ts(entry["changed_at"], what=f"smarthome.changed_at von {qid!r}")
 
 
+def _trip_moments(trip: dict[str, Any]) -> tuple[datetime, datetime]:
+    return (
+        parse_ts(trip.get("start"), what=f"start der Reise {trip.get('id')!r}"),
+        parse_ts(trip.get("end"), what=f"end der Reise {trip.get('id')!r}"),
+    )
+
+
+def _checked_trip(trip: Any) -> dict[str, Any]:
+    if not isinstance(trip, dict) or set(trip) != {"id", "label", "start", "end"}:
+        raise ValueError(f"{FILENAME}: eine Reise braucht genau 'id', 'label', 'start' und 'end'.")
+    for key in ("id", "label"):
+        if not isinstance(trip[key], str) or not trip[key].strip():
+            raise ValueError(f"{FILENAME}: {key} einer Reise fehlt.")
+    start, end = _trip_moments(trip)
+    if end.timestamp() <= start.timestamp():
+        raise ValueError("Die Rückkehr muss nach der Abreise liegen.")
+    return dict(trip)
+
+
+def _validate_trips(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        raise ValueError(f"{FILENAME}: 'trips' (Liste) fehlt.")
+    trips = sorted(map(_checked_trip, raw), key=lambda trip: _trip_moments(trip)[0].timestamp())
+    if len({trip["id"] for trip in trips}) != len(trips):
+        raise ValueError(f"{FILENAME}: eine Reise-ID steht doppelt.")
+    for earlier, later in zip(trips, trips[1:]):
+        if _trip_moments(later)[0].timestamp() < _trip_moments(earlier)[1].timestamp():
+            raise ValueError(
+                f"Die Reisen „{earlier['label']}“ und „{later['label']}“ überschneiden sich."
+            )
+    return trips
+
+
+def _with_trips(raw: dict[str, Any]) -> dict[str, Any]:
+    signals = raw.get("signals")
+    if not isinstance(signals, dict) or ABSENT_QID not in signals:
+        return {**raw, "schema_version": SCHEMA_VERSION, "trips": []}
+    entry = signals[ABSENT_QID]
+    if not isinstance(entry, dict) or "cockpit" not in entry or entry.get("smarthome", "") is not None:
+        raise ValueError(f"{FILENAME}: {ABSENT_QID!r} braucht 'cockpit' und einen leeren 'smarthome'.")
+    absence = entry["cockpit"]
+    trips = []
+    if absence is not None:
+        if not isinstance(absence, dict) or absence.get("value") is not True:
+            raise ValueError(f"{FILENAME}: cockpit.value von {ABSENT_QID!r} muss true sein.")
+        trips = [
+            {**_CONVERTED_TRIP, "start": absence.get("set_at"), "end": absence.get("expires_at")}
+        ]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "signals": {qid: value for qid, value in signals.items() if qid != ABSENT_QID},
+        "trips": trips,
+    }
+
+
 def validate_state(raw: Any) -> dict[str, Any]:
-    """Checked copy of a state; ValueError names the first problem."""
+    """Checked copy of a state in the current version; ValueError names the first problem."""
     if not isinstance(raw, dict):
         raise ValueError(f"{FILENAME}: muss ein Objekt sein.")
+    if raw.get("schema_version") == _VERSION_WITHOUT_TRIPS:
+        raw = _with_trips(raw)
     if raw.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(
             f"{FILENAME}: unbekannte schema_version {raw.get('schema_version')!r} "
@@ -127,7 +180,11 @@ def validate_state(raw: Any) -> dict[str, Any]:
             "cockpit": None if entry["cockpit"] is None else dict(entry["cockpit"]),
             "smarthome": None if entry["smarthome"] is None else dict(entry["smarthome"]),
         }
-    return {"schema_version": SCHEMA_VERSION, "signals": out}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "signals": out,
+        "trips": _validate_trips(raw.get("trips")),
+    }
 
 
 def load_state() -> dict[str, Any]:
@@ -169,6 +226,7 @@ def _copy(state: dict[str, Any]) -> dict[str, Any]:
             }
             for qid, e in state["signals"].items()
         },
+        "trips": [dict(trip) for trip in state["trips"]],
     }
 
 
@@ -203,6 +261,77 @@ def clear_cockpit(state: dict[str, Any], qid: str) -> dict[str, Any]:
     return out
 
 
+def add_trip(
+    state: dict[str, Any], label: str, *, start: datetime, end: datetime, now: datetime
+) -> dict[str, Any]:
+    """State with a new trip; ValueError when it lies in the past or overlaps another one."""
+    if start.tzinfo is None or end.tzinfo is None or now.tzinfo is None:
+        raise ValueError("Reise: Zeitpunkte brauchen eine Zeitzone.")
+    if start.timestamp() < now.timestamp():
+        raise ValueError("Die Abreise liegt in der Vergangenheit.")
+    out = _copy(state)
+    out["trips"].append(
+        {
+            "id": uuid.uuid4().hex[:8],
+            "label": label,
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+        }
+    )
+    return validate_state(out)
+
+
+def move_trip_end(
+    state: dict[str, Any], trip_id: str, end: datetime, *, now: datetime
+) -> dict[str, Any]:
+    """State with a new return of the trip ``trip_id``."""
+    if end.tzinfo is None:
+        raise ValueError("Reise: Zeitpunkte brauchen eine Zeitzone.")
+    if end.timestamp() <= now.timestamp():
+        raise ValueError("Die Rückkehr liegt in der Vergangenheit.")
+    out = _copy(state)
+    for trip in out["trips"]:
+        if trip["id"] == trip_id:
+            trip["end"] = end.isoformat()
+            return validate_state(out)
+    raise ValueError("Diese Reise gibt es nicht mehr.")
+
+
+def remove_trip(state: dict[str, Any], trip_id: str) -> dict[str, Any]:
+    """State without the trip ``trip_id``."""
+    out = _copy(state)
+    out["trips"] = [trip for trip in out["trips"] if trip["id"] != trip_id]
+    return out
+
+
+def trip_period(trip: dict[str, Any]) -> tuple[datetime, datetime]:
+    """``(start, end)`` of a trip."""
+    return _trip_moments(trip)
+
+
+def active_trip(state: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The trip that runs at ``now``, else ``None``."""
+    for trip in state["trips"]:
+        start, end = _trip_moments(trip)
+        if start.timestamp() <= now.timestamp() < end.timestamp():
+            return dict(trip)
+    return None
+
+
+def upcoming_trips(state: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """The trips that start after ``now``, in order."""
+    return [
+        dict(trip) for trip in state["trips"] if _trip_moments(trip)[0].timestamp() > now.timestamp()
+    ]
+
+
+def drop_ended_trips(state: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """Remove the trips of ``state`` that are over, in place; returns them."""
+    ended = [t for t in state["trips"] if _trip_moments(t)[1].timestamp() <= now.timestamp()]
+    state["trips"] = [t for t in state["trips"] if t not in ended]
+    return ended
+
+
 def merge_daemon_result(
     fresh: dict[str, Any], base: dict[str, Any], result: dict[str, Any]
 ) -> dict[str, Any]:
@@ -214,6 +343,8 @@ def merge_daemon_result(
         base_cockpit = (base["signals"].get(qid) or {}).get("cockpit")
         if entry["cockpit"] == base_cockpit:
             entry["cockpit"] = None if res["cockpit"] is None else dict(res["cockpit"])
+    dropped = [trip for trip in base["trips"] if trip not in result["trips"]]
+    out["trips"] = [trip for trip in out["trips"] if trip not in dropped]
     return out
 
 
@@ -315,12 +446,9 @@ def recorded_overlay(record: dict[str, Any] | None) -> Iterator[None]:
 
 
 def absence_until(state: dict[str, Any], now: datetime) -> datetime | None:
-    """Return date of an active Cockpit absence, else ``None``."""
-    entry = (state["signals"].get(ABSENT_QID) or {}).get("cockpit")
-    if entry is None:
-        return None
-    until = parse_ts(entry["expires_at"], what="expires_at")
-    return until if now < until else None
+    """Return of the trip that runs at ``now``, else ``None``."""
+    trip = active_trip(state, now)
+    return None if trip is None else _trip_moments(trip)[1]
 
 
 def absence_until_from_file(now: datetime) -> datetime | None:

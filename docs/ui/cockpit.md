@@ -144,7 +144,18 @@ Cockpit und Smarthome dürfen denselben Wert ändern. Es gilt die **jüngste Än
 
 ## Abwesenheit
 
-**Ich bin verreist** schaltet den [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live) ein. Geräte, die bei Abwesenheit pausieren, bleiben dann aus. Der Modus endet von selbst an dem Tag, der unter **Zurück am** steht. Voreingestellt ist eine Woche.
+**Ich bin verreist** schaltet den [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live) sofort ein. Geräte, die bei Abwesenheit pausieren, bleiben dann aus. Der Modus endet von selbst zu dem Zeitpunkt, der unter **Zurück am** und **um** steht. Voreingestellt sind eine Woche und 16:00 Uhr.
+
+**Reise planen** trägt Reisen im Voraus ein, auch mehrere:
+
+1. **Vorlage** wählen. Sommer- und Osterurlaub dauern zwei Wochen, der Skiurlaub eine.
+2. **Abreise am** setzen. Das Cockpit rechnet daraus **Rückkehr am**; das Datum lässt sich ändern.
+3. Bei Bedarf die Uhrzeiten anpassen. Voreingestellt sind 10:00 Uhr für die Abreise und 16:00 Uhr für die Rückkehr.
+4. **Reise speichern** anklicken.
+
+Die Reise steht danach unter **Geplante Reisen**. Zur Abreise schaltet sich der Abwesenheitsmodus ein, zur Rückkehr wieder aus. Reisen dürfen sich nicht überschneiden. Zum Ändern eine geplante Reise löschen und neu eintragen.
+
+Der Abwesenheitsmodus gilt immer für den ganzen Plan. Ist die Heizung bei Abwesenheit abgesenkt, beginnt sie erst zur Rückkehr wieder zu heizen. Soll das Haus dann schon warm sein, die Rückkehr einige Stunden früher eintragen.
 
 Meldet auch das Smarthome Abwesenheit, gilt sie zusätzlich. Aufheben lässt sie sich dann nur im Smarthome.
 
@@ -152,7 +163,7 @@ Meldet auch das Smarthome Abwesenheit, gilt sie zusätzlich. Aufheben lässt sie
 
 Etwa 10 Sekunden nach der letzten Eingabe rechnet Earnie einen neuen Plan. Mehrere Änderungen hintereinander gelten zusammen in diesem einen Lauf. Hinzu kommt die Rechenzeit. Läuft gerade eine Berechnung, ist die Änderung direkt danach an der Reihe.
 
-Das gilt für alle Eingaben zum E-Auto, für den Wochenplan und für die Abwesenheit. Ein Neustart von Earnie ändert an den Eingaben nichts.
+Das gilt für alle Eingaben zum E-Auto, für den Wochenplan und für **Ich bin verreist**. Eine geplante Reise wirkt ab dem ersten Lauf nach der Abreise. Ein Neustart von Earnie ändert an den Eingaben nichts.
 
 ## So plant Earnie
 

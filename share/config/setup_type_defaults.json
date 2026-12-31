@@ -34,6 +34,7 @@
     },
     "types": {
       "washing_machine": {
+        "pauses_when_absent": true,
         "duration_h": 2.0,
         "kwh_per_run": {
           "A": 0.41,
@@ -67,6 +68,7 @@
         }
       },
       "dryer": {
+        "pauses_when_absent": true,
         "duration_h": 2.0,
         "kwh_per_run": {
           "A": 0.86,
@@ -100,6 +102,7 @@
         }
       },
       "dishwasher": {
+        "pauses_when_absent": true,
         "duration_h": 2.0,
         "kwh_per_run": {
           "A": 0.49,
@@ -136,6 +139,7 @@
   },
   "ev": {
     "source": "Checked 2026-12-11 (SetupAssistant P3). Sizes: medians of the ADAC table 'ADAC Tests ab 1/26' (adac.de, Stromverbrauch Elektroautos ADAC Test, status 11/26), consumption = 'Benötigte Energie pro Vollladung' / ADAC range, which includes the charging losses at the wallbox; usable battery = 'nutzbar'. small: Renault Twingo, Kia EV2, Nissan Micra (18.5 kWh/100 km, 42.2 kWh); compact: VW ID.3, MG4, Nissan Leaf, Kia EV4, Tesla Model 3 Basis (17.6, 60.0); suv: Tesla Model Y, Toyota C-HR+, BMW iX3 40, Mini Countryman, Suzuki e Vitara, Audi Q4, Mercedes GLC, Volvo EX60, Kia EV5, Peugeot e-5008 (19.6, 81.4); van: Kia PV5 Passenger only (23.9, 71.2, one model). consumption_kwh_100km is the car's own consumption (battery side) = ADAC value x adac_wallbox_efficiency. Charging efficiency by connection: ADAC Ladeverluste study (06.08.2026), medians of five cars: household socket 2.3 kW 14.2 % loss, 3 x 6 A 4.1 kW 9.4 %, 11 kW wallbox 6.9 %; 22 kW measured on one car only (6.7 %), taken as 11 kW; 3.7 kW single phase not measured, taken as the 4.1 kW value. Assumptions without a source: target SoC 80 % for daily charging, minimum rest SoC 10 %, weekend hours (car back at 14 h, ready at 9 h), the car charges AC with 3 phases 16 A (11 kW on-board charger), minimum current 6 A.",
+    "pauses_when_absent": true,
     "adac_wallbox_efficiency": 0.931,
     "sizes": {
       "small": {

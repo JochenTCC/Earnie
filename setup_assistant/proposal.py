@@ -31,6 +31,17 @@ class Item:
             raise ValueError(f"Unbekannte Herkunft '{self.origin}'.")
 
 
+def absence_item(pauses: bool, label: str = "Bei Abwesenheit") -> Item:
+    """Shown value of ``absent_mode_enabled``."""
+    return Item(
+        label,
+        "pausiert" if pauses else "läuft weiter",
+        ORIGIN_TYPE_DEFAULT,
+        "gilt im Live-Betrieb, solange im Cockpit eine Reise läuft oder das Smarthome Abwesenheit "
+        "meldet; im Hauskonfigurator änderbar",
+    )
+
+
 @dataclass(frozen=True)
 class Card:
     step: str

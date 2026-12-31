@@ -70,13 +70,31 @@ def test_every_input_is_saved_before_the_request(runs):
     assert not at.warning
 
 
-def test_absence_on_moved_and_off_ask_for_a_run(runs):
+def test_absence_on_moved_and_off_ask_for_a_run(panel, monkeypatch):  # noqa: F811
+    from ui.cockpit_inputs_panel import inputs_now
+
+    back: list = []
+    monkeypatch.setattr(
+        _REQUEST, lambda: back.append(store.absence_until(store.load_state(), inputs_now()))
+    )
     at = _run()
     at.toggle(key="cockpit_input::absent").set_value(True).run()
-    at.date_input(key="cockpit_input::absent_until").set_value(date.today() + timedelta(days=20)).run()
+    moved = date.today() + timedelta(days=20)
+    at.date_input(key="cockpit_input::absent_until").set_value(moved).run()
     at.toggle(key="cockpit_input::absent").set_value(False).run()
     assert not at.exception
-    assert runs == [{store.ABSENT_QID: True}, {store.ABSENT_QID: True}, {}]
+    assert len(back) == 3
+    assert back[0] is not None and back[1].date() == moved and back[2] is None
+
+
+def test_planning_and_deleting_a_future_trip_ask_for_no_run(runs):
+    at = _run()
+    at.button(key="cockpit_input::trip_save").click().run()
+    (trip,) = store.load_state()["trips"]
+    at.button(key=f"cockpit_input::trip_delete::{trip['id']}").click().run()
+    assert not at.exception
+    assert store.load_state()["trips"] == []
+    assert runs == []
 
 
 def test_a_failed_write_asks_for_no_run(runs, monkeypatch):

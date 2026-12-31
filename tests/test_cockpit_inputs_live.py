@@ -172,10 +172,9 @@ def test_absence_from_cockpit_period(runtime_file, ehal_absent):
     from optimizer.absent_mode import resolve_absent_status
 
     assert resolve_absent_status()["effective"] is False
-    until = _now_local() + timedelta(days=3)
-    store.save_state(
-        store.set_cockpit(store.empty_state(), store.ABSENT_QID, True, now=_now_local(), expires_at=until)
-    )
+    now = _now_local()
+    until = now + timedelta(days=3)
+    store.save_state(store.add_trip(store.empty_state(), "Reise", start=now, end=until, now=now))
     status = resolve_absent_status()
     assert status["effective"] is True
     assert status["source"] == "Cockpit"
@@ -195,12 +194,27 @@ def test_absence_period_ends_at_return_date(runtime_file, ehal_absent):
     from optimizer.absent_mode import resolve_absent_status
 
     now = _now_local()
-    state = store.set_cockpit(
-        store.empty_state(), store.ABSENT_QID, True, now=now - timedelta(days=2),
-        expires_at=now - timedelta(minutes=1),
+    start = now - timedelta(days=2)
+    state = store.add_trip(
+        store.empty_state(), "Reise", start=start, end=now - timedelta(minutes=1), now=start
     )
     store.save_state(state)
     assert resolve_absent_status()["effective"] is False
+
+
+def test_two_planned_trips_start_and_end_on_their_own(runtime_file, smarthome):
+    day = timedelta(days=1)
+    state = store.empty_state()
+    for start, end in ((2, 4), (10, 12)):
+        state = store.add_trip(state, "Reise", start=T0 + start * day, end=T0 + end * day, now=T0)
+    store.save_state(state)
+    seen = []
+    for offset in (1, 2, 3, 4, 9, 10, 12):
+        cockpit_inputs_live.run_daemon_tick([EV], T0 + offset * day)
+        until = store.overlay_absence_until()
+        seen.append(None if until is None else (until - T0).days)
+    assert seen == [None, 4, 4, None, None, 12, None]
+    assert store.load_state()["trips"] == []
 
 
 def test_broken_file_is_reported_outside_the_daemon(runtime_file, ehal_absent):
@@ -227,7 +241,7 @@ def test_tick_with_out_of_range_smarthome_value_keeps_cockpit_values(
 ):
     """An out-of-range smarthome value keeps the Cockpit exceptions and the absence."""
     state = store.set_cockpit(store.empty_state(), LIMIT, 60, now=T0, expires_at=T0 + timedelta(hours=1))
-    state = store.set_cockpit(state, store.ABSENT_QID, True, now=T0, expires_at=T0 + timedelta(days=3))
+    state = store.add_trip(state, "Reise", start=T0, end=T0 + timedelta(days=3), now=T0)
     store.save_state(state)
     smarthome["floor"], smarthome["limit"] = floor, limit
     with caplog.at_level(logging.WARNING, logger="main"):

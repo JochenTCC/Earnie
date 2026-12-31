@@ -25,6 +25,10 @@ def start_page(monkeypatch):
     return state
 
 
+def _start_page_buttons(at: AppTest) -> list[str]:
+    return [b.label for b in at.button if str(b.key).startswith("start_page_")]
+
+
 def _captions(at: AppTest) -> list[str]:
     return [item.value for item in at.caption]
 
@@ -38,7 +42,7 @@ def test_renders_title_and_monitor_link(start_page):
 
 def test_offers_button_when_monitor_is_start_page(start_page):
     at = AppTest.from_file(str(_SCRIPT)).run()
-    assert [b.label for b in at.button] == ["Als Startseite verwenden"]
+    assert _start_page_buttons(at) == ["Als Startseite verwenden"]
 
 
 def test_button_saves_cockpit_and_says_it_applies_next_time(start_page):
@@ -46,14 +50,14 @@ def test_button_saves_cockpit_and_says_it_applies_next_time(start_page):
     at.button(key="start_page_choose_cockpit").click().run()
     assert not at.exception
     assert start_page["saved"] == ["cockpit"]
-    assert not at.button
+    assert not _start_page_buttons(at)
     assert "Das Cockpit ist ab dem nächsten Öffnen von Earnie deine Startseite." in _captions(at)
 
 
 def test_names_itself_when_cockpit_is_start_page(start_page):
     start_page["page"] = "cockpit"
     at = AppTest.from_file(str(_SCRIPT)).run()
-    assert not at.button
+    assert not _start_page_buttons(at)
     assert "Das Cockpit ist deine Startseite." in _captions(at)
 
 
