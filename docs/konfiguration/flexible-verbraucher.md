@@ -465,7 +465,7 @@ Im Heizsystem lässt sich unter `heat_storage` ein **Pufferspeicher** modelliere
 - **Szenario-Explorer:** Er hat kein Backend und rechnet weiter mit `setpoint_c` / `tolerance_c`. Der Hauskonfigurator zeigt unter den Speicherfeldern, dass Live das Band der Regelung nutzt, und mit welchen aktuellen Werten.
 - **Historie:** `optimization_history.jsonl` hält je Lauf fest, woher das Band kam (`thermal_observability[].band_source`: `backend`, `config` oder `config_no_value`, wenn beide Signale zugeordnet sind, aber ein Wert fehlte).
 
-Der Sollwert der Regelung muss der normale sein, ohne den Boost: Enthielte er ihn, würde Earnie seine eigene Ladung als Normalbetrieb sehen. Der Boost gehört in `boost_k`.
+Der gemeldete Sollwert muss der eigene Wert der Regelung sein, ohne den Boost und ohne das [Ladeziel](#haus-wärme-ladeziel) von Earnie: Enthielte er eines davon, würde Earnie seine eigene Ladung als Normalbetrieb sehen. Der Boost gehört in `boost_k`.
 
 **Wärmebedarf im Live-Betrieb:** Earnie schätzt den Wärmebedarf für den Planungshorizont aus der Außentemperatur **und der Kollektor-Einstrahlung der Open-Meteo-Wetterprognose** (Neigung/Ausrichtung aus `solar_thermal_tilt_deg` / `solar_thermal_azimuth_deg`). Ein Haus auf oder über der Solltemperatur braucht dabei laufend die Wärme, die es bei Solltemperatur verliert, abzüglich der [Gewinne](#heizwaerme-und-gewinne).
 
