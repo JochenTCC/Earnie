@@ -160,7 +160,7 @@ So berücksichtigt Earnie die Klimaanlage:
 
 - Liegt die Raumtemperatur im Hausmodell über dem Sollwert, kühlt die Klimaanlage, höchstens mit ihrer Kälteleistung. Ein zu kleines Gerät lässt das Haus also wärmer. Solare und interne Gewinne zählen dabei wie bei der Heizung mit.
 - Vor der Klimaanlage kommt das Lüften und Verschatten, solange es draußen kühler ist. Die Klimaanlage läuft deshalb vor allem an heißen Tagen, wenn die Außenluft selbst über dem Kühl-Sollwert liegt. Ohne solare Gewinne kühlt sie in Mitteleuropa kaum.
-- Der Strom der Klimaanlage ist ein **fester Verbraucher**. Earnie zieht ihn von der Grundlast ab, rechnet ihn stündlich in die Verbrauchsprognose (Live und Szenarien-Explorer) und zeigt ihn im Hauskonfigurator als „Klimaanlage im Hausmodell: … kWh/a Strom“ sowie als eigene Reihe „Klimaanlage“ im Gesamt-Lastverhalten und in den synthetischen Verbrauchsdaten des Szenarien-Explorers. Nach dem Einschalten meldet der Szenarien-Explorer die synthetischen Verbrauchsdaten als veraltet; neu erzeugen. Beim Richtwert Haushaltsstrom zählt er wie die Heizung nicht mit.
+- Der Strom der Klimaanlage ist ein **fester Verbraucher**. Earnie zieht ihn von der Grundlast ab, rechnet ihn stündlich in die Verbrauchsprognose (Live und Szenario-Explorer) und zeigt ihn im Hauskonfigurator als „Klimaanlage im Hausmodell: … kWh/a Strom“ sowie als eigene Reihe „Klimaanlage“ im Gesamt-Lastverhalten und in den synthetischen Verbrauchsdaten des Szenario-Explorers. Nach dem Einschalten meldet der Szenario-Explorer die synthetischen Verbrauchsdaten als veraltet; neu erzeugen. Beim Richtwert Haushaltsstrom zählt er wie die Heizung nicht mit.
 - Im Live-Betrieb steckt der Strom der Klimaanlage in der gemessenen Grundlast, weil sie keinen eigenen Zähler hat. Earnie berücksichtigt das, der Strom zählt nur einmal. Lässt sich das Wetter dafür nicht laden, nimmt Earnie das Referenzjahr und schreibt eine Warnung ins Log.
 - Earnie plant die Klimaanlage noch nicht als flexiblen Verbraucher und schaltet sie im Live-Betrieb nicht.
 - „Kühlung betrachten“ ist unabhängig von „Heizung betrachten“. Ist die Heizung aus, bleibt ihr Strom in der Grundlast. Die Kühlung braucht das Hausmodell, also einmal ausgefüllte Gebäudedaten und einen Verbraucher „Haus Wärme“.
@@ -323,7 +323,7 @@ Verteilverluste rechnet Earnie nicht zusätzlich ein.
 
 #### Wirkungsgrad je Stunde (Standardkennlinie)
 
-Eine Wärmepumpe arbeitet schlechter, je heißer sie liefern muss und je kälter ihre Quelle ist. Earnie rechnet deshalb jede Stunde mit einem eigenen COP, in der Jahressimulation, im Szenarien-Explorer und im Live-Betrieb. Ohne eigene [COP-Punkte](#haus-wärme-cop-punkte) nimmt Earnie eine Standardkennlinie je Wärmepumpentyp:
+Eine Wärmepumpe arbeitet schlechter, je heißer sie liefern muss und je kälter ihre Quelle ist. Earnie rechnet deshalb jede Stunde mit einem eigenen COP, in der Jahressimulation, im Szenario-Explorer und im Live-Betrieb. Ohne eigene [COP-Punkte](#haus-wärme-cop-punkte) nimmt Earnie eine Standardkennlinie je Wärmepumpentyp:
 
 | Typ | Quellentemperatur über das Jahr |
 | --- | ------------------------------- |
@@ -334,7 +334,7 @@ Eine Wärmepumpe arbeitet schlechter, je heißer sie liefern muss und je kälter
 - **Senke Raumwärme:** die Vorlauftemperatur nach SUSI aus der Heizflächenleistung `heating_surface_w_per_m2`, das ganze Jahr gleich (keine Heizkurve). Der Hauskonfigurator zeigt sie unter dem Feld an. Richtwerte: Fußbodenheizung 25 W/m² (≈ 40 °C), Niedertemperatur-Heizkörper 70 W/m² (≈ 55 °C), Heizkörper im Altbau 85 W/m² (≈ 60 °C).
 - **Senke Warmwasser:** 60 °C.
 - **JAZ und Kennlinie:** Die eingestellte JAZ (`heat_source.efficiency`, sonst der Standardwert) bestimmt den Jahresstrom, die Kennlinie verteilt ihn auf die Stunden: Im Winter braucht die Wärmepumpe mehr Strom, in der Übergangszeit weniger. Die simulierte JAZ trifft den eingestellten Wert auf wenige Prozent genau.
-- **Szenarien-Explorer:** Wärme, die die Wärmepumpe in einer milden Stunde erzeugt, kostet weniger Strom als in einer kalten. Der Optimierer kann deshalb Wärme in die wärmeren Stunden des Tages legen und dabei Strom sparen.
+- **Szenario-Explorer:** Wärme, die die Wärmepumpe in einer milden Stunde erzeugt, kostet weniger Strom als in einer kalten. Der Optimierer kann deshalb Wärme in die wärmeren Stunden des Tages legen und dabei Strom sparen.
 - **Live-Betrieb mit Wärmespeicher:** Earnie berücksichtigt, dass heißes Laden mehr Strom braucht. Weil die Standardkennlinie eine Schätzung ist, lädt Earnie mit ihr höchstens bis `Sollwert + boost_k` und löst keine Zwangsladung (SG-Ready-Zustand 4) aus; beides bleibt eigenen COP-Punkten vorbehalten.
 - **Live-Betrieb ohne Wärmespeicher:** Auch hier gilt der Wirkungsgrad der jeweiligen Stunde.
 - **Ohne Wohnfläche** (Haus ohne Gebäudedaten) gibt es keine Jahressimulation des Hauses; Earnie rechnet dann mit der festen JAZ.
@@ -367,7 +367,7 @@ Mit eigenen COP-Punkten im Heizsystem ersetzt Earnie die Standardkennlinie durch
 - **Prüfung beim Laden:** Lücken im Raster, doppelte Punkte, ein COP ≤ 0, ein COP, der mit der Senkentemperatur steigt oder mit der Quellentemperatur fällt, und `cop_points` an einer anderen Wärmequelle lehnt Earnie mit einer Fehlermeldung ab.
 - **Ohne Punkte** plant Earnie mit der [Standardkennlinie](#haus-wärme-cop-standardkennlinie), und das Band endet bei `Sollwert + boost_k`.
 - **Pflege:** in `components.json` am Heizsystem. Der Hauskonfigurator zeigt die Anzahl der Punkte an und behält sie beim Speichern; ein Eingabefeld gibt es noch nicht.
-- **Geltungsbereich:** Live-Planung, Jahressimulation und Szenarien-Explorer. In der Jahressimulation ist die Senke die Vorlauftemperatur aus `heating_surface_w_per_m2` (Raumwärme) bzw. 60 °C (Warmwasser), die Quelle bei Luft die Außentemperatur, bei Sole und Grundwasser die feste Quellentemperatur von 5 °C bzw. 10 °C. Die abgeleitete elektrische Leistung rechnet mit der JAZ.
+- **Geltungsbereich:** Live-Planung, Jahressimulation und Szenario-Explorer. In der Jahressimulation ist die Senke die Vorlauftemperatur aus `heating_surface_w_per_m2` (Raumwärme) bzw. 60 °C (Warmwasser), die Quelle bei Luft die Außentemperatur, bei Sole und Grundwasser die feste Quellentemperatur von 5 °C bzw. 10 °C. Die abgeleitete elektrische Leistung rechnet mit der JAZ.
 
 **Im Live-Betrieb mit COP-Punkten:**
 
@@ -390,10 +390,10 @@ Ein Heizstab lädt den Wärmespeicher elektrisch mit Wirkungsgrad 1. Er ist ein 
 
 - **Nur mit Wärmespeicher:** Ohne `heat_storage` lehnt Earnie den Heizstab beim Laden ab. Eine reine Elektroheizung ohne Speicher ist die Wärmequelle `electric_direct`.
 - **Kennung:** In Signalen und Ergebnissen heißt der Heizstab `<Kennung des Verbrauchers>_heating_rod`, z. B. `waermepumpe_heating_rod`.
-- **Kein eigener Verbrauch im Hauskonfigurator:** Der Heizstab hat keinen festen Jahresverbrauch. Er steht deshalb weder im Jahresverbrauch noch als Spalte in den Verbrauchsdaten; unter den Heizstab-Feldern im Hauskonfigurator steht ein Hinweis dazu. Wie viel er läuft, entscheidet der Optimierer: Im Szenarien-Explorer zeigt die Ergebnisspalte `<Kennung des Verbrauchers>_heating_rod` seine Energie, im Live-Betrieb schaltet Earnie ihn über seine EHAL-Signale (siehe [Heizstab im Live-Betrieb](#heizstab-im-live-betrieb)).
+- **Kein eigener Verbrauch im Hauskonfigurator:** Der Heizstab hat keinen festen Jahresverbrauch. Er steht deshalb weder im Jahresverbrauch noch als Spalte in den Verbrauchsdaten; unter den Heizstab-Feldern im Hauskonfigurator steht ein Hinweis dazu. Wie viel er läuft, entscheidet der Optimierer: Im Szenario-Explorer zeigt die Ergebnisspalte `<Kennung des Verbrauchers>_heating_rod` seine Energie, im Live-Betrieb schaltet Earnie ihn über seine EHAL-Signale (siehe [Heizstab im Live-Betrieb](#heizstab-im-live-betrieb)).
 - **Neben einer Wärmepumpe:** Der Optimierer verteilt die Tageswärme auf Wärmepumpe und Heizstab. Der Heizstab lohnt sich, wenn Strom in einem Zeitfenster weniger kostet als der Strompreis der Wärmepumpe geteilt durch ihren COP in dieser Stunde, z. B. bei negativen Preisen. Die Wärmepumpe braucht dafür die Planung durch den Optimierer (`optimizer_flex` nicht `false`).
 - **Neben einem Brennstoff:** Jede kWh Heizstab-Wärme spart Brennstoff im Wert von Brennstoffpreis / Nutzungsgrad. Der Optimierer setzt den Heizstab ein, wenn Strom günstiger ist, z. B. bei PV-Überschuss mit niedriger Einspeisevergütung.
-- **Im Szenarien-Explorer:** Der Speicher begrenzt den Heizstab: Er nimmt Heizstab-Wärme nur bis zum Sollwert auf. Wärme eines sonnigen Tages bleibt für die Folgetage im Speicher, und an einem Tag kann der Heizstab mehr Wärme liefern, als das Haus an diesem Tag braucht. An einem Tag ohne Wärme aus der Hauptquelle bleibt der Heizstab aus. Der Szenarien-Explorer überschätzt den Nutzen des Heizstabs etwas, denn den höheren Wärmeverlust eines heißeren Speichers berücksichtigt er nicht. Neben einer Wärmepumpe bleibt zusätzlich die Tageswärme die Grenze.
+- **Im Szenario-Explorer:** Der Speicher begrenzt den Heizstab: Er nimmt Heizstab-Wärme nur bis zum Sollwert auf. Wärme eines sonnigen Tages bleibt für die Folgetage im Speicher, und an einem Tag kann der Heizstab mehr Wärme liefern, als das Haus an diesem Tag braucht. An einem Tag ohne Wärme aus der Hauptquelle bleibt der Heizstab aus. Der Szenario-Explorer überschätzt den Nutzen des Heizstabs etwas, denn den höheren Wärmeverlust eines heißeren Speichers berücksichtigt er nicht. Neben einer Wärmepumpe bleibt zusätzlich die Tageswärme die Grenze.
 
 #### Heizstab im Live-Betrieb
 
@@ -428,11 +428,11 @@ Im Heizsystem lässt sich unter `heat_storage` ein **Pufferspeicher** modelliere
 
 **Temperaturband:** Der Speicher bleibt zwischen `setpoint_c − tolerance_c` und dem Sollwert `setpoint_c`; auf Vorrat lädt Earnie bis `setpoint_c + boost_k`. Darüber hinaus (bis höchstens 95 °C) kommt Wärme nur von der Solarthermie.
 
-**Szenarien-Explorer:** Er verschiebt den Strom der Wärmepumpe innerhalb ihres Fensters nur so weit, wie Speicher und Haus die Wärme puffern können.
+**Szenario-Explorer:** Er verschiebt den Strom der Wärmepumpe innerhalb ihres Fensters nur so weit, wie Speicher und Haus die Wärme puffern können.
 
 - **Mit Speicher:** Puffer ist das Speicherband (Volumen × (`tolerance_c` + `boost_k`)). Wärme auf Vorrat lohnt sich nur, wenn der Preisvorteil den Speicherverlust übersteigt. Das Haus zählt nur mit einem Komfortband für Earnie zusätzlich als Puffer, siehe [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher).
 - **Ohne Speicher:** Puffer ist die Hausmasse (Wohnfläche und Bauweise) innerhalb von `house_tolerance_c` bzw. des Komfortbands für Earnie.
-- **Ohne Speicher und ohne Wohnfläche** bricht der Szenarien-Explorer mit einer Meldung ab.
+- **Ohne Speicher und ohne Wohnfläche** bricht der Szenario-Explorer mit einer Meldung ab.
 
 | Feld | Bedeutung |
 | ---- | --------- |
@@ -462,14 +462,14 @@ Im Heizsystem lässt sich unter `heat_storage` ein **Pufferspeicher** modelliere
 - **Voraussetzung:** Beide Signale sind am `thermal_annual`-Verbraucher zugeordnet: `get_temperature_heat_storage_setpoint` und `get_temperature_heat_storage_tolerance`. Ist nur eines zugeordnet, plant Live weiter mit den konfigurierten Werten; die EHAL-Zuordnung und das `earnie.log` nennen das fehlende Signal.
 - **Jeder Lauf liest neu:** Earnie liest beide Werte in jedem Optimierungslauf und hält sie über den Planungshorizont konstant. Ein Sollwert, der einer Heizkurve folgt, wandert so von Lauf zu Lauf mit.
 - **Kein Wert:** Sind beide Signale zugeordnet, aber eines liefert in einem Lauf keinen Wert (z. B. direkt nach dem Aktivieren, bevor das Backend sendet), plant Live in diesem Lauf mit den konfigurierten Werten. Das `earnie.log` warnt in jedem solchen Lauf und nennt das Signal, der Hauskonfigurator zeigt den Hinweis unter den Speicherfeldern. Eine negative Toleranz bricht den Speicherplan dagegen mit einer Fehlermeldung ab.
-- **Szenarien-Explorer:** Er hat kein Backend und rechnet weiter mit `setpoint_c` / `tolerance_c`. Der Hauskonfigurator zeigt unter den Speicherfeldern, dass Live das Band der Regelung nutzt, und mit welchen aktuellen Werten.
+- **Szenario-Explorer:** Er hat kein Backend und rechnet weiter mit `setpoint_c` / `tolerance_c`. Der Hauskonfigurator zeigt unter den Speicherfeldern, dass Live das Band der Regelung nutzt, und mit welchen aktuellen Werten.
 - **Historie:** `optimization_history.jsonl` hält je Lauf fest, woher das Band kam (`thermal_observability[].band_source`: `backend`, `config` oder `config_no_value`, wenn beide Signale zugeordnet sind, aber ein Wert fehlte).
 
 Der Sollwert der Regelung muss der normale sein, ohne den Boost: Enthielte er ihn, würde Earnie seine eigene Ladung als Normalbetrieb sehen. Der Boost gehört in `boost_k`.
 
 **Wärmebedarf im Live-Betrieb:** Earnie schätzt den Wärmebedarf für den Planungshorizont aus der Außentemperatur **und der Kollektor-Einstrahlung der Open-Meteo-Wetterprognose** (Neigung/Ausrichtung aus `solar_thermal_tilt_deg` / `solar_thermal_azimuth_deg`). Ein Haus auf oder über der Solltemperatur braucht dabei laufend die Wärme, die es bei Solltemperatur verliert, abzüglich der [Gewinne](#heizwaerme-und-gewinne).
 
-**Kollektorwärme im Live-Betrieb:** Earnie rechnet nur dann mit Wärme vom Kollektor, wenn die Sonne ihn über die Temperatur im unteren Teil des Speichers bringt. An trüben Wintertagen plant Earnie deshalb keine Kollektorwärme ein, und je wärmer der Speicher ist, desto weniger. Ohne Wärmespeicher und ohne Wohnfläche (nur Warmwasser) gilt eine feste Speichertemperatur von 40 °C. Angenommen wird ein üblicher verglaster Flachkollektor; ein Vakuumröhrenkollektor bringt bei Kälte mehr, als Earnie erwartet. Die Jahresrechnung im Szenarien-Explorer verwendet weiter einen festen Wirkungsgrad.
+**Kollektorwärme im Live-Betrieb:** Earnie rechnet nur dann mit Wärme vom Kollektor, wenn die Sonne ihn über die Temperatur im unteren Teil des Speichers bringt. An trüben Wintertagen plant Earnie deshalb keine Kollektorwärme ein, und je wärmer der Speicher ist, desto weniger. Ohne Wärmespeicher und ohne Wohnfläche (nur Warmwasser) gilt eine feste Speichertemperatur von 40 °C. Angenommen wird ein üblicher verglaster Flachkollektor; ein Vakuumröhrenkollektor bringt bei Kälte mehr, als Earnie erwartet. Die Jahresrechnung im Szenario-Explorer verwendet weiter einen festen Wirkungsgrad.
 
 - **Einstrahlungsprognose fällt aus:** Earnie nutzt die letzte Prognose weiter, solange sie weniger als 6 h alt ist. Danach nutzt es die Werte des letzten vollständigen Kalenderjahres am selben Tag und zur selben Stunde und schreibt eine Warnung ins `earnie.log`. Die verwendete Quelle steht je Lauf in `optimization_history.jsonl` (`collector_solar_source`: `open_meteo`, `fallback_archive_year` oder `none`).
 - **Wärmeverlust des Gebäudes:** Ohne eigenen Wert in `house_heat_loss_kw_per_k` gilt der HWB; als Wetter dient das **letzte vollständige Kalenderjahr** des Open-Meteo-Archivs. Das laufende, unvollständige Jahr fließt nicht ein.
@@ -545,7 +545,7 @@ Beide Seiten 0 (Standard) heißt: Das Haus ist kein Speicher, Earnie plant wie o
 - **Haus als zweiter Speicher:** Neben dem Wärmespeicher nutzt Earnie die beteiligten Räume. Es darf ihnen mehr Wärme geben als bei Solltemperatur nötig (sie werden wärmer) oder weniger (sie kühlen ab), solange sie im Komfortband bleiben.
 - **Verluste:** Ist das Haus wärmer als die Solltemperatur, verliert es mehr Wärme nach außen. Earnie heizt deshalb nur vor, wenn der Preisvorteil diesen Verlust übersteigt. Ohne Preisgrund lässt es das Haus auch nicht am unteren Rand des Bands.
 - **Ende des Plans:** Am Ende des Plans ist das Haus wieder mindestens bei der Solltemperatur.
-- **Szenarien-Explorer:** Das Komfortband allein reicht. Die regelbasierte Referenz (L2) nutzt das Haus ebenfalls als Speicher.
+- **Szenario-Explorer:** Das Komfortband allein reicht. Die regelbasierte Referenz (L2) nutzt das Haus ebenfalls als Speicher.
 
 **Live** plant das Haus nur, wenn alles da ist:
 
@@ -555,9 +555,9 @@ Beide Seiten 0 (Standard) heißt: Das Haus ist kein Speicher, Earnie plant wie o
    - `sens_temperature_room` (°C): Mittel der Räume, die mitmachen. Merker-Vorschlag `Earnie_Raum_Temp`.
    - `heatpump.<Kennung>.set_temperature_room_offset` (K, optionales Schreibsignal): Verschiebung des Raum-Sollwerts. Aktivieren in EHAL-Com unter **Optionale Signale aktivieren**. Merker-Vorschlag `Earnie_Raum_Offset`.
 
-Ist nur der Offset aktiviert, warnt die EHAL-Zuordnung, dass die Raumtemperatur fehlt, und das Haus bleibt passiv. Die Raumtemperatur allein ist ein Rückmeldesignal und wird nur aufgezeichnet.
+Ist nur der Offset aktiviert, warnt die EHAL-Zuordnung, dass die Raumtemperatur fehlt, und das Haus bleibt passiv. Ist nur die Raumtemperatur zugeordnet, plant Earnie das Haus nicht als Speicher. Sie dient dann als Startwert der [Haustemperatur](#haus-waerme-haustemperatur).
 
-- **Start:** Der Hauspegel beginnt bei der gemessenen Raumtemperatur. Liefert der Fühler in einem Lauf keinen Wert oder einen Wert außerhalb von 5 bis 35 °C (z. B. 0 als Vorgabewert des Hubs), bleibt das Haus in diesem Lauf passiv (Offset 0). Das `earnie.log` warnt dann („liefert aber keinen Wert“ bzw. „unplausibel“), Earnie setzt keine Raumtemperatur ein.
+- **Start:** Der Hauspegel beginnt bei der gemessenen Raumtemperatur. Liefert der Fühler in einem Lauf keinen Wert oder einen Wert außerhalb von 5 bis 35 °C (z. B. 0 als Vorgabewert des Hubs), bleibt das Haus in diesem Lauf passiv (Offset 0). Der Bereich ist enger als bei der [Haustemperatur](#haus-waerme-haustemperatur) (5 bis 40 °C). Das `earnie.log` warnt dann („liefert aber keinen Wert“ bzw. „unplausibel“), Earnie setzt keine Raumtemperatur ein.
 - **Offset:** Earnie sendet die geplante Raumtemperatur in einer Stunde minus die Solltemperatur, innerhalb des Bands, auf 0,1 K gerundet. Positiv heißt: Raum-Sollwert anheben, negativ: absenken. 0 heißt Normalbetrieb, auch ohne Plan (Automatik, Start).
 - **Rückfallebene:** Ist Earnie nicht erreichbar, muss das Backend 0 annehmen. Das Home-Assistant-Paket setzt den Offset über den Watchdog auf 0, für Loxone siehe [Rückfallebene](../referenz/loxone-signals.md#earnie-dead-fallback-in-loxone-config) (auf Englisch).
 - **Historie:** `thermal_observability[].building` hält fest, ob das Haus geplant wurde (`source`: `measured`, `room_no_value`, `room_implausible`, `incomplete`, `no_store`, `not_mapped`) und mit welcher Raumtemperatur. Unter `heat_control` stehen der gesendete Offset (`room_offset_k`) und die geplante Raumtemperatur je Viertelstunde (`building_level.planned_room_temp_c`). Ohne Komfortband fehlen diese Einträge.
@@ -695,7 +695,7 @@ Die Angabe ist Pflicht an jeder Wallbox, die ein dynamisches Auto nutzen darf. L
 - Jedes Auto bekommt die erste Wallbox seiner Liste, deren Ladefenster (`car_available_from_hour` bis `ready_by_hour`) frei ist. Zwei Autos mit getrennten Fenstern können sich also eine Wallbox teilen.
 - Ein Auto ohne freie Wallbox wird nicht geladen.
 - Ergibt der Wochenend-Plan eine andere Zuordnung, bricht der Lauf mit einer Meldung ab.
-- Die Zuordnung steht vor dem Start im Scenario Explorer und im Lauf-Log.
+- Die Zuordnung steht vor dem Start im Szenario-Explorer und im Lauf-Log.
 
 ## E-Auto: `charging_schedule`
 

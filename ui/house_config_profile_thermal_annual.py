@@ -248,7 +248,7 @@ def _render_heating_surface_field(existing: dict, *, key: str) -> dict:
 HEATING_ROD_HINT = (
     "Der Heizstab hat keinen festen Jahresverbrauch und steht deshalb weder im "
     "Jahresverbrauch noch in den Verbrauchsdaten. Wann er läuft, plant der Optimierer: "
-    "im Szenarien-Explorer (Ergebnisspalte „<Kennung des Verbrauchers>_heating_rod“), "
+    "im Szenario-Explorer (Ergebnisspalte „<Kennung des Verbrauchers>_heating_rod“), "
     "im Live-Betrieb über die EHAL-Signale des Heizstabs (EHAL-Com)."
 )
 

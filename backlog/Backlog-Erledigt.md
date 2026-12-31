@@ -2,6 +2,17 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Sprint.md](Sprint.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Document Review — findings of the user docs review (2026-12-31)
+
+- [x] **Battery page** `[dev]`: says when Earnie recharges because of self-discharge: only below the tolerance band of a virtual reserve.
+- [x] **Charts page** `[dev]`: the yellow line is the forecast of the source in use, not always Forecast.Solar.
+- [x] **Prices page** `[dev]`: a missing `land` counts as `AT`, an unknown one is rejected on loading; the OeMAG formula uses the real field names; the formula in `docs/referenz/tarife-quellen.md` section 2 contains the grid charges.
+- [x] **Operating modes page** `[dev]`: names the choices on the page; the reference without storage keeps the standby of the battery; annual consumption against total consumption.
+- [x] **Flexible consumers page** `[dev]`: the room temperature alone is the start value of the house temperature; both plausible ranges are named with their use.
+- [x] **Loxone recipe for the battery** `[dev]`: the note now says `+` = discharge, as in `docs/referenz/ehal.md`.
+- [x] **Page name** `[dev]`: "Szenario-Explorer" in all German docs and UI texts; English docs keep "Scenario Explorer".
+- [x] **Hint on consumption more than 5 % off** `[dev]`: names support@earnie-hems.com as the address for the config ZIP, like the handbook.
+
 ### SupportUpload P2 to P5 — support packages uploaded instead of mailed (2026-12-30)
 
 - [x] **SupportUpload P2 — Upload with codes (server + contract)** `[feat]` *(2026-12-30)*: a support package can be uploaded with a code from support, also on a web page. Contract: `docs/workflow/support-upload.md`. The web page has not been checked with the real server yet.

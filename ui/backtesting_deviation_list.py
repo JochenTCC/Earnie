@@ -37,7 +37,7 @@ from ui.backtesting_display_bundle import (
     resolve_backtesting_display_bundle,
 )
 from simulation.backtesting_snapshots import load_window_snapshot
-from ui.backtesting_results_helpers import nav_bounds_from_period
+from ui.backtesting_results_helpers import nav_bounds_from_period, unique_scenario_names
 from ui.backtesting_standard_rules import standard_rules_caption
 from ui.simulation_results import (
     render_optimization_chart1,
@@ -602,6 +602,7 @@ def render_deviation_list(
             "aktuellen Ladeplan. Nach einer Änderung von „fertig bis“ bitte neu berechnen."
         )
 
+    labels_map = {**labels_map, **unique_scenario_names(labels_map, _optimized_scenario_ids(meta))}
     selection = _resolve_deviation_selection(index, meta, labels_map)
     if selection is None:
         return

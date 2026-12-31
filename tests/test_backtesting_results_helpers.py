@@ -439,7 +439,7 @@ def test_build_annual_cost_rows_deviation_hint():
     assert by_label[live_ref_label]["Hinweis"] == "—"
     assert by_label["Live"]["Hinweis"] == "—"
     assert by_label["Historisch"]["Hinweis"] == "—"
-    assert "Config-Dump" in by_label["Fixed Full"]["Hinweis"]
+    assert "Config-ZIP an support@earnie-hems.com" in by_label["Fixed Full"]["Hinweis"]
     assert "Live-Referenz" in by_label["Fixed Full"]["Hinweis"]
 
 

@@ -50,7 +50,7 @@ Im **Szenario-Explorer** (Verbrauchsdaten / cons_data) gilt für die PV-Linien:
 Anders als `standby_power_kw` ist die Selbstentladung kein Verbrauch im Haus. Diese Energie fehlt dem Speicher, und die Batterieleistung zeigt sie meist nicht an.
 
 - **Wirkung:** Simulation und Plan berücksichtigen, dass der SoC im Haltebetrieb langsam sinkt, solange er über `battery_min_soc` liegt. Bei einer virtuellen Reserve beeinflusst der Wert außerdem, wann sich das Halten lohnt und wie breit das Toleranzband am Floor ist (siehe unten).
-- **Kein Nachladen dafür:** Nur wegen der Selbstentladung plant Earnie kein Nachladen.
+- **Nachladen:** Ohne virtuelle Reserve lädt Earnie nicht eigens nach, um die Selbstentladung auszugleichen. Hält Earnie eine virtuelle Reserve, lädt es erst nach, wenn die Anzeige unter das Toleranzband am Floor fällt (siehe **Toleranz am Floor** unten).
 - **Min-SoC im Gerät:** Schreibt Earnie den Geräte-Min-SoC (`set_ess_min_soc`), endet die Selbstentladung dort. Der Wechselrichter hält dann die Ladung selbst und bezieht seine Standby-Leistung von außen.
 
 ### Virtuelle Powerstation (Carve-out)
@@ -182,14 +182,14 @@ Die Quelle je PV-Feld steht im Laufzustand (`optimizer_run_state.json`, Feld `pv
 
 ### PV-Ertrag aus der Einstrahlung
 
-Aus der Open-Meteo-Einstrahlung rechnet Earnie den PV-Ertrag im Szenarien-Explorer (auch im Prognose-Modus), im Jahresmodell und bei der PV-Prognose aus Open-Meteo im Live-Betrieb. In den Ertrag jedes PV-Felds gehen ein:
+Aus der Open-Meteo-Einstrahlung rechnet Earnie den PV-Ertrag im Szenario-Explorer (auch im Prognose-Modus), im Jahresmodell und bei der PV-Prognose aus Open-Meteo im Live-Betrieb. In den Ertrag jedes PV-Felds gehen ein:
 
 - **Anlage:** installierte Leistung (`kwp`), Neigung und Ausrichtung.
 - **Modultemperatur:** Warme Module liefern weniger Leistung als kalte. Das Temperaturmodell stammt vom Energieinstitut Vorarlberg (SUSI) und braucht keine Einstellung.
 - **DC-Verluste** (`dc_loss_fraction`, Standard 10 %): Verschmutzung, Mismatch, DC-Kabel und Alterung.
 - **Wechselrichter:** Seine Verluste kommen mit dem Wirkungsgrad η_inv (`inverters[].efficiency`) dazu.
 
-**Prüfen und anpassen:** Ist der echte Jahresertrag der Anlage bekannt, die DC-Verluste so anpassen, dass der Szenarien-Explorer ihn trifft. Zur Orientierung: Ein 30°-Süddach in Vorarlberg (47,2° N) ergibt mit dem Wetterjahr 2025 und den Standardverlusten rund 1300 kWh je kWp auf der DC-Seite und rund 1250 kWh je kWp nach dem Wechselrichter (η_inv 0,96).
+**Prüfen und anpassen:** Ist der echte Jahresertrag der Anlage bekannt, die DC-Verluste so anpassen, dass der Szenario-Explorer ihn trifft. Zur Orientierung: Ein 30°-Süddach in Vorarlberg (47,2° N) ergibt mit dem Wetterjahr 2025 und den Standardverlusten rund 1300 kWh je kWp auf der DC-Seite und rund 1250 kWh je kWp nach dem Wechselrichter (η_inv 0,96).
 
 <a id="schnee-schalter"></a>
 
@@ -242,7 +242,7 @@ Steht die Sonne hinter einem Berg, einem Nachbarhaus oder einem Baum, erreicht s
 
 **Wo der Horizont wirkt:**
 
-- **PV-Ertrag** im Szenarien-Explorer und im Jahresmodell (Open-Meteo-Archiv), auch im Prognose-Modus des Szenarien-Explorers.
+- **PV-Ertrag** im Szenario-Explorer und im Jahresmodell (Open-Meteo-Archiv), auch im Prognose-Modus des Szenario-Explorers.
 - **Solarthermie-Kollektor** und **solare Gewinne durch die Fenster**, im Jahresmodell und in der Live-Planung. Die Jahres-Heizwärme des Hauses bleibt dabei beim HWB.
 - **PV-Prognose im Live-Betrieb:** Earnie übergibt den eingetragenen Horizont an forecast.solar. Bei Open-Meteo wirkt er genauso, ob als Hauptquelle oder als Ersatz.
 
