@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import replace
+from datetime import timezone
 from typing import TYPE_CHECKING, Any, Callable
 
 import pulp
@@ -57,12 +58,33 @@ def _end_c(model: MilpHorizonModel, cid: str, slot: int) -> float:
     return store_temp_c(model.live_store_plans[cid], model.live_store_levels[cid][1].level_kwh(slot))
 
 
+def _normal_max_c(plan: LiveStorePlan, matrix: list[dict[str, Any]], slot: int) -> float:
+    if not plan.raises:
+        return float(plan.band.setpoint_c) + float(plan.boost_k)
+    from optimizer.charging_context import matrix_slot_start
+    from optimizer.slot_duration import slot_step
+
+    start = matrix_slot_start(matrix, slot).astimezone(timezone.utc)
+    return plan.normal_max_at_c(start, start + slot_step())
+
+
 def _held_end_c(cid: str, plan: LiveStorePlan) -> float | None:
     from runtime_store import heat_pump_run_store
     from runtime_store.planning_clock import planning_now
 
     held = heat_pump_run_store.plan_run_inputs(cid, planning_now()).held_target_c
     return None if held is None else float(held) + float(plan.band.tolerance_c)
+
+
+def _starts_hot_charge(model: MilpHorizonModel, cid: str, matrix: list[dict[str, Any]]) -> bool:
+    plan = model.live_store_plans[cid]
+    held = _held_end_c(cid, plan)
+    if held is not None and held > _normal_max_c(plan, matrix, 0) + _CAP_TOLERANCE_K:
+        return False
+    return any(
+        _end_c(model, cid, slot) > _normal_max_c(plan, matrix, slot) + _CAP_TOLERANCE_K
+        for slot, _e, _q in _charges(model, cid)
+    )
 
 
 def hot_charge_caps_c(model: MilpHorizonModel, matrix: list[dict[str, Any]]) -> dict[str, float]:
@@ -83,13 +105,8 @@ def hot_charge_caps_c(model: MilpHorizonModel, matrix: list[dict[str, Any]]) -> 
         cap = float(plan.band.setpoint_c) + float(plan.boost_k)
         if cid in forced or cap >= plan.charge_max_c - _CAP_TOLERANCE_K or cap <= plan.band.min_c:
             continue
-        held = _held_end_c(cid, plan)
-        if held is not None and held > cap + _CAP_TOLERANCE_K:
-            continue
-        if any(
-            _end_c(model, cid, slot) > cap + _CAP_TOLERANCE_K for slot, _e, _q in _charges(model, cid)
-        ):
-            caps[cid] = cap
+        if _starts_hot_charge(model, cid, matrix):
+            caps[cid] = plan.normal_max_c if plan.raises else cap
     return caps
 
 

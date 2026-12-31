@@ -123,12 +123,12 @@ def test_raised_means_more_than_two_tolerances_above_the_base():
     assert _raised_slots(above) == list(EVENING)
 
 
-def test_level_is_the_median_of_the_last_five_raised_values():
+def test_level_is_the_highest_of_the_last_five_raised_values():
     highs = [60.0, 60.0, 41.0, 42.0, 43.0, 44.0, 45.0]
     days = {(MONDAY + timedelta(days=n)).isoformat(): _record(high=h) for n, h in enumerate(highs)}
     forecast = _forecast(days, MONDAY + timedelta(days=7), class_of=lambda _d: "workday")
     level = forecast["profiles"][profile.CLASS_WORKDAY]["level_c"]
-    assert (level[80], level[10]) == (43.0, None)
+    assert (level[80], level[10]) == (45.0, None)
 
 
 def test_day_with_too_few_known_slots_is_left_out():

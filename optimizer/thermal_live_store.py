@@ -8,20 +8,29 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from typing import Any, Callable
+from zoneinfo import ZoneInfo
 
-from ehal.heat_fields import KIND_ROOM_TEMP, KIND_STORE_MAX
+from ehal.heat_fields import (
+    KIND_OPERATING_MODE,
+    KIND_ROOM_TEMP,
+    KIND_STORE_MAX,
+    OPERATING_MODE_HOT_WATER,
+)
 from optimizer.thermal_coupled import (
     HEAT_STORAGE_ABS_MAX_C,
     heat_storage_enabled,
     normalize_heat_storage,
 )
+from optimizer.heat_setpoint_outlook import SetpointOutlook, SetpointRaise, setpoint_outlook
+from optimizer.slot_duration import slot_step
 from optimizer.thermal_live_band import (  # noqa: F401  (re-exported)
     BAND_SOURCE_BACKEND,
     BAND_SOURCE_CONFIG,
     BAND_SOURCE_CONFIG_NO_VALUE,
+    LiveStoreBand,
     resolve_live_store_band,
 )
 from optimizer.thermal_model import ThermalBand, capacity_kwh_per_k_from_volume, heat_content_kwh
@@ -84,6 +93,9 @@ from optimizer.thermal_live_observability import (  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
 
+RAISE_LEAD = timedelta(hours=2)
+RAISE_TAIL = timedelta(minutes=30)
+
 
 @dataclass(frozen=True)
 class HeatStorageReadings:
@@ -134,6 +146,64 @@ class LiveStorePlan:
     # kW, one value per hour
     space_kw_by_hour: list[float] = field(default_factory=list)
     house_step: Any = None
+    # °C, reported by the controller; None = ``band``
+    setpoint_now_c: float | None = None
+    raises: tuple[SetpointRaise, ...] = ()
+    # Start of the first slot; required with ``raises``
+    start_at: datetime | None = None
+
+    @property
+    def present_setpoint_c(self) -> float:
+        """Setpoint [°C] of the controller now."""
+        now = self.setpoint_now_c
+        return float(self.band.setpoint_c) if now is None else float(now)
+
+    @property
+    def controller_start_c(self) -> float:
+        """Temperature [°C] below which the controller starts now."""
+        return self.present_setpoint_c - float(self.band.tolerance_c)
+
+    @property
+    def setpoint_max_c(self) -> float:
+        """Highest setpoint [°C] of now and of the raises ahead."""
+        return max([self.present_setpoint_c, *(r.setpoint_c for r in self.raises)])
+
+    @property
+    def normal_max_c(self) -> float:
+        """Highest end [°C] of a charge over the horizon without a hot charge."""
+        return self._normal_max_c(self.raises)
+
+    def normal_max_at_c(self, start: datetime, end: datetime) -> float:
+        """Upper end [°C] of a charge from ``start`` to ``end`` without a hot charge."""
+        return self._normal_max_c(
+            tuple(
+                r
+                for r in self.raises
+                if r.end + RAISE_TAIL > start and r.start - RAISE_LEAD < end
+            )
+        )
+
+    def charge_max_at_c(self, slot: int) -> float:
+        """Upper end [°C] of a charge that ends in ``slot``, counted from the start of the plan."""
+        if not self.raises or (self.band_released and self.charge_cap_c is None):
+            return self.charge_max_c
+        if self.start_at is None:
+            raise ValueError("Speicherplan mit Sollwert-Anhebungen ohne Startzeit.")
+        start = self.start_at + slot * slot_step()
+        return min(self.charge_max_c, self.normal_max_at_c(start, start + slot_step()))
+
+    def _normal_max_c(self, raises: tuple[SetpointRaise, ...]) -> float:
+        setpoint = float(self.band.setpoint_c)
+        no_source = self.efficiency.source == EFFICIENCY_JAZ_NO_SOURCE_VALUE
+        boost = 0.0 if no_source else float(self.boost_k)
+        ends = [setpoint + boost]
+        for raised in raises:
+            extra = boost if raised.running else self.band.tolerance_c
+            ends.append(raised.setpoint_c + extra)
+        upper = max(ends)
+        if self.store_max_c is not None:
+            upper = min(upper, float(self.store_max_c))
+        return max([upper, setpoint, *(r.setpoint_c for r in raises)])
 
     @property
     def temp_eq_c(self) -> float:
@@ -146,20 +216,18 @@ class LiveStorePlan:
         upper = self.band_max_c
         if self.charge_cap_c is None:
             return upper
+        if self.raises:
+            return min(upper, self.normal_max_c)
         return max(min(upper, float(self.charge_cap_c)), float(self.band.setpoint_c))
 
     @property
     def band_max_c(self) -> float:
         """Upper end [°C] of the band."""
-        setpoint = float(self.band.setpoint_c)
         if self.efficiency.source == EFFICIENCY_JAZ_NO_SOURCE_VALUE:
-            return setpoint
+            return self.setpoint_max_c
         if self.band_released:
-            return max(float(self.store_max_c), setpoint)
-        upper = setpoint + self.boost_k
-        if self.store_max_c is not None:
-            upper = min(upper, float(self.store_max_c))
-        return max(upper, setpoint)
+            return max(float(self.store_max_c), self.setpoint_max_c)
+        return self.normal_max_c
 
     @property
     def band_released(self) -> bool:
@@ -328,6 +396,8 @@ def plan_live_store_horizon(
     boost_k: float = 0.0,
     store_max_c: float | None = None,
     low_sensor_share: float = 1.0,
+    setpoint_now_c: float | None = None,
+    raises: tuple[SetpointRaise, ...] = (),
 ) -> LiveStorePlan:
     """Store plan over the horizon."""
     horizon = len(ambient_forecast_c)
@@ -373,7 +443,7 @@ def plan_live_store_horizon(
         electric_by_hour,
         floor_electric,
         temp_low_c=temp_low_c,
-        band=band,
+        band=band if setpoint_now_c is None else ThermalBand(setpoint_now_c, band.tolerance_c),
         wp_kw=wp_kw,
     )
     if boost_k < 0.0:
@@ -412,6 +482,8 @@ def plan_live_store_horizon(
         draw_kw_by_hour=draw_kw,
         collector_kw_by_hour=solar,
         stratification_k=round(stratification_k, 3),
+        setpoint_now_c=setpoint_now_c,
+        raises=raises,
         space_kw_by_hour=[
             float(draw) - hot_water_kw + float(solar[hour]) for hour, draw in enumerate(draw_kw)
         ],
@@ -454,13 +526,16 @@ def plan_live_store_for_thermal_consumer(
     live_band = resolve_live_store_band(
         consumer, ThermalBand(storage["setpoint_c"], storage["tolerance_c"])
     )
-    band = live_band.band
+    reported = live_band.band
     readings = resolve_heat_storage_readings(
         consumer,
         house_doc=house_doc,
-        heat_storage={**storage, "setpoint_c": band.setpoint_c, "tolerance_c": band.tolerance_c},
+        heat_storage={**storage, "setpoint_c": reported.setpoint_c, "tolerance_c": reported.tolerance_c},
     )
     feedback = fetch_heat_feedback(consumer)
+    outlook = _live_setpoint_outlook(
+        consumer, live_band, feedback, house_profile, slot_start or start_dt, len(ambient_forecast_c)
+    )
     capacity = capacity_kwh_per_k_from_volume(storage["volume_liters"])
     wp_kw = float(_thermal_with_nominal(thermal, consumer)["nominal_power_kw"])
     living = float(thermal.get("living_area_m2", 0.0) or 0.0)
@@ -490,7 +565,9 @@ def plan_live_store_for_thermal_consumer(
     plan = plan_live_store_horizon(
         start_temp_c=readings.temp_eq_c,
         ambient_forecast_c=ambient_forecast_c,
-        band=band,
+        band=outlook.band,
+        setpoint_now_c=outlook.setpoint_now_c,
+        raises=outlook.raises,
         capacity_kwh_per_k=capacity,
         heat_loss_kw_per_k=float(storage["heat_loss_kw_per_k"]),
         wp_electric_kw=wp_kw,
@@ -523,6 +600,7 @@ def plan_live_store_for_thermal_consumer(
         house_step=HouseStep(slot_start or start_dt, house, plan.house_step.advance)
         if plan.house_step is not None
         else None,
+        start_at=(slot_start or start_dt).astimezone(timezone.utc),
         solar_source=solar_source,
         band_source=live_band.source,
         feedback=feedback,
@@ -531,6 +609,36 @@ def plan_live_store_for_thermal_consumer(
         building=building,
         building_source=building_source,
     )
+
+
+def _live_setpoint_outlook(
+    consumer: dict,
+    live_band: LiveStoreBand,
+    feedback: dict,
+    house_profile: dict,
+    start: datetime,
+    horizon_h: int,
+) -> SetpointOutlook:
+    from house_config.tared_tariffs import profile_timezone
+    from runtime_store.heat_setpoint_learner import cycle_forecasts
+    from settings.ehal_marker_resolve import marker_set_store_target
+
+    forecast = cycle_forecasts().get(str(consumer.get("id")))
+    mode = feedback.get(KIND_OPERATING_MODE)
+    reported = live_band.band
+    if forecast is None or mode is None or live_band.source != BAND_SOURCE_BACKEND:
+        return SetpointOutlook(reported, reported.setpoint_c)
+    outlook = setpoint_outlook(
+        reported,
+        forecast,
+        reading_known=int(mode) != OPERATING_MODE_HOT_WATER,
+        start=start,
+        hours=horizon_h,
+        zone=ZoneInfo(profile_timezone(house_profile)),
+    )
+    if marker_set_store_target(consumer):
+        return outlook
+    return replace(outlook, raises=tuple(r for r in outlook.raises if r.running))
 
 
 def _live_building(

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from ehal.heat_fields import OPERATING_MODES
+from ehal.heat_fields import OPERATING_MODE_HOT_WATER
 from optimizer import heat_setpoint_profile as profile
 from runtime_store.deferred_state import DeferredState
 from runtime_store.file_metadata import stamp_payload, strip_metadata
@@ -19,7 +19,6 @@ from runtime_store.persist_paths_base import heat_setpoint_learner_state_file
 logger = logging.getLogger(__name__)
 
 _SCHEMA = 1
-_HOT_WATER = next(mode for mode, name in OPERATING_MODES.items() if name == "hot_water")
 _CYCLE_KEY = ("heat_setpoint_forecasts",)
 
 
@@ -82,7 +81,7 @@ def _known_setpoint_c(consumer_id: str, sample: SetpointSample) -> float | None:
     readings = (sample.setpoint_c, sample.tolerance_c, sample.operating_mode)
     if sample.absent is None or any(v is None or not math.isfinite(v) for v in readings):
         return None
-    if int(sample.operating_mode) == _HOT_WATER:
+    if int(sample.operating_mode) == OPERATING_MODE_HOT_WATER:
         return None
     return float(sample.setpoint_c)
 

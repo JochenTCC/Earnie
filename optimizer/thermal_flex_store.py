@@ -394,7 +394,7 @@ def _add_live_held_run(
         if slot not in eligible_set:
             break
         window.append(slot)
-    held_end_c = min(inputs.held_target_c + float(plan.band.tolerance_c), plan.charge_max_c)
+    held_end_c = min(inputs.held_target_c + float(plan.band.tolerance_c), plan.charge_max_at_c(0))
     held_level = (held_end_c - plan.band.min_c) * plan.capacity_kwh_per_k
     add_held_run(
         model, cid, on_vars, level, store.start_kwh, held_level, store.capacity_kwh, window

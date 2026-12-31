@@ -634,7 +634,8 @@ def test_physical_max_export_kw_from_inverters():
 
 def _hs_model(levels):
     plan = SimpleNamespace(
-        charge_max_c=55.04, start_temp_c=40.0, band=SimpleNamespace(tolerance_c=2.0)
+        charge_max_at_c=lambda _slot: 55.04, charge_max_c=55.04, start_temp_c=40.0,
+        band=SimpleNamespace(tolerance_c=2.0),
     )
     return SimpleNamespace(
         planned_consumers=[{"id": "wp1"}, {"id": "wp2"}, {"id": "wp3"}],

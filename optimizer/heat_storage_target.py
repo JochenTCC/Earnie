@@ -27,8 +27,8 @@ def store_charge_target_c(plan: Any, run_slots: int, level_after_run_kwh: float 
     if level_after_run_kwh is None:
         raise ValueError("Ladeziel: kein Speicherstand am Ende des Laufs.")
     temp = store_temp_c(plan, level_after_run_kwh)
-    lower = float(plan.band.setpoint_c)
-    upper = float(plan.charge_max_c)
+    lower = plan.present_setpoint_c
+    upper = max(lower, float(plan.charge_max_at_c(run_slots - 1)))
     return round(min(max(temp, lower), upper), 1)
 
 
@@ -91,7 +91,7 @@ def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -
         level_after = _level_after_run(levels, cid, run) if run else None
         end = store_charge_target_c(plan, len(run), level_after)
         if run and cid in forced:
-            end = round(float(plan.charge_max_c), 1)
+            end = round(float(plan.charge_max_at_c(len(run) - 1)), 1)
         target = controller_target_c(plan, end)
         out[cid] = target
         if target > 0:

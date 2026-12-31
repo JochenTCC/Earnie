@@ -14,6 +14,7 @@ MIN_KNOWN_SLOTS = 48
 RAISED_SHARE = 0.5
 RAISED_TOLERANCES = 2.0
 RECENT_VALUES = 5
+HALF_LIFE_DAYS = 7.0
 CHECK_DAYS = 7
 REPORT_DAYS = 14
 FORECAST_DAYS = 3
@@ -81,24 +82,30 @@ def _history(
     return [d for d in days if oldest <= d.day < target and class_of(d.day) == day_class]
 
 
-def _raised_share(history: list[CountedDay], slot: int) -> float | None:
-    known = [d.raised[slot] for d in history if d.raised[slot] is not None]
-    return sum(known) / len(known) if known else None
+def _raised_share(history: list[CountedDay], slot: int, target: date) -> float | None:
+    known = [
+        (0.5 ** ((target - d.day).days / HALF_LIFE_DAYS), d.raised[slot])
+        for d in history
+        if d.raised[slot] is not None
+    ]
+    if not known:
+        return None
+    return sum(weight for weight, raised in known if raised) / sum(weight for weight, _ in known)
 
 
 def _raised_level_c(history: list[CountedDay], slot: int) -> float | None:
     raised = [d.values_c[slot] for d in history if d.raised[slot]]
-    return round(statistics.median(raised[-RECENT_VALUES:]), 2) if raised else None
+    return round(max(raised[-RECENT_VALUES:]), 2) if raised else None
 
 
 def _expected(share: float | None) -> bool | None:
     return None if share is None else share >= RAISED_SHARE - _EPS
 
 
-def _class_profile(history: list[CountedDay]) -> dict[str, Any]:
+def _class_profile(history: list[CountedDay], target: date) -> dict[str, Any]:
     if len(history) < MIN_CLASS_DAYS:
         return {"days": len(history), "raised": None, "share": None, "level_c": None}
-    shares = [_raised_share(history, slot) for slot in range(SLOTS_PER_DAY)]
+    shares = [_raised_share(history, slot, target) for slot in range(SLOTS_PER_DAY)]
     return {
         "days": len(history),
         "raised": [_expected(share) for share in shares],
@@ -114,7 +121,8 @@ def _day_check(
     if len(history) < MIN_CLASS_DAYS:
         return None
     pairs = [
-        (_expected(_raised_share(history, slot)), actual) for slot, actual in enumerate(day.raised)
+        (_expected(_raised_share(history, slot, day.day)), actual)
+        for slot, actual in enumerate(day.raised)
     ]
     pairs = [(e, a) for e, a in pairs if e is not None and a is not None]
     count = len(pairs)
@@ -160,7 +168,9 @@ def build_forecast(
     """Setpoint forecast per day class, the class of the next days and the check of the last days."""
     today = now.date()
     days = [d for d in counted_days(records) if d.day < today]
-    profiles = {name: _class_profile(_history(days, today, name, class_of)) for name in DAY_CLASSES}
+    profiles = {
+        name: _class_profile(_history(days, today, name, class_of), today) for name in DAY_CLASSES
+    }
     check = check_forecasts(days, today, class_of, window_days=CHECK_DAYS)
     recent = days[-RECENT_VALUES:]
     ahead = [today + timedelta(days=offset) for offset in range(FORECAST_DAYS)]

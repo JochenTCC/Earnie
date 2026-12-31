@@ -403,13 +403,6 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
     optimization_matrix = inputs.optimization_matrix
     current_hour = planning_now().hour
     ev_assignment_live.tick()
-    targets = consumer_targets.resolve_consumer_daily_targets(matrix=optimization_matrix)
-    if ehal_live.is_ehal_network_backend():
-        live_consumers = config.get_flexible_consumers()
-    else:
-        ehal_live.require_loxone_backend()
-        live_consumers = ehal_live.consumers_with_live_nominal_power()
-    measured_consumers = list(live_consumers)
     from optimizer.absent_mode import (
         apply_absent_mode_to_live_flex,
         resolve_absent_status,
@@ -419,6 +412,14 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
         "_house_profile"
     ) or {}
     absent_status = resolve_absent_status(house_profile)
+    heat_setpoint.observe_cycle(house_profile, absent_status)
+    targets = consumer_targets.resolve_consumer_daily_targets(matrix=optimization_matrix)
+    if ehal_live.is_ehal_network_backend():
+        live_consumers = config.get_flexible_consumers()
+    else:
+        ehal_live.require_loxone_backend()
+        live_consumers = ehal_live.consumers_with_live_nominal_power()
+    measured_consumers = list(live_consumers)
     if absent_status["effective"]:
         logger.info(
             "Abwesenheitsmodus wirksam (Quelle: %s).",
@@ -433,7 +434,6 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
     targets = {
         cid: value for cid, value in (targets or {}).items() if cid in live_ids
     }
-    heat_setpoint.observe_cycle(house_profile, absent_status)
     thermal_observability = _collect_thermal_state(
         optimization_matrix, live_consumers, targets, house_profile
     )

@@ -444,7 +444,7 @@ def _live_store_flex_overlay(
     if plan is None:
         return None
     forced: list[int] = []
-    if plan.temp_low_c is not None and float(plan.temp_low_c) < float(plan.band.min_c) - 1e-9:
+    if plan.temp_low_c is not None and float(plan.temp_low_c) < plan.controller_start_c - 1e-9:
         eligible = consumer_thermal_eligible_indices(
             matrix, milp_consumer, list(range(len(matrix)))
         )

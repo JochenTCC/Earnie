@@ -36,11 +36,24 @@ class StoreLevelModel:
     segments: tuple[StoreSegment, ...] = ()
     charge_limit_kwh: list[float] = field(default_factory=list)
     charge_cap_kwh: float | None = None
+    # per slot, instead of ``charge_cap_kwh``
+    charge_caps_kwh: list[float] = field(default_factory=list)
     leak_above_ref_only: bool = False
     reserve_kwh: float = 0.0
     reserve_cent_per_kwh: float = 0.0
+    # kWh at the end of each slot, 0 = none
+    need_kwh: list[float] = field(default_factory=list)
+    need_cent_per_kwh: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if len(self.need_kwh) != len(self.need_cent_per_kwh) or any(
+            need < 0 or (need > 0 and cent < self.reserve_cent_per_kwh)
+            for need, cent in zip(self.need_kwh, self.need_cent_per_kwh)
+        ):
+            raise ValueError(
+                "Speicherstand für eine Sollwert-Anhebung: der Stand darf nicht negativ und sein "
+                "Preis nicht kleiner als der der Reserve sein."
+            )
         if self.reserve_kwh < 0 or self.reserve_cent_per_kwh < 0:
             raise ValueError(
                 f"Reserve und ihr Preis dürfen nicht negativ sein ({self.reserve_kwh:g} kWh, "
@@ -59,7 +72,15 @@ class StoreLevelModel:
     @property
     def limits_charge(self) -> bool:
         """True when a charge limit or cap is set."""
-        return bool(self.charge_limit_kwh) or self.charge_cap_kwh is not None
+        return (
+            bool(self.charge_limit_kwh)
+            or bool(self.charge_caps_kwh)
+            or self.charge_cap_kwh is not None
+        )
+
+    def charge_cap_at(self, slot: int) -> float | None:
+        """Highest level [kWh] a charge may end at in ``slot``; ``None`` without a cap."""
+        return self.charge_caps_kwh[slot] if self.charge_caps_kwh else self.charge_cap_kwh
 
     def _check_segments(self) -> None:
         if not self.segments:
@@ -319,6 +340,17 @@ def _add_segment_fill(
 def _reserve_penalty(
     model: Any, name: str, store: StoreLevelModel, slot: int, next_level: Any
 ) -> Any:
+    need = store.need_kwh[slot] if slot < len(store.need_kwh) else 0.0
+    if need > 1e-9:
+        margin = pulp.LpVariable(
+            f"{name}_reserve_{slot}", lowBound=0.0, upBound=store.reserve_kwh
+        )
+        short = pulp.LpVariable(f"{name}_need_{slot}", lowBound=0.0)
+        model.prob += (
+            next_level >= need + store.reserve_kwh - margin - short,
+            f"{name}_reserve_def_{slot}",
+        )
+        return store.reserve_cent_per_kwh * margin + store.need_cent_per_kwh[slot] * short
     if store.reserve_kwh <= 1e-9:
         return 0.0
     short = pulp.LpVariable(f"{name}_reserve_{slot}", lowBound=0.0)
@@ -378,7 +410,7 @@ def add_store_level(
         model.prob += next_level >= lower - below, f"{name}_floor_{slot}"
         model.prob += next_level <= upper + above, f"{name}_cap_{slot}"
         _add_charge_limit(model, name, store, slot, next_level, upper, above, generator_on_at)
-        if store.charge_cap_kwh is not None:
+        if store.charge_cap_at(slot) is not None:
             reach = _reach_without_charge(store, slot, reach, upper, other_heat, house_less)
             _add_charge_cap(
                 model, name, store, slot, next_level, upper, above, generator_on_at, reach
@@ -487,7 +519,7 @@ def _reach_without_charge(
     less = house_less if isinstance(house_less, (int, float)) else house_less.upBound
     leak = store.leak_per_slot
     kept = (1.0 - leak) * reach + leak * store.leak_ref_kwh - store.drain_kwh[slot] + float(less)
-    highest = max(float(store.charge_cap_kwh), kept)
+    highest = max(float(store.charge_cap_at(slot)), kept)
     return highest if highest < upper else None
 
 
@@ -502,7 +534,7 @@ def _add_charge_cap(
     generator_on_at: Callable[[int], Any],
     reach: float | None,
 ) -> None:
-    cap = float(store.charge_cap_kwh)
+    cap = float(store.charge_cap_at(slot))
     highest = upper if reach is None else reach
     model.prob += (
         next_level <= highest - (highest - cap) * generator_on_at(slot) + above,

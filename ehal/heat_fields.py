@@ -83,6 +83,7 @@ OPERATING_MODES: dict[int, str] = {
     5: "cooling",
     6: "fault",
 }
+OPERATING_MODE_HOT_WATER = 2
 
 HEAT_FIELD_LABELS_DE: dict[str, str] = {
     KIND_STORE_TEMP_EQ: "Wärmespeicher T_eq (°C)",

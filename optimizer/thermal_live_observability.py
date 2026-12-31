@@ -48,10 +48,10 @@ def build_heat_storage_observability(
             "temp_low": plan.temp_low_c,
             "stratification_k": plan.stratification_k,
             "plan_start": plan.start_temp_c,
-            "setpoint": plan.band.setpoint_c,
+            "setpoint": plan.present_setpoint_c,
             "tolerance": plan.band.tolerance_c,
-            "band_min": plan.band.min_c,
-            "band_max": plan.band.max_c,
+            "band_min": plan.controller_start_c,
+            "band_max": plan.present_setpoint_c + plan.band.tolerance_c,
             "boost": plan.boost_k,
             "charge_max": plan.charge_max_c,
         },
@@ -76,6 +76,25 @@ def build_heat_storage_observability(
         "horizon_q_sim_kwh": [round(v, 3) for v in plan.q_sim_kwh],
         **_building_observability(plan),
         **_setpoint_forecast_observability(str(consumer.get("id"))),
+        **_setpoint_raises_observability(plan),
+    }
+
+
+def _setpoint_raises_observability(plan) -> dict[str, Any]:
+    if not plan.raises:
+        return {}
+    return {
+        "setpoint_raises": {
+            "setpoint_outside_c": plan.band.setpoint_c,
+            "ahead": [
+                {
+                    "from": raised.start.isoformat(timespec="minutes"),
+                    "to": raised.end.isoformat(timespec="minutes"),
+                    "setpoint_c": raised.setpoint_c,
+                }
+                for raised in plan.raises
+            ],
+        }
     }
 
 

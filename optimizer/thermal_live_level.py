@@ -1,10 +1,15 @@
 """Live store plan as a MILP store level."""
 from __future__ import annotations
 
+from datetime import timedelta, timezone
 from typing import TYPE_CHECKING
 
 from optimizer.thermal_live_cop import segment_cops, segment_edges_c
-from optimizer.thermal_store_model import StoreLevelModel, StoreSegment
+from optimizer.thermal_store_model import (
+    STORE_SLACK_PENALTY_CENT_PER_KWH,
+    StoreLevelModel,
+    StoreSegment,
+)
 
 if TYPE_CHECKING:
     from optimizer.thermal_live_store import LiveStorePlan
@@ -15,6 +20,7 @@ TERMINAL_WINDOW_H = 24.0
 
 START_MARGIN_MAX_K = 2.0
 START_MARGIN_CENT_PER_K_AND_HOUR = 2.0
+RAISE_CENT_PER_K_AND_HOUR = 10.0
 
 # h
 COLLECTOR_LOOKAHEAD_H = 24.0
@@ -69,6 +75,7 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
     c = float(plan.capacity_kwh_per_k)
     t_min = float(plan.band.min_c)
     draw = _draw_with_building_need(plan, plan.hourly_draw_at_min_kw())
+    need_kwh, need_cent = _raise_needs(matrix, plan, dt_h)
     hours = _slot_hours(matrix, len(draw))
     capacity = c * (plan.band_max_c - t_min)
     drain = [draw[hour] * dt_h for hour in hours]
@@ -83,9 +90,34 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
         segments=_live_store_segments(plan, hours, capacity),
         charge_limit_kwh=_collector_charge_limits(plan, drain, dt_h, capacity),
         charge_cap_kwh=_charge_cap_kwh(plan),
+        charge_caps_kwh=_charge_caps_kwh(matrix, plan, dt_h),
         reserve_kwh=c * start_margin_k(plan.band) if plan.target_mapped else 0.0,
         reserve_cent_per_kwh=START_MARGIN_CENT_PER_K_AND_HOUR * dt_h / c,
+        need_kwh=need_kwh,
+        need_cent_per_kwh=need_cent,
     )
+
+
+def _raise_needs(
+    matrix: list, plan: LiveStorePlan, dt_h: float
+) -> tuple[list[float], list[float]]:
+    if not plan.raises:
+        return [], []
+    from optimizer.charging_context import matrix_slot_start
+
+    step = timedelta(hours=dt_h)
+    c = float(plan.capacity_kwh_per_k)
+    ahead_cent = RAISE_CENT_PER_K_AND_HOUR * dt_h / c
+    needs: list[float] = []
+    cents: list[float] = []
+    for index in range(len(matrix)):
+        start = matrix_slot_start(matrix, index).astimezone(timezone.utc)
+        active = [r for r in plan.raises if r.start <= start + step and r.end > start]
+        top = max((r.setpoint_c for r in active), default=float(plan.band.setpoint_c))
+        needs.append(c * max(0.0, top - float(plan.band.setpoint_c)))
+        running = any(r.running for r in active)
+        cents.append(STORE_SLACK_PENALTY_CENT_PER_KWH if running else ahead_cent)
+    return needs, cents
 
 
 def start_margin_k(band: ThermalBand) -> float:
@@ -133,10 +165,21 @@ def _charge_cap_kwh(plan: LiveStorePlan) -> float | None:
     return float(plan.capacity_kwh_per_k) * (plan.charge_max_c - float(plan.band.min_c))
 
 
+def _charge_caps_kwh(matrix: list, plan: LiveStorePlan, dt_h: float) -> list[float]:
+    if not plan.raises or (plan.charge_cap_c is None and plan.band_released):
+        return []
+    from optimizer.charging_context import matrix_slot_start
+
+    step = timedelta(hours=dt_h)
+    c, t_min = float(plan.capacity_kwh_per_k), float(plan.band.min_c)
+    starts = [matrix_slot_start(matrix, i).astimezone(timezone.utc) for i in range(len(matrix))]
+    return [c * (plan.normal_max_at_c(start, start + step) - t_min) for start in starts]
+
+
 def _collector_charge_limits(
     plan: LiveStorePlan, drain_kwh: list[float], dt_h: float, capacity_kwh: float
 ) -> list[float]:
-    normal = float(plan.capacity_kwh_per_k) * (float(plan.band.setpoint_c) - float(plan.band.min_c))
+    normal = float(plan.capacity_kwh_per_k) * (plan.setpoint_max_c - float(plan.band.min_c))
     collector = plan.collector_kw_by_hour
     if capacity_kwh <= normal + 1e-9 or not any(kw > 1e-9 for kw in collector):
         return []
