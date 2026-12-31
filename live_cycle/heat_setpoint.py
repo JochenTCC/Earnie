@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -59,18 +59,20 @@ def _observe(consumer: dict, house_profile: dict, absent_status: dict) -> dict[s
     missing = _missing_signal(consumer)
     if missing:
         return {"status": STATUS_UNSUPPORTED, "missing": missing}
+    zone = ZoneInfo(profile_timezone(house_profile))
+    read_at = datetime.now(zone)
     values = ehal_live.fetch_heat_feedback(
         consumer, kinds=(*HEAT_STORE_BAND_KINDS, KIND_OPERATING_MODE)
     )
     sample = heat_setpoint_learner.SetpointSample(
+        read_at=read_at,
         setpoint_c=values[KIND_STORE_SETPOINT],
         tolerance_c=values[KIND_STORE_TOLERANCE],
         operating_mode=values[KIND_OPERATING_MODE],
         absent=_absent(absent_status),
     )
-    now = planning_now(ZoneInfo(profile_timezone(house_profile)))
     return heat_setpoint_learner.observe(
-        str(consumer["id"]), sample, now, day_class_of(house_profile)
+        str(consumer["id"]), sample, planning_now(zone), day_class_of(house_profile)
     )
 
 

@@ -25,8 +25,9 @@ _CYCLE_KEY = ("heat_setpoint_forecasts",)
 
 @dataclass(frozen=True)
 class SetpointSample:
-    """One reading; ``None`` = no value."""
+    """One reading at the aware local ``read_at``; ``None`` = no value."""
 
+    read_at: datetime
     setpoint_c: float | None
     tolerance_c: float | None
     operating_mode: float | None
@@ -86,10 +87,10 @@ def _known_setpoint_c(consumer_id: str, sample: SetpointSample) -> float | None:
     return float(sample.setpoint_c)
 
 
-def _book(days: dict[str, Any], consumer_id: str, sample: SetpointSample, now: datetime) -> None:
+def _book(days: dict[str, Any], consumer_id: str, sample: SetpointSample) -> None:
     setpoint = _known_setpoint_c(consumer_id, sample)
-    slot = profile.slot_index(now)
-    day = days.setdefault(now.date().isoformat(), _new_day())
+    slot = profile.slot_index(sample.read_at)
+    day = days.setdefault(sample.read_at.date().isoformat(), _new_day())
     if sample.absent:
         day["absent"] = True
     if setpoint is not None and slot is not None and day["setpoint_c"][slot] is None:
@@ -123,12 +124,12 @@ def observe(
     *,
     state_path: str | None = None,
 ) -> dict[str, Any]:
-    """Book one reading at the aware local ``now``; returns the forecast after it."""
+    """Book one reading; returns the forecast for the aware local ``now``."""
     path = state_path or heat_setpoint_learner_state_file()
     stored = load_state(path)
     state = load_state(path)
     entry = state["by_consumer"].setdefault(consumer_id, {"days": {}, "status": None})
-    _book(entry["days"], consumer_id, sample, now)
+    _book(entry["days"], consumer_id, sample)
     oldest = (now.date() - timedelta(days=profile.KEEP_DAYS)).isoformat()
     entry["days"] = {key: day for key, day in entry["days"].items() if key >= oldest}
     forecast = profile.build_forecast(entry["days"], now, class_of, absent=bool(sample.absent))

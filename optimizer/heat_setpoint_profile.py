@@ -140,10 +140,10 @@ def check_forecasts(
     }
 
 
-def _status(profiles: dict[str, dict[str, Any]], check: dict[str, Any], *, absent: bool) -> str:
+def _status(profile_today: dict[str, Any], check: dict[str, Any], *, absent: bool) -> str:
     if absent:
         return STATUS_ABSENT
-    if all(profile["raised"] is None for profile in profiles.values()):
+    if profile_today["raised"] is None:
         return STATUS_LEARNING
     if 0 < check["wrong"] >= check["hold_wrong"]:
         return STATUS_NOT_BETTER
@@ -165,7 +165,7 @@ def build_forecast(
     recent = days[-RECENT_VALUES:]
     ahead = [today + timedelta(days=offset) for offset in range(FORECAST_DAYS)]
     return {
-        "status": _status(profiles, check, absent=absent),
+        "status": _status(profiles[class_of(today)], check, absent=absent),
         "at": now.isoformat(timespec="seconds"),
         "base_c": round(statistics.median(d.base_c for d in recent), 2) if recent else None,
         "tolerance_c": recent[-1].tolerance_c if recent else None,

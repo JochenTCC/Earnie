@@ -14,7 +14,7 @@ from optimizer.live_cycle_scope import live_cycle_scope
 from optimizer.thermal_live_store import build_heat_storage_observability
 from runtime_store import cycle_recorder, recorder_replay
 from runtime_store import heat_setpoint_learner as learner
-from runtime_store.planning_clock import planning_freeze
+from runtime_store.planning_clock import planning_anchor, planning_freeze
 from tests.test_recorder_replay import _cfg_with_battery, _sample_matrix
 
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -31,8 +31,18 @@ def _weekend(day: date) -> str:
     return profile.CLASS_FREE if day.weekday() >= 5 else profile.CLASS_WORKDAY
 
 
-def _sample(setpoint=LOW, *, tolerance=2.0, mode=0.0, absent=False) -> learner.SetpointSample:
-    return learner.SetpointSample(setpoint, tolerance, mode, absent)
+def _sample(setpoint=LOW, *, tolerance=2.0, mode=0.0, absent=False) -> dict:
+    return {
+        "setpoint_c": setpoint,
+        "tolerance_c": tolerance,
+        "operating_mode": mode,
+        "absent": absent,
+    }
+
+
+def _observe(sample: dict, now: datetime, path: str) -> dict:
+    reading = learner.SetpointSample(read_at=now, **sample)
+    return learner.observe(WP, reading, now, _weekend, state_path=path)
 
 
 def _record(raised=EVENING, *, unknown=(), absent=False, high=HIGH) -> dict:
@@ -58,7 +68,7 @@ def _feed_day(path: str, day: date, *, raised=EVENING, slots=range(96), **sample
     for slot in slots:
         now = datetime(day.year, day.month, day.day, slot // 4, slot % 4 * 15, tzinfo=VIENNA)
         reading = _sample(HIGH if slot in raised else LOW, **sample)
-        out = learner.observe(WP, reading, now, _weekend, state_path=path)
+        out = _observe(reading, now, path)
     return out
 
 
@@ -135,7 +145,7 @@ def test_absent_days_do_not_enter_and_the_forecast_is_not_active_while_absent():
 
 def test_self_check_rejects_a_forecast_that_is_worse_than_holding():
     days = {**_days(3, raised=range(70, 80)), **_days(2, MONDAY + timedelta(days=3), raised=())}
-    forecast = _forecast(days, MONDAY + timedelta(days=5))
+    forecast = _forecast(days, MONDAY + timedelta(days=7))
     assert forecast["check"]["wrong"] == 20
     assert forecast["check"]["hold_wrong"] == 0.0
     assert forecast["status"] == profile.STATUS_NOT_BETTER
@@ -176,22 +186,20 @@ def test_restart_keeps_what_was_learned(path):
     ids=["setpoint", "tolerance", "mode", "hot_water", "absence_unreadable", "nan"],
 )
 def test_reading_without_a_usable_value_is_unknown(path, sample):
-    learner.observe(WP, sample, datetime(2026, 11, 2, 8, tzinfo=VIENNA), _weekend, state_path=path)
+    _observe(sample, datetime(2026, 11, 2, 8, tzinfo=VIENNA), path)
     assert learner.load_state(path)["by_consumer"][WP]["days"]["2026-11-02"]["setpoint_c"] == [None] * 96
 
 
 def test_first_known_reading_of_a_slot_stays(path):
     for minute, value in ((0, None), (5, 45.0), (10, 33.0)):
         now = datetime(2026, 11, 2, 8, minute, tzinfo=VIENNA)
-        learner.observe(WP, _sample(value), now, _weekend, state_path=path)
+        _observe(_sample(value), now, path)
     assert learner.load_state(path)["by_consumer"][WP]["days"]["2026-11-02"]["setpoint_c"][32] == 45.0
 
 
 def test_negative_tolerance_is_an_error(path):
     with pytest.raises(ValueError, match="negative"):
-        learner.observe(
-            WP, _sample(tolerance=-1.0), datetime(2026, 11, 2, 8, tzinfo=VIENNA), _weekend, state_path=path
-        )
+        _observe(_sample(tolerance=-1.0), datetime(2026, 11, 2, 8, tzinfo=VIENNA), path)
 
 
 def test_an_absent_hour_leaves_out_the_whole_day(path):
@@ -214,7 +222,7 @@ def test_clock_change_leaves_the_hour_unknown(path, day, slots_read, unknown):
     for step in range(slots_read):
         now = (start + timedelta(minutes=15 * step)).astimezone(VIENNA)
         assert now.date() == day
-        learner.observe(WP, _sample(30.0 + now.hour), now, _weekend, state_path=path)
+        _observe(_sample(30.0 + now.hour), now, path)
     values = learner.load_state(path)["by_consumer"][WP]["days"][day.isoformat()]["setpoint_c"]
     assert [s for s, v in enumerate(values) if v is None] == list(unknown)
     assert (values[0], values[12], values[95]) == (30.0, 33.0, 53.0)
@@ -291,7 +299,9 @@ def _seed_live_state(days: dict) -> None:
 
 
 def _observed(house: dict, values: dict, now: datetime, absent_status=PRESENT) -> dict:
-    with live_cycle_scope(), planning_freeze(now), _hub(values):
+    clock = patch.object(heat_setpoint, "datetime", wraps=datetime)
+    with live_cycle_scope(), planning_freeze(now), _hub(values), clock as fake:
+        fake.now.side_effect = now.astimezone
         heat_setpoint.observe_cycle(house, absent_status)
         return learner.cycle_forecasts()
 
@@ -430,3 +440,43 @@ def test_forecasts_are_set_once_per_cycle():
 def test_window_until_midnight_is_closed():
     day = {"raised": [False] * 92 + [True] * 4, "level_c": [None] * 92 + [44.0] * 4}
     assert profile.raised_windows(day) == [{"from": "23:00", "to": "24:00", "level_c": 44.0}]
+
+
+# --- regressions
+
+
+def _early_cycle(monkeypatch, house: dict, tick: datetime, setpoint: float, *, lead_sec=45) -> dict:
+    read_at = tick - timedelta(seconds=lead_sec)
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return read_at.astimezone(tz)
+
+    monkeypatch.setattr("runtime_store.planning_clock.datetime", _Clock)
+    monkeypatch.setattr(heat_setpoint, "datetime", _Clock)
+    with live_cycle_scope(), planning_anchor(tick), _hub({"Soll": setpoint, "Tol": 2.0, "Mode": 1.0}):
+        heat_setpoint.observe_cycle(house, PRESENT)
+        return learner.cycle_forecasts()[WP]
+
+
+def test_early_started_cycle_books_the_quarter_hour_it_was_read_in(env, monkeypatch):
+    house = _house(_consumer(**ALL_SIGNALS))
+    start = datetime(2026, 11, 2, tzinfo=VIENNA)
+    for step in range(1, 97):
+        tick = start + timedelta(minutes=15 * step)
+        read_at = tick - timedelta(seconds=45)
+        forecast = _early_cycle(monkeypatch, house, tick, HIGH if 19 <= read_at.hour < 21 else LOW)
+    days = learner.load_state()["by_consumer"][WP]["days"]
+    assert list(days) == ["2026-11-02"]
+    assert None not in days["2026-11-02"]["setpoint_c"]
+    assert profile.counted_day(MONDAY, days["2026-11-02"]).raised == [76 <= s < 84 for s in range(96)]
+    assert next(iter(forecast["day_classes"])) == "2026-11-03"
+    assert forecast["profiles"][profile.CLASS_WORKDAY]["days"] == 1
+
+
+def test_status_says_learning_while_the_class_of_today_is_unknown():
+    days = _days(5)
+    saturday, monday = MONDAY + timedelta(days=5), MONDAY + timedelta(days=7)
+    assert _forecast(days, saturday)["status"] == profile.STATUS_LEARNING
+    assert _forecast(days, monday)["status"] == profile.STATUS_ACTIVE
