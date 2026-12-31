@@ -217,6 +217,16 @@ def holiday_regions(land: str) -> list[str]:
         return []
 
 
+def is_holiday(day: date, land: str, region: str) -> bool:
+    """Public holiday in ``region`` (Bundesland/Kanton) of ``land``."""
+    return day in _holiday_calendar(land, region, day.year)
+
+
+@lru_cache(maxsize=16)
+def _holiday_calendar(land: str, region: str, year: int):
+    return holidays_lib.country_holidays(land, subdiv=region, years=year)
+
+
 def region_label(land: str, code: str) -> str:
     if not code:
         return "– keine –"

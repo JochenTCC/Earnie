@@ -75,6 +75,7 @@ def build_heat_storage_observability(
         "horizon_collector_kw": [round(v, 3) for v in plan.collector_kw_by_hour],
         "horizon_q_sim_kwh": [round(v, 3) for v in plan.q_sim_kwh],
         **_building_observability(plan),
+        **_setpoint_forecast_observability(str(consumer.get("id"))),
     }
 
 
@@ -91,6 +92,14 @@ def _building_observability(plan) -> dict[str, Any]:
             "above_k": None if building is None else building.band.above_k,
         }
     }
+
+
+def _setpoint_forecast_observability(consumer_id: str) -> dict[str, Any]:
+    from optimizer.heat_setpoint_profile import forecast_summary
+    from runtime_store.heat_setpoint_learner import cycle_forecasts
+
+    forecast = cycle_forecasts().get(consumer_id)
+    return {} if forecast is None else {"setpoint_forecast": forecast_summary(forecast)}
 
 
 def collect_heat_storage_observability(

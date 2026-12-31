@@ -216,6 +216,10 @@ def idle_drain_learner_state_file() -> str:
     return runtime_path("idle_drain_learner.json")
 
 
+def heat_setpoint_learner_state_file() -> str:
+    return runtime_path("heat_setpoint_learner.json")
+
+
 def capacity_peak_store_file() -> str:
     return runtime_path("capacity_peaks.json")
 

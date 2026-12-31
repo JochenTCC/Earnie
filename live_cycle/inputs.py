@@ -19,6 +19,7 @@ from data import (
 )
 from data.price_capture import capture_prices
 from integrations import ehal_live, ev_assignment_live
+from live_cycle import heat_setpoint
 from live_cycle.context import ConsumerSetup, CycleInputs, CycleRun
 from optimizer import schedule as optimization_schedule
 from optimizer import thermal_targets
@@ -432,6 +433,7 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
     targets = {
         cid: value for cid, value in (targets or {}).items() if cid in live_ids
     }
+    heat_setpoint.observe_cycle(house_profile, absent_status)
     thermal_observability = _collect_thermal_state(
         optimization_matrix, live_consumers, targets, house_profile
     )
