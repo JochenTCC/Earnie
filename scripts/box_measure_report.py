@@ -192,7 +192,6 @@ def _apply_samples(report: StageReport, rows: list[dict[str, str]]) -> None:
 
 
 def _increase(rows: list[dict[str, str]], column: str) -> float | None:
-    """Growth of a counter over the run; ``None`` when the run did not record it."""
     first, last = _float(rows[0].get(column)), _float(rows[-1].get(column))
     return None if first is None or last is None else last - first
 
