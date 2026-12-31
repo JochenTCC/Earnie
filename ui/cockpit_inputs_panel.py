@@ -224,13 +224,14 @@ def _write_absence(change, *, run: bool) -> bool:
     return _write(change, card=card, error_key=_ABSENCE_ERROR_KEY)
 
 
-def _on_absence(shown_trip: str | None) -> None:
+def _on_absence(shown_trip: str | None, shown_end: str | None) -> None:
     on = bool(st.session_state.get(_key("absent")))
 
     def change(state, now):
         trip = store.active_trip(state, now)
         running = None if trip is None else trip["id"]
-        if running != shown_trip and (on or running is not None):
+        moved = on and trip is not None and trip["end"] != shown_end
+        if moved or (running != shown_trip and (on or running is not None)):
             raise ValueError(
                 "Die Abwesenheit hat sich inzwischen geändert, die Karte zeigt jetzt den "
                 "aktuellen Stand. Die Eingabe wurde nicht übernommen."
@@ -372,10 +373,20 @@ def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = Tr
     render_week_plan(ev)
 
 
+def _shown(trip: dict | None) -> tuple[str | None, str | None]:
+    return (None, None) if trip is None else (trip["id"], trip["end"])
+
+
 def _render_return(trip: dict | None, now: datetime) -> None:
-    day_key, clock_key = _key("absent_until"), _key("absent_until_time")
+    day_key, clock_key, running_key = (
+        _key("absent_until"), _key("absent_until_time"), _key("absent_running")
+    )
     today = now.date()
+    if trip is None and st.session_state.pop(running_key, False):
+        st.session_state.pop(day_key, None)
+        st.session_state.pop(clock_key, None)
     if trip is not None:
+        st.session_state[running_key] = True
         end = store.trip_period(trip)[1].astimezone(now.tzinfo)
         earliest, day, clock = today, end.date(), end.time()
     else:
@@ -387,7 +398,7 @@ def _render_return(trip: dict | None, now: datetime) -> None:
     st.session_state[day_key] = day
     st.session_state[clock_key] = clock
     on_change = None if trip is None else _on_absence
-    args = None if trip is None else (trip["id"],)
+    args = _shown(trip)
     left, right = st.columns([2, 1])
     left.date_input(
         "Zurück am",
@@ -477,7 +488,7 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
         "Ich bin verreist",
         key=_key("absent"),
         on_change=_on_absence,
-        args=(None if trip is None else trip["id"],),
+        args=_shown(trip),
     )
     _render_return(trip, now)
     if trip is not None:

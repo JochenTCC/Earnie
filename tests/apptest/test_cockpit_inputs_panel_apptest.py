@@ -192,6 +192,38 @@ def test_open_page_does_not_start_a_new_trip_after_the_shown_one_ended(panel, cl
     assert any("inzwischen geändert" in e.value for e in at.error)
 
 
+def test_open_page_does_not_overwrite_a_return_moved_elsewhere(panel):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    now = inputs_now()
+    trip_id = _plan(now, now + timedelta(days=3))
+    at = _run()
+    end = now + timedelta(days=10)
+    store.save_state(store.move_trip_end(store.load_state(), trip_id, end, now=now))
+    at.time_input(key="cockpit_input::absent_until_time").set_value(time(18, 15)).run()
+    assert not at.exception
+    assert store.absence_until(store.load_state(), inputs_now()) == end
+    assert any("inzwischen geändert" in e.value for e in at.error)
+    at.time_input(key="cockpit_input::absent_until_time").set_value(time(18, 15)).run()
+    until = store.absence_until(store.load_state(), inputs_now())
+    assert (until.date(), until.time()) == (end.date(), time(18, 15))
+
+
+def test_return_fields_go_back_to_the_defaults_after_a_trip(panel):
+    from ui.cockpit_inputs_panel import inputs_now
+
+    at = _run()
+    default = at.date_input(key="cockpit_input::absent_until").value
+    at.toggle(key="cockpit_input::absent").set_value(True).run()
+    moved = inputs_now().date() + timedelta(days=20)
+    at.date_input(key="cockpit_input::absent_until").set_value(moved).run()
+    at.time_input(key="cockpit_input::absent_until_time").set_value(time(9, 0)).run()
+    at.toggle(key="cockpit_input::absent").set_value(False).run()
+    assert not at.exception
+    assert at.date_input(key="cockpit_input::absent_until").value == default
+    assert at.time_input(key="cockpit_input::absent_until_time").value == time(16, 0)
+
+
 def test_deleting_a_trip_that_started_meanwhile_asks_for_a_run(panel, clock, monkeypatch):
     from ui.cockpit_inputs_panel import inputs_now
 
