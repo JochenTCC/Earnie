@@ -92,6 +92,47 @@ def test_memory_minimum_and_throttling(tmp_path: Path) -> None:
     assert report.temp_max_c == 52
 
 
+def _add_counters(stage: Path, *rows: str) -> None:
+    path = stage / "samples.csv"
+    header, *samples = path.read_text(encoding="utf-8").splitlines()
+    names = "swap_in_pages,swap_out_pages,major_faults,cpu_system_ticks,kswapd_ticks"
+    lines = [f"{header},{names}", *(f"{old},{new}" for old, new in zip(samples, rows, strict=True))]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    meta = json.loads((stage / "meta.json").read_text(encoding="utf-8"))
+    (stage / "meta.json").write_text(json.dumps({**meta, "clk_tck": 100}), encoding="utf-8")
+
+
+def test_swap_counters_are_scaled_to_one_day(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, hours=12)
+    _add_counters(stage, "100,200,10,5000,300", "100,900,20,6000,400", "1100,2200,60,15000,1300")
+    report = bmr.analyze_stage(stage)
+    assert report.swap_in_bytes_per_day == pytest.approx(1000 * 16384 * 2)
+    assert report.swap_out_bytes_per_day == pytest.approx(2000 * 16384 * 2)
+    assert report.swap_in_interval_share == pytest.approx(0.5)
+    assert report.major_faults_per_day == pytest.approx(100)
+    assert report.cpu_system_sec_per_day == pytest.approx(200)
+    assert report.kswapd_cpu_sec_per_day == pytest.approx(20)
+    text = bmr.format_markdown([report], None)
+    assert "swapped in 32.8 MB/day, out 65.5 MB/day; intervals with swap-in: 50%" in text
+    assert "CPU time of kswapd: 20 s/day" in text
+
+
+def test_run_without_swap_counters_is_still_readable(tmp_path: Path) -> None:
+    report = bmr.analyze_stage(_write_stage(tmp_path))
+    assert report.swap_in_bytes_per_day is None
+    assert report.kswapd_cpu_sec_per_day is None
+    assert any("no swap counters" in note for note in report.notes)
+    assert "swapped in" not in bmr.format_markdown([report], None)
+
+
+def test_collector_header_matches_the_columns_of_the_report() -> None:
+    script = (Path(bmr.__file__).parent / "box_measure" / "collect.sh").read_text(encoding="utf-8")
+    header = next(line for line in script.splitlines() if line.startswith('echo "epoch,reads_completed'))
+    for name in ("swap_in_pages", "swap_out_pages", "major_faults", "cpu_system_ticks", "kswapd_ticks"):
+        assert name in header
+    assert '"clk_tck"' in script
+
+
 def test_unfinished_run_is_rejected(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path, end=False)
     with pytest.raises(bmr.MeasureError, match="not finished"):

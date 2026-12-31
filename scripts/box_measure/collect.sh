@@ -180,6 +180,7 @@ write_meta() {
         printf '  "model": %s,\n' "$(json_str "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)")"
         printf '  "kernel": %s,\n' "$(json_str "$(uname -r)")"
         printf '  "page_size": %s,\n' "$(getconf PAGESIZE)"
+        printf '  "clk_tck": %s,\n' "$(getconf CLK_TCK)"
         printf '  "device": %s,\n' "$(json_str "$DEVICE")"
         printf '  "partition": %s,\n' "$(json_str "$PARTITION")"
         printf '  "interval_sec": %s,\n' "$INTERVAL"
@@ -202,6 +203,18 @@ write_meta() {
     } > "$WORK_DIR/meta.json"
 }
 
+# Counters since boot: pages swapped in and out, major faults; CPU ticks in the kernel, of kswapd alone.
+swap_counters() {
+    local vm cpu_system kswapd pid stats=""
+    vm="$(awk '$1=="pswpin"{i=$2} $1=="pswpout"{o=$2} $1=="pgmajfault"{f=$2} END{print i","o","f}' /proc/vmstat)"
+    cpu_system="$(awk '$1=="cpu"{print $4}' /proc/stat)"
+    for pid in $(pgrep '^kswapd[0-9]+$'); do stats="$stats /proc/$pid/stat"; done
+    kswapd=""
+    # shellcheck disable=SC2086
+    [ -n "$stats" ] && kswapd="$(awk '{s+=$14+$15} END{print s+0}' $stats)"
+    echo "$vm,$cpu_system,$kswapd"
+}
+
 sample_system() {
     local now="$1" disk fs mem_total mem_avail swap_total swap_free psi_some psi_full temp throttled
     disk="$(awk '{print $1","$3","$5","$7}' "$DISK_STAT")"
@@ -221,7 +234,7 @@ sample_system() {
         temp="$(vcgencmd measure_temp 2>/dev/null | sed -n "s/^temp=\([0-9.]*\).*/\1/p")"
         throttled="$(vcgencmd get_throttled 2>/dev/null | sed -n 's/^throttled=//p')"
     fi
-    echo "$now,$disk,$fs,$mem_total,$mem_avail,$swap_total,$swap_free,$psi_some,$psi_full,$temp,$throttled" \
+    echo "$now,$disk,$fs,$mem_total,$mem_avail,$swap_total,$swap_free,$psi_some,$psi_full,$temp,$throttled,$(swap_counters)" \
         >> "$WORK_DIR/samples.csv"
 }
 
@@ -295,7 +308,7 @@ finalize() {
 }
 trap finalize INT TERM
 
-echo "epoch,reads_completed,sectors_read,writes_completed,sectors_written,fs_lifetime_kb,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,psi_some_avg10,psi_full_avg10,temp_c,throttled" \
+echo "epoch,reads_completed,sectors_read,writes_completed,sectors_written,fs_lifetime_kb,mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,psi_some_avg10,psi_full_avg10,temp_c,throttled,swap_in_pages,swap_out_pages,major_faults,cpu_system_ticks,kswapd_ticks" \
     > "$WORK_DIR/samples.csv"
 echo "epoch,name,pid,vmrss_kb,vmhwm_kb" > "$WORK_DIR/proc_mem.csv"
 [ -n "$EDGE_CHANNEL" ] && echo "epoch,value" > "$WORK_DIR/edge_cycle.csv"

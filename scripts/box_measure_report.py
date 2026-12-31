@@ -74,6 +74,14 @@ class StageReport:
     mem_available_min_mb: float | None = None
     mem_available_min_fraction: float | None = None
     psi_some_avg10_max: float | None = None
+    swap_used_max_mb: float | None = None
+    swap_in_bytes_per_day: float | None = None
+    swap_out_bytes_per_day: float | None = None
+    swap_in_interval_share: float | None = None
+    major_faults_per_day: float | None = None
+    device_read_bytes_per_day: float | None = None
+    cpu_system_sec_per_day: float | None = None
+    kswapd_cpu_sec_per_day: float | None = None
     container_mem_peak_mb: dict[str, float] = field(default_factory=dict)
     process_hwm_mb: dict[str, float] = field(default_factory=dict)
     # Thermal
@@ -181,6 +189,40 @@ def _apply_samples(report: StageReport, rows: list[dict[str, str]]) -> None:
         report.throttled_flags = combined
     else:
         report.notes.append("no vcgencmd data (temperature, throttling)")
+
+
+def _increase(rows: list[dict[str, str]], column: str) -> float | None:
+    """Growth of a counter over the run; ``None`` when the run did not record it."""
+    first, last = _float(rows[0].get(column)), _float(rows[-1].get(column))
+    return None if first is None or last is None else last - first
+
+
+def _apply_swap(report: StageReport, rows: list[dict[str, str]], meta: dict[str, Any]) -> None:
+    per_day = DAY_SEC / (float(rows[-1]["epoch"]) - float(rows[0]["epoch"]))
+    used = [float(r["swap_total_kb"]) - float(r["swap_free_kb"]) for r in rows if r["swap_total_kb"] and r["swap_free_kb"]]
+    if used:
+        report.swap_used_max_mb = max(used) / 1024
+    sectors_read = _increase(rows, "sectors_read")
+    if sectors_read is not None:
+        report.device_read_bytes_per_day = sectors_read * SECTOR_BYTES * per_day
+
+    swapped_in, swapped_out = _increase(rows, "swap_in_pages"), _increase(rows, "swap_out_pages")
+    if swapped_in is None or swapped_out is None:
+        report.notes.append("no swap counters (recorded by an older collect.sh, or a kernel without swap)")
+    else:
+        page = float(meta["page_size"])
+        report.swap_in_bytes_per_day = swapped_in * page * per_day
+        report.swap_out_bytes_per_day = swapped_out * page * per_day
+        counts = [v for v in (_float(r["swap_in_pages"]) for r in rows) if v is not None]
+        report.swap_in_interval_share = sum(b > a for a, b in zip(counts, counts[1:])) / (len(counts) - 1)
+    faults = _increase(rows, "major_faults")
+    if faults is not None:
+        report.major_faults_per_day = faults * per_day
+    system, kswapd = _increase(rows, "cpu_system_ticks"), _increase(rows, "kswapd_ticks")
+    if system is not None:
+        report.cpu_system_sec_per_day = system / float(meta["clk_tck"]) * per_day
+    if kswapd is not None:
+        report.kswapd_cpu_sec_per_day = kswapd / float(meta["clk_tck"]) * per_day
 
 
 def _apply_proc_mem(report: StageReport, path: Path) -> None:
@@ -400,7 +442,9 @@ def analyze_stage(stage_dir: Path) -> StageReport:
     )
     if duration_h < 24:
         report.notes.append(f"run shorter than 24 h ({duration_h:.1f} h): daily figures are extrapolated")
-    _apply_samples(report, _read_csv(samples_path))
+    samples = _read_csv(samples_path)
+    _apply_samples(report, samples)
+    _apply_swap(report, samples, meta)
     _apply_proc_mem(report, stage_dir / "proc_mem.csv")
     _apply_docker(report, stage_dir / "docker_stats.jsonl")
     _apply_io_tools(report, stage_dir, meta)
@@ -460,6 +504,26 @@ def _per_day_mb(value: float | None) -> str:
     return "–" if value is None else f"{value / 1e6:.1f} MB/day"
 
 
+def _swap_lines(r: StageReport) -> list[str]:
+    lines = []
+    if r.swap_used_max_mb is not None:
+        lines.append(f"- in use, max: {_mb(r.swap_used_max_mb)}")
+    if r.swap_in_bytes_per_day is not None:
+        lines.append(
+            f"- swapped in {_per_day_mb(r.swap_in_bytes_per_day)}, out {_per_day_mb(r.swap_out_bytes_per_day)}; "
+            f"intervals with swap-in: {r.swap_in_interval_share:.0%}"
+        )
+    if r.major_faults_per_day is not None:
+        lines.append(f"- major page faults: {r.major_faults_per_day:,.0f}/day")
+    if r.device_read_bytes_per_day is not None:
+        lines.append(f"- read from the card: {_per_day_mb(r.device_read_bytes_per_day)}")
+    if r.cpu_system_sec_per_day is not None:
+        lines.append(f"- CPU time in the kernel: {r.cpu_system_sec_per_day:,.0f} s/day")
+    if r.kswapd_cpu_sec_per_day is not None:
+        lines.append(f"- CPU time of kswapd: {r.kswapd_cpu_sec_per_day:,.0f} s/day")
+    return ["", "Swap and its cost:", "", *lines] if lines else []
+
+
 def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> str:
     out: list[str] = ["# Earnie-Box measurement", ""]
     out.append("| Stage | Hours | Device writes | Write ops/day | FS writes | MemAvailable min | Temp max |")
@@ -493,6 +557,7 @@ def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> 
             out += [f"- process {name} (VmHWM): {_mb(mb)}" for name, mb in sorted(r.process_hwm_mb.items())]
         if r.psi_some_avg10_max is not None:
             out.append(f"- memory pressure (PSI some avg10) max: {r.psi_some_avg10_max:.2f} %")
+        out += _swap_lines(r)
         if r.phase_stats or r.solves:
             out += ["", "Performance:", ""]
             for name, s in r.phase_stats.items():
