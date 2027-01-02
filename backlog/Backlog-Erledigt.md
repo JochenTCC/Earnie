@@ -2,6 +2,14 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Sprint.md](Sprint.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — a run from a support package cannot be replayed (2027-01-02)
+
+- [x] **Bugfix — a run from a support package cannot be replayed** *(found 2026-12-28 with a package from the production install, 2.9.0-dev.18; fixed 2026-12-28, checked live 2027-01-02)*: the replay stopped because the recorded outdoor forecast was one or two hours too short. Seen with a pool heated by its thermal model. Temperatures a smart home sends to Earnie for the heat plan could be missing as well. Control and plan are not affected, only the analysis of support packages. Packages recorded before the fix stay too short.
+
+### Cockpit inputs in recorder, replay and debug dump (2027-01-02)
+
+- [x] **Cockpit inputs in recorder, replay and debug dump** `[fix]` *(2027-01-02)*: a support package now contains the values set in the Cockpit, so support can reproduce a plan made with them. Checked on a real installation.
+
 ### Document Review — findings of the user docs review (2026-12-31)
 
 - [x] **Battery page** `[dev]`: says when Earnie recharges because of self-discharge: only below the tolerance band of a virtual reserve.
