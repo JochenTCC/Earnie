@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — a pool filter counter at 0 fills the log with warnings** *(found 2027-01-02 in the log of the production install, 2.9.0-dev.24; fixed 2027-01-02, live check open)*: once no filter hours were left, every run logged the same warning many times. Logging only; the control was not affected.
+  - **Live check:** with the counter at 0 for a day, `earnie.log` has no warning about the filter hours.
 - [ ] **Bugfix — a run can hang when the electricity price is the same all day and a power station backs up devices** *(found and fixed 2026-12-31, live check open)*: the planning of a physical power station in standby backup did not end when many quarter hours cost the same, for example with a fixed tariff. It now usually ends within a fraction of a second, at the latest after 5 s.
   - **Live check:** with a fixed tariff and such a power station the runs no longer hang; a single calculation takes at most 5 s.
 - [ ] **Bugfix — Scenario Explorer: two scenarios with the same name look the same in the detail selection** *(found 2026-12-26 in a lab test; fixed 2026-12-31, live check open)*: the monthly chart added the ID, the selection above the detail view did not. Names that occur once stay as they are.

@@ -1,6 +1,7 @@
 """Tests für daily_target_source=loxone_remaining_hours (SwimSpa Filter)."""
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from unittest.mock import patch
 
@@ -69,6 +70,30 @@ def test_resolve_loxone_remaining_hours_zero_is_inactive(mock_fetch):
         {},
     )
     assert result == 0.0
+
+
+@patch("integrations.ehal_live.read_generic_value")
+def test_filter_counter_at_zero_is_not_logged_as_warning(mock_fetch, caplog):
+    """Regression: a filter counter resting at 0 flooded earnie.log with warnings."""
+    mock_fetch.return_value = 0.0
+    with caplog.at_level(logging.INFO, logger=consumer_targets.__name__):
+        result = consumer_targets._resolve_single_consumer_daily_target_kwh(
+            _swimspa_filter(), date.today(), None, {}
+        )
+    assert result == 0.0
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize("hours", [None, -1.0])
+@patch("integrations.ehal_live.read_generic_value")
+def test_invalid_filter_counter_is_still_logged_as_warning(mock_fetch, caplog, hours):
+    mock_fetch.return_value = hours
+    with caplog.at_level(logging.INFO, logger=consumer_targets.__name__):
+        result = consumer_targets._resolve_single_consumer_daily_target_kwh(
+            _swimspa_filter(), date.today(), None, {}
+        )
+    assert result == 0.0
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
 
 
 @patch("integrations.ehal_live.read_generic_value")

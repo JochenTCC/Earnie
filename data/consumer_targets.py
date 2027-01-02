@@ -35,7 +35,9 @@ def _loxone_remaining_hours_target_kwh(consumer: dict, hours: float | None) -> f
         )
         return 0.0
     if hours <= LOXONE_DEBT_HOURS_EPS:
-        logger.warning(
+        level = logging.WARNING if hours < -LOXONE_DEBT_HOURS_EPS else logging.DEBUG
+        logger.log(
+            level,
             "Verbraucher '%s': Sollstunden=%.4f — Verbraucher inaktiv.",
             cid,
             hours,
