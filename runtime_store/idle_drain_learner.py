@@ -1,11 +1,9 @@
 """Learned idle drain of the house battery from its SoC reading (suggestion only)."""
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import os
-import statistics
 from datetime import datetime
 from typing import Any
 
@@ -15,14 +13,12 @@ from runtime_store.persist_paths_base import idle_drain_learner_state_file
 
 logger = logging.getLogger(__name__)
 
-_SCHEMA = 1
+_SCHEMA = 2
 MAX_SAMPLE_GAP_SEC = 10 * 60
-MIN_EPISODE_HOURS = 0.25
-MAX_EPISODE_HOURS = 48.0
+SETTLE_SEC = 5 * 60
 MAX_STEP_PCT = 1.0
-MAX_EPISODES = 20
-MIN_EPISODES_FOR_VALUE = 3
-RECENT_EPISODES = 5
+MAX_DAYS = 28
+MIN_HOLD_HOURS = 24.0
 _EPS = 1e-9
 
 
@@ -31,7 +27,7 @@ def _state_path() -> str:
 
 
 def _empty_state() -> dict[str, Any]:
-    return {"battery_id": None, "capacity_kwh": None, "anchor": None, "last": None, "episodes": []}
+    return {"battery_id": None, "capacity_kwh": None, "last": None, "days": []}
 
 
 def _read_state(path: str) -> dict[str, Any]:
@@ -45,6 +41,9 @@ def _read_state(path: str) -> dict[str, Any]:
         return _empty_state()
     if not isinstance(raw, dict):
         logger.warning("idle_drain_learner: state is not an object - starting over.")
+        return _empty_state()
+    if "episodes" in raw:
+        logger.info("idle_drain_learner: state of the former method - starting over.")
         return _empty_state()
     return {**_empty_state(), **strip_metadata(raw)}
 
@@ -84,42 +83,36 @@ def observe_sample(
     hold_power_kw: float,
     floor_soc_pct: float,
     state_path: str | None = None,
-) -> dict[str, Any] | None:
-    """Feed one sample (``ts``, ``soc_percent``, ``battery_kw`` [kW]); returns a new episode or ``None``."""
+) -> bool:
+    """Feed one sample (``ts``, ``soc_percent``, ``battery_kw`` [kW]); True when it counted as hold time."""
     _check_limits(capacity_kwh, hold_power_kw)
     ts = _parse_ts(sample.get("ts"))
     if ts is None:
         raise ValueError(f"idle_drain_learner: sample without valid ts: {sample!r}")
     if sample.get("soc_percent") is None:
-        return None
+        return False
     soc = float(sample["soc_percent"])
-    battery_kw = float(sample.get("battery_kw") or 0.0)
+    idle = abs(float(sample.get("battery_kw") or 0.0)) <= hold_power_kw + _EPS
     path = state_path or _state_path()
-    stored = load_state(path)
-    state = _state_for_battery(copy.deepcopy(stored), battery_id, capacity_kwh)
-    idle = abs(battery_kw) <= hold_power_kw + _EPS
-    anchor = state.get("anchor")
-    last = state.get("last")
+    state = _state_for_battery(load_state(path), battery_id, capacity_kwh)
+    last = state["last"]
     last_ts = _parse_ts(last.get("ts")) if isinstance(last, dict) else None
     if last_ts is not None and ts == last_ts:
-        return None
-    if last_ts is None or ts <= last_ts or (ts - last_ts).total_seconds() > MAX_SAMPLE_GAP_SEC:
-        anchor = None
-        last = None
-    if anchor is not None and not idle:
-        anchor["idle"] = False
-    episode = None
-    if last is not None and abs(soc - float(last["soc"])) > _EPS:
-        anchor, episode = _on_reading_change(
-            anchor, last, ts, soc, idle, capacity_kwh, floor_soc_pct
-        )
-    state["anchor"] = anchor
-    state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc}
-    if episode is not None:
-        _record_episode(state, episode, battery_id)
-    learned = {**state, "last": None} != {**stored, "last": None}
-    _STATE.save(path, state, now=learned)
-    return episode
+        return False
+    joined = last_ts is not None and 0.0 < (ts - last_ts).total_seconds() <= MAX_SAMPLE_GAP_SEC
+    idle_since = _parse_ts(last.get("idle_since")) if joined else None
+    counted = (
+        idle
+        and idle_since is not None
+        and (last_ts - idle_since).total_seconds() >= SETTLE_SEC
+        and float(last["soc"]) - MAX_STEP_PCT > float(floor_soc_pct) + _EPS
+    )
+    if counted:
+        _count_hold(state, last_ts, ts, float(last["soc"]) - soc)
+    since = (idle_since or ts).isoformat(timespec="seconds") if idle else None
+    state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc, "idle_since": since}
+    _STATE.save(path, state, now=False)
+    return counted
 
 
 def _check_limits(capacity_kwh: float, hold_power_kw: float) -> None:
@@ -138,113 +131,50 @@ def _state_for_battery(state: dict[str, Any], battery_id: str, capacity_kwh: flo
     return state
 
 
-def _on_reading_change(
-    anchor: dict[str, Any] | None,
-    last: dict[str, Any],
-    ts: datetime,
-    soc: float,
-    idle: bool,
-    capacity_kwh: float,
-    floor_soc_pct: float,
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    step = float(last["soc"]) - soc
-    episode = None
-    if (
-        anchor is not None
-        and anchor.get("down")
-        and anchor.get("idle")
-        and abs(float(anchor["soc"]) - float(last["soc"])) <= _EPS
-        and 0.0 < step <= MAX_STEP_PCT + _EPS
-        and soc > float(floor_soc_pct) + _EPS
-    ):
-        episode = _episode(anchor, ts, soc, step, capacity_kwh, float(floor_soc_pct))
-    new_anchor = {"ts": ts.isoformat(timespec="seconds"), "soc": soc, "down": step > 0.0, "idle": idle}
-    return new_anchor, episode
-
-
-def _record_episode(state: dict[str, Any], episode: dict[str, Any], battery_id: str) -> None:
-    state["episodes"] = (list(state.get("episodes") or []) + [episode])[-MAX_EPISODES:]
-    logger.info(
-        "idle_drain_learner: battery %s drained %.2f %% in %.2f h = %.3f kW (median of %d: %s)",
-        battery_id,
-        episode["step_pct"],
-        episode["hours"],
-        episode["drain_kw"],
-        len(state["episodes"]),
-        _median_text(state["episodes"]),
-    )
-
-
-def _episode(
-    anchor: dict[str, Any],
-    ts: datetime,
-    soc: float,
-    step: float,
-    capacity_kwh: float,
-    floor_pct: float,
-) -> dict[str, Any] | None:
-    start = _parse_ts(anchor["ts"])
-    if start is None:
-        return None
-    hours = (ts - start).total_seconds() / 3600.0
-    if not MIN_EPISODE_HOURS <= hours <= MAX_EPISODE_HOURS:
-        return None
-    return {
-        "start": anchor["ts"],
-        "end": ts.isoformat(timespec="seconds"),
-        "soc_from": float(anchor["soc"]),
-        "soc_to": soc,
-        "step_pct": round(step, 3),
-        "hours": round(hours, 4),
-        "drain_kw": round(capacity_kwh * step / 100.0 / hours, 4),
-        "floor_pct": round(floor_pct, 2),
-    }
-
-
-def _counted(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [e for e in episodes if e.get("floor_pct") is not None]
-
-
-def _median_text(episodes: list[dict[str, Any]]) -> str:
-    episodes = _counted(episodes)
-    if len(episodes) < MIN_EPISODES_FOR_VALUE:
-        return f"needs {MIN_EPISODES_FOR_VALUE}"
-    return f"{statistics.median(float(e['drain_kw']) for e in episodes):.3f} kW"
+def _count_hold(state: dict[str, Any], start: datetime, end: datetime, drop_pct: float) -> None:
+    day = end.date().isoformat()
+    days = state["days"]
+    if not days or days[-1]["date"] != day:
+        days.append({"date": day, "hours": 0.0, "drop_pct": 0.0, "jumps": 0})
+        del days[:-MAX_DAYS]
+    entry = days[-1]
+    if abs(drop_pct) > MAX_STEP_PCT + _EPS:
+        entry["jumps"] += 1
+        return
+    entry["hours"] += (end - start).total_seconds() / 3600.0
+    entry["drop_pct"] = round(entry["drop_pct"] + drop_pct, 3)
 
 
 def mark_unsupported(reason: str, *, state_path: str | None = None) -> None:
-    """Record why nothing is learned (e.g. several house batteries); drops the open episode."""
+    """Record why nothing is learned (e.g. several house batteries); ends the running hold."""
     path = state_path or _state_path()
     state = load_state(path)
-    if state.get("unsupported") == reason and state.get("anchor") is None:
+    if state.get("unsupported") == reason and state.get("last") is None:
         return
     state["unsupported"] = reason
-    state["anchor"] = None
     state["last"] = None
     _STATE.save(path, state, now=True)
     logger.info("idle_drain_learner: not learning - %s", reason)
 
 
 def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
-    """Summary dict; ``drain_kw`` [kW] is the median of counted episodes, ``None`` while too few."""
+    """Summary dict; ``drain_kw`` [kW] over the hold time of the kept days, ``None`` without a usable value."""
     state = load_state(state_path)
-    stored = list(state.get("episodes") or [])
-    episodes = _counted(stored)
-    values = [float(e["drain_kw"]) for e in episodes]
-    drain = (
-        round(statistics.median(float(e["drain_kw"]) for e in episodes), 4)
-        if len(episodes) >= MIN_EPISODES_FOR_VALUE
-        else None
-    )
+    days = [d for d in state["days"] if d["hours"] > 0.0]
+    hours = sum(float(d["hours"]) for d in days)
+    drop_pct = sum(float(d["drop_pct"]) for d in days)
+    jumps = sum(int(d["jumps"]) for d in state["days"])
+    coarse = jumps > 0 and jumps >= drop_pct
+    drain = None
+    if hours >= MIN_HOLD_HOURS and not coarse:
+        drain = round(max(0.0, float(state["capacity_kwh"]) * drop_pct / 100.0 / hours), 4)
     return {
         "battery_id": state.get("battery_id"),
         "capacity_kwh": state.get("capacity_kwh"),
         "drain_kw": drain,
-        "episodes": len(episodes),
-        "recent_kw": values[-RECENT_EPISODES:],
-        "range_kw": (min(values), max(values)) if values else None,
-        "uncounted": len(stored) - len(episodes),
-        "last_episode_end": episodes[-1]["end"] if episodes else None,
+        "hold_hours": round(hours, 2),
+        "days": len(days),
+        "coarse_reading": coarse,
         "unsupported": state.get("unsupported"),
     }
 
@@ -255,8 +185,8 @@ def observe_latest_live_sample(
     device_min_soc_pct: float | None,
     state_path: str | None = None,
     sampler_state_path: str | None = None,
-) -> dict[str, Any] | None:
-    """Daemon hook: feed the newest sampler sample of the single house battery; new episode or ``None``."""
+) -> bool:
+    """Daemon hook: feed the newest sampler sample of the single house battery; True when it counted."""
     from optimizer.sim_horizon_chart_soc import house_balance_batteries
     from runtime_store import power_interval_sampler
 
@@ -270,11 +200,11 @@ def observe_latest_live_sample(
             f"{len(house)} house batteries with capacity (learner needs exactly one)",
             state_path=state_path,
         )
-        return None
+        return False
     battery = house[0]
     sample = power_interval_sampler.latest_sample(state_path=sampler_state_path)
     if sample is None:
-        return None
+        return False
     max_power = max(
         float(battery.get("max_charge_power_kw") or 0.0),
         float(battery.get("max_discharge_power_kw") or 0.0),

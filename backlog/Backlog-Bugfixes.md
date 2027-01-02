@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the learned self-discharge of the battery is too high** *(found and fixed 2027-01-02, live check open)*: the value shown in „Analyse Verbrauch & Kosten“ and in the house configurator was clearly too high, because slow phases were left out. It now covers all the time the battery holds its charge and starts over with the new version; the first value appears after 24 hours of hold time. Plan and control only use the configured value.
+  - **Live check:** after the value is back, it is close to the fall of the SoC in long hold phases.
 - [ ] **Bugfix — a pool filter counter at 0 fills the log with warnings** *(found 2027-01-02 in the log of the production install, 2.9.0-dev.24; fixed 2027-01-02, live check open)*: once no filter hours were left, every run logged the same warning many times. Logging only; the control was not affected.
   - **Live check:** with the counter at 0 for a day, `earnie.log` has no warning about the filter hours.
 - [ ] **Bugfix — a run can hang when the electricity price is the same all day and a power station backs up devices** *(found and fixed 2026-12-31, live check open)*: the planning of a physical power station in standby backup did not end when many quarter hours cost the same, for example with a fixed tariff. It now usually ends within a fraction of a second, at the latest after 5 s.

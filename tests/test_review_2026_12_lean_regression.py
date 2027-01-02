@@ -122,8 +122,9 @@ def test_w2_sampler_writes_a_slot_a_few_times_not_every_tick(tmp_path, sampler_w
     assert len(sampler_writes) == 3
 
 
-def test_w2_idle_drain_writes_only_what_it_learned(tmp_path, monkeypatch):
+def test_w2_idle_drain_writes_at_intervals_only(tmp_path, monkeypatch):
     writes: list[dict] = []
+    clock = [0.0]
     real = idle_drain_learner._write_state
 
     def counted(path, state):
@@ -131,26 +132,22 @@ def test_w2_idle_drain_writes_only_what_it_learned(tmp_path, monkeypatch):
         real(path, state)
 
     monkeypatch.setattr(
-        idle_drain_learner, "_STATE", DeferredState(read=idle_drain_learner._read_state, write=counted)
+        idle_drain_learner, "_STATE", DeferredState(read=idle_drain_learner._read_state, write=counted, clock=lambda: clock[0]),
     )
     start = datetime(2026, 1, 15, 1, 0)
 
     def observe(minute: float, soc: float):
+        clock[0] = minute * 60.0
         return idle_drain_learner.observe_sample(
             {"ts": (start + timedelta(minutes=minute)).isoformat(), "soc_percent": soc, "battery_kw": 0.0},
             battery_id="b", capacity_kwh=10.0, hold_power_kw=0.1, floor_soc_pct=10.0,
             state_path=str(tmp_path / "idle.json"),
         )
 
-    for minute in range(10):
-        observe(minute, 60.0)
-    assert len(writes) == 1
-    observe(10, 59.0)
-    for minute in range(11, 70):
-        observe(minute, 59.0)
-    assert len(writes) == 2
-    assert observe(70, 58.0) is not None
-    assert len(writes) == 3 and len(writes[-1]["episodes"]) == 1
+    for minute in range(61):
+        observe(minute, 60.0 if minute < 30 else 59.0)
+    assert len(writes) == 13
+    assert writes[-1]["days"] == [{"date": "2026-01-15", "hours": pytest.approx(55 / 60), "drop_pct": 1.0, "jumps": 0}]
 
 
 def test_w3_push_inbox_is_written_every_ten_seconds():

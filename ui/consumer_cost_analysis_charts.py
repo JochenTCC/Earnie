@@ -386,32 +386,28 @@ _CLIPPED_DISCHARGE_MIN_SHARE = 0.05
 
 def idle_drain_learner_caption(learned: Mapping[str, Any], configured_kw: float) -> str:
     """German note: learned idle drain (above the minimum SoC) next to the configured value."""
-    from runtime_store.idle_drain_learner import MIN_EPISODES_FOR_VALUE
+    from runtime_store.idle_drain_learner import MIN_HOLD_HOURS
 
     configured = (
         f"Eingetragen: {format_decimal(configured_kw, 3)} kW (Hauskonfigurator → Selbstentladung)."
     )
     if learned.get("unsupported"):
         return f"Selbstentladung: kein Lernwert ({learned['unsupported']}). {configured}"
-    count = int(learned.get("episodes") or 0)
-    uncounted = int(learned.get("uncounted") or 0)
-    older = (
-        f" {uncounted} ältere Messung(en) ohne Min-SoC-Prüfung nicht gezählt."
-        if uncounted
-        else ""
-    )
-    drain = learned.get("drain_kw")
+    if learned["coarse_reading"]:
+        return (
+            "Selbstentladung: kein Lernwert, die SoC-Anzeige ändert sich in Schritten über 1 %. "
+            f"{configured}"
+        )
+    hours = float(learned["hold_hours"])
+    drain = learned["drain_kw"]
     if drain is None:
         return (
-            f"Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige Messungen "
-            f"({count} von {MIN_EPISODES_FOR_VALUE}).{older} {configured}"
+            "Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenig Haltezeit "
+            f"({format_decimal(hours, 1)} von {format_decimal(MIN_HOLD_HOURS, 0)} Stunden). {configured}"
         )
-    low, high = learned["range_kw"]
-    recent = " · ".join(format_decimal(v, 3) for v in learned.get("recent_kw") or [])
     return (
-        f"Selbstentladung (gelernt oberhalb Min-SoC): {format_decimal(drain, 3)} kW — Median aus "
-        f"{count} Messungen ({format_decimal(low, 3)}–{format_decimal(high, 3)} kW), "
-        f"letzte: {recent} kW.{older} {configured}"
+        f"Selbstentladung (gelernt oberhalb Min-SoC): {format_decimal(drain, 3)} kW, Mittel aus "
+        f"{format_decimal(hours, 0)} Stunden Haltezeit an {learned['days']} Tagen. {configured}"
     )
 
 

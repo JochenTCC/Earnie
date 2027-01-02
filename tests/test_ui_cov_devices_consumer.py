@@ -284,7 +284,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     monkeypatch.setattr(
         idle_drain_learner,
         "learned_idle_drain",
-        lambda: {"drain_kw": None, "episodes": 0, "range_kw": None, "recent_kw": [], "uncounted": 0},
+        lambda: {"drain_kw": None, "hold_hours": 0.0, "days": 0, "coarse_reading": False, "unsupported": None},
     )
     charts.render_window_analysis(series, window=_WINDOW, now=datetime(2026, 9, 20))
     figs = [c[1][0] for c in fake.calls if c[0] == "plotly_chart"]
@@ -299,7 +299,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     captions = [c[1][0] for c in fake.calls if c[0] == "caption"]
     assert any(c.startswith("Datengrundlage") for c in captions)
     assert captions[-2].startswith("Batterie gemessen: Laden ")
-    assert captions[-1].startswith("Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige")
+    assert captions[-1].startswith("Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenig Haltezeit")
 
 
 # --- consumption_display.period

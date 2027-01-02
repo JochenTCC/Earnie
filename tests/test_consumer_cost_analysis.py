@@ -626,32 +626,21 @@ def test_slot_from_replay_entry_takes_the_soc_of_the_closed_interval() -> None:
     assert slot.battery_power_discharge_kwh == pytest.approx(0.125)
 
 
-def test_idle_drain_learner_caption_shows_median_range_and_recent_values() -> None:
+_LEARNED = {"drain_kw": 0.097, "hold_hours": 159.4, "days": 28, "coarse_reading": False, "unsupported": None}
+
+
+@pytest.mark.parametrize(
+    ("learned", "expected"),
+    [
+        ({}, "0,097 kW, Mittel aus 159 Stunden Haltezeit an 28 Tagen"),
+        ({"drain_kw": None, "hold_hours": 7.5}, "noch zu wenig Haltezeit (7,5 von 24 Stunden)"),
+        ({"drain_kw": None, "coarse_reading": True}, "kein Lernwert, die SoC-Anzeige ändert sich in Schritten über 1 %"),
+        ({"drain_kw": None, "unsupported": "2 house batteries"}, "kein Lernwert (2 house batteries)"),
+    ],
+)
+def test_idle_drain_learner_caption(learned, expected) -> None:
     from ui.consumer_cost_analysis_charts import idle_drain_learner_caption
 
-    text = idle_drain_learner_caption(
-        {
-            "drain_kw": 0.076,
-            "episodes": 6,
-            "range_kw": (0.023, 0.147),
-            "recent_kw": [0.12, 0.076, 0.028],
-            "uncounted": 2,
-            "unsupported": None,
-        },
-        0.0,
-    )
-    assert "0,076 kW — Median aus 6 Messungen (0,023–0,147 kW)" in text
-    assert "letzte: 0,120 · 0,076 · 0,028 kW" in text
-    assert "2 ältere Messung(en)" in text
-    assert "Eingetragen: 0,000 kW" in text
-
-
-def test_idle_drain_learner_caption_with_too_few_episodes() -> None:
-    from ui.consumer_cost_analysis_charts import idle_drain_learner_caption
-
-    text = idle_drain_learner_caption(
-        {"drain_kw": None, "episodes": 1, "range_kw": None, "recent_kw": [0.1], "uncounted": 0},
-        0.05,
-    )
-    assert "noch zu wenige Messungen (1 von 3)" in text
+    text = idle_drain_learner_caption({**_LEARNED, **learned}, 0.05)
+    assert expected in text
     assert "Eingetragen: 0,050 kW" in text

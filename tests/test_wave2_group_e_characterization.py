@@ -212,7 +212,7 @@ def test_observe_without_soc_writes_nothing(tmp_path) -> None:
         hold_power_kw=0.1,
         floor_soc_pct=5.0,
         state_path=str(path),
-    ) is None
+    ) is False
     assert not path.exists()
 
 
@@ -222,27 +222,24 @@ def _state(path) -> dict:
 
 def test_observe_state_sequence(tmp_path) -> None:
     path = tmp_path / "s.json"
-    assert _observe(path, 0, 12.0) is None
-    first = _state(path)
-    assert first["anchor"] is None
-    assert first["last"] == {"ts": "2026-11-21T18:00:00", "soc": 12.0}
+    assert _observe(path, 0, 12.0) is False
+    assert _state(path)["last"] == {"ts": "2026-11-21T18:00:00", "soc": 12.0, "idle_since": "2026-11-21T18:00:00"}
     before = path.read_text(encoding="utf-8")
-    assert _observe(path, 0, 11.0) is None
+    assert _observe(path, 0, 11.0) is False
     assert path.read_text(encoding="utf-8") == before
-    assert _observe(path, 10, 11.0) is None
-    assert _state(path)["anchor"] == {"ts": "2026-11-21T18:10:00", "soc": 11.0, "down": True, "idle": True}
-    assert _observe(path, 11, 11.0, kw=1.0) is None
-    assert _state(path)["anchor"]["idle"] is False
-    assert _observe(path, 11.5, 10.0) is None
-    assert _state(path)["anchor"] == {"ts": "2026-11-21T18:11:30", "soc": 10.0, "down": True, "idle": True}
+    assert _observe(path, 6, 12.0) is False
+    assert _observe(path, 12, 11.0) is True
+    assert _state(path)["days"] == [{"date": "2026-11-21", "hours": pytest.approx(0.1), "drop_pct": 1.0, "jumps": 0}]
+    assert _observe(path, 13, 11.0, kw=1.0) is False
+    assert _state(path)["last"]["idle_since"] is None
+    assert _observe(path, 13.5, 10.0) is False
+    assert _state(path)["last"]["idle_since"] == "2026-11-21T18:13:30"
     gap_min = learner.MAX_SAMPLE_GAP_SEC / 60.0 + 100
-    assert _observe(path, 11.5 + gap_min, 9.0) is None
-    state = _state(path)
-    assert state["anchor"] is None
-    assert _observe(path, 50, 8.0) is None
-    assert _state(path)["anchor"] is None
-    assert _observe(path, 51, 9.0) is None
-    assert _state(path)["anchor"]["down"] is False
+    assert _observe(path, 13.5 + gap_min, 9.0) is False
+    assert _state(path)["last"]["idle_since"] == "2026-11-21T20:03:30"
+    assert _observe(path, 50, 8.0) is False
+    assert _state(path)["last"]["idle_since"] == "2026-11-21T18:50:00"
+    assert _state(path)["days"][0]["hours"] == pytest.approx(0.1)
 
 
 def test_observe_other_battery_resets_the_state(tmp_path) -> None:
@@ -251,36 +248,26 @@ def test_observe_other_battery_resets_the_state(tmp_path) -> None:
     _observe(path, 10, 11.0)
     state = _state(path)
     state["unsupported"] = "x"
-    state["episodes"] = [{"drain_kw": 1.0}]
+    state["days"] = [{"date": "2026-11-20", "hours": 5.0, "drop_pct": 3.0, "jumps": 0}]
     path.write_text(json.dumps(state), encoding="utf-8")
     _observe(path, 10.5, 11.0, battery_id="other")
     state = _state(path)
     assert state["battery_id"] == "other"
-    assert state["anchor"] is None
-    assert state.get("episodes") in (None, [])
+    assert state["days"] == []
     assert "unsupported" not in state
 
 
-def test_observe_episode_and_floor(tmp_path) -> None:
-    path = tmp_path / "s.json"
-    for minute in range(0, 11):
-        _observe(path, minute, 12.0 if minute < 10 else 11.0)
-    minute = 10.5
-    while minute < 82:
-        _observe(path, minute, 11.0)
-        minute += 0.5
-    episode = _observe(path, 82, 10.0)
-    assert episode is not None
-    assert episode["drain_kw"] == pytest.approx(0.125)
-    assert _state(path)["episodes"] == [episode]
-    path2 = tmp_path / "s2.json"
-    for minute in range(0, 11):
-        _observe(path2, minute, 12.0 if minute < 10 else 11.0, floor_soc_pct=10.0)
-    minute = 10.5
-    while minute < 82:
-        _observe(path2, minute, 11.0, floor_soc_pct=10.0)
-        minute += 0.5
-    assert _observe(path2, 82, 10.0, floor_soc_pct=10.0) is None
+def test_observe_counts_hold_time_above_the_floor(tmp_path) -> None:
+    path, at_floor = tmp_path / "s.json", tmp_path / "s2.json"
+    for half_minute in range(165):
+        minute = half_minute / 2
+        soc = 11.0 if minute < 82 else 10.0
+        _observe(path, minute, soc)
+        assert _observe(at_floor, minute, soc, floor_soc_pct=10.0) is False
+    day = _state(path)["days"][0]
+    assert day["hours"] == pytest.approx(77 / 60)
+    assert day["drop_pct"] == 1.0
+    assert _state(at_floor)["days"] == []
 
 
 # --- netznutzung_split.apply / _split_profile

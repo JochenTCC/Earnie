@@ -1,7 +1,6 @@
 """Idle drain of the house battery, modelled and learned (internal doc ``virtual-reserve-price-aware``)."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -234,95 +233,10 @@ def test_setpoint_charge_power_includes_the_drain():
 T0 = datetime(2026, 11, 21, 18, 0)
 
 
-def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="haus", floor=5.0):
-    episodes = []
-    for index, (minute, soc) in enumerate(readings):
-        kw = 0.0 if battery_kw is None else battery_kw(minute)
-        sample = {
-            "ts": (T0 + timedelta(minutes=minute)).isoformat(),
-            "soc_percent": soc,
-            "battery_kw": kw,
-        }
-        episode = learner.observe_sample(
-            sample,
-            battery_id=battery_id,
-            capacity_kwh=15.0,
-            hold_power_kw=hold_power_kw,
-            floor_soc_pct=floor,
-            state_path=str(path),
-        )
-        if episode is not None:
-            episodes.append(episode)
-    return episodes
-
-
-def _steps(changes: list[tuple[float, float]], end_minute: float) -> list[tuple[float, float]]:
-    out = []
-    minute = 0.0
-    while minute <= end_minute:
-        soc = [s for m, s in changes if m <= minute][-1]
-        out.append((minute, soc))
-        minute += 0.5
-    return out
-
-
-def test_learner_drain_between_two_drops_of_the_reading(tmp_path):
-    path = tmp_path / "learner.json"
-    episodes = _feed(path, _steps([(0, 12.0), (10, 11.0), (82, 10.0)], 90))
-    assert len(episodes) == 1
-    assert episodes[0]["drain_kw"] == pytest.approx(0.125)
-    assert episodes[0]["hours"] == pytest.approx(1.2)
-    assert episodes[0]["start"] == (T0 + timedelta(minutes=10)).isoformat(timespec="seconds")
-
-
-def test_learner_ignores_an_interval_with_charge_or_discharge(tmp_path):
-    path = tmp_path / "learner.json"
-    episodes = _feed(
-        path,
-        _steps([(0, 12.0), (10, 11.0), (82, 10.0)], 90),
-        battery_kw=lambda minute: -0.5 if 40 <= minute < 41 else 0.0,
-    )
-    assert episodes == []
-
-
-def test_learner_needs_two_drops_not_a_rise_then_a_drop(tmp_path):
-    path = tmp_path / "learner.json"
-    episodes = _feed(path, _steps([(0, 12.0), (10, 13.0), (82, 12.0)], 90))
-    assert episodes == []
-
-
-def test_learner_starts_over_after_a_gap_in_the_samples(tmp_path):
-    path = tmp_path / "learner.json"
-    readings = [r for r in _steps([(0, 12.0), (10, 11.0), (82, 10.0)], 90) if not 30 < r[0] < 45]
-    assert _feed(path, readings) == []
-
-
-def test_learned_value_is_the_median_after_enough_episodes(tmp_path):
-    path = tmp_path / "learner.json"
-    readings = _steps([(0, 20.0), (10, 19.0), (82, 18.0), (154, 17.0), (214, 16.0)], 220)
-    split = readings.index((160.0, 17.0))
-    _feed(path, readings[:split])
-    assert learner.learned_idle_drain(str(path))["drain_kw"] is None
-    _feed(path, readings[split:])
-    result = learner.learned_idle_drain(str(path))
-    assert result["episodes"] == 3
-    assert result["drain_kw"] == pytest.approx(0.125)
-    assert result["battery_id"] == "haus"
-    on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["schema_version"] == 1
-
-
-def test_learner_another_battery_starts_over(tmp_path):
-    path = tmp_path / "learner.json"
-    _feed(path, _steps([(0, 12.0), (10, 11.0), (82, 10.0)], 90))
-    _feed(path, [(200, 50.0)], battery_id="neu")
-    assert learner.learned_idle_drain(str(path))["episodes"] == 0
-
-
 def test_live_hook_does_not_learn_with_several_house_batteries(tmp_path):
     path = tmp_path / "learner.json"
     batteries = [BATTERY, {**BATTERY, "id": "zwei"}]
-    assert learner.observe_latest_live_sample(batteries, device_min_soc_pct=None, state_path=str(path)) is None
+    assert learner.observe_latest_live_sample(batteries, device_min_soc_pct=None, state_path=str(path)) is False
     assert "2 house batteries" in learner.learned_idle_drain(str(path))["unsupported"]
 
 
@@ -336,31 +250,6 @@ def test_live_hook_feeds_the_newest_sampler_sample(tmp_path, monkeypatch):
     state = learner.load_state(str(path))
     assert state["last"]["soc"] == 12.0
     assert state["battery_id"] == "haus"
-
-
-def test_learner_counts_only_drops_above_the_minimum_soc(tmp_path):
-    path = tmp_path / "learner.json"
-    readings = _steps([(0, 13.0), (10, 12.0), (82, 11.0), (154, 10.0)], 160)
-    assert _feed(path, readings, floor=11.0) == []
-    episodes = _feed(tmp_path / "other.json", readings, floor=10.0)
-    assert [e["soc_to"] for e in episodes] == [11.0]
-    assert episodes[0]["floor_pct"] == 10.0
-
-
-def test_learned_value_skips_episodes_from_before_the_floor_rule(tmp_path):
-    path = tmp_path / "learner.json"
-    readings = _steps([(0, 20.0), (10, 19.0), (82, 18.0), (154, 17.0), (226, 16.0)], 230)
-    _feed(path, readings)
-    state = json.loads(path.read_text(encoding="utf-8"))
-    state["episodes"].insert(0, {**state["episodes"][0], "drain_kw": 0.5})
-    del state["episodes"][0]["floor_pct"]
-    path.write_text(json.dumps(state), encoding="utf-8")
-    result = learner.learned_idle_drain(str(path))
-    assert result["episodes"] == 3
-    assert result["uncounted"] == 1
-    assert result["drain_kw"] == pytest.approx(0.125)
-    assert result["recent_kw"] == pytest.approx([0.125] * 3)
-    assert result["range_kw"] == pytest.approx((0.125, 0.125))
 
 
 def test_live_hook_uses_the_device_minimum_as_floor(tmp_path, monkeypatch):

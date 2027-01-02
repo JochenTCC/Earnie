@@ -324,7 +324,7 @@ def _render_idle_drain_suggestion() -> None:
         return
     st.caption(
         f"Gelernt im Live-Betrieb ({learned.get('battery_id') or '?'}, "
-        f"{learned.get('episodes')} Messabschnitte): {float(drain):.3f} kW. "
+        f"{float(learned['hold_hours']):.0f} Stunden Haltezeit): {float(drain):.3f} kW. "
         "Wird nicht automatisch übernommen."
     )
 
