@@ -395,9 +395,14 @@ def test_last_full_archive_year_follows_the_pinned_climate_year(monkeypatch):
     assert archive.last_full_archive_year(reference=date(2026, 7, 13)) == 2025
 
 
-def test_pinned_climate_year_after_the_archive_or_invalid_fails_loud(monkeypatch):
-    natural = archive.last_full_archive_year()
-    monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", str(natural + 1))
+@pytest.mark.parametrize(
+    "now", [datetime(2027, 1, 2, 7, 0), datetime(2027, 1, 8, 7, 0), datetime(2027, 7, 13, 7, 0)]
+)
+def test_pinned_climate_year_after_the_archive_or_invalid_fails_loud(monkeypatch, now):
+    monkeypatch.setattr("runtime_store.planning_clock.planning_now", lambda: now)
+    monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", str(now.year - 1))
+    assert archive.last_full_archive_year() == now.year - 1
+    monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", str(now.year))
     with pytest.raises(ValueError, match="nach dem letzten vollen Archivjahr"):
         archive.last_full_archive_year()
     monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", "24")
