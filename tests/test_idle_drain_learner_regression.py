@@ -104,6 +104,29 @@ def test_one_jump_does_not_count_as_drain(tmp_path):
     assert _learned(path)["drain_kw"] == pytest.approx(0.1, abs=0.006)
 
 
+def test_a_recalibration_upwards_keeps_the_value(tmp_path):
+    path = tmp_path / "l.json"
+    for minute in range(48 * 60):
+        _observe(path, minute, 60.0 if minute < 600 else 65.0)
+    assert _learned(path)["drain_kw"] == 0.0
+    assert _learned(path)["coarse_reading"] is False
+
+
+def test_few_recalibrations_of_a_battery_with_little_drain_keep_the_value(tmp_path):
+    path = tmp_path / "l.json"
+    for minute in range(48 * 60):
+        _observe(path, minute, {0: 60.0, 1: 59.0, 2: 60.0, 3: 59.0, 4: 55.0}[minute // 600])
+    assert _learned(path)["coarse_reading"] is False
+    assert _learned(path)["drain_kw"] == pytest.approx(0.15 / 48, abs=0.0002)
+
+
+def test_a_flickering_reading_is_no_drain(tmp_path):
+    path = tmp_path / "l.json"
+    for minute in range(30 * 60):
+        _observe(path, minute, 60.0 - minute // 20 % 2)
+    assert _learned(path)["drain_kw"] == pytest.approx(0.0, abs=0.006)
+
+
 def test_state_with_the_old_episodes_starts_over(tmp_path):
     path = tmp_path / "l.json"
     episode = {"start": "2026-12-01T00:00:00", "drain_kw": 0.16, "hours": 0.9, "floor_pct": 5.0}

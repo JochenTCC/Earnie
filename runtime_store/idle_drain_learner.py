@@ -135,12 +135,13 @@ def _count_hold(state: dict[str, Any], start: datetime, end: datetime, drop_pct:
     day = end.date().isoformat()
     days = state["days"]
     if not days or days[-1]["date"] != day:
-        days.append({"date": day, "hours": 0.0, "drop_pct": 0.0, "jumps": 0})
+        days.append({"date": day, "hours": 0.0, "drop_pct": 0.0, "steps": 0, "falls": 0})
         del days[:-MAX_DAYS]
     entry = days[-1]
     if abs(drop_pct) > MAX_STEP_PCT + _EPS:
-        entry["jumps"] += 1
+        entry["falls"] += drop_pct > 0.0
         return
+    entry["steps"] += abs(drop_pct) > _EPS
     entry["hours"] += (end - start).total_seconds() / 3600.0
     entry["drop_pct"] = round(entry["drop_pct"] + drop_pct, 3)
 
@@ -163,8 +164,7 @@ def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
     days = [d for d in state["days"] if d["hours"] > 0.0]
     hours = sum(float(d["hours"]) for d in days)
     drop_pct = sum(float(d["drop_pct"]) for d in days)
-    jumps = sum(int(d["jumps"]) for d in state["days"])
-    coarse = jumps > 0 and jumps >= drop_pct
+    coarse = sum(d["falls"] for d in state["days"]) > sum(d["steps"] for d in state["days"])
     drain = None
     if hours >= MIN_HOLD_HOURS and not coarse:
         drain = round(max(0.0, float(state["capacity_kwh"]) * drop_pct / 100.0 / hours), 4)

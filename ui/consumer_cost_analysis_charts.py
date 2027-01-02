@@ -395,7 +395,7 @@ def idle_drain_learner_caption(learned: Mapping[str, Any], configured_kw: float)
         return f"Selbstentladung: kein Lernwert ({learned['unsupported']}). {configured}"
     if learned["coarse_reading"]:
         return (
-            "Selbstentladung: kein Lernwert, die SoC-Anzeige ändert sich in Schritten über 1 %. "
+            "Selbstentladung: kein Lernwert, die SoC-Anzeige fiel meist in Sprüngen über 1 %. "
             f"{configured}"
         )
     hours = float(learned["hold_hours"])

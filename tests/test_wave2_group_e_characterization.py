@@ -229,7 +229,7 @@ def test_observe_state_sequence(tmp_path) -> None:
     assert path.read_text(encoding="utf-8") == before
     assert _observe(path, 6, 12.0) is False
     assert _observe(path, 12, 11.0) is True
-    assert _state(path)["days"] == [{"date": "2026-11-21", "hours": pytest.approx(0.1), "drop_pct": 1.0, "jumps": 0}]
+    assert _state(path)["days"] == [{"date": "2026-11-21", "hours": pytest.approx(0.1), "drop_pct": 1.0, "steps": 1, "falls": 0}]
     assert _observe(path, 13, 11.0, kw=1.0) is False
     assert _state(path)["last"]["idle_since"] is None
     assert _observe(path, 13.5, 10.0) is False
@@ -248,7 +248,7 @@ def test_observe_other_battery_resets_the_state(tmp_path) -> None:
     _observe(path, 10, 11.0)
     state = _state(path)
     state["unsupported"] = "x"
-    state["days"] = [{"date": "2026-11-20", "hours": 5.0, "drop_pct": 3.0, "jumps": 0}]
+    state["days"] = [{"date": "2026-11-20", "hours": 5.0, "drop_pct": 3.0, "steps": 3, "falls": 0}]
     path.write_text(json.dumps(state), encoding="utf-8")
     _observe(path, 10.5, 11.0, battery_id="other")
     state = _state(path)

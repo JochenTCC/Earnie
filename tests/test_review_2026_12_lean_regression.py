@@ -147,7 +147,7 @@ def test_w2_idle_drain_writes_at_intervals_only(tmp_path, monkeypatch):
     for minute in range(61):
         observe(minute, 60.0 if minute < 30 else 59.0)
     assert len(writes) == 13
-    assert writes[-1]["days"] == [{"date": "2026-01-15", "hours": pytest.approx(55 / 60), "drop_pct": 1.0, "jumps": 0}]
+    assert writes[-1]["days"] == [{"date": "2026-01-15", "hours": pytest.approx(55 / 60), "drop_pct": 1.0, "steps": 1, "falls": 0}]
 
 
 def test_w3_push_inbox_is_written_every_ten_seconds():

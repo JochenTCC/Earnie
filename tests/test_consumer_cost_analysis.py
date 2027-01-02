@@ -634,7 +634,7 @@ _LEARNED = {"drain_kw": 0.097, "hold_hours": 159.4, "days": 28, "coarse_reading"
     [
         ({}, "0,097 kW, Mittel aus 159 Stunden Haltezeit an 28 Tagen"),
         ({"drain_kw": None, "hold_hours": 7.5}, "noch zu wenig Haltezeit (7,5 von 24 Stunden)"),
-        ({"drain_kw": None, "coarse_reading": True}, "kein Lernwert, die SoC-Anzeige ändert sich in Schritten über 1 %"),
+        ({"drain_kw": None, "coarse_reading": True}, "kein Lernwert, die SoC-Anzeige fiel meist in Sprüngen über 1 %"),
         ({"drain_kw": None, "unsupported": "2 house batteries"}, "kein Lernwert (2 house batteries)"),
     ],
 )
